@@ -38,68 +38,31 @@ function board(consultation: Record<string, unknown>): PipelineBoard {
 }
 
 const decisions = [
-  {
-    key: "d1",
-    question: "Košík, alebo objednávka na jeden klik?",
-    options: [
-      { id: "a", label: "Košík" },
-      { id: "b", label: "Jeden klik" },
-    ],
-  },
+  { key: "d1", question: "Košík, alebo objednávka na jeden klik?", options: [{ id: "a", label: "Košík" }, { id: "b", label: "Jeden klik" }] },
 ];
 
 function bar(consultation: Record<string, unknown>) {
   // The verification card leads to Poradca (DEV-103) — it lives in the app's router.
   return (
     <MemoryRouter>
-      <DecisionCardsBar
-        board={board(consultation)}
-        versionId="v1"
-        onBoard={vi.fn()}
-      />
+      <DecisionCardsBar board={board(consultation)} versionId="v1" onBoard={vi.fn()} />
     </MemoryRouter>
   );
 }
 
 describe("DecisionCardsBar — kolo konzultácie", () => {
   it("povie, koľké kolo beží a koľko ich môže prísť", () => {
-    render(
-      bar({
-        id: "c1",
-        source: "auditor_upfront",
-        decisions,
-        round: 2,
-        round_max: 5,
-      }),
-    );
+    render(bar({ id: "c1", source: "auditor_upfront", decisions, round: 2, round_max: 5 }));
     expect(screen.getByText(/kolo konzultácie 2 z 5/i)).toBeInTheDocument();
   });
 
   it("pri poslednom kole to povie nahlas — inak Manažér čaká na kolo, ktoré nepríde", () => {
-    render(
-      bar({
-        id: "c1",
-        source: "auditor_upfront",
-        decisions,
-        round: 5,
-        round_max: 5,
-      }),
-    );
-    expect(
-      screen.getByText(/posledné\. ďalšie kolo nebude/i),
-    ).toBeInTheDocument();
+    render(bar({ id: "c1", source: "auditor_upfront", decisions, round: 5, round_max: 5 }));
+    expect(screen.getByText(/posledné\. ďalšie kolo nebude/i)).toBeInTheDocument();
   });
 
   it("skoršie kolo sa za posledné nevydáva", () => {
-    render(
-      bar({
-        id: "c1",
-        source: "auditor_upfront",
-        decisions,
-        round: 3,
-        round_max: 5,
-      }),
-    );
+    render(bar({ id: "c1", source: "auditor_upfront", decisions, round: 3, round_max: 5 }));
     expect(screen.queryByText(/ďalšie kolo nebude/i)).not.toBeInTheDocument();
   });
 
@@ -139,6 +102,7 @@ describe("DecisionCardsBar — kolá opráv bez stropu", () => {
 /** DEV-540 — a card the agreement left to the Manažér carries both positions and says why it is his. */
 describe("DecisionCardsBar — karta, ktorú dohoda nechala Manažérovi", () => {
   it("ukáže návrh Poradcu s dôvodom, jeho pokyn a prečo rozhoduje Manažér", () => {
+    const key = String(decisions[0]!.key);
     render(
       <MemoryRouter>
         <DecisionCardsBar
@@ -146,8 +110,8 @@ describe("DecisionCardsBar — karta, ktorú dohoda nechala Manažérovi", () =>
           versionId="v1"
           onBoard={vi.fn()}
           proposals={{
-            [String(decisions[0]!.key)]: {
-              key: String(decisions[0]!.key),
+            [key]: {
+              key,
               number: 1,
               label: "Vlastné rozhodnutie: najprv sklad",
               why: "Sklad určuje, čo sa dá predať.",
@@ -164,11 +128,8 @@ describe("DecisionCardsBar — karta, ktorú dohoda nechala Manažérovi", () =>
     expect(screen.getByTestId("poradca-proposal")).toHaveTextContent(
       "Poradca navrhuje: Vlastné rozhodnutie: najprv sklad — Sklad určuje, čo sa dá predať.",
     );
-    expect(screen.getByTestId("poradca-instruction")).toHaveTextContent(
-      "Pokyn Poradcu pre Staviteľa: Over aj vrátenie tovaru.",
-    );
-    expect(screen.getByTestId("manazer-only")).toHaveTextContent(
-      "Rozhoduje len Manažér: Týka sa obchodných pravidiel zákazníka.",
-    );
+    expect(screen.getByTestId("poradca-instruction")).toHaveTextContent("Pokyn Poradcu pre Staviteľa: Over aj vrátenie tovaru.");
+    expect(screen.getByTestId("manazer-only")).toHaveTextContent("Rozhoduje len Manažér: Týka sa obchodných pravidiel zákazníka.");
   });
 });
+
