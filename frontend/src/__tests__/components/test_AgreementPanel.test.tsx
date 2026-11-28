@@ -4,7 +4,7 @@
  * spôsob“).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 const { api } = vi.hoisted(() => ({ api: { listAgreementAccountsApi: vi.fn(), setAgreementApi: vi.fn() } }));
@@ -37,6 +37,9 @@ describe("the agreement per account", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "Dohoda Staviteľa a Poradcu pre konto tibor" }));
 
     expect(api.setAgreementApi).toHaveBeenCalledWith("u2", true);
-    expect(await screen.findByRole("checkbox", { name: "Dohoda Staviteľa a Poradcu pre konto tibor" })).toBeChecked();
+    // The box is there at once, ticked only when the server's answer came back — waited for, not read right away.
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "Dohoda Staviteľa a Poradcu pre konto tibor" })).toBeChecked(),
+    );
   });
 });
