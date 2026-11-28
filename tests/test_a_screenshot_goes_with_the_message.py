@@ -26,6 +26,7 @@ from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.services import build_sandbox, claude_agent, conversation_images, orchestrator, pipeline_runner
+from tests.version_numbers import unique_version_number
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -52,7 +53,7 @@ def _version(db_session, user: User) -> tuple[Version, Project]:
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version, project

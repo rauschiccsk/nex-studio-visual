@@ -18,6 +18,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import orchestrator
+from tests.version_numbers import unique_version_number
 
 # (pytest asyncio_mode = auto.)
 
@@ -53,7 +54,7 @@ def _seed_consultation(db, *, status="blocked"):
     )
     db.add(project)
     db.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db.add(version)
     db.flush()
     state = PipelineState(

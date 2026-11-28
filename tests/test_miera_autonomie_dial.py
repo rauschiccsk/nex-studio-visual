@@ -25,6 +25,7 @@ from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import orchestrator
 from backend.services import system_setting as system_setting_service
+from tests.version_numbers import unique_version_number
 
 # ── pure dial logic (no DB) ────────────────────────────────────────────────
 
@@ -119,7 +120,7 @@ def _seed_project_version(db_session, *, project_dial=None, flow_type="new_versi
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     state = PipelineState(

@@ -18,6 +18,7 @@ from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.versions import Version
 from backend.services import orchestrator
 from backend.tests.fast_fix_tickets import as_fast_fix
+from tests.version_numbers import unique_version_number
 
 # (pytest ``asyncio_mode = auto`` — async tests run without an explicit mark.)
 
@@ -41,7 +42,7 @@ def _make_version(db_session):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version, project

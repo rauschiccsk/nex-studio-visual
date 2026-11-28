@@ -58,6 +58,7 @@ from backend.db.models.versions import Version
 from backend.services import agent_terminal, claude_agent, orchestrator
 from backend.services import auth as auth_service
 from backend.services import dedo_unblock as dedo_unblock_service
+from tests.version_numbers import unique_version_number
 
 from .api.conftest import seed_user
 
@@ -142,7 +143,7 @@ def _make_version(db_session, *, slug: str | None = None):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version, project

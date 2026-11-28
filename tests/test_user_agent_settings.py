@@ -22,6 +22,7 @@ from backend.db.models.pipeline import PipelineMessage
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import get_db
+from tests.version_numbers import unique_version_number
 
 # v2.0.0 (CR-V2-007 follow-up): PipelineAgentRole Literal is now {ai_agent, auditor} (matches the v2 DB
 # CHECK migration 069+073); the roles below use the v2 set.
@@ -178,7 +179,7 @@ def _version(db_session, owner):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version

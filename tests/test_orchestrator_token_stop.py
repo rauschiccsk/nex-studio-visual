@@ -30,6 +30,7 @@ from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import notify, orchestrator, pipeline_runner
 from backend.services import system_setting as system_setting_service
+from tests.version_numbers import unique_patch_number, unique_version_number
 
 _KEY = "programovanie_token_stop_millions"
 
@@ -70,7 +71,7 @@ def _make_version(db_session):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version, project
@@ -305,7 +306,7 @@ def _make_away_owner_version(db_session, chat_id: str):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"0.1.{uuid.uuid4().int % 1000}")
+    version = Version(project_id=project.id, version_number=unique_patch_number("0.1"))
     db_session.add(version)
     db_session.flush()
     return version, owner

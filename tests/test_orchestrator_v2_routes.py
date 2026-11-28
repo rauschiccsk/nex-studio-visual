@@ -29,6 +29,7 @@ from backend.db.session import get_db
 from backend.services import fast_fix, orchestrator, pipeline_runner
 from backend.services.pipeline_ws import _Conn, registry
 from backend.tests.fast_fix_tickets import put_ticket
+from tests.version_numbers import unique_version_number
 
 
 def _seed_user(db_session, role="ri") -> User:
@@ -55,7 +56,7 @@ def _make_version(db_session, user) -> Version:
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version

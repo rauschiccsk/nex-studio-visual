@@ -14,6 +14,7 @@ from backend.db.models.pipeline import PipelineMessage
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services.pipeline_metrics import aggregate_pipeline_usage, aggregate_usage_by_phase
+from tests.version_numbers import unique_version_number
 
 
 def _project_version(db_session):
@@ -35,7 +36,7 @@ def _project_version(db_session):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return project, version

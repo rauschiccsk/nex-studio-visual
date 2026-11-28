@@ -44,6 +44,7 @@ from backend.db.models.versions import Version
 from backend.services import deploy, orchestrator
 from backend.services import system_setting as system_setting_service
 from backend.services.orchestrator import OrchestratorError
+from tests.version_numbers import unique_version_number
 
 # (pytest ``asyncio_mode = auto`` — async tests run without an explicit mark.)
 
@@ -84,7 +85,7 @@ def _make_version(db_session, *, source_path=None):
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"1.{uuid.uuid4().int % 10**4}.0")
+    version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
     return version, project

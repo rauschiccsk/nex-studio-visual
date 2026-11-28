@@ -31,6 +31,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import notify, orchestrator, pipeline_runner
+from tests.version_numbers import unique_patch_number
 
 _BACKEND = Path(__file__).resolve().parents[1] / "backend"
 _ORCH = _BACKEND / "services" / "orchestrator.py"
@@ -202,7 +203,7 @@ def _make_version_with_away_owner(db_session, chat_id: str) -> tuple[Version, Us
     )
     db_session.add(project)
     db_session.flush()
-    version = Version(project_id=project.id, version_number=f"0.1.{uuid.uuid4().int % 1000}")
+    version = Version(project_id=project.id, version_number=unique_patch_number("0.1"))
     db_session.add(version)
     db_session.flush()
     return version, owner
