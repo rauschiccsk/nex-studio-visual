@@ -20,6 +20,7 @@ import {
   type DeployProgress,
 } from "@/services/api/deploy";
 import UatGuidePanel from "@/components/deploy/UatGuidePanel";
+import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
 import { openUatApp } from "@/lib/uatLaunch";
 import { ApiError } from "@/services/api";
 import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
@@ -880,6 +881,10 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         </div>
       )}
 
+      {/* DEV-539: the guide one change at a time with Sprievodca and Poradca — interactive, then Akceptovať or the fix. */}
+      {environment === "uat" && slug && (
+        <UatWalkthroughSection slug={slug} rows={rows} onAccept={(row) => void handleAccept(row)} />
+      )}
       {/* DEV-90: what to try in UAT — the agent's test guide of the version, under the table. */}
       {environment === "uat" && slug && <UatGuidePanel slug={slug} versions={verified} rows={rows} />}
 

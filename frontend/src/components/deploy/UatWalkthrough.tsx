@@ -1,0 +1,443 @@
+/**
+ * Skúška so Sprievodcom (DEV-539) — the version's test guide one change at a time: what to try, where („Otvoriť v
+ * UAT“), the steps and what has to happen; „Funguje“ moves on, „Nefunguje“ writes what happened and asks Poradca, who
+ * knows the version, the customer and the change, reads the Specification and the UAT data, says whether it is a bug,
+ * an unclear guide or the expected behaviour, and proposes the project's ticket. A screenshot goes into the talk as in
+ * Nápady. At the end the summary leads to „Akceptovať“ or to the fix. Director 28.11.2026: „Najviac ocením
+ * interaktívnú práciu práve pri UAT testovaní. V UAT máme teraz zoznam čo treba testovať, ale chýba interaktívna
+ * komunikácia.“
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ExternalLink } from "lucide-react";
+
+import ErrorNote from "@/components/common/ErrorNote";
+import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
+import PoradcaComposer from "@/components/poradca/PoradcaComposer";
+import { Linked } from "@/components/deploy/UatGuidePanel";
+import { changesOf, testContext } from "@/lib/uatTesting";
+import { usePoradcaConversation } from "@/hooks/usePoradcaConversation";
+import { toUpload } from "@/lib/poradcaAttachments";
+import { addressesOf } from "@/lib/uatAddresses";
+import { humanizeApiError, type HumanError } from "@/services/apiError";
+import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
+import {
+  askPoradcaApi,
+  createPoradcaConversationApi,
+  getPoradcaStatusApi,
+} from "@/services/api/poradca";
+import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
+import type { PoradcaStatus } from "@/types/poradca";
+
+interface Props {
+  slug: string;
+  row: DeployMatrixRow;
+  version: string;
+  onAccept: (row: DeployMatrixRow) => void;
+}
+
+
+function conversationKey(
+  slug: string,
+  version: string,
+  customerId: string,
+): string {
+  return `nex-uat-talk:${slug}:${version}:${customerId}`;
+}
+
+function rememberedConversation(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export default function UatWalkthrough({
+  slug,
+  row,
+  version,
+  onAccept,
+}: Props) {
+  const [guide, setGuide] = useState<UatGuide | null>(null);
+  const [progress, setProgress] = useState<UatProgress | null>(null);
+  const [status, setStatus] = useState<PoradcaStatus | null>(null);
+  const [noting, setNoting] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<HumanError | null>(null);
+  const key = conversationKey(slug, version, row.customer_id);
+  const [conversationId, setConversationId] = useState<string | null>(() =>
+    rememberedConversation(key),
+  );
+  const { detail, setDetail } = usePoradcaConversation(conversationId);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      getUatGuide(slug, version),
+      getUatChecks(row.customer_id, version),
+    ])
+      .then(([g, p]) => {
+        if (!live) return;
+        setGuide(g);
+        setProgress(p);
+      })
+      .catch(
+        (e) =>
+          live &&
+          setError(
+            humanizeApiError(e, "Návod na skúšku sa nepodarilo načítať"),
+          ),
+      );
+    getPoradcaStatusApi()
+      .then((s) => live && setStatus(s))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [slug, version, row.customer_id]);
+
+  const changes = useMemo(() => changesOf(guide ?? undefined), [guide]);
+  const checks = useMemo(
+    () => new Map((progress?.checks ?? []).map((c) => [c.item, c])),
+    [progress],
+  );
+  const at = changes.findIndex((change) => !checks.get(change.title)?.status);
+  const change = at >= 0 ? changes[at] : undefined;
+  const addresses = addressesOf(
+    guide ?? undefined,
+    row.customer_id,
+    Boolean(row.uat_url),
+  );
+
+  const record = useCallback(
+    async (item: string, outcome: "tested" | "broken", text?: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        setProgress(
+          await setUatCheck(row.customer_id, {
+            version_number: version,
+            item,
+            status: outcome,
+            note: text ?? null,
+          }),
+        );
+        return true;
+      } catch (e) {
+        setError(humanizeApiError(e, "Záznam zo skúšky sa nepodarilo uložiť"));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [row.customer_id, version],
+  );
+
+  const ask = useCallback(
+    async (question: string, files: File[]) => {
+      const uploads = await Promise.all(files.map(toUpload));
+      if (conversationId) {
+        setDetail(await askPoradcaApi(conversationId, question, uploads));
+        return;
+      }
+      const created = await createPoradcaConversationApi(
+        slug,
+        question,
+        null,
+        uploads,
+      );
+      try {
+        window.sessionStorage.setItem(key, created.id);
+      } catch {
+        // the talk goes on in this visit
+      }
+      setConversationId(created.id);
+      setDetail(created);
+    },
+    [conversationId, key, setDetail, slug],
+  );
+
+  const reportBroken = async () => {
+    if (!change || !note.trim()) return;
+    if (!(await record(change.title, "broken", note.trim()))) return;
+    try {
+      await ask(
+        `${testContext(version, row.customer_name, change)}\n\nČo vidím: ${note.trim()}`,
+        [],
+      );
+    } catch (e) {
+      setError(humanizeApiError(e, "Poradcovi sa nepodarilo napísať"));
+    }
+    setNoting(false);
+    setNote("");
+  };
+
+  if (!guide && !error)
+    return (
+      <p className="mt-3 text-xs text-[var(--color-text-muted)]">
+        Načítavam návod…
+      </p>
+    );
+  const broken = changes.filter(
+    (c) => checks.get(c.title)?.status === "broken",
+  );
+  const works = changes.filter((c) => checks.get(c.title)?.status === "tested");
+
+  return (
+    <section
+      aria-label="Skúška so Sprievodcom"
+      className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5"
+    >
+      <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4 lg:col-span-3">
+        <ol aria-label="Zmeny na vyskúšanie" className="flex flex-wrap gap-1.5">
+          {changes.map((c, i) => {
+            const s = checks.get(c.title)?.status;
+            return (
+              <li
+                key={c.title}
+                aria-current={i === at ? "step" : undefined}
+                className={`rounded-full px-2 py-0.5 text-[11px] ${
+                  i === at
+                    ? "bg-primary-600 font-semibold text-white"
+                    : s === "tested"
+                      ? "bg-green-600/15 text-[var(--color-state-success-fg)]"
+                      : s === "broken"
+                        ? "bg-red-600/15 text-[var(--color-state-error-fg)]"
+                        : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
+                }`}
+              >
+                {i + 1}. {c.title}
+              </li>
+            );
+          })}
+        </ol>
+
+        {change ? (
+          <>
+            <div>
+              <p className="text-xs font-semibold text-primary-700 dark:text-primary-400">
+                Zmena {at + 1} z {changes.length}
+              </p>
+              <h3 className="text-base font-bold text-[var(--color-text-primary)]">
+                {change.title}
+              </h3>
+            </div>
+            {(change.screen || change.data) && (
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                {change.screen && <>Obrazovka: {change.screen}. </>}
+                {change.data && <>Údaje: {change.data}.</>}
+              </p>
+            )}
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--color-text-primary)]">
+              {change.steps.map((step, i) => (
+                <li key={i}>
+                  <Linked text={step} addresses={addresses} />
+                </li>
+              ))}
+            </ol>
+            {change.expected.map((e, i) => (
+              <p
+                key={i}
+                className="rounded-lg bg-green-600/10 px-3 py-2 text-sm text-[var(--color-state-success-fg)]"
+              >
+                Očakávané: <Linked text={e} addresses={addresses} />
+              </p>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              {row.uat_url && (
+                <a
+                  href={row.uat_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                  Otvoriť v UAT
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void record(change.title, "tested")}
+                className="rounded-lg bg-green-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-green-600 disabled:opacity-50"
+              >
+                Funguje
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setNoting(true)}
+                className="rounded-lg border border-red-600/40 px-4 py-1.5 text-xs font-semibold text-[var(--color-state-error-fg)] hover:bg-red-600/10 disabled:opacity-50"
+              >
+                Nefunguje
+              </button>
+            </div>
+            {noting && (
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1 text-xs text-[var(--color-text-secondary)]">
+                  Čo sa stalo
+                  <textarea
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={3}
+                    spellCheck
+                    lang="sk"
+                    data-no-draft="krátky zápis zo skúšky — odíde hneď so záznamom a s otázkou Poradcovi"
+                    className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || !note.trim()}
+                  onClick={() => void reportBroken()}
+                  className="self-start rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
+                >
+                  Zapísať a spýtať sa Poradcu
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div role="status" className="flex flex-col gap-2">
+            <h3 className="text-base font-bold text-[var(--color-text-primary)]">
+              Súhrn skúšky
+            </h3>
+            <p className="text-sm text-[var(--color-text-secondary)]">
+              Funguje: {works.length} · Nefunguje: {broken.length} · Spolu:{" "}
+              {changes.length}
+            </p>
+            {broken.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => onAccept(row)}
+                className="self-start rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+              >
+                Všetko funguje — Akceptovať
+              </button>
+            ) : (
+              <p className="text-sm text-[var(--color-state-warning-fg)]">
+                Nefunguje: {broken.map((c) => c.title).join(", ")}. Tikety z
+                rozhovoru s Poradcom sú v Plane tiketoch projektu — oprav ich
+                rýchlou opravou alebo v novej verzii a skúšku zopakuj.
+              </p>
+            )}
+          </div>
+        )}
+        <ErrorNote error={error} />
+      </div>
+
+      <div className="flex flex-col rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] lg:col-span-2">
+        <div className="border-b border-[var(--color-border-default)] px-4 py-3">
+          <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
+            Poradca pri skúške
+          </h3>
+          <p className="text-[11px] text-[var(--color-text-muted)]">
+            Pozná verziu, zákazníka a zmenu, ktorú skúšaš; číta Špecifikáciu a
+            údaje v UAT.
+          </p>
+        </div>
+        <div className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto px-4 py-3">
+          {(detail?.messages ?? []).map((m) =>
+            m.author === "poradca" ? (
+              <PoradcaAnswer key={m.id} message={m} scopeVersion={null} />
+            ) : (
+              <p
+                key={m.id}
+                className="self-end whitespace-pre-line rounded-lg bg-[var(--color-canvas)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
+              >
+                {m.content}
+              </p>
+            ),
+          )}
+          {!detail && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Keď niečo nefunguje alebo si nie si istý, napíš sem — aj so
+              snímkou obrazovky.
+            </p>
+          )}
+        </div>
+        <div className="border-t border-[var(--color-border-default)] p-3">
+          <PoradcaComposer
+            draftKey={`uat-talk:${slug}:${version}:${row.customer_id}`}
+            onAsk={async (question, files) => {
+              const context = change
+                ? `${testContext(version, row.customer_name, change)}\n\n`
+                : "";
+              await ask(
+                conversationId ? question : `${context}${question}`,
+                files,
+              );
+            }}
+            disabledReason={null}
+            limits={status}
+            incoming={null}
+            placeholder="Čo vidíš, čo si čakal…"
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The walkthrough for the customer the Manažér picks among those running a version on UAT. */
+export function UatWalkthroughSection({
+  slug,
+  rows,
+  onAccept,
+}: {
+  slug: string;
+  rows: DeployMatrixRow[];
+  onAccept: (row: DeployMatrixRow) => void;
+}) {
+  const onUat = rows.filter((r) => r.uat_version);
+  const [customerId, setCustomerId] = useState<string>(
+    onUat[0]?.customer_id ?? "",
+  );
+  const [open, setOpen] = useState(false);
+  const row = onUat.find((r) => r.customer_id === customerId) ?? onUat[0];
+  if (!row?.uat_version) return null;
+  return (
+    <section aria-label="Skúšať so Sprievodcom" className="mt-6">
+      <div className="flex flex-wrap items-end gap-3">
+        <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+          Skúška so Sprievodcom
+        </h2>
+        {onUat.length > 1 && (
+          <label className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+            Zákazník
+            <select
+              value={row.customer_id}
+              onChange={(e) => setCustomerId(e.target.value)}
+              className="rounded-md border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
+            >
+              {onUat.map((r) => (
+                <option key={r.customer_id} value={r.customer_id}>
+                  {r.customer_name} — {r.uat_version}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!open && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500"
+          >
+            Skúšať {row.uat_version} u {row.customer_name} so Sprievodcom
+          </button>
+        )}
+      </div>
+      {open && (
+        <UatWalkthrough
+          key={`${row.customer_id}:${row.uat_version}`}
+          slug={slug}
+          row={row}
+          version={row.uat_version}
+          onAccept={onAccept}
+        />
+      )}
+    </section>
+  );
+}

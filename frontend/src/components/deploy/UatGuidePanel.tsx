@@ -23,7 +23,7 @@ import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { uatTicket } from "@/lib/preparedTicket";
 import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
-import { combineProgress } from "@/lib/uatTesting";
+import { changesOf, combineProgress, type Change } from "@/lib/uatTesting";
 import { addressesOf, withAddresses } from "@/lib/uatAddresses";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 
@@ -34,13 +34,6 @@ interface Props {
   rows: DeployMatrixRow[];
 }
 
-interface Change {
-  title: string;
-  screen?: string | null;
-  data?: string | null;
-  steps: string[];
-  expected: string[];
-}
 
 /** DEV-247: the versions to try — for the version the customer runs on UAT, every one it has not accepted. */
 function versionsToTry(row: DeployMatrixRow | undefined, version: string): string[] {
@@ -53,12 +46,6 @@ function key(version: string, title: string): string {
   return `${version}\u0000${title}`;
 }
 
-/** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */
-function changesOf(guide: UatGuide | undefined): Change[] {
-  return guide?.source === "guide"
-    ? (guide.sections ?? []).map((s) => ({ ...s, steps: s.steps ?? [], expected: s.expected ?? [] }))
-    : (guide?.changes ?? []).map((c) => ({ title: c, steps: [], expected: [] }));
-}
 
 /** The customer whose UAT is being tried: the one that runs this version there, else the first. */
 function defaultCustomer(rows: DeployMatrixRow[], version: string): string {
@@ -66,7 +53,7 @@ function defaultCustomer(rows: DeployMatrixRow[], version: string): string {
 }
 
 /** DEV-340: a sentence of the guide with the customer's address in place of its placeholder, as a link. */
-function Linked({ text, addresses }: { text: string; addresses: Record<string, string> }) {
+export function Linked({ text, addresses }: { text: string; addresses: Record<string, string> }) {
   return (
     <>
       {withAddresses(text, addresses).map((part, i) =>

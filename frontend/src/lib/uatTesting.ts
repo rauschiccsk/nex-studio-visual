@@ -1,5 +1,5 @@
 // DEV-91 — what the UAT acceptance question says about the testing. Pure — tests in `test_uatTesting`.
-import type { UatProgress } from "@/types/deploy";
+import type { UatGuide, UatProgress } from "@/types/deploy";
 
 /** DEV-91 — what the acceptance question says about the testing: „Otestované N z M.“ and what is left. */
 export function acceptanceTesting(progress: UatProgress): string {
@@ -32,3 +32,40 @@ export function combineProgress(progresses: UatProgress[]): UatProgress {
     broken: progresses.flatMap((p) => (p.broken ?? []).map((i) => named(p, i))),
   };
 }
+
+/** One change of a version's test guide. */
+export interface Change {
+  title: string;
+  screen?: string | null;
+  data?: string | null;
+  steps: string[];
+  expected: string[];
+}
+
+/** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */
+export function changesOf(guide: UatGuide | undefined): Change[] {
+  return guide?.source === "guide"
+    ? (guide.sections ?? []).map((s) => ({ ...s, steps: s.steps ?? [], expected: s.expected ?? [] }))
+    : (guide?.changes ?? []).map((c) => ({ title: c, steps: [], expected: [] }));
+}
+
+/** What Poradca is told before the person's own words — the version, the customer and the change being tried. */
+export function testContext(
+  version: string,
+  customer: string,
+  change: Change,
+): string {
+  const steps = change.steps.map((step, i) => `${i + 1}. ${step}`).join("\n");
+  return [
+    `Skúšam v UAT verziu ${version} u zákazníka ${customer}. Zmena: „${change.title}“.`,
+    change.screen ? `Obrazovka: ${change.screen}.` : "",
+    change.data ? `Údaje: ${change.data}.` : "",
+    steps ? `Kroky:\n${steps}` : "",
+    change.expected.length ? `Očakávané: ${change.expected.join(" ")}` : "",
+    "Posúď zo Špecifikácie a z údajov v UAT, či je to chyba aplikácie, nejasný návod alebo očakávané správanie. " +
+      "Ak je to chyba, navrhni tiket projektu s krokmi, čo sa stalo a čo malo byť.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
