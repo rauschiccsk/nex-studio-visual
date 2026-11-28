@@ -925,7 +925,8 @@ async def pipeline_ws(
 
     await registry.connect(version_id, websocket, user.id)
     try:
-        await websocket.send_json({"type": "state_changed", "board": snapshot})
+        # DEV-544: with the run as far as it went — a screen that switched here sees what the agent did meanwhile.
+        await websocket.send_json(registry.snapshot_frame(version_id, snapshot))
         # Actions flow through POST. Inbound frames carry only the E6 presence annotation
         # (CR-NS-038) — handled silently; the loop still drains to detect disconnect, exactly as before.
         while True:

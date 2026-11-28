@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -26,6 +26,10 @@ from fastapi import WebSocket
 from backend.core.test_seam import for_tests
 
 logger = logging.getLogger(__name__)
+
+#: DEV-544 — how many lines of the current run the server keeps per build for a screen that connects: as many as the
+#: screen shows (``_MAX_ACTIVITY`` in ``frontend/src/hooks/usePipelineWs.ts``; a test keeps the two the same).
+ACTIVITY_REPLAY = 50
 
 
 @dataclass
@@ -46,6 +50,12 @@ class PipelineWsRegistry:
     def __init__(self) -> None:
         self._conns: dict[UUID, dict[WebSocket, _Conn]] = defaultdict(dict)
         self._lock = asyncio.Lock()
+        # DEV-544: the current run of each build as a screen watching all along has it — its activity lines and the
+        # last helper feed. The stream is ephemeral: a screen that connects later (the Manažér switched builds) got
+        # nothing of it and its first frame wiped the rest. Kept by :meth:`broadcast`, handed out by
+        # :meth:`snapshot_frame`.
+        self._activity: dict[UUID, deque[dict[str, Any]]] = {}
+        self._helpers: dict[UUID, dict[str, Any]] = {}
 
     async def connect(self, version_id: UUID, ws: WebSocket, user_id: UUID) -> None:
         async with self._lock:
@@ -70,8 +80,11 @@ class PipelineWsRegistry:
     async def broadcast(self, version_id: UUID, event: dict[str, Any]) -> None:
         """Send ``event`` (JSON) to every socket of ``version_id``.
 
-        Never raises — a failing socket is pruned, not propagated.
+        Never raises — a failing socket is pruned, not propagated. DEV-544: what the event does to the screens' live
+        activity it does to the kept run too — a line is added, a helper feed replaces the last, a state change ends
+        the run — whoever is watching or not.
         """
+        self._keep(version_id, event)
         async with self._lock:
             targets = list(self._conns.get(version_id, {}).keys())
         dead: list[WebSocket] = []
@@ -82,6 +95,27 @@ class PipelineWsRegistry:
                 dead.append(ws)
         for ws in dead:
             await self.disconnect(version_id, ws)
+
+    def _keep(self, version_id: UUID, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        if kind == "agent_activity":
+            line = {key: event.get(key) for key in ("stage", "actor", "kind", "line")}
+            self._activity.setdefault(version_id, deque(maxlen=ACTIVITY_REPLAY)).append(line)
+        elif kind == "helpers":
+            self._helpers[version_id] = {key: value for key, value in event.items() if key != "type"}
+        elif kind == "state_changed":
+            self._activity.pop(version_id, None)
+            self._helpers.pop(version_id, None)
+
+    def snapshot_frame(self, version_id: UUID, board: dict[str, Any]) -> dict[str, Any]:
+        """DEV-544 — the first frame of a screen that connects: the board, and the current run as far as it went (its
+        activity lines and the last helper feed) — what a screen watching all along would show."""
+        return {
+            "type": "state_changed",
+            "board": board,
+            "activity": list(self._activity.get(version_id, ())),
+            "helpers": self._helpers.get(version_id),
+        }
 
     # ── presence reads ──────────────────────────────────────────────────────────────────────────
     # Both reads are SYNC and lock-free BY DESIGN (CR-NS-038 review). Single-process asyncio: a sync

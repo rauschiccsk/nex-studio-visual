@@ -50,13 +50,10 @@ function isForbidden(err: unknown): boolean {
 // CR-V2-018: an empty helper feed (count 0) ⇒ the Helpers panel hides.
 const _EMPTY_HELPERS: HelpersFeed = { stage: "priprava", count: 0, line: "", helpers: [] };
 
-// Live-activity survives a route change (2026-06-30 fix). The agent_activity stream is ephemeral — the WS
-// never replays it on (re)connect — so when the Manažér leaves the build page (e.g. → Metriky) the page
-// unmounts, the hook's `activity` state is destroyed, and on return it remounts empty → the feed flashed
-// "Agent štartuje…" and the streamed lines were lost. This module-level, per-version cache lets a remount
-// restore the buffer; it is kept in lock-step with `activity` and cleared (→ []) whenever a state change
-// ends the run (so a settled run never shows stale activity).
-const _activityCache = new Map<string, ActivityLine[]>();
+// DEV-544: the live activity of the current run comes from the server with the first frame of every connection
+// (``state_changed`` + ``board`` carries ``activity`` and ``helpers``) — after a route change and after switching
+// builds alike, including what the agent did while this screen looked elsewhere. A browser-side cache (2026-06-30) only
+// helped a remount, and the first frame wiped it anyway; the server is now the one source.
 
 export interface UsePipelineWs {
   board: PipelineBoard | null;
@@ -92,9 +89,7 @@ export function usePipelineWs(versionId: string | null): UsePipelineWs {
   const [board, setBoard] = useState<PipelineBoard | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Restore the live-activity buffer on (re)mount so navigating away from Vývoj and back does not lose it
-  // (2026-06-30 fix). The initializer reads the per-version cache; a new run / settle clears it (sync effect).
-  const [activity, setActivity] = useState<ActivityLine[]>(() => (versionId ? (_activityCache.get(versionId) ?? []) : []));
+  const [activity, setActivity] = useState<ActivityLine[]>([]);
   const [helpers, setHelpers] = useState<HelpersFeed>(_EMPTY_HELPERS);
   const [writeRejected, setWriteRejected] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
@@ -138,6 +133,10 @@ export function usePipelineWs(versionId: string | null): UsePipelineWs {
     }
     setAccessDenied(false);
     setVersionGone(false);
+    // DEV-544: another build (or a new sign-in) — nothing of the previous run stays on screen; the connection's first
+    // frame brings this build's own.
+    setActivity([]);
+    setHelpers(_EMPTY_HELPERS);
 
     if (!versionId || !token) {
       setBoard(null);
@@ -226,8 +225,10 @@ export function usePipelineWs(versionId: string | null): UsePipelineWs {
         }
         if (frame.type === "state_changed" && "board" in frame) {
           setBoard(frame.board);
-          setActivity([]); // activity belongs to one run; a state change ends/starts it
-          setHelpers(_EMPTY_HELPERS); // helpers belong to one turn; a settled state ends them
+          // DEV-544: the first frame of a connection carries the current run as far as it went; a board without it
+          // (an older server) is a run that starts empty.
+          setActivity((frame.activity ?? []).slice(-_MAX_ACTIVITY));
+          setHelpers(frame.helpers ?? _EMPTY_HELPERS);
         } else if (frame.type === "state_changed" && "state" in frame) {
           setBoard((prev) =>
             prev ? { ...prev, state: frame.state } : { state: frame.state, recent_messages: [] },
@@ -364,13 +365,6 @@ export function usePipelineWs(versionId: string | null): UsePipelineWs {
       }
     }
   }, [isAway]);
-
-  // Keep the per-version activity cache in lock-step with `activity` (2026-06-30 fix) — so a remount after a
-  // route change restores the buffer (see _activityCache). A state change that resets `activity` to [] also
-  // clears the cache here, so a settled run never restores stale activity.
-  useEffect(() => {
-    if (versionId) _activityCache.set(versionId, activity);
-  }, [versionId, activity]);
 
   const replaceBoard = useCallback((b: PipelineBoard) => setBoard(b), []);
   const clearWriteRejected = useCallback(() => setWriteRejected(null), []);

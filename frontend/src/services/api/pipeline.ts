@@ -386,7 +386,8 @@ export interface HelpersFeed {
 
 // WS frame shapes pushed by the backend (backend/api/routes/pipeline.py + services/pipeline_runner.py).
 export type PipelineWsFrame =
-  | { type: "state_changed"; board: PipelineBoard } // initial snapshot on connect
+  // initial snapshot on connect — DEV-544: with the current run as far as it went (activity lines, last helper feed)
+  | { type: "state_changed"; board: PipelineBoard; activity?: ActivityLine[]; helpers?: HelpersFeed | null }
   | { type: "state_changed"; state: PipelineState } // delta after an action
   | { type: "message_added"; message: PipelineMessage }
   | ({ type: "agent_activity" } & ActivityLine) // live stream while agent_working
