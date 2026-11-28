@@ -81,6 +81,7 @@ export default function OpenVersionsStrip() {
   return (
     <nav
       aria-label="Rozpracované verzie"
+      data-scroll-x
       className="sticky top-0 z-20 flex items-center gap-2 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-2"
     >
       <span className="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
