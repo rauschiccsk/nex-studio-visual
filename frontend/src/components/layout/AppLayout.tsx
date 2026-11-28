@@ -5,6 +5,7 @@ import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import AccountBand from "./AccountBand";
 import OpenVersionsStrip from "./OpenVersionsStrip";
+import GuideBar from "@/components/journey/GuideBar";
 import PageErrorBoundary from "@/components/layout/PageErrorBoundary";
 import { PersistentTerminalsLayer } from "@/components/PersistentTerminalsLayer";
 import { useAuthStore } from "@/store/authStore";
@@ -22,6 +23,8 @@ export default function AppLayout() {
     <AppShell sidebar={<Sidebar />} header={<Topbar />}>
       {/* DEV-537: every open version above every screen — one click switches this window to that build. */}
       <OpenVersionsStrip />
+      {/* DEV-538: the journey this window follows — the whole way, what to do now, „Pokračovať“. */}
+      <GuideBar />
       {/* DEV-192: a page that crashes says so here — the menu and the top bar stay. */}
       <PageErrorBoundary>
         <Outlet />

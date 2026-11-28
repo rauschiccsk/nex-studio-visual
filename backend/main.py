@@ -26,6 +26,7 @@ from backend.api.routes.deploy import router as deploy_router
 from backend.api.routes.external_cost import router as external_cost_router
 from backend.api.routes.health import health_check as _health_check_handler
 from backend.api.routes.installations import router as installations_router
+from backend.api.routes.journeys import router as journeys_router
 from backend.api.routes.knowledge import router as knowledge_router
 from backend.api.routes.metrics import router as metrics_router
 from backend.api.routes.ns_code import router as ns_code_router
@@ -475,6 +476,7 @@ app.include_router(projects_router, prefix="/api/v1/projects")
 app.include_router(project_surfaces_router, prefix="/api/v1")
 app.include_router(project_guide_router, prefix="/api/v1")
 app.include_router(project_adoption_router, prefix="/api/v1")
+app.include_router(journeys_router, prefix="/api/v1")
 app.include_router(knowledge_router, prefix="/api/v1/knowledge")
 app.include_router(project_specs_router, prefix="/api/v1/project-specs")
 app.include_router(rag_router, prefix="/api/v1/rag")

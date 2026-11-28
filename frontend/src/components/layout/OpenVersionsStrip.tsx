@@ -6,11 +6,14 @@
  * Chcel by som aby prepínanie medzi vetvami bolo jednoduché prehľadné a intuitívne.“
  */
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
 import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
+import { listJourneysApi, type Journey } from "@/services/api/journeys";
 import { getStandingApi, type OpenVersionStanding, type ProjectStanding } from "@/services/api/standing";
 import { useActiveContextStore } from "@/store/activeContextStore";
+import { useJourneyStore } from "@/store/journeyStore";
 
 /** How often the strip asks where the builds stand — and at once when the window comes back to the front. */
 export const STRIP_POLL_MS = 15000;
@@ -32,8 +35,14 @@ interface Chip {
 
 export default function OpenVersionsStrip() {
   const [chips, setChips] = useState<Chip[]>([]);
+  // DEV-538: Sprievodca's journeys that are no version yet (an idea, a change before its new version).
+  const [journeys, setJourneys] = useState<Journey[]>([]);
   const selectedVersion = useActiveContextStore((s) => s.selectedVersion);
+  const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
+  const activeJourney = useJourneyStore((s) => s.activeId);
+  const follow = useJourneyStore((s) => s.follow);
   const openVersion = useOpenVersionCockpit();
+  const navigate = useNavigate();
 
   const read = useCallback(() => {
     getStandingApi()
@@ -41,7 +50,20 @@ export default function OpenVersionsStrip() {
         setChips(standing.projects.flatMap((project) => project.open_versions.map((version) => ({ project, version })))),
       )
       .catch(() => undefined);
+    listJourneysApi()
+      .then(setJourneys)
+      .catch(() => undefined);
   }, []);
+
+  const openJourney = (journey: Journey) => {
+    follow(journey);
+    const target = journey.target;
+    if (!target) return;
+    if (target.project_slug && target.project_name) setSelectedProject({ slug: target.project_slug, name: target.project_name });
+    navigate(target.path);
+  };
+  const ofVersion = (versionId: string) => journeys.find((journey) => journey.version_id === versionId);
+  const early = journeys.filter((journey) => !journey.version_id);
 
   useEffect(() => {
     read();
@@ -53,7 +75,7 @@ export default function OpenVersionsStrip() {
     };
   }, [read]);
 
-  if (chips.length === 0) return null;
+  if (chips.length === 0 && early.length === 0) return null;
   const waiting = chips.filter((chip) => WAITS_ON_PERSON.has(chip.version.status)).length;
 
   return (
@@ -72,7 +94,11 @@ export default function OpenVersionsStrip() {
             key={version.version_id}
             type="button"
             aria-current={active ? "true" : undefined}
-            onClick={() => void openVersion(version.version_id, { slug: project.slug, name: project.name })}
+            onClick={() => {
+              const journey = ofVersion(version.version_id);
+              if (journey) follow(journey);
+              void openVersion(version.version_id, { slug: project.slug, name: project.name });
+            }}
             className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-left ${
               active
                 ? "border-primary-600 bg-primary-600/10"
@@ -91,6 +117,27 @@ export default function OpenVersionsStrip() {
           </button>
         );
       })}
+      {early.map((journey) => (
+        <button
+          key={journey.id}
+          type="button"
+          aria-current={activeJourney === journey.id ? "true" : undefined}
+          onClick={() => openJourney(journey)}
+          className={`flex shrink-0 items-center gap-2 rounded-lg border border-dashed px-3 py-1.5 text-left ${
+            activeJourney === journey.id
+              ? "border-primary-600 bg-primary-600/10"
+              : "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]"
+          }`}
+        >
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+          <span className="flex flex-col leading-tight">
+            <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">{journey.title}</span>
+            <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
+              {journey.steps.find((step) => step.state === "current")?.label ?? ""} · rozpracovaný
+            </span>
+          </span>
+        </button>
+      ))}
       <span className="flex-1" />
       {waiting > 0 && (
         <span

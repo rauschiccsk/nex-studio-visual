@@ -23,6 +23,7 @@ import {
 import { postPipelineActionApi } from "@/services/api/pipeline";
 import { actionLabel } from "@/components/controlCenter/actionLabel";
 import { useActiveContextStore } from "@/store/activeContextStore";
+import { versionFoundedOnJourney } from "@/store/journeyStore";
 import BriefConflictPanel from "@/components/version/BriefConflictPanel";
 import { RESTORED_DRAFT_LABEL, draftKey, useDraft } from "@/hooks/useDraft";
 import { appendBrief, briefClashOf } from "@/components/version/briefClash";
@@ -374,6 +375,8 @@ export default function NewVersionPage() {
         });
       }
       setCreatedVersion(v);
+      // DEV-538: a version founded on a change Sprievodca leads — the idea's ticket goes into it.
+      if (!createdVersion && project) void versionFoundedOnJourney(v.id, project.slug);
       // Persist the brief to the spec tree the Príprava phase reads — ONLY when non-empty. A blank Zadanie
       // writes NO customer-requirements.md (STEP 2): the directive's "read it IF EXISTS" stays a clean
       // present/absent test, never present-but-empty.

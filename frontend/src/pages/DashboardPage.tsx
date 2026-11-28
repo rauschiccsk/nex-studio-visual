@@ -6,6 +6,7 @@ import ErrorNote from "@/components/common/ErrorNote";
 import { InstallButton } from "@/pwa/InstallButton";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import WhereWeStand from "@/components/dashboard/WhereWeStand";
+import JourneyStart from "@/components/journey/JourneyStart";
 
 const SLUG_COLORS = [
   "bg-primary-600/20 border-primary-600/30 text-primary-700 dark:text-primary-400",
@@ -90,6 +91,8 @@ export default function DashboardPage() {
       <div className="mb-6 flex justify-end">
         <InstallButton appName="NEX Studio Visual" />
       </div>
+      {/* DEV-538: the two journeys of Sprievodca — a new application, a change of one. */}
+      <JourneyStart projects={projects} />
       {/* DEV-150: where every project's development stands and how to carry on — before the list of projects. */}
       <WhereWeStand />
       {/* My Projects */}

@@ -42,6 +42,7 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { isAdminAccount } from "@/services/permissions";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useAuthStore } from "@/store/authStore";
+import { ideaStartedOnJourney } from "@/store/journeyStore";
 import type { Idea, IdeaDetail, PoradcaStatus } from "@/types/poradca";
 import { formatDate } from "@/utils/format";
 import { latestProposalId } from "@/lib/poradcaHandoff";
@@ -476,6 +477,8 @@ export default function IdeasPage() {
               const created = title
                 ? await createIdeaApi(question, uploads, title)
                 : await createIdeaApi(question, uploads);
+              // DEV-538: an idea started on a journey of Sprievodca belongs to it — its outcome moves the journey on.
+              void ideaStartedOnJourney(created.id);
               navigate(`/napady/${created.id}`);
             }
             void refreshList();

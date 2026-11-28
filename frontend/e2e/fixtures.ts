@@ -1069,6 +1069,8 @@ export function registerFixtures(): void {
     version: null,
     detail: "certifikát nie je platný",
   });
+  // DEV-538 — Sprievodca's journeys the strip shows besides the open versions: none under way here.
+  answer("get", "/api/v1/journeys", []);
   // DEV-150 — „Kde stojíme“ on the Prehľad: one project waiting on the Manažér with a long name, one at work, one still.
   answer("get", "/api/v1/standing", {
     projects: [

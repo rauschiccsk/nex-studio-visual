@@ -13,6 +13,7 @@ from backend.db.models.external_cost import ExternalCost
 from backend.db.models.foundation import User, UserAgentSettings, UserSession
 from backend.db.models.idea import Idea
 from backend.db.models.idea_assignments import IdeaAssignment
+from backend.db.models.journeys import Journey
 from backend.db.models.maintenance_run import MaintenanceRun
 from backend.db.models.model_price import ModelPrice
 from backend.db.models.orchestrator import OrchestratorSession
@@ -40,6 +41,7 @@ __all__ = [
     "MaintenanceRun",
     "Idea",
     "IdeaAssignment",
+    "Journey",
     "Base",
     "UUIDMixin",
     "TimestampMixin",

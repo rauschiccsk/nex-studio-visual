@@ -5,7 +5,9 @@
  * robiť vývoj paralelne. Chcel by som aby prepínanie medzi vetvami bolo jednoduché prehľadné a intuitívne.“
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { ReactElement } from "react";
 import "@testing-library/jest-dom/vitest";
 
 const { getStanding, openVersion, listSessions } = vi.hoisted(() => ({
@@ -14,6 +16,7 @@ const { getStanding, openVersion, listSessions } = vi.hoisted(() => ({
   listSessions: vi.fn(),
 }));
 vi.mock("@/services/api/standing", () => ({ getStandingApi: getStanding }));
+vi.mock("@/services/api/journeys", () => ({ listJourneysApi: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/hooks/useOpenVersionCockpit", () => ({ useOpenVersionCockpit: () => openVersion }));
 vi.mock("@/services/api/agentTerminal", () => ({
   listAgentTerminalSessionsApi: listSessions,
@@ -24,6 +27,11 @@ vi.mock("@/services/api/agentTerminal", () => ({
 import OpenVersionsStrip from "@/components/layout/OpenVersionsStrip";
 import { activeContextKey, storedPin, useActiveContextStore } from "@/store/activeContextStore";
 import { useAgentTerminalStore } from "@/store/agentTerminalStore";
+
+/** The strip lives in the app's router (it opens a journey's screen). */
+function render(ui: ReactElement) {
+  return rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
+}
 
 function version(id: string, number: string, stage: string, status: string) {
   return { version_id: id, version_number: number, stage, status, tasks_done: 0, tasks_total: 0, fast_fix: false };
