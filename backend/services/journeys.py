@@ -27,6 +27,7 @@ from backend.db.models.journeys import KIND_CHANGE_APP, KIND_NEW_APP, KINDS, Jou
 from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
+from backend.services import action_labels
 
 NEW_APP_STEPS: tuple[tuple[str, str], ...] = (
     ("napad", "Nápad"),
@@ -173,7 +174,7 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     if facts.version_status == "planned":
         return (
             "priprava",
-            "Klikni „Spustiť tvorbu špecifikácie“ — Staviteľ začne Prípravu.",
+            action_labels.name_buttons(f"Klikni {action_labels.press('start')} — Staviteľ začne Prípravu.", {}),
             WAITS_MANAZER,
             _pinned(facts, f"/projects/{facts.project_slug}/versions/{facts.version_id}"),
         )
