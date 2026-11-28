@@ -351,8 +351,8 @@ export default function UatWalkthrough({
           )}
           {!detail && (
             <p className="text-xs text-[var(--color-text-muted)]">
-              Keď niečo nefunguje alebo si nie si istý, napíš sem — aj so
-              snímkou obrazovky.
+              Keď niečo nefunguje alebo váhaš, napíš sem — aj so snímkou
+              obrazovky.
             </p>
           )}
         </div>
