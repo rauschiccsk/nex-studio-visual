@@ -12,6 +12,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Lightbulb } from "lucide-react";
 
 import ErrorNote from "@/components/common/ErrorNote";
+import IdeaMove from "@/components/poradca/IdeaMove";
 import IdeaOutcomeActions from "@/components/poradca/IdeaOutcomeActions";
 import IdeaProjectTicket from "@/components/poradca/IdeaProjectTicket";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
@@ -38,8 +39,10 @@ import {
   renamePoradcaConversationApi,
 } from "@/services/api/poradca";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
+import { isAdminAccount } from "@/services/permissions";
 import { useActiveContextStore } from "@/store/activeContextStore";
-import type { Idea, PoradcaStatus } from "@/types/poradca";
+import { useAuthStore } from "@/store/authStore";
+import type { Idea, IdeaDetail, PoradcaStatus } from "@/types/poradca";
 import { formatDate } from "@/utils/format";
 import { latestProposalId } from "@/lib/poradcaHandoff";
 
@@ -74,7 +77,8 @@ export default function IdeasPage() {
   }, [ideaId, location.state]);
   const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
   const [ideas, setIdeas] = useState<Idea[]>([]);
-  const [current, setCurrent] = useState<Idea | null>(null);
+  const [current, setCurrent] = useState<IdeaDetail | null>(null);
+  const user = useAuthStore((s) => s.user);
   const [status, setStatus] = useState<PoradcaStatus | null>(null);
   const [loadError, setLoadError] = useState<HumanError | null>(null);
   // On a phone the list and the talk take turns, as in Poradca; from md up they stand side by side.
@@ -299,6 +303,16 @@ export default function IdeasPage() {
                 {ideaStateLabel(current)} · {current.author_name}
               </p>
             </div>
+            {/* DEV-542: the admin account moves the idea to another account; everyone sees how it moved. */}
+            <IdeaMove
+              ideaId={current.id}
+              moves={current.moves ?? []}
+              canMove={isAdminAccount(user)}
+              onMoved={() => {
+                void refreshList();
+                void refreshCurrent();
+              }}
+            />
           </header>
         )}
         {current && concluded && (

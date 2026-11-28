@@ -1738,6 +1738,7 @@ export function registerFixtures(): void {
   answer("get", "/api/v1/poradca/ideas/{idea_id}", {
     ...IDEA,
     conversation: { ...PORADCA_CONVERSATION, messages: PORADCA_MESSAGES },
+    moves: [],
   });
   answer("get", "/api/v1/poradca/messages/{message_id}/plane-ticket", {
     kind: "nsv",

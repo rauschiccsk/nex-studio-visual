@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from backend.core import authz
 from backend.db.models.foundation import User
 from backend.db.models.idea import OUTCOME_ADDED, OUTCOME_FOUNDED, Idea
+from backend.db.models.idea_assignments import IdeaAssignment
 from backend.db.models.poradca import AUTHOR_PORADCA, DONE, PoradcaConversation, PoradcaMessage
 from backend.db.models.projects import Project
 from backend.services import metrics, plane_responsible, plane_tickets
@@ -404,3 +405,43 @@ async def throw_away(db: Session, idea: Idea, conversation: PoradcaConversation)
     if idea.outcome is None:
         await runner.delete_conversation(db, conversation)
     idea.deleted_at = datetime.now(timezone.utc)
+
+
+# ── DEV-542 — the admin account moves an idea to another account ──────────────────────────────────────────────────────
+
+MOVE_ONLY_ADMIN = "Nápad presúva len účet admin."
+MOVE_SAME = "Nápad už patrí tomuto kontu."
+MOVE_NO_ACCOUNT = "Konto, na ktoré sa má nápad presunúť, neexistuje alebo je vypnuté."
+
+
+class MoveRefused(Exception):
+    """Why the idea cannot be moved — the Slovak sentence the person reads."""
+
+
+def move(db: Session, idea: Idea, conversation: PoradcaConversation, *, to_user_id: UUID, by: User) -> IdeaAssignment:
+    """Move *idea* and its talk with Poradca to the account *to_user_id* and keep the move. The idea keeps its state and
+    outcome. 28.11.2026 the Director's ideas were scattered among the accounts he ran builds under: „nápady tiež sú
+    porozhadzované medzi užívateľmi a nápady sa nedajú presúvať“."""
+    if not authz.is_admin(by):
+        raise MoveRefused(MOVE_ONLY_ADMIN)
+    target = db.get(User, to_user_id)
+    if target is None or not target.is_active:
+        raise MoveRefused(MOVE_NO_ACCOUNT)
+    idea = _locked(db, idea)
+    if idea.author_id == target.id:
+        raise MoveRefused(MOVE_SAME)
+    move = IdeaAssignment(idea_id=idea.id, from_user_id=idea.author_id, to_user_id=target.id, assigned_by=by.id)
+    idea.author_id = target.id
+    conversation.author_id = target.id
+    db.add(move)
+    db.flush()
+    return move
+
+
+def moves(db: Session, idea: Idea) -> list[IdeaAssignment]:
+    """The idea's moves, the oldest first."""
+    return list(
+        db.execute(
+            select(IdeaAssignment).where(IdeaAssignment.idea_id == idea.id).order_by(IdeaAssignment.created_at)
+        ).scalars()
+    )

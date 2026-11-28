@@ -73,6 +73,7 @@ def test_expected_domain_tables_present() -> None:
         "poradca_conversations",
         "poradca_messages",
         "ideas",  # DEV-318 Návrhy
+        "idea_assignments",  # DEV-542 presun nápadu
     }
     present = set(Base.metadata.tables.keys())
     missing = expected_tables - present

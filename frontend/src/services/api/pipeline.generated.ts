@@ -1466,6 +1466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/poradca/ideas/{idea_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Idea
+         * @description DEV-542 — the admin account moves the idea, with its talk with Poradca, to another account; the move is kept.
+         */
+        post: operations["move_idea_api_v1_poradca_ideas__idea_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/poradca/ideas/{idea_id}/ticket": {
         parameters: {
             query?: never;
@@ -6069,6 +6089,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Moves
+             * @default []
+             */
+            moves: components["schemas"]["IdeaMoveRead"][];
             /** Outcome Project Name */
             outcome_project_name?: string | null;
             /** Outcome Project Slug */
@@ -6112,6 +6137,34 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+        };
+        /**
+         * IdeaMoveCreate
+         * @description DEV-542 — move the idea to this account (the admin account only).
+         */
+        IdeaMoveCreate: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * IdeaMoveRead
+         * @description DEV-542 — one move of the idea to another account.
+         */
+        IdeaMoveRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By Name */
+            by_name?: string | null;
+            /** From Name */
+            from_name?: string | null;
+            /** To Name */
+            to_name?: string | null;
         };
         /** IdeaOutcome */
         IdeaOutcome: {
@@ -12282,6 +12335,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdeaOutcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_idea_api_v1_poradca_ideas__idea_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdeaMoveCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaDetail"];
                 };
             };
             /** @description Validation Error */

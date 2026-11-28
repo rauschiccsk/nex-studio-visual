@@ -395,8 +395,25 @@ class IdeaRead(BaseModel):
     updated_at: datetime
 
 
+class IdeaMoveRead(BaseModel):
+    """DEV-542 — one move of the idea to another account."""
+
+    from_name: Optional[str] = None
+    to_name: Optional[str] = None
+    by_name: Optional[str] = None
+    at: datetime
+
+
+class IdeaMoveCreate(BaseModel):
+    """DEV-542 — move the idea to this account (the admin account only)."""
+
+    user_id: UUID
+
+
 class IdeaDetail(IdeaRead):
     conversation: PoradcaConversationDetail
+    #: DEV-542 — how the idea moved between accounts, the oldest first.
+    moves: list[IdeaMoveRead] = []
 
 
 class IdeaFoundedCreate(BaseModel):

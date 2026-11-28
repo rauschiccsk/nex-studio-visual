@@ -58,6 +58,8 @@ from backend.schemas.poradca import (
     IdeaCreate,
     IdeaDetail,
     IdeaFoundedCreate,
+    IdeaMoveCreate,
+    IdeaMoveRead,
     IdeaOutcome,
     IdeaProjectBriefRead,
     IdeaRead,
@@ -86,6 +88,7 @@ from backend.schemas.poradca import (
 )
 from backend.services import claude_agent, metrics, plane_tickets, project_files, reference_docs
 from backend.services import version as version_service
+from backend.services.people import person_name
 from backend.services.plane_gateway import PlaneError
 from backend.services.poradca import (
     agent_tickets,
@@ -343,12 +346,49 @@ async def create_idea(
     return IdeaDetail(**_idea_read(db, idea, conversation).model_dump(), conversation=_detail(db, conversation))
 
 
+def _idea_moves(db: Session, idea) -> list[IdeaMoveRead]:
+    return [
+        IdeaMoveRead(
+            from_name=person_name(db.get(User, move.from_user_id)),
+            to_name=person_name(db.get(User, move.to_user_id)),
+            by_name=person_name(db.get(User, move.assigned_by)),
+            at=move.created_at,
+        )
+        for move in ideas.moves(db, idea)
+    ]
+
+
 @router.get("/ideas/{idea_id}", response_model=IdeaDetail)
 def get_idea(
     idea_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> IdeaDetail:
     idea, conversation = _idea_for(db, current_user, idea_id)
-    return IdeaDetail(**_idea_read(db, idea, conversation).model_dump(), conversation=_detail(db, conversation))
+    return IdeaDetail(
+        **_idea_read(db, idea, conversation).model_dump(),
+        conversation=_detail(db, conversation),
+        moves=_idea_moves(db, idea),
+    )
+
+
+@router.post("/ideas/{idea_id}/move", response_model=IdeaDetail)
+def move_idea(
+    idea_id: uuid.UUID,
+    payload: IdeaMoveCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> IdeaDetail:
+    """DEV-542 — the admin account moves the idea, with its talk with Poradca, to another account; the move is kept."""
+    idea, conversation = _idea_for(db, current_user, idea_id)
+    try:
+        ideas.move(db, idea, conversation, to_user_id=payload.user_id, by=current_user)
+    except ideas.MoveRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    db.commit()
+    return IdeaDetail(
+        **_idea_read(db, idea, conversation).model_dump(),
+        conversation=_detail(db, conversation),
+        moves=_idea_moves(db, idea),
+    )
 
 
 @router.post("/ideas/{idea_id}/founded", response_model=IdeaOutcome)
