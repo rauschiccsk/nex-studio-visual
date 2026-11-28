@@ -63,6 +63,8 @@ export const ROLE_LABELS: Record<PipelineParticipant, string> = {
   system: "Systém",
   // ICCINT-12: our technical team, answering an agent's framework_issue escalation.
   dedo: "Dedo",
+  // DEV-540: Poradca in the agreement with the Staviteľ.
+  poradca: "Poradca",
 };
 
 // NOTE (CR-V2-021): the v1 Coordinator message-badge labels (SYNTHESIS_LABEL / RAW_REPORT_LABEL /

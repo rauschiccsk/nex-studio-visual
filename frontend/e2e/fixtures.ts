@@ -89,7 +89,8 @@ export const VERSION: S["VersionRead"] = {
   status: "active",
   fast_fix: false,
   cancellable: false,
-  cancel_refusal: "Verzia 1.8.0 sa už začala stavať — zrušiť sa dá len verzia, ktorá ešte nič neurobila.",
+  cancel_refusal:
+    "Verzia 1.8.0 sa už začala stavať — zrušiť sa dá len verzia, ktorá ešte nič neurobila.",
   epic_count: 6,
   epics_done: 4,
   target_date: "2026-10-20",
@@ -996,7 +997,8 @@ export function registerFixtures(): void {
         {
           customer_id: "11111111-1111-4111-8111-111111111111",
           project_slug: PROJECT.slug,
-          project_name: "NEX Inbox pre MÁGERSTAV s dlhým menom, ktoré sa musí zalomiť",
+          project_name:
+            "NEX Inbox pre MÁGERSTAV s dlhým menom, ktoré sa musí zalomiť",
           uat: {
             version: "1.10.3",
             deployed_at: T1,
@@ -1268,50 +1270,28 @@ export function registerFixtures(): void {
       "# Zadanie NEX Inbox 1.8.0\n\nFaktúry sa doručujú do zdieľaného priečinka NEX Genesis na pozadí. Pri výpadku spojenia faktúra čaká a obsluha dostane jeden e-mail.\n",
   });
   answer("get", "/api/v1/pipeline/{version_id}", PIPELINE);
-  // DEV-483/DEV-486: the summary of the fast path with Poradca over the build's own consultation — Poradca left the
-  // first card out, so it opens inside the summary; on the second he proposes otherwise, with an instruction for the
-  // Staviteľ, and it waits for the first. The layout check measures all of it.
-  answer("get", "/api/v1/pipeline/{version_id}/batch-review", {
-    status: "done",
-    failure: null,
+  // DEV-540: the agreement of the Staviteľ and Poradca over the build's own consultation — Poradca decided the first
+  // card, the second is the Manažér's (money), with Poradca's proposal beside the Staviteľ's. The layout check measures
+  // the bar and the card.
+  answer("get", "/api/v1/pipeline/{version_id}/agreement", {
+    kind: "cards",
+    round: 1,
+    rounds: 5,
+    outcome: "manazer",
+    reason:
+      "Karty, ktoré rozhoduje Manažér: karta 2 (týka sa peňazí zákazníka). Ostatné rozhodol Poradca v dohode so Staviteľom.",
     conversation_id: null,
-    counts: { agree: 0, disagree: 1, missing: 1, decided: 0 },
-    // DEV-487: the review's corrections the Staviteľ works in without a card — listed beside the cards.
-    applied: [
-      "Doplniť skúšku, že doručovanie pri výpadku nikdy nepošle tú istú faktúru dvakrát.",
-      "Zladiť názov nastavenia stropu pokusov medzi Špecifikáciou a Návrhom.",
-    ],
-    rows: [
-      {
-        key: "opakovanie",
-        number: 1,
-        question: CONSULTATION.consultation.decisions[0]!.question,
-        builder_label: "Skúšať 24 hodín, potom manuálny rad",
-        builder_option_id: "a",
-        poradca_label: null,
-        poradca_why: null,
-        poradca_instruction: null,
-        state: "missing",
-        option_id: null,
-        free_text: null,
-        decided_label: null,
-        related: [],
-      },
+    proposals: [
       {
         key: "oznamenie",
         number: 2,
-        question: CONSULTATION.consultation.decisions[1]!.question,
-        builder_label: "Obsluhe aj správcovi systému",
-        builder_option_id: "a",
-        poradca_label: "Len správcovi systému",
-        poradca_why: "Obsluha faktúru vidí v rade; e-mail by jej pri každom výpadku pridal prácu, ktorú nevyrieši.",
-        poradca_instruction:
+        label: "Len správcovi systému",
+        why: "Obsluha faktúru vidí v rade; e-mail by jej pri každom výpadku pridal prácu, ktorú nevyrieši.",
+        instruction:
           "V e-maile správcovi uveď, koľko faktúr čaká a od kedy spojenie nejde — bez toho nevie posúdiť, či ide o krátky výpadok.",
-        state: "disagree",
         option_id: "b",
         free_text: null,
-        decided_label: null,
-        related: [1],
+        manazer: "Týka sa peňazí zákazníka.",
       },
     ],
   });
@@ -1349,7 +1329,13 @@ export function registerFixtures(): void {
     project_id: PROJECT.id,
     project_name: PROJECT.name,
     module: PROJECT.name,
-    open_versions: [{ id: VERSION.id, version_number: VERSION.version_number, fast_fix: false }],
+    open_versions: [
+      {
+        id: VERSION.id,
+        version_number: VERSION.version_number,
+        fast_fix: false,
+      },
+    ],
     tickets: [
       {
         issue_id: "i130",
@@ -1799,17 +1785,39 @@ export function registerFixtures(): void {
     chosen: "Mária Manažérová",
     by_name: null,
   };
-  // DEV-483: the fast path with Poradca per account — on for the admin, off for the colleague who learns.
-  answer("get", "/api/v1/users/batch-review", [
-    { id: USER.id, username: USER.username, name: "Mária Manažérová", on: true },
-    { id: COLLEAGUE.id, username: COLLEAGUE.username, name: "Tibor Technický", on: false },
+  // DEV-540: the agreement of the Staviteľ and Poradca per account — on for the admin, off for the colleague who learns.
+  answer("get", "/api/v1/users/agreement", [
+    {
+      id: USER.id,
+      username: USER.username,
+      name: "Mária Manažérová",
+      on: true,
+    },
+    {
+      id: COLLEAGUE.id,
+      username: COLLEAGUE.username,
+      name: "Tibor Technický",
+      on: false,
+    },
   ]);
   answer("get", "/api/v1/users/plane-responsible", {
     people: PLANE_PEOPLE,
     accounts: [
       PLANE_ACCOUNT,
-      { id: USER.id, username: USER.username, name: "Mária Manažérová", chosen: null, by_name: "Mária Manažérová" },
-      { id: COLLEAGUE.id, username: COLLEAGUE.username, name: "Tibor Technický", chosen: null, by_name: null },
+      {
+        id: USER.id,
+        username: USER.username,
+        name: "Mária Manažérová",
+        chosen: null,
+        by_name: "Mária Manažérová",
+      },
+      {
+        id: COLLEAGUE.id,
+        username: COLLEAGUE.username,
+        name: "Tibor Technický",
+        chosen: null,
+        by_name: null,
+      },
     ],
   });
   answer("put", "/api/v1/users/{user_id}/plane-responsible", PLANE_ACCOUNT);

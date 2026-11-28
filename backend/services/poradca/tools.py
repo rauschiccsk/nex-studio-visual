@@ -143,16 +143,15 @@ def _cards_lines(db: Session, version_id: UUID) -> list[str]:
     head = "Karty rozhodnutí (konzultácia" + (
         f", kolo {rnd} z {rmax}" if rnd and rmax else f", kolo {rnd}" if rnd else ""
     )
-    from backend.services import batch_review
+    from backend.services import agreement
 
-    # DEV-486: with the summary of the fast path no card is „on turn“ — the Manažér decides any open card there, and
-    # the instruction belongs to the card he asks about.
+    # DEV-540: cards the agreement handed to Poradca are assessed all at once — no card is „on turn“.
     if current is None:
         head += ") — všetky sú rozhodnuté:"
-    elif batch_review.reviewed(db, version_id, seq):
+    elif agreement.handled(db, version_id, seq):
         head += (
-            ") — Manažér ich rozhoduje v súhrne s Poradcom: rozhodnúť sa dá ktorákoľvek nerozhodnutá karta a pokyn"
-            " patrí ku karte, na ktorú sa pýta:"
+            ") — posudzuješ ich v dohode so Staviteľom všetky naraz; kartu, ktorú smie rozhodnúť iba Manažér, mu"
+            " nechaj (riadok manažér:):"
         )
     else:
         head += f") — na rade je karta {current + 1} z {len(decisions)}:"

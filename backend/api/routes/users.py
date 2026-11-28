@@ -33,7 +33,7 @@ from backend.core.errors import http_error
 from backend.core.security import get_current_user, require_ri_role
 from backend.db.models.foundation import User
 from backend.db.session import get_db
-from backend.schemas.batch_review import BatchReviewAccount, BatchReviewSet
+from backend.schemas.agreement import AgreementAccount, AgreementSet
 from backend.schemas.pagination import PaginatedResponse
 from backend.schemas.user import (
     ChangePasswordRequest,
@@ -110,40 +110,41 @@ def _plane_account(user: User, people: list[str]) -> PlaneResponsibleAccount:
     )
 
 
-def _batch_account(user: User) -> BatchReviewAccount:
-    return BatchReviewAccount(
+def _agreement_account(user: User) -> AgreementAccount:
+    return AgreementAccount(
         id=user.id,
         username=user.username,
         name=" ".join(part for part in (user.first_name, user.last_name) if part) or None,
-        on=bool(user.batch_review),
+        on=bool(user.agreement),
     )
 
 
-@router.get("/batch-review", response_model=list[BatchReviewAccount])
-def list_batch_review(
+@router.get("/agreement", response_model=list[AgreementAccount])
+def list_agreement(
     db: Session = Depends(get_db), current_user: User = Depends(require_ri_role)
-) -> list[BatchReviewAccount]:
-    """DEV-483 — each active account and whether it decides the Staviteľ's questions with Poradca at once."""
+) -> list[AgreementAccount]:
+    """DEV-540 — each active account and whether its builds settle the Staviteľ's questions, the Špecifikácia and the
+    plan by the agreement of the Staviteľ and Poradca."""
     accounts = user_service.list_users(db, is_active=True, limit=1000, offset=0)
-    return [_batch_account(user) for user in sorted(accounts, key=lambda u: u.username)]
+    return [_agreement_account(user) for user in sorted(accounts, key=lambda u: u.username)]
 
 
-@router.put("/{user_id}/batch-review", response_model=BatchReviewAccount)
-def set_batch_review(
+@router.put("/{user_id}/agreement", response_model=AgreementAccount)
+def set_agreement(
     user_id: UUID,
-    payload: BatchReviewSet,
+    payload: AgreementSet,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_ri_role),
-) -> BatchReviewAccount:
-    """DEV-483 — the admin switches the fast path with Poradca for an account (the learners keep it off)."""
+) -> AgreementAccount:
+    """DEV-540 — the admin switches the agreement for an account (the learners keep deciding one by one)."""
     try:
         user = user_service.get_by_id(db, user_id)
     except ValueError as exc:
         raise http_error(exc) from exc
-    user.batch_review = payload.on
+    user.agreement = payload.on
     db.commit()
     db.refresh(user)
-    return _batch_account(user)
+    return _agreement_account(user)
 
 
 @router.get("/plane-responsible", response_model=PlaneResponsibleRead)

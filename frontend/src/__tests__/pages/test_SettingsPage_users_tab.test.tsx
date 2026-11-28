@@ -27,10 +27,10 @@ vi.mock("@/services/api/users", () => ({
   listPlaneResponsibleApi: vi.fn().mockResolvedValue({ accounts: [], names: [] }),
   setPlaneResponsibleApi: vi.fn(),
 }));
-vi.mock("@/services/api/batchReview", () => ({
-  listBatchReviewAccountsApi: vi.fn().mockResolvedValue([]),
-  setBatchReviewApi: vi.fn(),
-  getBatchReviewApi: vi.fn().mockResolvedValue(null),
+vi.mock("@/services/api/agreement", () => ({
+  listAgreementAccountsApi: vi.fn().mockResolvedValue([]),
+  setAgreementApi: vi.fn(),
+  getAgreementApi: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/services/api/userAgentSettings", () => ({
   listAgentModelsApi: vi.fn().mockResolvedValue([]),
@@ -72,10 +72,10 @@ describe("Nastavenia → Používatelia — each panel once (DEV-485)", () => {
     await waitFor(() => expect(screen.getAllByText("tibor").length).toBeGreaterThan(0));
 
     expect(screen.getAllByRole("heading", { name: "Zodpovedný v Plane" })).toHaveLength(1);
-    expect(screen.getAllByRole("heading", { name: "Otázky Staviteľa najprv s Poradcom" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "Dohoda Staviteľa a Poradcu" })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("tab", { name: "Relácie" }));
     expect(screen.queryByRole("heading", { name: "Zodpovedný v Plane" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Otázky Staviteľa najprv s Poradcom" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Dohoda Staviteľa a Poradcu" })).toBeNull();
   });
 });

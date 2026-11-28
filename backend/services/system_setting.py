@@ -83,6 +83,20 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
             "Poradca čerpá z toho istého predplatného Claude ako stavby."
         ),
     ),
+    # ── Dohoda Staviteľa a Poradcu (DEV-540) ───────────────────────────
+    # How many rounds the Staviteľ and Poradca may take to settle a question, the Špecifikácia or the plan before
+    # the cockpit asks the Manažér. Director 28.11.2026: „Takto to môže pokračovať 5 krát - toto je default počet by
+    # som chcel mať v Nastaveniach.“
+    "dohoda_kola": _Default(
+        value="5",
+        value_type="int",
+        label="Dohoda Staviteľa a Poradcu — počet kôl",
+        unit="kôl",
+        description=(
+            "Koľkokrát si Staviteľ a Poradca smú vrátiť otázku, Špecifikáciu alebo plán, kým sa dohodnú. Keď sa "
+            "nedohodnú ani po tomto počte kôl, kokpit sa obráti na Manažéra a ukáže mu obe pozície."
+        ),
+    ),
     # ── ICC ─────────────────────────────────────────────────────────
     "github_org": _Default(
         value="rauschiccsk",
@@ -432,6 +446,10 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
 #: DEV-75 — settings that are a share in %: only 0 to 100 is a value.
 PERCENT_KEYS: frozenset[str] = frozenset({"billing_discount_bug", "billing_discount_request", "billing_discount_gift"})
 PERCENT_OUT_OF_RANGE = "Hodnota je v percentách — musí byť od 0 do 100."
+#: DEV-540 — the rounds of the agreement: at least one, at most ten (a round is a Poradca answer and a Staviteľ turn).
+ROUNDS_KEYS: frozenset[str] = frozenset({"dohoda_kola"})
+ROUNDS_RANGE = (1, 10)
+ROUNDS_OUT_OF_RANGE = "Počet kôl dohody je celé číslo od 1 do 10."
 
 
 # ── Process-local cache for typed getters ─────────────────────────────
@@ -680,6 +698,8 @@ def upsert(
     _validate_value_for_type(value, default.value_type)
     if key in PERCENT_KEYS and not 0 <= float(value) <= 100:
         raise ValueError(PERCENT_OUT_OF_RANGE)
+    if key in ROUNDS_KEYS and not (value.strip().isdigit() and ROUNDS_RANGE[0] <= int(value) <= ROUNDS_RANGE[1]):
+        raise ValueError(ROUNDS_OUT_OF_RANGE)
 
     row = db.execute(select(SystemSetting).where(SystemSetting.key == key)).scalar_one_or_none()
 

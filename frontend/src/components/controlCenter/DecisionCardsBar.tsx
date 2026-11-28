@@ -34,7 +34,7 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
 import AppliedWithoutQuestion from "@/components/controlCenter/AppliedWithoutQuestion";
 import ReviewWithPoradcaButton from "@/components/controlCenter/ReviewWithPoradcaButton";
-import type { BatchReviewRow } from "@/services/api/batchReview";
+import type { AgreementProposal } from "@/services/api/agreement";
 import { reviewRequestFor } from "@/lib/poradcaReview";
 
 interface ConsultOption {
@@ -220,13 +220,8 @@ interface Props {
   versionId: string;
   /** Replace the live board with the fresh one the action returns (setBoard from usePipelineWs). */
   onBoard: (board: PipelineBoard) => void;
-  /** DEV-483 — Poradca's word on each card from the summary of the fast path, by the card's key. */
-  proposals?: Record<string, BatchReviewRow>;
-  /** DEV-486 — the cards it may show, by key: in the summary of the fast path, the one card under its row. */
-  only?: string[];
-  /** DEV-486 — the card alone, inside the summary: no banner, round lines or trail of what is decided — the summary
-   *  shows those itself. */
-  embedded?: boolean;
+  /** DEV-540 — Poradca's proposal for the cards the agreement left to the Manažér, by the card's key. */
+  proposals?: Record<string, AgreementProposal>;
 }
 
 /** One look for every choice on the card — the agent's options and the Manažér's own decision (DEV-220). */
@@ -238,7 +233,7 @@ function choiceClass(selected: boolean): string {
   }`;
 }
 
-export default function DecisionCardsBar({ board, versionId, onBoard, proposals, only, embedded }: Props) {
+export default function DecisionCardsBar({ board, versionId, onBoard, proposals }: Props) {
   const messages = useMemo(() => board?.recent_messages ?? [], [board?.recent_messages]);
   const latest = useMemo(() => latestConsultation(messages), [messages]);
   const answered = useMemo(() => (latest ? answeredLabels(messages, latest.seq) : {}), [messages, latest]);
@@ -266,8 +261,8 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals,
   // Poradca's instruction during a consultation, keeps its lines, and survives a trip to another screen.
   // One draft per card, so an instruction written for one decision never rides along with the next one.
   const open = useCallback(
-    (d: { key: string }) => !(d.key in answered) && (!only || only.includes(d.key)),
-    [answered, only],
+    (d: { key: string }) => !(d.key in answered),
+    [answered],
   );
   const currentKey = useMemo(() => {
     const decisions = latest?.consultation.decisions ?? [];
@@ -366,21 +361,25 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals,
           {current.explanation}
         </p>
       )}
-      {/* DEV-483: the card left from the summary carries both proposals — the Staviteľ's is the recommended
-          option below, Poradca's is said here with its reason. */}
-      {proposals?.[current.key]?.poradca_label && (
+      {/* DEV-540: a card the agreement left to the Manažér carries both positions — the Staviteľ's is the
+          recommended option below, Poradca's is said here with its reason, and why the Manažér decides it. */}
+      {proposals?.[current.key]?.label && (
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]" data-testid="poradca-proposal">
-          <span className="font-medium">Poradca navrhuje:</span> {proposals[current.key]?.poradca_label}
-          {proposals[current.key]?.poradca_why ? ` — ${proposals[current.key]?.poradca_why}` : ""}
+          <span className="font-medium">Poradca navrhuje:</span> {proposals[current.key]?.label}
+          {proposals[current.key]?.why ? ` — ${proposals[current.key]?.why}` : ""}
         </p>
       )}
-      {/* DEV-486: what Poradca wants the Staviteľ to work in beside his choice — the summary sends it as the note. */}
-      {proposals?.[current.key]?.poradca_instruction && (
+      {proposals?.[current.key]?.instruction && (
         <p
           className="mt-1 whitespace-pre-line text-xs text-[var(--color-text-secondary)]"
           data-testid="poradca-instruction"
         >
-          <span className="font-medium">Pokyn Poradcu pre Staviteľa:</span> {proposals[current.key]?.poradca_instruction}
+          <span className="font-medium">Pokyn Poradcu pre Staviteľa:</span> {proposals[current.key]?.instruction}
+        </p>
+      )}
+      {proposals?.[current.key]?.manazer && (
+        <p className="mt-1 text-xs text-[var(--color-state-warning-fg)]" data-testid="manazer-only">
+          <span className="font-medium">Rozhoduje len Manažér:</span> {proposals[current.key]?.manazer}
         </p>
       )}
       {/* v4.0.11: the jargon (paths / codes / repro) is tucked behind a disclosure so the explanation
@@ -509,14 +508,13 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals,
           disabled={!canSubmit}
           className="shrink-0 rounded bg-primary-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {submitting ? "Posielam…" : embedded ? "Rozhodnúť" : idx + 1 < total ? "Rozhodnúť → ďalšie" : "Rozhodnúť → dokončiť"}
+          {submitting ? "Posielam…" : idx + 1 < total ? "Rozhodnúť → ďalšie" : "Rozhodnúť → dokončiť"}
         </button>
       </div>
 
       <ErrorNote error={error} className="mt-2" />
     </div>
   );
-  if (embedded) return <div className="mt-2">{card}</div>;
 
   return (
     <div className="border-t border-[var(--color-border-default)] bg-[var(--color-surface)]">

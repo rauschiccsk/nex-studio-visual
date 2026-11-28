@@ -71,7 +71,9 @@ ACTOR_VALUES = ("ai_agent", "auditor")
 # restricted to :data:`ACTOR_VALUES` and no state machine can ever wait on him. Appended LAST so the
 # declaration order of the existing values (which is preserved into OpenAPI enums, see the note above) is
 # untouched. See :mod:`backend.services.dedo_message` for the write path + prompt delivery.
-PARTICIPANT_VALUES = ACTOR_VALUES + ("manazer", "system", "dedo")
+# DEV-540: ``poradca`` — in the agreement of the Staviteľ and Poradca his answers are build messages, so Riadiace
+# centrum shows the whole conversation; a participant, never an actor, like Dedo.
+PARTICIPANT_VALUES = ACTOR_VALUES + ("manazer", "system", "dedo", "poradca")
 STATUS_VALUES = ("agent_working", "awaiting_manazer", "blocked", "paused", "done")
 # Why a ``blocked`` state happened (v0.7.0 R4, D1) — the authoritative, persisted reason the FE
 # reads INSTEAD of the fragile ``lastMessage.author == "system"`` heuristic. ``agent_question`` = the

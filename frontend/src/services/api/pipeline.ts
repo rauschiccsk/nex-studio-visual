@@ -26,7 +26,8 @@ type PipelineActor = PipelineSchemas["PipelineStateRead"]["current_actor"];
 //
 // ICCINT-12: `dedo` is the NEX Studio technical team answering an agent's `framework_issue` escalation.
 // It can appear as a message author/recipient but never as `current_actor` — Dedo is never on turn.
-export type PipelineParticipant = PipelineActor | "manazer" | "system" | "dedo";
+// DEV-540: `poradca` — his answers in the agreement with the Staviteľ stand in the thread; never on turn either.
+export type PipelineParticipant = PipelineActor | "manazer" | "system" | "dedo" | "poradca";
 
 type PipelineStatus = PipelineSchemas["PipelineStateRead"]["status"];
 

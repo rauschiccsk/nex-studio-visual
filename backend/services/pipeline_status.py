@@ -451,6 +451,16 @@ class ConsultDecision(BaseModel):
     #: each other (card 7 × 9, card 1 × 2) and nobody saw it until the next review round; the agent now names
     #: such links when it writes the cards, and the card and Poradca show them.
     related: list[ConsultRelation] = Field(default_factory=list)
+    #: DEV-540: the Staviteľ puts a card again because he does not agree with what Poradca proposed in the agreement —
+    #: why, in one or two sentences. Empty for any other card. Poradca weighs it in the next round; the rounds the two
+    #: may take are counted from these cards (the card's ``origin`` still says where the question came from).
+    objection: str = Field(
+        default="",
+        description=(
+            "Len pri karte, ktorú kladieš znova, lebo nesúhlasíš s návrhom Poradcu z dohody: prečo nesúhlasíš "
+            "(jedna-dve vety). Inak prázdne."
+        ),
+    )
 
 
 class ConsultationBlock(BaseModel):

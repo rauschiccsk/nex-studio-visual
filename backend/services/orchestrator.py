@@ -65,11 +65,11 @@ from backend.schemas.feat import FeatCreate
 from backend.schemas.task import TaskCreate
 from backend.services import (
     action_labels,
+    agreement,
     app_guide,
     app_languages,
     app_template,
     back_to_priprava,
-    batch_review,
     build_db,
     build_forecast,
     build_leftovers,
@@ -115,7 +115,6 @@ from backend.services import system_setting as system_setting_service
 from backend.services import task as task_service
 from backend.services import version as version_service
 from backend.services.claude_agent import ClaudeAgentError, ClaudeAgentTimeout, invoke_claude
-from backend.services.people import person_name
 from backend.services.pipeline_metrics import aggregate_pipeline_usage
 from backend.services.pipeline_status import (
     FINDINGS_AS_DATA_RULE,
@@ -5128,6 +5127,16 @@ def _carried_by_the_uprav(db: Session, version_id: uuid.UUID) -> Optional[list[d
     return carried if isinstance(carried, list) else None
 
 
+def _speaker(payload: dict[str, Any], acting_user: Optional[User]) -> str:
+    """DEV-540 — who says what an action records: Poradca when the agreement of the Staviteľ and Poradca applies his
+    answer (the cockpit's own call, with no person behind it — a request can never claim it), else the Manažér."""
+    if payload.get("via") != agreement.VIA:
+        return "manazer"
+    if acting_user is not None:
+        raise OrchestratorError(agreement.NOT_A_PERSON)
+    return "poradca"
+
+
 def _chosen_on_card(answer: dict[str, Any]) -> str:
     """What the Manažér decided on one card, as the agent reads it in the apply directive. DEV-220: his own decision
     is named as his — not passed off as one of the options the agent offered (the label of a free answer is its
@@ -5181,11 +5190,13 @@ def dispatch_directive(
         answers = _consultation_answers(db, version_id, c_seq)
         lines = [
             f"- {d.get('question', '')} → {_chosen_on_card(a)}"
+            + (" [návrh Poradcu]" if a.get("via") == agreement.VIA else "")
             for d in c.get("decisions", [])
             if (a := answers.get(d.get("key"))) is not None
         ]
+        by_poradca = any(a.get("via") == agreement.VIA for a in answers.values())
         return (
-            "Manažér rozhodol v konzultácii:\n"
+            (agreement.CARDS_DIRECTIVE_HEAD if by_poradca else "Manažér rozhodol v konzultácii:\n")
             + "\n".join(lines)
             + "\n"
             # DEV-487: the corrections the Staviteľ sorted out without a card go with the decisions.
@@ -11112,14 +11123,15 @@ async def _complete_vizual_signoff(
     return state
 
 
-#: DEV-483 — what Príprava asks of the Staviteľ when the project's account decides with Poradca at once.
+#: DEV-483/DEV-540 — what Príprava asks of the Staviteľ when he settles his questions with Poradca.
 QUESTIONS_AT_ONCE = (
-    "\n\nOTÁZKY NARAZ — Manažér rozhoduje otázky Prípravy s Poradcom naraz. Namiesto jednej otázky polož teraz "
+    "\n\nOTÁZKY NARAZ — otázky Prípravy rozhodne Poradca v dohode s tebou (Manažér len to, čo smie rozhodnúť iba on). "
+    "Namiesto jednej otázky polož teraz "
     "naraz všetky otázky, ktoré vieš položiť, ako konzultáciu (`kind=consultation`): každá otázka je jedno "
     "rozhodnutie v `consultation.decisions` — `question`, krátke `explanation`, 2 až 4 `options` a práve jedna "
-    "odporúčaná (tvoj návrh); Manažér môže dať aj vlastné rozhodnutie. Otázky, ktoré závisia od odpovedí na tieto, "
-    "nechaj do ďalšieho kola. Keď už nemáš čo sa pýtať, pokračuj ako doteraz. Toto nahrádza pravidlo PO JEDNEJ "
-    "otázke.\n" + ORIGIN_RULE
+    "odporúčaná (tvoj návrh); Poradca môže navrhnúť aj vlastné rozhodnutie. Otázky, ktoré závisia od odpovedí "
+    "na tieto, nechaj do ďalšieho kola. Keď už nemáš čo sa pýtať, pokračuj ako doteraz. Toto nahrádza pravidlo "
+    "PO JEDNEJ otázke.\n" + ORIGIN_RULE
 )
 
 
@@ -11298,8 +11310,8 @@ async def run_dispatch(
         notice = _back_to_priprava_notice(db, state.version_id)
         if notice is not None:
             prompt = f"{notice}\n\n{prompt}"
-        # DEV-483: the project's account decides with Poradca at once — the questions come together, as cards.
-        if takes_requirements and batch_review.wanted(db, state.version_id):
+        # DEV-483/DEV-540: the Staviteľ settles his questions with Poradca — they come together, as cards.
+        if takes_requirements and agreement.wanted(db, state.version_id):
             prompt += QUESTIONS_AT_ONCE
     result = await invoke_agent_with_parse_retry(
         db,
@@ -17226,7 +17238,7 @@ async def apply_action(
                 db,
                 version_id=version_id,
                 stage="priprava",
-                author="manazer",
+                author=_speaker(payload, acting_user),
                 recipient="ai_agent",
                 kind="approval",
                 content=payload.get("comment", "Špecifikácia schválená."),
@@ -17248,7 +17260,7 @@ async def apply_action(
             db,
             version_id=version_id,
             stage="priprava",
-            author="manazer",
+            author=_speaker(payload, acting_user),
             recipient="ai_agent",
             kind="approval",
             content=payload.get("comment", "Špecifikácia schválená."),
@@ -17533,7 +17545,7 @@ async def apply_action(
                 db,
                 version_id=version_id,
                 stage="vizual",
-                author="manazer",
+                author=_speaker(payload, acting_user),
                 recipient=state.current_actor,
                 kind="approval",
                 content=payload.get("comment", "Schválené."),
@@ -17553,7 +17565,7 @@ async def apply_action(
             db,
             version_id=version_id,
             stage=state.current_stage,
-            author="manazer",
+            author=_speaker(payload, acting_user),
             recipient=state.current_actor,
             kind="approval",
             content=payload.get("comment", "Schválené."),
@@ -17622,7 +17634,7 @@ async def apply_action(
             db,
             version_id=version_id,
             stage=state.current_stage,
-            author="manazer",
+            author=_speaker(payload, acting_user),
             recipient=recipient,
             kind="return",
             content=str(comment),
@@ -17928,7 +17940,7 @@ async def apply_action(
             db,
             version_id=version_id,
             stage=state.current_stage,
-            author="manazer",
+            author=_speaker(payload, acting_user),
             recipient=state.current_actor,
             kind="answer",
             content=str(text),
@@ -17970,25 +17982,17 @@ async def apply_action(
             (o.get("label") for o in decision.get("options", []) if o.get("id") == option_id), option_id
         )
         note = str(payload.get("note", "")).strip() or None
-        # DEV-483/DEV-486: approved in the summary of the fast path — only Poradca's proposal as the summary shows it,
-        # his option or own decision with his instruction as the note (checked against the summary, never taken from
-        # the request alone); the history says whose proposal it was and who approved it.
-        via_summary = payload.get("via") == batch_review.VIA
-        proposal = None
-        if via_summary:
-            try:
-                proposal = batch_review.check_proposal(db, version_id, str(decision_key), option_id, free_text, note)
-            except ValueError as exc:
-                raise OrchestratorError(str(exc)) from exc
-        approver = person_name(acting_user) if acting_user is not None else "Manažér"
+        # DEV-540: decided in the agreement — Poradca's proposal, applied by the cockpit itself (never a request), said
+        # as his; the Staviteľ weighs it (dispatch_directive).
+        speaker = _speaker(payload, acting_user)
         content = f"{decision.get('question', '')} → {label}" + (
-            batch_review.approved_in_summary(proposal, approver) if proposal is not None else ""
+            agreement.DECIDED_SUFFIX if speaker == "poradca" else ""
         )
         _record_message(
             db,
             version_id=version_id,
             stage=state.current_stage,
-            author="manazer",
+            author=speaker,
             recipient=state.current_actor,
             kind="answer",
             content=content,
@@ -18003,7 +18007,7 @@ async def apply_action(
                     "note": note,
                     # DEV-107: the answer that keeps the card open — the screen reads it, never its own copy.
                     "held": _answer_holds(c, option_id),
-                    "via": batch_review.VIA if via_summary else None,
+                    "via": agreement.VIA if speaker == "poradca" else None,
                 },
             },
         )

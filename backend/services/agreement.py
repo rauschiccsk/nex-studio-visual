@@ -1,0 +1,754 @@
+"""DEV-540 — the Staviteľ and Poradca settle the Staviteľ's questions, the Špecifikácia and the plan between themselves.
+
+Director 28.11.2026: „Ak vzniknú otázky Staviteľa zadá ich priamo Poradcovi. Poradca odpovie avšak Staviteľ neprijíma
+ich slepo ale vyhodnotí. Ak Staviteľ s tým súhlasí zapracuje návrh Poradcu … Ak sa staviteľovi niečo nezdá alebo
+nesúhlasí vráti to Poradcovi na premyslenie. Takto to môže pokračovať 5 krát … Ak po 5 pokusov Staviteľ a Poradca
+nevedeli odstrániť problém až potom kokpit sa obráti na mňa na definitívne rozhodnutie. Taký istý postup bude aj pri:
+Schválení špecifikácie, Schválení plánu, Pri otázkach programátora.“ On the proposal: „…súhlasím … s tým upresnením, že
+v riadiacom centre by som chcel vidieť obsah ich rozhovoru.“
+
+**When.** After every turn of the Staviteľ (``pipeline_runner``) the cockpit looks at where the build stopped, for an
+account that has the agreement (``users.agreement``; learners decide one by one):
+
+- on cards (``decision_needed``) — Poradca assesses every card; the ones only the Manažér may decide (scope beyond the
+  brief, the customer's business rules, money, deleting data, access) and the ones tied to them wait for him, the
+  others are decided with Poradca's proposal — the Staviteľ weighs it and puts a card again with his ``objection``
+  when he does not agree;
+- on a question (``agent_question``, in every phase) — Poradca answers; the Staviteľ asks again with „NÁMIETKA:“
+  when he does not agree;
+- on the Špecifikácia at the end of Príprava and on the plan at the end of Návrh — Poradca agrees (the phase is
+  approved, the Manažér gets a word about it and may return it „Späť do Prípravy“) or names what to fix (it goes back
+  to the Staviteľ, who works in what he agrees with and says why not the rest).
+
+Vizuál and Verifikácia stay the Manažér's. Each round is a row (:class:`Agreement`); after the rounds of the setting
+``dohoda_kola`` without agreement, or when Poradca cannot answer, the Manažér decides — with both positions on screen.
+Poradca's answers stand in Riadiace centrum as build messages of their own.
+
+Never raises into the build: every trouble is a sentence on the row and the decision stays with the Manažér.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.db.models import agreement as rows
+from backend.db.models.agreement import Agreement
+from backend.db.models.foundation import User
+from backend.db.models.pipeline import PipelineMessage, PipelineState
+from backend.db.models.projects import Project
+from backend.db.models.versions import Version
+from backend.services import system_setting
+
+logger = logging.getLogger(__name__)
+
+#: What the decide/answer/approval payload carries when the agreement applies Poradca's answer.
+VIA = "agreement"
+ROUNDS_KEY = "dohoda_kola"
+#: Card sources the Manažér keeps deciding himself — the Vizuál, and the Verifikácia's fixes (a quality gate).
+MANAZER_SOURCES = frozenset({"vizual_conflict", "verifikacia_fix", "verifikacia_fail"})
+#: How the Staviteľ starts a question he asks again because he does not agree with Poradca's answer.
+QUESTION_OBJECTION = "NÁMIETKA:"
+
+NOT_A_PERSON = "Rozhodnutie dohodou zapisuje len kokpit sám — z obrazovky sa takto rozhodnúť nedá."
+DECIDED_SUFFIX = " — návrh Poradcu v dohode so Staviteľom"
+CARDS_DIRECTIVE_HEAD = (
+    "Poradca v dohode s tebou navrhol tieto rozhodnutia konzultácie. Neprijímaj ich slepo — posúď každé: keď "
+    "súhlasíš, zapracuj ho; keď nesúhlasíš, polož kartu znova ako konzultáciu a do jej `objection` napíš, prečo "
+    "nesúhlasíš — Poradca ju posúdi znova:\n"
+)
+QUESTION_ANSWER_TAIL = (
+    "\n\nPosúď túto odpoveď Poradcu, neprijímaj ju slepo. Keď s ňou nesúhlasíš, opýtaj sa znova a otázku začni "
+    "slovom „NÁMIETKA:“ s dôvodom — Poradca ju posúdi znova."
+)
+RETURN_HEAD = (
+    "Poradca v dohode s tebou posúdil {what} a našiel, čo treba opraviť (kolo {round} z {rounds}). Neprijímaj to "
+    "slepo — posúď každý bod: s čím súhlasíš, zapracuj; s čím nesúhlasíš, napíš v odpovedi prečo. Potom fázu znova "
+    "uzavri; Poradca ju posúdi znova.\n\n{findings}"
+)
+APPROVED = "{what} schválená dohodou Staviteľa a Poradcu (kolo {round} z {rounds})."
+APPROVED_NOTICE = (
+    "Staviteľ a Poradca sa dohodli: {what} je schválená (kolo {round} z {rounds}). Ich rozhovor je vyššie; keď s "
+    "niečím nesúhlasíš, vráť stavbu „Späť do Prípravy“."
+)
+ESCALATED = (
+    "Staviteľ a Poradca sa nedohodli ani po {rounds} kolách — rozhodni ty. Pozícia Staviteľa aj návrh Poradcu sú "
+    "vyššie v rozhovore."
+)
+MANAZER_ONLY = "Toto rozhoduje len Manažér: {why}"
+CARDS_FOR_MANAZER = "Karty, ktoré rozhoduje Manažér: {list}. Ostatné rozhodol Poradca v dohode so Staviteľom."
+NOT_ASSESSED = "Poradca kartu neposúdil"
+TIED = "súvisí s kartou, ktorú rozhoduje Manažér"
+NOT_READY = "Poradca teraz nevie bežať ({why}) — rozhodni sám ako doteraz."
+BUSY = "Poradca práve odpovedá v rozhovore tejto fázy — rozhodni sám, alebo počkaj."
+NO_ANSWER = "Poradca nedokončil odpoveď — rozhodni sám ako doteraz."
+NO_VERDICT = "Poradca nepovedal, či súhlasí (blok <dohoda>) — rozhodni sám ako doteraz."
+MOVED_ON = "Kým Poradca odpovedal, stavba sa pohla ďalej — jeho odpoveď sa nepoužila."
+NOT_APPLIED = "Odpoveď Poradcu sa nedala použiť ({why}) — rozhodni sám ako doteraz."
+POSITION_ROUND = "Poradca v dohode so Staviteľom (kolo {round} z {rounds}):\n\n{answer}"
+
+#: What Poradca must leave to the Manažér — the same words in every question.
+MANAZER_TOPICS = (
+    "rozšírenie rozsahu za zadanie verzie, obchodné pravidlá zákazníka, peniaze, mazanie údajov alebo prístupy"
+)
+
+CARDS_HEAD = (
+    "Dohoda so Staviteľom (kolo {round} z {rounds}): Staviteľ sa zastavil na kartách rozhodnutí ({count}). Posúď "
+    "každú tak dôkladne, ako keby ťa Manažér požiadal overiť len ju — pred posudkom si over, čo treba (Špecifikácia, "
+    "kód, dokumenty). Tvoj návrh dostane Staviteľ a sám ho vyhodnotí; keď nesúhlasí, položí kartu znova s námietkou "
+    "a posúdiš ju znova.\n\n"
+    "Ku každej karte napíš práve jeden blok v tomto tvare (bez ďalšieho textu vnútri):\n\n"
+    '<posudok karta="N">\n'
+    "voľba: presný text jednej z možností karty — alebo „Vlastné rozhodnutie: …“, keď nevyhovuje žiadna\n"
+    "prečo: jedna veta\n"
+    "pokyn: čo má Staviteľ pri tejto voľbe ešte zapracovať — len to, čo plánu v karte chýba; „—“, keď nič\n"
+    "manažér: len keď kartu smie rozhodnúť iba Manažér ({topics}) — jedna veta prečo; inak tento riadok vynechaj\n"
+    "</posudok>\n\nKarty:"
+)
+QUESTION_HEAD = (
+    "Dohoda so Staviteľom (kolo {round} z {rounds}): Staviteľ sa počas práce pýta. Odpovedz mu priamo a s dôkazom "
+    "(časť Špecifikácie, súbor, Znalostná báza) — over si, čo treba. Staviteľ tvoju odpoveď vyhodnotí; keď nesúhlasí, "
+    "opýta sa znova s „NÁMIETKA:“. Keď otázku smie rozhodnúť iba Manažér ({topics}), napíš len "
+    "<manazer>jedna veta prečo</manazer>.\n\nOtázka Staviteľa:\n{question}"
+)
+APPROVAL_HEAD = (
+    "Dohoda so Staviteľom (kolo {round} z {rounds}): Staviteľ uzavrel {phase} a {what} čaká na schválenie. Posúď ju "
+    "ako pred schválením (charta, časť 6) — proti zadaniu verzie, cieľom používateľov a pravidlám ICC; over si, čo "
+    "treba. Na koniec napíš práve jeden blok: <dohoda>súhlas</dohoda>, keď je pripravená, alebo "
+    "<dohoda>nesúhlas</dohoda> a nad ním očíslované body — čo opraviť a prečo. Keď o niečom smie rozhodnúť iba "
+    "Manažér ({topics}), napíš <manazer>jedna veta prečo</manazer>."
+)
+APPROVAL_REPLY = "\n\nČo Staviteľ odpovedal na tvoje body z predošlého kola:\n{reply}"
+
+#: What the Špecifikácia and the plan are called in the sentences.
+WHAT = {rows.KIND_SPEC: "Špecifikácia", rows.KIND_PLAN: "Návrh (plán stavby)"}
+WHAT_ACCUSATIVE = {rows.KIND_SPEC: "Špecifikáciu", rows.KIND_PLAN: "Návrh (plán stavby)"}
+PHASE = {rows.KIND_SPEC: "Prípravu", rows.KIND_PLAN: "Návrh"}
+APPROVE_ACTION = {rows.KIND_SPEC: "approve_spec", rows.KIND_PLAN: "schvalit"}
+
+_POSUDOK = re.compile(r'<posudok\s+karta="(\d{1,3})"\s*>(.*?)</posudok>', re.S)
+#: A line that starts a field of the block; the lines after it, up to the next field, carry on its value.
+_FIELD = re.compile(r"^\s*(voľba|volba|prečo|preco|pokyn(?:\s+pre\s+staviteľa)?|manažér|manazer)\s*:\s*(.*)$", re.I)
+_NO_VALUE = {"", "-", "—", "–", "nič", "žiadny", "netreba", "pokyn netreba", "nie"}
+_MANAZER = re.compile(r"<manazer>(.*?)</manazer>", re.S | re.I)
+_DOHODA = re.compile(r"<dohoda>\s*(s[uú]hlas|nes[uú]hlas)\s*</dohoda>", re.I)
+_BLOCKS = re.compile(r"<(manazer|dohoda)>.*?</\1>", re.S | re.I)
+#: How the Manažér's own decision starts on a card (``pipeline_status.OWN_DECISION_LABEL``).
+OWN_DECISION = "Vlastné rozhodnutie"
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """Poradca's word on one card."""
+
+    choice: str
+    why: str
+    instruction: Optional[str] = None
+    #: Why only the Manažér may decide the card — ``None`` when Poradca decides it.
+    manazer: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Subject:
+    """What the Staviteľ stopped on — a new stop is a new message, so a new subject."""
+
+    kind: str
+    seq: int
+    #: The Staviteľ does not agree with Poradca's last answer — the round goes on.
+    objection: bool = False
+    consultation: Optional[dict[str, Any]] = None
+    #: The question, or what the Staviteľ said when he closed the phase.
+    text: str = ""
+    stage: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+# ── who has it, how many rounds ──────────────────────────────────────────────────────────────────────────────────────
+
+
+def owner_of(db: Session, version_id: uuid.UUID) -> Optional[User]:
+    """The account that leads the version's project — its switch decides (as its agent settings do)."""
+    return db.execute(
+        select(User)
+        .join(Project, Project.created_by == User.id)
+        .join(Version, Version.project_id == Project.id)
+        .where(Version.id == version_id)
+    ).scalar_one_or_none()
+
+
+def wanted(db: Session, version_id: uuid.UUID) -> bool:
+    owner = owner_of(db, version_id)
+    return bool(owner is not None and owner.agreement)
+
+
+def max_rounds(db: Session) -> int:
+    return system_setting.get_int(db, ROUNDS_KEY)
+
+
+# ── reading Poradca's answer ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _fields(body: str) -> dict[str, str]:
+    found: dict[str, list[str]] = {}
+    current: Optional[str] = None
+    for line in body.splitlines():
+        started = _FIELD.match(line)
+        if started:
+            name = started.group(1).casefold().replace("ľ", "l").replace("č", "c").replace("ž", "z").replace("é", "e")
+            current = name.split()[0]
+            found.setdefault(current, []).append(started.group(2))
+        elif current is not None:
+            found[current].append(line)
+    return {name: "\n".join(lines).strip() for name, lines in found.items()}
+
+
+def _value(text: str) -> Optional[str]:
+    return None if text.casefold().strip(" .") in _NO_VALUE else text
+
+
+def parse_cards(content: str) -> dict[int, Assessment]:
+    """The ``<posudok>`` blocks of an answer, by card number; a block without a choice and without a word for the
+    Manažér is no assessment."""
+    found: dict[int, Assessment] = {}
+    for number, body in _POSUDOK.findall(content or ""):
+        fields = _fields(body)
+        choice = fields.get("volba", "").strip().strip('„“"')
+        manazer = _value(fields.get("manazer", "").strip())
+        if not choice and not manazer:
+            continue
+        found.setdefault(
+            int(number),
+            Assessment(
+                choice=choice,
+                why=fields.get("preco", ""),
+                instruction=_value(fields.get("pokyn", "").strip()),
+                manazer=manazer,
+            ),
+        )
+    return found
+
+
+def verdict(content: str) -> Optional[bool]:
+    """``True`` — Poradca agrees, ``False`` — he names what to fix, ``None`` — he did not say."""
+    found = _DOHODA.findall(content or "")
+    if not found:
+        return None
+    return not found[-1].casefold().startswith("nes")
+
+
+def manazer_only(content: str) -> Optional[str]:
+    found = _MANAZER.search(content or "")
+    return found.group(1).strip() or "Poradca to nechal na Manažéra" if found else None
+
+
+def plain(content: str) -> str:
+    """Poradca's answer without the cockpit's blocks — what the Staviteľ and the Manažér read."""
+    return _BLOCKS.sub("", content or "").strip()
+
+
+def _norm(text: str) -> str:
+    return " ".join((text or "").split()).casefold().strip(" .")
+
+
+def _own_decision(choice: str) -> str:
+    text = choice.strip()
+    if text.casefold().startswith(OWN_DECISION.casefold()):
+        text = text[len(OWN_DECISION) :].lstrip(" :—–-")
+    return text.strip()
+
+
+def decision_payload(decision: dict[str, Any], assessment: Assessment) -> dict[str, Any]:
+    """The ``decide`` payload of Poradca's proposal for one card: one of its options, or his own decision word for
+    word; his instruction is the card's note."""
+    option = next(
+        (o for o in decision.get("options", []) if _norm(o.get("label", "")) == _norm(assessment.choice)), None
+    )
+    payload: dict[str, Any] = {"decision_key": decision.get("key"), "via": VIA}
+    if option is not None:
+        payload["option_id"] = option.get("id")
+    else:
+        payload["free_text"] = _own_decision(assessment.choice)
+    if assessment.instruction:
+        payload["note"] = assessment.instruction
+    return payload
+
+
+def held_back(decisions: list[dict[str, Any]], for_manazer: set[str]) -> set[str]:
+    """The cards that wait for the Manažér: his own and every card tied to one of them, either way and on through the
+    ties — a choice Poradca made beside the Manažér's could contradict it (DEV-34)."""
+    ties: dict[str, set[str]] = {str(d.get("key")): set() for d in decisions}
+    for d in decisions:
+        key = str(d.get("key"))
+        for r in d.get("related") or []:
+            other = str(r.get("key"))
+            if other in ties:
+                ties[key].add(other)
+                ties[other].add(key)
+    held = set(for_manazer)
+    queue = list(for_manazer)
+    while queue:
+        for other in ties.get(queue.pop(), set()):
+            if other not in held:
+                held.add(other)
+                queue.append(other)
+    return held
+
+
+# ── what the build stopped on ────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _latest_from_agent(db: Session, version_id: uuid.UUID, kind: Optional[str] = None) -> Optional[PipelineMessage]:
+    query = select(PipelineMessage).where(
+        PipelineMessage.version_id == version_id, PipelineMessage.author == "ai_agent"
+    )
+    if kind is not None:
+        query = query.where(PipelineMessage.kind == kind)
+    return db.execute(query.order_by(PipelineMessage.seq.desc()).limit(1)).scalar_one_or_none()
+
+
+def subject_of(db: Session, state: PipelineState) -> Optional[Subject]:
+    """Where the build stands, if it is something the agreement settles."""
+    from backend.services import orchestrator
+
+    if state.status == "blocked" and state.block_reason == "decision_needed":
+        found = orchestrator._latest_consultation(db, state.version_id)
+        if found is None or found[0].get("source") in MANAZER_SOURCES:
+            return None
+        consultation, seq = found
+        objection = any(str(d.get("objection") or "").strip() for d in consultation.get("decisions", []))
+        return Subject(rows.KIND_CARDS, seq, objection, consultation=consultation, stage=state.current_stage)
+    if state.status == "blocked" and state.block_reason == "agent_question":
+        asked = _latest_from_agent(db, state.version_id, "question")
+        if asked is None:
+            return None
+        text = str(asked.content or "")
+        return Subject(
+            rows.KIND_QUESTION,
+            int(asked.seq),
+            text.lstrip().upper().startswith(QUESTION_OBJECTION),
+            text=text,
+            stage=state.current_stage,
+        )
+    if state.status != "awaiting_manazer" or state.mode == "conversation":
+        return None
+    actions = orchestrator.determine_available_actions(state)
+    kind = (
+        rows.KIND_SPEC
+        if state.current_stage == "priprava" and "approve_spec" in actions
+        else rows.KIND_PLAN
+        if state.current_stage == "navrh" and "schvalit" in actions
+        else None
+    )
+    if kind is None:
+        return None
+    closed = _latest_from_agent(db, state.version_id)
+    if closed is None:
+        return None
+    return Subject(kind, int(closed.seq), text=str(closed.content or ""), stage=state.current_stage)
+
+
+def _previous(db: Session, version_id: uuid.UUID, stage: str, kind: str) -> Optional[Agreement]:
+    return db.execute(
+        select(Agreement)
+        .where(Agreement.version_id == version_id, Agreement.stage == stage, Agreement.kind == kind)
+        .order_by(Agreement.created_at.desc(), Agreement.subject_seq.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def round_for(db: Session, version_id: uuid.UUID, subject: Subject) -> int:
+    """The round of this subject: the next one while the Staviteľ objects to Poradca's last answer (cards, a
+    question) or Poradca returned the phase to him (the Špecifikácia, the plan); else a new topic, round 1."""
+    previous = _previous(db, version_id, subject.stage, subject.kind)
+    if previous is None:
+        return 1
+    if subject.kind in (rows.KIND_SPEC, rows.KIND_PLAN):
+        going_on = previous.outcome == rows.RETURNED
+    else:
+        going_on = subject.objection and previous.outcome == rows.AGREED
+    return previous.round + 1 if going_on else 1
+
+
+# ── the question to Poradca ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _card_lines(cards: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
+    for number, card in enumerate(cards, start=1):
+        lines.append(f"\nKarta {number}: {card.get('question', '')}")
+        if card.get("explanation"):
+            lines.append(f"Vysvetlenie: {card['explanation']}")
+        if str(card.get("objection") or "").strip():
+            lines.append(f"Staviteľ nesúhlasí s tvojím návrhom z predošlého kola: {card['objection']}")
+        for option in card.get("options", []):
+            mark = " (odporúča Staviteľ)" if option.get("recommended") else ""
+            detail = f" — {option['detail']}" if option.get("detail") else ""
+            lines.append(f"- {option.get('label', '')}{mark}{detail}")
+    return lines
+
+
+def question_for(subject: Subject, round_: int, rounds: int) -> str:
+    common = {"round": round_, "rounds": rounds, "topics": MANAZER_TOPICS}
+    if subject.kind == rows.KIND_CARDS:
+        cards = (subject.consultation or {}).get("decisions", [])
+        return "\n".join([CARDS_HEAD.format(count=len(cards), **common), *_card_lines(cards)])
+    if subject.kind == rows.KIND_QUESTION:
+        return QUESTION_HEAD.format(question=subject.text, **common)
+    text = APPROVAL_HEAD.format(phase=PHASE[subject.kind], what=WHAT[subject.kind], **common)
+    if round_ > 1 and subject.text.strip():
+        text += APPROVAL_REPLY.format(reply=subject.text.strip())
+    return text
+
+
+# ── a round ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def start_if_wanted(db: Session, version_id: uuid.UUID) -> Optional[Agreement]:
+    """Hand what the Staviteľ stopped on to Poradca — once per stop, for an account with the agreement. Must run inside
+    the event loop (Poradca answers in the background; :func:`settle` goes on with his answer)."""
+    from backend.services.poradca import readiness, review, runner
+
+    state = db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
+    if state is None or not wanted(db, version_id):
+        return None
+    subject = subject_of(db, state)
+    if subject is None:
+        return None
+    existing = db.execute(
+        select(Agreement).where(
+            Agreement.version_id == version_id,
+            Agreement.kind == subject.kind,
+            Agreement.subject_seq == subject.seq,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    round_, rounds = round_for(db, version_id, subject), max_rounds(db)
+    record = Agreement(
+        version_id=version_id, stage=subject.stage, kind=subject.kind, subject_seq=subject.seq, round=round_
+    )
+    db.add(record)
+    if round_ > rounds:
+        _close(db, state, record, rows.ESCALATED, ESCALATED.format(rounds=rounds))
+        db.commit()
+        _announce_later(version_id)
+        return record
+    ready = readiness.status(db)
+    if not ready.ready:
+        _close(db, state, record, rows.FAILED, NOT_READY.format(why="; ".join(ready.problems)))
+        db.commit()
+        _announce_later(version_id)
+        return record
+    owner = owner_of(db, version_id)
+    version = db.get(Version, version_id)
+    project = db.get(Project, version.project_id)
+    conversation_id = review.find(db, project_id=project.id, author_id=owner.id, version_id=version_id)
+    if conversation_id is None:
+        stage = review.stage_of(db, version_id)
+        conversation = runner.new_conversation(
+            db, project=project, author=owner, version_id=version_id, title=review.title(version.version_number, stage)
+        )
+        conversation.review_stage = stage
+        db.flush()
+    else:
+        from backend.db.models.poradca import PoradcaConversation
+
+        conversation = db.get(PoradcaConversation, conversation_id)
+    record.conversation_id = conversation.id
+    db.commit()
+    try:
+        _human, answer = runner.ask(db, conversation, question_for(subject, round_, rounds), owner, on_done=settle)
+    except runner.PoradcaBusy:
+        _close(db, state, record, rows.FAILED, BUSY)
+        db.commit()
+        _announce_later(version_id)
+        return record
+    record.answer_message_id = answer.id
+    db.commit()
+    logger.info("version %s: %s handed to Poradca, round %d of %d", version_id, subject.kind, round_, rounds)
+    return record
+
+
+def _notices(db: Session, version_id: uuid.UUID) -> list[PipelineMessage]:
+    """The words of the agreement for the Manažér — the cockpit's notices of the rounds."""
+    found = db.execute(
+        select(PipelineMessage)
+        .where(
+            PipelineMessage.version_id == version_id,
+            PipelineMessage.author == "system",
+            PipelineMessage.recipient == "manazer",
+        )
+        .order_by(PipelineMessage.seq.desc())
+        .limit(20)
+    ).scalars()
+    return [m for m in found if isinstance(m.payload, dict) and "agreement" in m.payload]
+
+
+async def _announce_notices(db: Session, version_id: uuid.UUID, before: set[uuid.UUID]) -> None:
+    """The notices written since ``before`` to the screens — the actions announce their own messages themselves."""
+    from backend.services import pipeline_publish
+
+    fresh = {m.id for m in _notices(db, version_id) if m.id not in before}
+    if fresh:
+        await pipeline_publish.announce(db, version_id, pipeline_publish.message_ids(db, version_id) - fresh)
+
+
+def _announce_later(version_id: uuid.UUID) -> None:
+    """A round that closed at once (no rounds left, Poradca not ready or busy) — its notice to the screens."""
+    import asyncio
+
+    from backend.db.session import SessionLocal
+
+    async def run() -> None:
+        with SessionLocal() as db:
+            await _announce_notices(db, version_id, set())
+
+    try:
+        asyncio.get_running_loop().create_task(run())
+    except RuntimeError:  # no loop (a script, a test without one) — the screen reads it on its next load
+        pass
+
+
+def _close(db: Session, state: PipelineState, record: Agreement, outcome: str, reason: Optional[str]) -> None:
+    """End the round; a round that leaves the decision to the Manažér tells him why, in the build's conversation."""
+    from backend.services import orchestrator
+
+    record.outcome, record.reason = outcome, reason
+    if reason and outcome in (rows.MANAZER, rows.ESCALATED, rows.FAILED):
+        orchestrator._record_message(
+            db,
+            version_id=state.version_id,
+            stage=state.current_stage,
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=reason,
+            payload={"agreement": {"kind": record.kind, "round": record.round, "outcome": outcome}},
+        )
+
+
+async def settle(answer_id: uuid.UUID) -> None:
+    """Go on with Poradca's answer once it is saved (``runner.ask``'s ``on_done``) — in a session of its own."""
+    from backend.db.session import SessionLocal
+
+    with SessionLocal() as db:
+        await settle_in(db, answer_id)
+
+
+async def settle_in(db: Session, answer_id: uuid.UUID) -> None:
+    """What came of Poradca's answer is the round's outcome; nothing here raises into the build."""
+    from backend.db.models.poradca import DONE, PoradcaMessage
+    from backend.services import pipeline_publish
+
+    record = db.execute(select(Agreement).where(Agreement.answer_message_id == answer_id)).scalar_one_or_none()
+    if record is None or record.outcome != rows.ASKING:
+        return
+    state = db.execute(select(PipelineState).where(PipelineState.version_id == record.version_id)).scalar_one_or_none()
+    message = db.get(PoradcaMessage, answer_id)
+    before = pipeline_publish.message_ids(db, record.version_id)
+    known = {m.id for m in _notices(db, record.version_id)}
+    subject = subject_of(db, state) if state is not None else None
+    if state is None or subject is None or (subject.kind, subject.seq) != (record.kind, record.subject_seq):
+        record.outcome, record.reason = rows.MANAZER, MOVED_ON
+        db.commit()
+        return
+    if message is None or message.status != DONE:
+        _close(db, state, record, rows.FAILED, NO_ANSWER)
+        db.commit()
+        await pipeline_publish.announce(db, record.version_id, before)
+        return
+    rounds = max_rounds(db)
+    _say(db, state, record, message.content, rounds)
+    db.commit()
+    await pipeline_publish.announce(db, record.version_id, before)
+    try:
+        if record.kind == rows.KIND_CARDS:
+            await _settle_cards(db, state, record, subject, message.content)
+        elif record.kind == rows.KIND_QUESTION:
+            await _settle_question(db, state, record, message.content, rounds)
+        else:
+            await _settle_approval(db, state, record, message.content, rounds)
+    except Exception as exc:  # the decision stays with the Manažér, said why (RunnerBusy, a refused action, …)
+        logger.exception("version %s: the agreement could not apply Poradca's answer", record.version_id)
+        db.rollback()
+        record = db.get(Agreement, record.id)
+        state = db.execute(select(PipelineState).where(PipelineState.version_id == record.version_id)).scalar_one()
+        _close(db, state, record, rows.FAILED, NOT_APPLIED.format(why=str(exc)[:160] or type(exc).__name__))
+    db.commit()
+    await _announce_notices(db, record.version_id, known)
+
+
+def _say(db: Session, state: PipelineState, record: Agreement, content: str, rounds: int) -> None:
+    """Poradca's answer in the build's conversation — Riadiace centrum shows it beside the Staviteľ's words."""
+    from backend.services import orchestrator
+
+    orchestrator._record_message(
+        db,
+        version_id=state.version_id,
+        stage=state.current_stage,
+        author="poradca",
+        recipient="ai_agent",
+        kind="notification",
+        content=POSITION_ROUND.format(round=record.round, rounds=rounds, answer=plain(content)),
+        payload={"agreement": {"kind": record.kind, "round": record.round, "rounds": rounds}},
+    )
+
+
+async def _settle_cards(db: Session, state: PipelineState, record: Agreement, subject: Subject, content: str) -> None:
+    from backend.services import orchestrator, pipeline_publish
+
+    decisions = (subject.consultation or {}).get("decisions", [])
+    answered = orchestrator._consultation_answers(db, state.version_id, subject.seq)
+    assessed = parse_cards(content)
+    why: dict[str, str] = {}
+    for number, decision in enumerate(decisions, start=1):
+        key = str(decision.get("key"))
+        if key in answered:
+            continue
+        found = assessed.get(number)
+        if found is None or not found.choice:
+            why[key] = found.manazer if found is not None and found.manazer else NOT_ASSESSED
+        elif found.manazer:
+            why[key] = found.manazer
+    held = held_back(decisions, set(why))
+    numbers = {str(d.get("key")): n for n, d in enumerate(decisions, start=1)}
+    left = [f"karta {numbers[k]} ({why.get(k, TIED)})" for k in sorted(held, key=lambda k: numbers[k])]
+    for number, decision in enumerate(decisions, start=1):
+        key = str(decision.get("key"))
+        if key in answered or key in held:
+            continue
+        await pipeline_publish.apply_and_publish(
+            db, state.version_id, "decide", decision_payload(decision, assessed[number])
+        )
+    db.refresh(state)
+    if left:
+        _close(db, state, record, rows.MANAZER, CARDS_FOR_MANAZER.format(list=", ".join(left)))
+    else:
+        record.outcome = rows.AGREED
+
+
+async def _settle_question(db: Session, state: PipelineState, record: Agreement, content: str, rounds: int) -> None:
+    from backend.services import pipeline_publish
+
+    only = manazer_only(content)
+    if only is not None:
+        _close(db, state, record, rows.MANAZER, MANAZER_ONLY.format(why=only))
+        return
+    text = POSITION_ROUND.format(round=record.round, rounds=rounds, answer=plain(content)) + QUESTION_ANSWER_TAIL
+    await pipeline_publish.apply_and_publish(db, state.version_id, "answer", {"text": text, "via": VIA})
+    record.outcome = rows.AGREED
+
+
+async def _settle_approval(db: Session, state: PipelineState, record: Agreement, content: str, rounds: int) -> None:
+    from backend.services import orchestrator, pipeline_publish
+
+    only = manazer_only(content)
+    if only is not None:
+        _close(db, state, record, rows.MANAZER, MANAZER_ONLY.format(why=only))
+        return
+    agrees = verdict(content)
+    if agrees is None:
+        _close(db, state, record, rows.FAILED, NO_VERDICT)
+        return
+    common = {"round": record.round, "rounds": rounds}
+    if agrees:
+        stage = state.current_stage
+        await pipeline_publish.apply_and_publish(
+            db,
+            state.version_id,
+            APPROVE_ACTION[record.kind],
+            {"via": VIA, "comment": APPROVED.format(what=WHAT[record.kind], **common)},
+        )
+        orchestrator._record_message(
+            db,
+            version_id=state.version_id,
+            stage=stage,
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=APPROVED_NOTICE.format(what=WHAT[record.kind], **common),
+            payload={"agreement": {"kind": record.kind, "round": record.round, "outcome": rows.AGREED}},
+        )
+        record.outcome = rows.AGREED
+        return
+    findings = plain(content)
+    await pipeline_publish.apply_and_publish(
+        db,
+        state.version_id,
+        "uprav",
+        {"via": VIA, "comment": RETURN_HEAD.format(what=WHAT_ACCUSATIVE[record.kind], findings=findings, **common)},
+    )
+    record.outcome = rows.RETURNED
+
+
+def handled(db: Session, version_id: uuid.UUID, seq: int) -> bool:
+    """Were the cards of the consultation at ``seq`` handed to Poradca in the agreement?"""
+    return (
+        db.execute(
+            select(Agreement.id).where(
+                Agreement.version_id == version_id,
+                Agreement.kind == rows.KIND_CARDS,
+                Agreement.subject_seq == seq,
+            )
+        ).first()
+        is not None
+    )
+
+
+# ── what the screen reads ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
+    """The round of where the build stands now — for Riadiace centrum: Poradca answering, or why the Manažér decides,
+    and Poradca's proposals for the cards left to him. ``None`` when the agreement has nothing to say there."""
+    state = db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
+    subject = subject_of(db, state) if state is not None else None
+    if subject is None:
+        return None
+    record = db.execute(
+        select(Agreement).where(
+            Agreement.version_id == version_id,
+            Agreement.kind == subject.kind,
+            Agreement.subject_seq == subject.seq,
+        )
+    ).scalar_one_or_none()
+    if record is None:
+        return None
+    proposals: list[dict[str, Any]] = []
+    if record.kind == rows.KIND_CARDS and record.answer_message_id is not None:
+        from backend.db.models.poradca import PoradcaMessage
+
+        message = db.get(PoradcaMessage, record.answer_message_id)
+        assessed = parse_cards(message.content if message is not None else "")
+        for number, decision in enumerate((subject.consultation or {}).get("decisions", []), start=1):
+            found = assessed.get(number)
+            if found is None or not found.choice:
+                continue
+            payload = decision_payload(decision, found)
+            proposals.append(
+                {
+                    "key": str(decision.get("key")),
+                    "number": number,
+                    "label": found.choice,
+                    "why": found.why,
+                    "instruction": found.instruction,
+                    "option_id": payload.get("option_id"),
+                    "free_text": payload.get("free_text"),
+                    "manazer": found.manazer,
+                }
+            )
+    return {
+        "kind": record.kind,
+        "round": record.round,
+        "rounds": max_rounds(db),
+        "outcome": record.outcome,
+        "reason": record.reason,
+        "conversation_id": record.conversation_id,
+        "proposals": proposals,
+    }

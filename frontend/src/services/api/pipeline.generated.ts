@@ -1063,7 +1063,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pipeline/{version_id}/batch-review": {
+    "/api/v1/pipeline/{version_id}/agreement": {
         parameters: {
             query?: never;
             header?: never;
@@ -1071,33 +1071,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Batch Review
-         * @description DEV-483 — the summary of the open cards Poradca assessed at once; ``None`` when it was not asked about them.
+         * Get Agreement
+         * @description DEV-540 — the round of the agreement where the build stands now: Poradca answering, or why the Manažér decides
+         *     and Poradca's proposals for the cards left to him; ``None`` when the agreement has nothing to say there.
          */
-        get: operations["get_batch_review_api_v1_pipeline__version_id__batch_review_get"];
+        get: operations["get_agreement_api_v1_pipeline__version_id__agreement_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pipeline/{version_id}/batch-review/again": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Batch Review Again
-         * @description DEV-486 — hand the open cards to Poradca at once again („Posúdiť znova“): after a failure, or when the summary
-         *     came before Poradca gave the Staviteľ his instructions. Async: Poradca answers in the background of the loop.
-         */
-        post: operations["post_batch_review_again_api_v1_pipeline__version_id__batch_review_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3432,7 +3412,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users/batch-review": {
+    "/api/v1/users/agreement": {
         parameters: {
             query?: never;
             header?: never;
@@ -3440,10 +3420,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Batch Review
-         * @description DEV-483 — each active account and whether it decides the Staviteľ's questions with Poradca at once.
+         * List Agreement
+         * @description DEV-540 — each active account and whether its builds settle the Staviteľ's questions, the Špecifikácia and the
+         *     plan by the agreement of the Staviteľ and Poradca.
          */
-        get: operations["list_batch_review_api_v1_users_batch_review_get"];
+        get: operations["list_agreement_api_v1_users_agreement_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3517,7 +3498,7 @@ export interface paths {
         patch: operations["update_user_api_v1_users__user_id__patch"];
         trace?: never;
     };
-    "/api/v1/users/{user_id}/batch-review": {
+    "/api/v1/users/{user_id}/agreement": {
         parameters: {
             query?: never;
             header?: never;
@@ -3526,10 +3507,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Batch Review
-         * @description DEV-483 — the admin switches the fast path with Poradca for an account (the learners keep it off).
+         * Set Agreement
+         * @description DEV-540 — the admin switches the agreement for an account (the learners keep deciding one by one).
          */
-        put: operations["set_batch_review_api_v1_users__user_id__batch_review_put"];
+        put: operations["set_agreement_api_v1_users__user_id__agreement_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4058,6 +4039,73 @@ export interface components {
              */
             role: "ai-agent";
         };
+        /** AgreementAccount */
+        AgreementAccount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name?: string | null;
+            /** On */
+            on: boolean;
+            /** Username */
+            username: string;
+        };
+        /**
+         * AgreementProposal
+         * @description Poradca's proposal for one card — shown on the cards left to the Manažér.
+         */
+        AgreementProposal: {
+            /** Free Text */
+            free_text?: string | null;
+            /** Instruction */
+            instruction?: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Manazer */
+            manazer?: string | null;
+            /** Number */
+            number: number;
+            /** Option Id */
+            option_id?: string | null;
+            /**
+             * Why
+             * @default
+             */
+            why: string;
+        };
+        /** AgreementRead */
+        AgreementRead: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cards" | "question" | "spec" | "plan";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed";
+            /** Proposals */
+            proposals?: components["schemas"]["AgreementProposal"][];
+            /** Reason */
+            reason?: string | null;
+            /** Round */
+            round: number;
+            /** Rounds */
+            rounds: number;
+        };
+        /** AgreementSet */
+        AgreementSet: {
+            /** On */
+            on: boolean;
+        };
         /**
          * AppKitPart
          * @description One side of nex-app-kit in a project — the frame (frontend lockfile) or the server (its pin).
@@ -4196,80 +4244,6 @@ export interface components {
             updated_at: string;
             /** Username */
             username: string;
-        };
-        /** BatchReviewAccount */
-        BatchReviewAccount: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name?: string | null;
-            /** On */
-            on: boolean;
-            /** Username */
-            username: string;
-        };
-        /** BatchReviewRead */
-        BatchReviewRead: {
-            /** Applied */
-            applied?: string[];
-            /** Conversation Id */
-            conversation_id?: string | null;
-            /** Counts */
-            counts: {
-                [key: string]: number;
-            };
-            /** Failure */
-            failure?: string | null;
-            /** Rows */
-            rows: components["schemas"]["BatchReviewRow"][];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "running" | "done" | "failed";
-        };
-        /**
-         * BatchReviewRow
-         * @description One card: the Staviteľ's recommendation beside Poradca's word.
-         */
-        BatchReviewRow: {
-            /** Builder Label */
-            builder_label?: string | null;
-            /** Builder Option Id */
-            builder_option_id?: string | null;
-            /** Decided Label */
-            decided_label?: string | null;
-            /** Free Text */
-            free_text?: string | null;
-            /** Key */
-            key: string;
-            /** Number */
-            number: number;
-            /** Option Id */
-            option_id?: string | null;
-            /** Poradca Instruction */
-            poradca_instruction?: string | null;
-            /** Poradca Label */
-            poradca_label?: string | null;
-            /** Poradca Why */
-            poradca_why?: string | null;
-            /** Question */
-            question: string;
-            /** Related */
-            related?: number[];
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "agree" | "disagree" | "missing" | "waiting" | "decided";
-        };
-        /** BatchReviewSet */
-        BatchReviewSet: {
-            /** On */
-            on: boolean;
         };
         /**
          * BillingOverviewRead
@@ -11847,7 +11821,7 @@ export interface operations {
             };
         };
     };
-    get_batch_review_api_v1_pipeline__version_id__batch_review_get: {
+    get_agreement_api_v1_pipeline__version_id__agreement_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -11864,38 +11838,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchReviewRead"] | null;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_batch_review_again_api_v1_pipeline__version_id__batch_review_again_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BatchReviewRead"] | null;
+                    "application/json": components["schemas"]["AgreementRead"] | null;
                 };
             };
             /** @description Validation Error */
@@ -15716,7 +15659,7 @@ export interface operations {
             };
         };
     };
-    list_batch_review_api_v1_users_batch_review_get: {
+    list_agreement_api_v1_users_agreement_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -15731,7 +15674,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchReviewAccount"][];
+                    "application/json": components["schemas"]["AgreementAccount"][];
                 };
             };
         };
@@ -15820,7 +15763,7 @@ export interface operations {
             };
         };
     };
-    set_batch_review_api_v1_users__user_id__batch_review_put: {
+    set_agreement_api_v1_users__user_id__agreement_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -15831,7 +15774,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BatchReviewSet"];
+                "application/json": components["schemas"]["AgreementSet"];
             };
         };
         responses: {
@@ -15841,7 +15784,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchReviewAccount"];
+                    "application/json": components["schemas"]["AgreementAccount"];
                 };
             };
             /** @description Validation Error */

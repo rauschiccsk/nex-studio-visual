@@ -10,8 +10,8 @@ Whenever a new model is added, import it here so the Alembic autogenerate
 pipeline picks it up automatically.
 """
 
+from backend.db.models.agreement import Agreement
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
-from backend.db.models.batch_review import BatchReview
 from backend.db.models.credentials import Credential
 from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
@@ -33,7 +33,7 @@ ALL_MODELS: tuple[type, ...] = (
     User,
     Project,
     VersionTicket,
-    BatchReview,
+    Agreement,
     MaintenanceRun,
     Epic,
     Feat,
@@ -54,7 +54,7 @@ ALL_MODELS: tuple[type, ...] = (
 __all__ = [
     "ALL_MODELS",
     "VersionTicket",
-    "BatchReview",
+    "Agreement",
     "MaintenanceRun",
     "Base",
     "Credential",

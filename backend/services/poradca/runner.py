@@ -28,7 +28,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Awaitable, Callable, Optional, Sequence
 from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
@@ -166,6 +166,8 @@ class _Running:
     #: Secrets filter of this question — every step and log passes through it (finding of the 05.10.2026 review: steps
     #: of built-in tools and Claude's error output previously went out unfiltered).
     secret_filter: SecretFilter = field(default_factory=SecretFilter)
+    #: DEV-540 — what runs once the answer is saved (the agreement goes on with it); never stops the answer itself.
+    on_done: Optional[Callable[[UUID], Awaitable[None]]] = None
 
 
 @dataclass(frozen=True)
@@ -212,6 +214,8 @@ def ask(
     question: str,
     user: User,
     files: Sequence[attachments.Incoming] = (),
+    *,
+    on_done: Optional[Callable[[UUID], Awaitable[None]]] = None,
 ) -> tuple[PoradcaMessage, PoradcaMessage]:
     """Saves the question and starts the answer in the background. The caller has verified access to the conversation.
 
@@ -260,7 +264,7 @@ def ask(
         raise
     db.refresh(human)
     db.refresh(answer)
-    entry = _Running(conversation_id=conversation.id)
+    entry = _Running(conversation_id=conversation.id, on_done=on_done)
     _running[answer.id] = entry
     entry.task = asyncio.get_running_loop().create_task(
         _run(answer.id, conversation.id, question + attachments.prompt_note(stored), user.id, first),
@@ -620,6 +624,11 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
             db.commit()
         _running.pop(message_id, None)
         hub.publish(conversation_id, {"type": "finished", "message_id": str(message_id), "status": status})
+        if entry.on_done is not None:
+            try:
+                await entry.on_done(message_id)
+            except Exception:  # the answer is saved; what follows from it says its own trouble
+                logger.exception("what follows Poradca's answer %s failed", message_id)
         if usage and usage.get("parts"):
             # ICCINT-168: the answer may have been the last one missing from the model's price list — add it right away.
             await asyncio.to_thread(_refresh_prices)

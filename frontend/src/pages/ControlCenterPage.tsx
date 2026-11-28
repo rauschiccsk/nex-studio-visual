@@ -36,7 +36,7 @@ import ConversationThread from "@/components/controlCenter/ConversationThread";
 import ConversationComposer from "@/components/controlCenter/ConversationComposer";
 import SpecApprovalBar from "@/components/controlCenter/SpecApprovalBar";
 import ApproveBar from "@/components/controlCenter/ApproveBar";
-import BatchReviewSummary from "@/components/controlCenter/BatchReviewSummary";
+import AgreementBar from "@/components/controlCenter/AgreementBar";
 import BlockRecoveryBar from "@/components/controlCenter/BlockRecoveryBar";
 import SchemaApprovalBar from "@/components/controlCenter/SchemaApprovalBar";
 import PrivateFilesPanel from "@/components/controlCenter/PrivateFilesPanel";
@@ -313,13 +313,13 @@ export default function ControlCenterPage() {
       {/* Approval / change-request moment — sits between the thread and the relay send box. All bars are
           honest-by-construction (render null unless applicable) and mutually exclusive in practice:
           SpecApprovalBar on a settled Príprava (approve_spec, STEP 2); ApproveBar on a Návrh gate awaiting
-          the Manažér (schvalit — advances to Programovanie); BatchReviewSummary, and through it DecisionCardsBar,
+          the Manažér (schvalit — advances to Programovanie); AgreementBar, and through it DecisionCardsBar,
           on a consultation blocker (decide — one Decision Card at a time, CR-V2-041); ReverifyBar on a settled
           version whose verified green drifted past HEAD (overit_znovu — CR-V2-057). */}
       <div className={`col-start-1 row-start-4 min-w-0 md:row-start-3 ${conversationOnPhone}`}>
-        {/* DEV-483/DEV-486: the decision cards — with the fast path the summary of Poradca's assessment is the only
-            place to decide (each card the Manažér decides himself opens in it); without it, the cards one by one. */}
-        <BatchReviewSummary board={board} versionId={versionId} onBoard={setBoard} />
+        {/* DEV-540: where the agreement of the Staviteľ and Poradca stands (their conversation is the thread above), and
+            the decision cards — the ones left to the Manažér with Poradca's proposal; without the agreement, one by one. */}
+        <AgreementBar board={board} versionId={versionId} onBoard={setBoard} />
         {/* ICCINT-25: right under the cards, because it is the same surface failing — when the cards could
             not be built, this is how you ask for them again instead of being left with the raw findings. */}
         <RepeatConsultationBar

@@ -34,7 +34,7 @@ from backend.db.models.pipeline import PipelineMessage, PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal, get_db
-from backend.schemas.batch_review import BatchReviewRead
+from backend.schemas.agreement import AgreementRead
 from backend.schemas.pipeline import (
     AgentSession,
     BoardCiGate,
@@ -53,11 +53,12 @@ from backend.schemas.pipeline import (
 )
 from backend.services import action_labels as action_labels_service
 from backend.services import (
-    batch_review,
+    agreement,
     ci_status,
     claude_agent,
     conversation_images,
     orchestrator,
+    pipeline_publish,
     pipeline_runner,
 )
 from backend.services import dedo_message as dedo_message_service
@@ -453,33 +454,17 @@ async def get_ci_status(
     return CiStatusRead(stav=v.stav, detail=v.detail, sha=v.sha, bezi=v.bezi, url=v.url)
 
 
-@router.get("/{version_id}/batch-review", response_model=Optional[BatchReviewRead])
-def get_batch_review(
+@router.get("/{version_id}/agreement", response_model=Optional[AgreementRead])
+def get_agreement(
     version_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_shu_or_above),
-) -> Optional[BatchReviewRead]:
-    """DEV-483 — the summary of the open cards Poradca assessed at once; ``None`` when it was not asked about them."""
+) -> Optional[AgreementRead]:
+    """DEV-540 — the round of the agreement where the build stands now: Poradca answering, or why the Manažér decides
+    and Poradca's proposals for the cards left to him; ``None`` when the agreement has nothing to say there."""
     authz.assert_version_access(db, current_user, version_id)
-    found = batch_review.summary(db, version_id)
-    return BatchReviewRead(**found) if found is not None else None
-
-
-@router.post("/{version_id}/batch-review/again", response_model=Optional[BatchReviewRead])
-async def post_batch_review_again(
-    version_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_shu_or_above),
-) -> Optional[BatchReviewRead]:
-    """DEV-486 — hand the open cards to Poradca at once again („Posúdiť znova“): after a failure, or when the summary
-    came before Poradca gave the Staviteľ his instructions. Async: Poradca answers in the background of the loop."""
-    authz.assert_version_access(db, current_user, version_id)
-    try:
-        batch_review.again(db, version_id)
-    except batch_review.Refused as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    found = batch_review.summary(db, version_id)
-    return BatchReviewRead(**found) if found is not None else None
+    found = agreement.current(db, version_id)
+    return AgreementRead(**found) if found is not None else None
 
 
 @router.get("/{version_id}", response_model=PipelineBoardRead)
@@ -561,13 +546,8 @@ async def _apply_and_publish(
     as delivered. ``pause`` is the one action meant for a running build; it never dispatches.
     """
     if action != "pause" and not await pipeline_runner.idle_within(version_id, pipeline_runner.SETTLE_GRACE_SECONDS):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Staviteľ ešte pracuje — počkaj, kým dokončí rozrobenú úlohu a zastane. Nič sa neodoslalo.",
-        )
-    pre_ids = {
-        row for row in db.execute(select(PipelineMessage.id).where(PipelineMessage.version_id == version_id)).scalars()
-    }
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pipeline_publish.RUNNER_BUSY)
+    pre_ids = pipeline_publish.message_ids(db, version_id)
     slug, stored = _stored_screenshots(db, version_id, screenshots or [])
     try:
         state = await orchestrator.apply_action(
@@ -583,17 +563,6 @@ async def _apply_and_publish(
     db.commit()
     db.refresh(state)
 
-    new_msgs = [m for m in _recent_messages(db, version_id, 200) if m.id not in pre_ids]
-    await registry.broadcast(
-        version_id,
-        {"type": "state_changed", "state": action_labels_service.read_state(db, state).model_dump(mode="json")},
-    )
-    for m in new_msgs:
-        await registry.broadcast(
-            version_id,
-            {"type": "message_added", "message": PipelineMessageRead.model_validate(m).model_dump(mode="json")},
-        )
-
     # Async dispatch (CR-NS-018 fix-round): the action left an agent working —
     # run it in the background; its result lands later via WS. POST returns now.
     # The Manažér's uprav/ask/answer content is threaded into the re-dispatch prompt so
@@ -603,9 +572,9 @@ async def _apply_and_publish(
     # the Auditor's upfront review after Návrh replaces it.)
     # ICCINT-163: a pause pressed during a task leaves the build ``agent_working`` (the request waits for the
     # loop's boundary) — the loop is already running, so there is nothing to schedule.
-    if state.status == "agent_working" and action != "pause":
-        directive = orchestrator.dispatch_directive(db, version_id, action, payload or {}, state.current_stage)
-        pipeline_runner.schedule_dispatch(version_id, directive)
+    # DEV-540: the broadcast and the dispatch are pipeline_publish's — the agreement of the Staviteľ and Poradca takes
+    # the same path.
+    await pipeline_publish.publish(db, version_id, state, pre_ids, action, payload)
     return state
 
 

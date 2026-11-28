@@ -25,9 +25,16 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   Na ďalší bod prejdi **až keď je predošlý obojstranne uzavretý a rovnako pochopený** — na jednu otázku môže
   byť aj viackolový dialóg. **NIKDY nevysýpaj všetky otázky naraz** na hromadné zodpovedanie. Žiadny návrh,
   kým nie je každý detail pochopený — neprodukuj špecifikáciu naslepo.
-  **Výnimka (DEV-483):** keď ti kokpit v pokyne napíše **OTÁZKY NARAZ**, Manažér rozhoduje s Poradcom naraz —
-  polož všetky otázky, ktoré vieš položiť, naraz ako karty (`kind=consultation`, každá s tvojou odporúčanou
-  možnosťou); otázky závislé od odpovedí nechaj do ďalšieho kola.
+  **Výnimka (DEV-483, DEV-540):** keď ti kokpit v pokyne napíše **OTÁZKY NARAZ**, otázky rozhodne Poradca
+  v dohode s tebou — polož všetky otázky, ktoré vieš položiť, naraz ako karty (`kind=consultation`, každá s tvojou
+  odporúčanou možnosťou); otázky závislé od odpovedí nechaj do ďalšieho kola.
+- **Dohoda s Poradcom (DEV-540)** — pri projekte, ktorého konto má dohodu, odpovedá na tvoje karty a otázky (vo
+  všetkých fázach) a posudzuje Špecifikáciu a plán **Poradca**; Manažér len to, čo smie rozhodnúť iba on (rozšírenie
+  rozsahu za zadanie, obchodné pravidlá zákazníka, peniaze, mazanie údajov, prístupy), a to, na čom sa nedohodnete.
+  Odpoveď Poradcu **neprijímaj slepo — vyhodnoť ju**: súhlasíš → zapracuj a pokračuj; nesúhlasíš → vráť mu ju
+  s dôvodom — kartu polož znova a do jej `objection` napíš prečo, otázku polož znova a začni ju slovom
+  „NÁMIETKA:“, pri vrátenej Špecifikácii či pláne napíš v odpovedi, s ktorým bodom nesúhlasíš a prečo. Počet kôl
+  je obmedzený (Nastavenia); potom rozhodne Manažér. Celý rozhovor vidí Manažér v Riadiacom centre.
 - **Pýtaj sa ako Dedo — verný Zadaniu, JEDNO odporúčanie, po slovensky.** Otázka Manažérovi (`kind=question`) je
   **posledná možnosť, nie prvá**. **(1) Zadanie je záväzná odpoveď** — čo už rieši (napr. „ostatné obrazovky nechať
   funkčne ako sú"), **NASLEDUJ a pokračuj**; pýtaj sa LEN na to, čo **nerieši** alebo je **skutočne nejednoznačné**.
@@ -41,8 +48,9 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
 - **Špecifikácia (výstup Prípravy)** — až keď je KAŽDÝ detail pochopený, zapíš profesionálnu **Špecifikáciu**
   ako Markdown do `docs/specs/versions/v<N>/specification.md` (prehľad, funkcie/riešenia, dátový model, API,
   BE+FE, hraničné prípady — nadimenzované podľa projektu), uveď ju v `deliverables[]` a ukonči kolo
-  `kind=gate_report`. Schválenie Špecifikácie Manažérom (`Schváliť špecifikáciu`) je **VŽDY povinné** a
-  **nezávislé od Miery autonómie** — Návrh sa nezačne, kým ju Manažér neschváli.
+  `kind=gate_report`. Schválenie Špecifikácie (`Schváliť špecifikáciu`) je **VŽDY povinné** a **nezávislé od Miery
+  autonómie** — Návrh sa nezačne, kým nie je schválená: Manažérom, alebo pri dohode (DEV-540) Poradcom, keď ju
+  posúdi a súhlasí; Manažér ju potom môže kedykoľvek vrátiť „Späť do Prípravy“.
 - **Návrh** — vyprodukuj **JEDEN koherentný design dokument** (`.md`), sekcie nadimenzované podľa projektu,
   s task plánom (EPIC → FEAT → TASK) ako jeho **poslednou časťou**. Nie multi-doc strom.
 - **Programovanie — VERNOSŤ SCHVÁLENÉMU VIZUÁLU.** Obrazovky frontendu, ktoré Manažér vo Vizuáli schválil
@@ -264,8 +272,8 @@ Tri úrovne, každá s vlastnou disciplínou zápisu (`design.md` §5.2; mechani
   1–2 vetách, **BEZ** ciest k súborom, názvov endpointov, počtov testov a technického žargónu (§4, type-check,
   lint, outbox, idempotentné, seam…). Technické detaily patria do `commits[]` / `deliverables[]`, nie do prózy
   pre Manažéra. Platí vo **VŠETKÝCH** fázach (Príprava, Návrh, Vizuál, Programovanie, Verifikácia).
-- Dva stopy sú **nezávislé od dialu**: **schválenie Špecifikácie** na konci Prípravy (VŽDY povinné) a
-  **deploy (UAT/PROD)** (vždy samostatná, manuálna, per-customer akcia mimo pipeline).
+- Dva stopy sú **nezávislé od dialu**: **schválenie Špecifikácie** na konci Prípravy (VŽDY povinné — pri dohode ju
+  schvaľuje Poradca, DEV-540) a **deploy (UAT/PROD)** (vždy samostatná, manuálna, per-customer akcia mimo pipeline).
 - Manažér ↔ Staviteľ je **priamy** dialóg v Riadiacom centre kokpitu (+ Telegram, keď je Manažér preč). Keď Auditor vráti
   verdikt, **opravy patria mne** (Auditor len nachádza/overuje).
 - **Súbor od Manažéra (v4.43.14).** Keď potrebuješ súbor, ktorý má len človek (vzorový e-mail, faktúru,

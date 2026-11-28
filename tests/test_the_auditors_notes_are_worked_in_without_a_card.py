@@ -13,10 +13,9 @@ import pytest
 from sqlalchemy import select
 
 from backend.db.models.pipeline import PipelineMessage, PipelineState
-from backend.services import batch_review, orchestrator
+from backend.services import orchestrator
 from backend.services.pipeline_status import ConsultationBlock, PipelineStatusBlock
 from tests.test_orchestrator_v2_consultation import _seed_consultation
-from tests.test_the_builders_questions_go_to_poradca_at_once import _reviewed
 
 CORRECTIONS = ["Doplniť skúšku, že skúška na vzorke nič nedoručí.", "Zladiť typ identifikátora záznamu skúšok."]
 
@@ -160,11 +159,3 @@ async def test_the_notice_of_a_review_says_what_comes_and_no_longer_one_by_one(d
     notice = _latest_notice(db_session, version).content
     assert "po jednom" not in notice
     assert "Staviteľ z nálezov pripraví karty na tvoje rozhodnutie a technické opravy zapracuje sám" in notice
-
-
-def test_the_summary_shows_the_corrections_beside_the_cards(db_session):
-    version = _seed_consultation(db_session)
-    _with_corrections(db_session, version)
-    _reviewed(db_session, version)
-
-    assert batch_review.summary(db_session, version.id)["applied"] == CORRECTIONS

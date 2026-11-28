@@ -192,4 +192,29 @@ describe("ConversationThread — full body + question (CR-V2-032)", () => {
     expect(screen.getByText(/odoslal si ho upravený/i)).toBeInTheDocument();
     expect(screen.getByText("Doplň test na zápornú cenu.")).toBeInTheDocument(); // Dedo's original
   });
+
+  it("DEV-540: Poradca's answers in the agreement stand in the thread under his name, in a bubble of their own", () => {
+    const poradcaMsg: PipelineMessage = {
+      id: "p1",
+      version_id: "v1",
+      stage: "navrh",
+      author: "poradca",
+      recipient: "ai_agent",
+      kind: "notification",
+      content: "Poradca v dohode so Staviteľom (kolo 1 z 5):\n\nKarta 1: Voľba B1 — A1 by rozbila export.",
+      status: "delivered",
+      payload: { agreement: { kind: "cards", round: 1, rounds: 5 } },
+      created_at: "2026-11-28T00:00:00Z",
+      seq: 4,
+    };
+    const systemMsg: PipelineMessage = { ...poradcaMsg, id: "s2", author: "system", content: "Systémová poznámka." };
+    const { container } = render(
+      <ConversationThread messages={[poradcaMsg, systemMsg]} activity={[]} working={false} />,
+    );
+
+    expect(screen.getByText("Poradca")).toBeInTheDocument();
+    expect(screen.getByText(/Karta 1: Voľba B1 — A1 by rozbila export\./)).toBeInTheDocument();
+    const bubbles = [...container.querySelectorAll("[class*='border']")].map((el) => el.className);
+    expect(bubbles.some((c) => c.includes("color-state-info-bg"))).toBe(true);
+  });
 });
