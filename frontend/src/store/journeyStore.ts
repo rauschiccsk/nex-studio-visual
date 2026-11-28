@@ -8,7 +8,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
-import { linkJourneyIdeaApi, linkJourneyVersionApi, type Journey } from "@/services/api/journeys";
+import { onServerChange } from "nex-shared";
+
+import { getJourneyApi, linkJourneyIdeaApi, linkJourneyVersionApi, type Journey } from "@/services/api/journeys";
 
 const windowFirst: StateStorage = {
   getItem: (name) => {
@@ -91,3 +93,14 @@ export async function versionFoundedOnJourney(versionId: string, projectSlug: st
     // the version stays; the journey finds it by its project
   }
 }
+
+// DEV-312: the journey's view is read from the cockpit's records — the idea, the build, the deploys — which other
+// screens change. Any change made through the cockpit reads it again at once (GuideBar also asks every few seconds and
+// when the window comes back, for what other windows and the agents change).
+onServerChange(({ path }) => {
+  const { activeId, update } = useJourneyStore.getState();
+  if (!activeId || path === `/journeys/${activeId}`) return;
+  void getJourneyApi(activeId)
+    .then(update)
+    .catch(() => undefined);
+});

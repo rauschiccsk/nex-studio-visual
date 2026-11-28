@@ -15,6 +15,8 @@ import { updateProjectApi } from "@/services/api/projects";
 import { updateUserApi } from "@/services/api/users";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useAuthStore, type AuthUser } from "@/store/authStore";
+import { useJourneyStore } from "@/store/journeyStore";
+import { postPipelineActionApi } from "@/services/api/pipeline";
 
 const ME = { id: "me", username: "zoltan", email: "rausch@isnex.eu", first_name: "Zoltán", last_name: "Rausch", role: "ri" };
 
@@ -93,3 +95,34 @@ describe("the chosen project and version (DEV-312)", () => {
     );
   });
 });
+
+describe("the journey Sprievodca follows (DEV-538, DEV-312)", () => {
+  afterEach(() => useJourneyStore.setState({ activeId: null, current: null, warnings: [] }));
+
+  it("a change made anywhere in the cockpit reads the journey again — its step moves without waiting", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const method = (init.method ?? "GET").toUpperCase();
+      const path = url.replace(/^.*\/api\/v1/, "");
+      asked.push(`${method} ${path}`);
+      const body = method === "GET" && path === "/journeys/j1" ? { id: "j1", current: "navrh", sentence: "Ďalej." } : { id: "x" };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    useJourneyStore.setState({ activeId: "j1", current: { id: "j1", current: "priprava" } as never, warnings: [] });
+
+    await postPipelineActionApi("v1", { action: "approve_spec" } as never);
+
+    await vi.waitFor(() => expect(useJourneyStore.getState().current?.current).toBe("navrh"));
+    expect(asked).toContain("GET /journeys/j1");
+  });
+
+  it("without a journey nothing is asked", async () => {
+    const asked = serve({ me: ME, project: {}, version: {} });
+
+    await postPipelineActionApi("v1", { action: "approve_spec" } as never);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(asked.some((a) => a.includes("/journeys/"))).toBe(false);
+  });
+});
+

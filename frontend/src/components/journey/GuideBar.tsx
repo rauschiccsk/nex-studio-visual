@@ -13,7 +13,8 @@ import { cancelJourneyApi, getJourneyApi, type Journey } from "@/services/api/jo
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
 
-/** How often the bar asks where the journey stands — and at once when the window comes back to the front. */
+/** How often the bar asks where the journey stands — and at once when the window comes back to the front.
+ * @internal — exported for its test. */
 export const GUIDE_POLL_MS = 10000;
 
 export default function GuideBar() {
