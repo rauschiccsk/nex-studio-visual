@@ -51,6 +51,8 @@ function rememberedConversation(key: string): string | null {
   }
 }
 
+/** One customer's walkthrough of one version. @internal — exported for its test; the UAT tab opens it through
+ * UatWalkthroughSection. */
 export default function UatWalkthrough({
   slug,
   row,
@@ -280,7 +282,7 @@ export default function UatWalkthrough({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     rows={3}
-                    spellCheck
+                    spellCheck={true}
                     lang="sk"
                     data-no-draft="krátky zápis zo skúšky — odíde hneď so záznamom a s otázkou Poradcovi"
                     className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
