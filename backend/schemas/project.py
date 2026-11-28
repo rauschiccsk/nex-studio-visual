@@ -495,6 +495,8 @@ class ProjectRead(BaseModel):
     #: a create — but the route used to discard their outcome entirely and answer 201, so the cockpit drew
     #: a finished project whose CI had never been wired and said nothing. Empty list = everything ran.
     setup_warnings: list[str] = Field(default_factory=list)
+    #: ICCINT-51 / DEV-493: taken over by the cockpit rather than founded — its skipped steps are information.
+    adopted: bool = False
 
     id: UUID
     name: str = Field(..., min_length=1, max_length=255)

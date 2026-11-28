@@ -69,6 +69,7 @@ export const PROJECT: S["ProjectRead"] = {
   kb_path: null,
   guardian_enabled: true,
   setup_warnings: [],
+  adopted: false,
   custom_development_enabled: false,
   private_network: false,
   created_by: USER.id,

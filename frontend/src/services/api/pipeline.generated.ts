@@ -2301,6 +2301,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/own-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Own Checks */
+        get: operations["read_own_checks_api_v1_projects__project_id__own_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/reassign": {
         parameters: {
             query?: never;
@@ -2366,6 +2383,23 @@ export interface paths {
          * @description DEV-511 — „Stiahnuť znova“: download again what did not come; what came stays. Runs after the answer.
          */
         post: operations["retry_reference_docs_api_v1_projects__project_id__references_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/setup-warnings/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge Setup Warnings */
+        post: operations["acknowledge_setup_warnings_api_v1_projects__project_id__setup_warnings_acknowledge_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6549,6 +6583,14 @@ export interface components {
             /** Waiting Since */
             waiting_since?: string | null;
         };
+        /**
+         * OwnChecksRead
+         * @description The project's own GitHub workflows — what checks its code since the cockpit did not wire CI.
+         */
+        OwnChecksRead: {
+            /** Workflows */
+            workflows: string[];
+        };
         /** PaginatedResponse[ProjectRead] */
         PaginatedResponse_ProjectRead_: {
             /** Items */
@@ -7865,6 +7907,11 @@ export interface components {
          */
         ProjectRead: {
             /**
+             * Adopted
+             * @default false
+             */
+            adopted: boolean;
+            /**
              * Auth Mode
              * @enum {string}
              */
@@ -8263,6 +8310,11 @@ export interface components {
              * @description One sentence saying why — the build that holds it, or that none does.
              */
             reason: string;
+        };
+        /** SetupWarningsRead */
+        SetupWarningsRead: {
+            /** Setup Warnings */
+            setup_warnings: string[];
         };
         /**
          * StandingRead
@@ -13501,6 +13553,37 @@ export interface operations {
             };
         };
     };
+    read_own_checks_api_v1_projects__project_id__own_checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnChecksRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reassign_project_api_v1_projects__project_id__reassign_post: {
         parameters: {
             query?: never;
@@ -13585,6 +13668,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceDocsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acknowledge_setup_warnings_api_v1_projects__project_id__setup_warnings_acknowledge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupWarningsRead"];
                 };
             };
             /** @description Validation Error */

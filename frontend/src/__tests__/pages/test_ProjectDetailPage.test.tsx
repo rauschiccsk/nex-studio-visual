@@ -111,6 +111,10 @@ vi.mock("@/services/api/versions", () => ({
   getNextVersionNumberApi: getNextVersionNumberApiMock,
 }));
 vi.mock("@/services/api/deadCode", () => ({ getDeadCodeApi: getDeadCodeApiMock }));
+vi.mock("@/services/api/projectAdoption", () => ({
+  getOwnChecksApi: vi.fn(() => Promise.resolve({ workflows: ["CI"] })),
+  acknowledgeSetupApi: vi.fn(() => Promise.resolve({ setup_warnings: [] })),
+}));
 vi.mock("@/store/activeContextStore", () => ({
   useActiveContextStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({ setSelectedProject: setSelectedProjectMock, setSelectedVersion: setSelectedVersionMock }),
@@ -702,5 +706,27 @@ describe("ProjectDetailPage — the conversion onto the app template above Dedo'
     expect((await screen.findAllByText("Demo")).length).toBeGreaterThan(0);
     await waitFor(() => expect(getProjectDedoProposalApiMock).toHaveBeenCalled());
     expect(getAppTemplateConversionApiMock).not.toHaveBeenCalled();
+  });
+});
+
+/** DEV-493 — the small fixes on the project page after the Director tried the unified flow (22.–23.11.2026). */
+describe("ProjectDetailPage — DEV-493", () => {
+  it("a version not started yet is opened, not „started“ — its card says Otvoriť →", async () => {
+    listVersionsMock.mockResolvedValue([{ ...baseVersion, id: "v-02", version_number: "0.2.0", status: "planned" }]);
+    const ProjectDetailPage = await importPage();
+    render(<ProjectDetailPage />);
+
+    expect(await screen.findByText("Otvoriť →")).toBeInTheDocument();
+    expect(screen.queryByText("Začať →")).toBeNull();
+  });
+
+  it("a taken-over project says what the takeover skipped as information, not as an unfinished founding", async () => {
+    const veta = "Projekt bol prevzatý, takže sa doň nezasahovalo: nenastavovalo sa CI, ochrana vetvy ani skúšobné spustenie.";
+    getProjectApiMock.mockResolvedValue({ ...project, adopted: true, setup_warnings: [veta] });
+    const ProjectDetailPage = await importPage();
+    render(<ProjectDetailPage />);
+
+    expect(await screen.findByRole("region", { name: "Pri prevzatí projektu" })).toHaveTextContent(veta);
+    expect(screen.queryByText(/Čo sa pri zakladaní nedokončilo/i)).toBeNull();
   });
 });

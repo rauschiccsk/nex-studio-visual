@@ -23,6 +23,10 @@ interface Props {
 const SECONDARY =
   "rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium " +
   "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40";
+// DEV-493: cancelling takes the whole version away — the button says so by its colour, before the dialog does.
+const DANGER =
+  "rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 " +
+  "disabled:cursor-not-allowed disabled:bg-[var(--color-surface-hover)] disabled:text-[var(--color-text-muted)]";
 
 export default function CancelVersion({ version, onCancelled }: Props) {
   const [asking, setAsking] = useState(false);
@@ -63,7 +67,7 @@ export default function CancelVersion({ version, onCancelled }: Props) {
           onClick={() => setAsking(true)}
           disabled={!cancellable}
           title={cancellable ? undefined : (version.cancel_refusal ?? undefined)}
-          className={`flex items-center gap-1.5 ${SECONDARY}`}
+          className={`flex items-center gap-1.5 ${DANGER}`}
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           Zrušiť verziu
@@ -110,7 +114,7 @@ export default function CancelVersion({ version, onCancelled }: Props) {
                     type="button"
                     onClick={confirm}
                     disabled={submitting}
-                    className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    className={DANGER}
                   >
                     {submitting ? "Ruším…" : "Zrušiť verziu"}
                   </button>

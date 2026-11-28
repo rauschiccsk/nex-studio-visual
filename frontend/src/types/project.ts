@@ -122,6 +122,8 @@ export interface ProjectRead {
    * a finished project whose CI had never been wired.
    */
   setup_warnings: string[];
+  /** DEV-493: taken over by the cockpit rather than founded — what the takeover skipped is information, not a warning. */
+  adopted?: boolean;
   /** STEP 6 (R9): "Vývoj na zákazku" — permits deviating from the unified company design. Fixed at creation. */
   custom_development_enabled: boolean;
   /** DEV-42: installations and the Vizuál preview named in *.int.isnex.eu — reachable only via Tailscale. */

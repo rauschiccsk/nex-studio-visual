@@ -99,6 +99,19 @@ function backupNote(detail: string | null): string | null {
   return at < 0 ? null : (report.slice(at).split(" Upratané na cieli")[0] ?? "").trim();
 }
 
+// DEV-493 — the whole report of the last deploy, in the sentences the backend wrote (what was built, the backup, what
+// the check after the deploy read — NEX Knowledge, the address from outside —, what was cleaned up). The row showed the
+// backup sentence alone, so the Manažér never saw that the reading of NEX Knowledge worked. The status word in front
+// is dropped (the row says success by itself) and so is the part after „ | “ (the warnings, shown on their own).
+function deployReport(detail: string | null): string | null {
+  const report = (detail ?? "").split(" | ")[0]?.replace(/^(OK|FAIL|ERR)\b[:\s]*/, "").trim() ?? "";
+  return report || null;
+}
+
+// DEV-493 — said beside the row when the deploy route refused because the deploy got blocked between the page's load
+// and the click. It stays only while the block does: when the matrix says deployable again, it goes by itself.
+const BLOCKED_MEANWHILE = "Nasadenie sa medzitým zablokovalo — dôvod je vysvetlený hore.";
+
 // DEV-115 — how often a row asks whether a deploy runs on its installation: often while one runs (the step and the
 // time are what tells work from a freeze), rarely otherwise (a deploy started from another window or by someone else).
 const PROGRESS_POLL_RUNNING_MS = 2000;
@@ -176,6 +189,17 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   // and, DEV-51, while the project's checks on the code to deploy are still running.
   const reverifyRunning =
     matrix?.deployability?.cause === "reverify_running" || matrix?.deployability?.cause === "ci_running";
+
+  // DEV-493: a refusal that pointed at the block above is taken back when the block is gone — 23.11.2026 it kept
+  // pointing at a reason no longer on the page, ten minutes after „Nasadiť“ was open again.
+  const deployable = (matrix?.deployability?.cause ?? "ok") === "ok";
+  useEffect(() => {
+    if (!deployable) return;
+    setRowError((prev) => {
+      const kept = Object.fromEntries(Object.entries(prev).filter(([, msg]) => msg !== BLOCKED_MEANWHILE));
+      return Object.keys(kept).length === Object.keys(prev).length ? prev : kept;
+    });
+  }, [deployable, matrix]);
   useEffect(() => {
     if (!reverifyRunning) return;
     const timer = window.setInterval(() => load(true), REVERIFY_POLL_INTERVAL_MS);
@@ -394,7 +418,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
             row.customer_id,
             acceptanceGate
               ? "Nasadenie zablokované (akceptačná brána)."
-              : "Nasadenie sa medzitým zablokovalo — dôvod je vysvetlený hore.",
+              : BLOCKED_MEANWHILE,
           );
           load();
         } else if (err.status === 403) {
@@ -571,6 +595,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                 const lastDeployDetail =
                   environment === "uat" ? row.uat_last_deploy_detail : row.prod_last_deploy_detail;
                 const lastDeployBackup = backupNote(lastDeployDetail);
+                const lastDeployReport = deployReport(lastDeployDetail);
                 // DEV-129: upozornenia úspešného nasadenia hovorí len tento riadok — zo servera, každé raz.
                 const lastDeployWarnings =
                   environment === "uat" ? row.uat_last_deploy_warnings : row.prod_last_deploy_warnings;
@@ -663,6 +688,12 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       )}
                       {lastDeployBackup && (
                         <div className="mt-0.5 break-all text-[11px] text-[var(--color-text-muted)]">{lastDeployBackup}</div>
+                      )}
+                      {lastDeployReport && (
+                        <details className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                          <summary className="cursor-pointer select-none">Celé hlásenie nasadenia</summary>
+                          <p className="mt-0.5 break-words">{lastDeployReport}</p>
+                        </details>
                       )}
                       {lastDeployWarnings.map((w, idx) => (
                         <div key={idx} className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">

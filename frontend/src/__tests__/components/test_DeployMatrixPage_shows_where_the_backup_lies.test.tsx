@@ -81,7 +81,10 @@ describe("Riadok PROD povie, kde leží záloha pred nasadením", () => {
     render(<DeployMatrixPage environment="prod" />);
 
     expect(await screen.findByText(BACKUP)).toBeInTheDocument();
-    expect(screen.queryByText(/Upratané na cieli/)).not.toBeInTheDocument();
+    // DEV-493: the cleanup is in the whole report of the deploy (collapsed), never glued to the backup line.
+    expect(screen.getByText(BACKUP).textContent).not.toMatch(/Upratané na cieli/);
+    const report = screen.getByText("Celé hlásenie nasadenia").closest("details")!;
+    expect(screen.getByText(/Upratané na cieli/).closest("details")).toBe(report);
     expect(screen.getByText(/Kontrola po nasadení: pomalá odpoveď/)).toBeInTheDocument();
   });
 

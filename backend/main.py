@@ -32,6 +32,7 @@ from backend.api.routes.ns_code import router as ns_code_router
 from backend.api.routes.pipeline import router as pipeline_router
 from backend.api.routes.plane_tickets import router as plane_tickets_router
 from backend.api.routes.poradca import router as poradca_router
+from backend.api.routes.project_adoption import router as project_adoption_router
 from backend.api.routes.project_files import router as project_files_router
 from backend.api.routes.project_guide import router as project_guide_router
 from backend.api.routes.project_specs import router as project_specs_router
@@ -473,6 +474,7 @@ app.include_router(user_sessions_router, prefix="/api/v1/user-sessions")
 app.include_router(projects_router, prefix="/api/v1/projects")
 app.include_router(project_surfaces_router, prefix="/api/v1")
 app.include_router(project_guide_router, prefix="/api/v1")
+app.include_router(project_adoption_router, prefix="/api/v1")
 app.include_router(knowledge_router, prefix="/api/v1/knowledge")
 app.include_router(project_specs_router, prefix="/api/v1/project-specs")
 app.include_router(rag_router, prefix="/api/v1/rag")

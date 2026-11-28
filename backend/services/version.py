@@ -204,8 +204,9 @@ def suggest_next_version_number(db: Session, project_id: UUID) -> str:
     """Suggest the next bare-semver version number for ``project_id`` — the ONE place the rule lives (DEV-149).
 
     Bumps the MINOR of the most recently CREATED version (``0.1.0`` when the project has none) — ``1.9.0`` →
-    ``1.10.0``. A new version changes how the product behaves, and the MAJOR number changes only when the product
-    becomes something else (KB ``ICC_STANDARDS.md`` §13). Until 19.10.2026 the minor rolled to the next major at
+    ``1.10.0``. A new version changes how the product behaves; the MAJOR number carries a significant change — a large
+    new function or layer that changes how the app is used — and the Manažér writes it (KB ``ICC_STANDARDS.md`` §13,
+    changed by the Director 28.11.2026, DEV-493). Until 19.10.2026 the minor rolled to the next major at
     ``.10``: Dedo proposed NEX Inbox 1.10.0 and the cockpit founded 2.0.0. Then bumps the PATCH to skip any
     already-taken number so a mint never collides on the ``UNIQUE(project_id, version_number)`` pair. Falls back to
     a patch bump of the latest when its number is not parseable semver. The new-version screen asks for this

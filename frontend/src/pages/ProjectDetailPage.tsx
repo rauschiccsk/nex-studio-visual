@@ -25,6 +25,7 @@ import { useAuthStore } from "@/store/authStore";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
 import ProjectSettingsSection from "@/components/project/ProjectSettingsSection";
+import AdoptionNote from "@/components/project/AdoptionNote";
 import GuideSwitchPanel from "@/components/project/GuideSwitchPanel";
 import WebSwitchPanel from "@/components/project/WebSwitchPanel";
 import type { ProjectRead, UserRead } from "@/types";
@@ -110,7 +111,8 @@ function VersionCard({ version, onOpen }: { version: Version; onOpen: () => void
           {/* Audit Theme 5: a never-started (planned) version says "Začať", not "Pokračovať" (nothing to continue).
               ICCINT-50: a finished one says neither — there is nothing to start and nothing to continue. */}
           <span className="text-primary-400 font-medium">
-            {version.status === "planned" ? "Začať →" : version.status === "active" ? "Pokračovať →" : "Otvoriť →"}
+            {/* DEV-493: a card only opens the version's page — „Začať“ promised to start something. */}
+            {version.status === "active" ? "Pokračovať →" : "Otvoriť →"}
           </span>
         </div>
       </div>
@@ -477,7 +479,16 @@ export default function ProjectDetailPage() {
           na odkliknutie. Platí, kým to niekto ručne nedorobí, takže sa neschováva a nemizne sám.
           Nad hlavičkou ho ukazuje uvítací pruh, takže tu len vtedy, keď ten pruh nie je — inak by tá
           istá veta stála na obrazovke dvakrát. */}
-      {!justCreated && (project.setup_warnings?.length ?? 0) > 0 && (
+      {/* DEV-493: a project the cockpit took over skipped those steps on purpose — information it can acknowledge. */}
+      {!justCreated && project.adopted && (project.setup_warnings?.length ?? 0) > 0 && (
+        <AdoptionNote
+          projectId={project.id}
+          sentences={project.setup_warnings}
+          canEdit={mayOperateProject(user, project.created_by)}
+          onAcknowledged={() => setProject({ ...project, setup_warnings: [] })}
+        />
+      )}
+      {!justCreated && !project.adopted && (project.setup_warnings?.length ?? 0) > 0 && (
         <div className="mb-6 rounded-lg border border-[var(--color-state-warning-bg)] bg-[var(--color-state-warning-bg)] px-4 py-3">
           <div className="text-sm font-medium text-[var(--color-state-warning-fg)]">
             Čo sa pri zakladaní nedokončilo

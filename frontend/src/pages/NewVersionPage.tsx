@@ -663,8 +663,8 @@ export default function NewVersionPage() {
                 <p className="mt-1 text-xs text-[var(--color-status-error)]">{errors.zadanie}</p>
               ) : writtenBrief !== null && zadanie === writtenBrief ? (
                 <p className="text-[11px] text-[var(--color-text-secondary)] mt-1.5">
-                  Zadanie zostavil kokpit z povýšenia knižníc a ich zápisov zmien — verzia prináša len povýšenie. Stačí
-                  ho uložiť; doplniť ho môžeš, nemusíš.
+                  Zadanie zostavil kokpit z povýšenia knižníc a ich zápisov zmien; tikety, ktoré do verzie zaradíš, sú
+                  tiež jej súčasťou. Stačí ho uložiť; doplniť ho môžeš, nemusíš.
                 </p>
               ) : (
                 <p className="text-[11px] text-[var(--color-text-muted)] mt-1.5">
