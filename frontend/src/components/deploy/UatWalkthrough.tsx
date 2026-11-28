@@ -35,7 +35,6 @@ interface Props {
   onAccept: (row: DeployMatrixRow) => void;
 }
 
-
 function conversationKey(
   slug: string,
   version: string,
@@ -425,7 +424,7 @@ export function UatWalkthroughSection({
             onClick={() => setOpen(true)}
             className="rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500"
           >
-            Skúšať {row.uat_version} u {row.customer_name} so Sprievodcom
+            Skúšať so Sprievodcom — {row.uat_version} u {row.customer_name}
           </button>
         )}
       </div>

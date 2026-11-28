@@ -134,7 +134,7 @@ describe("the section on the UAT tab", () => {
     const rows = [{ ...ROW, uat_version: null, customer_id: "c0", customer_name: "Nikto" }, ROW] as DeployMatrixRow[];
     render(<UatWalkthroughSection slug="nex-knowledge" rows={rows} onAccept={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Skúšať 1.3.0 u ICC so Sprievodcom" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skúšať so Sprievodcom — 1.3.0 u ICC" }));
 
     await waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("c1", "1.3.0"));
     expect(await screen.findByText("Zmena 1 z 2")).toBeInTheDocument();

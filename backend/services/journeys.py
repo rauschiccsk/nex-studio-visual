@@ -196,7 +196,8 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     if not facts.accepted:
         return (
             "uat",
-            "Vyskúšaj verziu v UAT podľa návodu a keď všetko funguje, akceptuj ju.",
+            "Na záložke UAT klikni „Skúšať so Sprievodcom“ — prevedie ťa zmenami po jednej; "
+            "keď všetko funguje, verziu akceptuj.",
             WAITS_MANAZER,
             _pinned(facts, "/uat"),
         )
