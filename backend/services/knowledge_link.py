@@ -46,13 +46,14 @@ except Exception as error:
 
 #: What the deploy says of the read — never the key, never its value.
 READS = "Prepojenie s NEX Knowledge: aplikácia ju číta priamo (sprístupnené oblasti: {areas})."
+#: DEV-508 — the key is the cockpit's to ask for at the deploy; why it did not, the deploy says in its own sentence.
 NO_KEY = (
-    "Prepojenie s NEX Knowledge: aplikácia nemá kľúč aplikácie (nkapp_…) — vydá ho správca NEX Knowledge a zadá sa "
-    "pri zákazníkovi v kokpite; dovtedy NEX Knowledge nečíta."
+    "Prepojenie s NEX Knowledge: aplikácia nemá kľúč aplikácie (nkapp_…) a NEX Knowledge nečíta — prečo si ho kokpit "
+    "nevypýtal, hovorí hlásenie nasadenia."
 )
 KEY_REFUSED = (
-    "Prepojenie s NEX Knowledge: kľúč aplikácie NEX Knowledge odmietla (401) — správca NEX Knowledge ho vymení a nový "
-    "sa zadá pri zákazníkovi v kokpite."
+    "Prepojenie s NEX Knowledge: kľúč aplikácie NEX Knowledge odmietla (401) — „Nasadiť znova“ si vypýta nový, ak to "
+    "hlásenie nasadenia nehovorí inak."
 )
 NOT_STRAIGHT = (
     "Prepojenie s NEX Knowledge: odpoveď 404 — NEX Knowledge tak odpovedá na volanie cez proxy, alebo aplikácii nie "

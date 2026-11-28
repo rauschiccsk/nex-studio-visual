@@ -63,6 +63,11 @@ LEGACY_ADMIN_PASSWORD = "ADMIN_INITIAL_PASSWORD"
 #: A variable ending so is a secret: the provisioner gives it a random value unless something provides it.
 SECRET_SUFFIXES = ("_password", "_secret", "_key", "_token")
 
+#: DEV-508 — settings the cockpit writes itself, whatever the app's marker says: the app's key at its customer's NEX
+#: Knowledge is asked of the NEX Knowledge of the same environment at the deploy (``knowledge_registration``). The
+#: customer's card held one value for UAT and PROD, and the two NEX Knowledge installations issue keys of their own.
+COCKPIT_WRITTEN = ("NEX_KNOWLEDGE_APP_KEY",)
+
 
 @dataclass(frozen=True)
 class Setting:
@@ -132,6 +137,9 @@ def parse(text: str) -> Contract:
         if not variable:
             continue
         key = variable.group(1)
+        if key in COCKPIT_WRITTEN:
+            pending = []  # DEV-508 — no one's to enter: the card does not ask for it, the deploy does not wait for it
+            continue
         for n, kind, required, label in pending:
             if kind == PUBLIC_INGRESS and not INGRESS_PREFIX.match(_label(label, "")):
                 problems.append(f"značka @public-ingress na riadku {n} potrebuje predponu ciest, napr. „/public/v1/“")

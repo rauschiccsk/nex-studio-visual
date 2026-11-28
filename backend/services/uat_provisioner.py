@@ -67,6 +67,7 @@ import yaml
 from backend.services import (
     app_languages,
     env_contract,
+    knowledge_registration,
     launch_pairing,
     prod_machines,
     project_surfaces,
@@ -964,6 +965,25 @@ def knowledge_address(knowledge_dir: Path, deploy_host: Optional[str]) -> Option
     return _backend_internal_url(text)
 
 
+def load_knowledge(knowledge_dir: Path, deploy_host: Optional[str]) -> knowledge_registration.Knowledge:
+    """DEV-508 — the customer's NEX Knowledge as the cockpit asks it for an app's key: its ``.env`` (the machine key)
+    and its address — on this machine its backend on the shared network, on another machine the address its own
+    router gives it (the cockpit reaches no container there), as with the Manager (DEV-278). Never raises: a machine
+    that cannot be read is the reason in ``error``."""
+    if not deploy_host:
+        compose = knowledge_dir / "docker-compose.yml"
+        text = compose.read_text(encoding="utf-8") if compose.is_file() else None
+        return knowledge_registration.Knowledge(_parse_env_file(knowledge_dir / ".env"), _backend_internal_url(text))
+    env_text, error = remote_instance.read_text(knowledge_dir, ".env", deploy_host=deploy_host)
+    if error:
+        return knowledge_registration.Knowledge({}, error=error)
+    compose_text, error = remote_instance.read_text(knowledge_dir, "docker-compose.yml", deploy_host=deploy_host)
+    if error:
+        return knowledge_registration.Knowledge({}, error=error)
+    addresses = _own_https_addresses(compose_text)
+    return knowledge_registration.Knowledge(_parse_env_text(env_text), addresses[0] if addresses else None)
+
+
 def with_public_ingress(
     installation: dict[str, Any],
     contract: "env_contract.Contract",
@@ -1505,8 +1525,16 @@ def generate_uat_env(
             rendered[key_str] = manager_api_key or preserved_secrets.get(key_str) or ""
             continue
         if key_str in (public_urls or {}):
-            # DEV-164: a Web project's further address — ``@public-url-admin`` gets the administration's.
+            # DEV-164: a Web project's further address — ``@public-url-admin`` gets the administration's. DEV-410/508:
+            # the address of the customer's NEX Knowledge and the key it has just issued to the app.
             rendered[key_str] = (public_urls or {})[key_str]
+            continue
+        if key_str in env_contract.COCKPIT_WRITTEN:
+            # DEV-508 — the key NEX Knowledge issued before stays (it shows a key once); none is never a random one,
+            # which would only look configured while every read is refused.
+            own = existing_env.get(key_str) or preserved_secrets.get(key_str)
+            if own:
+                rendered[key_str] = own
             continue
         if key_str in public_url_keys and public_url:
             # DEV-72: ``@public-url`` — the address the browser opens, the very host the Traefik route carries.
@@ -4362,10 +4390,11 @@ def provision_uat(
     # Manager's: the knowledge installation of the same customer and environment on the same machine.
     knowledge_values: dict[str, str] = {}
     knowledge_missing = False
+    knowledge_url: Optional[str] = None
+    knowledge_dir: Optional[Path] = None
     if per_customer and customer_slug and KNOWLEDGE_URL_ENV in env_example:
-        knowledge_url = knowledge_address(
-            (prod_root if environment == "prod" else uat_root) / customer_slug / KNOWLEDGE_PROJECT, deploy_host
-        )
+        knowledge_dir = (prod_root if environment == "prod" else uat_root) / customer_slug / KNOWLEDGE_PROJECT
+        knowledge_url = knowledge_address(knowledge_dir, deploy_host)
         if knowledge_url:
             knowledge_values[KNOWLEDGE_URL_ENV] = knowledge_url
         else:
@@ -4405,6 +4434,24 @@ def provision_uat(
     # DEV-69: what the installation has now — on a render from scratch over an existing one (a secrets rotation),
     # its own plain values stay. Read where it runs, like everything else above (ICCINT-151).
     existing_env = _parse_env_text(remote_env_text) if deploy_host else _parse_env_file(uat_dir / ".env")
+    # DEV-508 — the app's key at that NEX Knowledge: asked of the NEX Knowledge of the same customer and environment
+    # with the cockpit's machine key, like the Manager's (ICCINT-59). A key it accepts stays; a new one is written.
+    knowledge_said: Optional[str] = None
+    if knowledge_url and knowledge_dir is not None:
+        if knowledge_registration.KEY_ENV in env_example:
+            new_key, knowledge_said = knowledge_registration.ensure(
+                load_knowledge(knowledge_dir, deploy_host),
+                slug=project_slug,
+                name=_module_display_name(project_slug),
+                current=existing_env.get(knowledge_registration.KEY_ENV)
+                or preserved_secrets.get(knowledge_registration.KEY_ENV),
+            )
+            if new_key:
+                knowledge_values[knowledge_registration.KEY_ENV] = new_key
+        elif knowledge_registration.other_names(set(env_example)):
+            knowledge_said = knowledge_registration.OTHER_NAME.format(
+                names=", ".join(knowledge_registration.other_names(set(env_example)))
+            )
     own_database = installation_database(existing_compose_text if is_redeploy else None)
     env_content = generate_uat_env(
         slug=uat_slug,
@@ -4445,6 +4492,8 @@ def provision_uat(
     warnings: list[str] = []
     if knowledge_missing:
         warnings.append(KNOWLEDGE_MISSING)
+    if knowledge_said:
+        warnings.append(knowledge_said)
     if kept_identity and not is_redeploy:
         warnings.append(
             "Inštalácia si ponechala vlastné nastavenia, ktoré vzor projektu predpisuje inak: "
