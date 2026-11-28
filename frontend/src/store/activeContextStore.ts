@@ -41,7 +41,7 @@
  */
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { onServerChange } from "nex-shared";
 
 import { getProjectApi } from "@/services/api/projects";
@@ -52,6 +52,46 @@ import { getVersion } from "@/services/api/versions";
 /** @internal — exported for its test (DEV-155). */
 export function activeContextKey(username: string | undefined): string {
   return `nex-active-context:${username ?? "anonymous"}`;
+}
+
+/**
+ * DEV-537 — the pin is the WINDOW's, and the person's last one starts a new window.
+ *
+ * 28.11.2026 the Director ran builds side by side under three accounts, because one account had one pin for the whole
+ * browser: switching the project in one window switched the other on its next reload. Now each window keeps its own
+ * (``sessionStorage`` — per tab, survives a reload), and every pin is also written as the person's last one
+ * (``localStorage``), which a window that has none of its own starts from. Two windows side by side are two builds
+ * under one account. Storage a browser refuses (a private window) only means the pin is not remembered.
+ */
+const windowFirst: StateStorage = {
+  getItem: (name) => {
+    try {
+      return window.sessionStorage.getItem(name) ?? window.localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      window.sessionStorage.setItem(name, value);
+      window.localStorage.setItem(name, value);
+    } catch {
+      // not remembered — the window still shows what was picked
+    }
+  },
+  removeItem: (name) => {
+    try {
+      window.sessionStorage.removeItem(name);
+      window.localStorage.removeItem(name);
+    } catch {
+      // nothing to forget
+    }
+  },
+};
+
+/** @internal — exported for its test (DEV-537). */
+export function storedPin(name: string): string | null {
+  return windowFirst.getItem(name) as string | null;
 }
 
 interface SelectedProject {
@@ -112,6 +152,7 @@ export const useActiveContextStore = create<ActiveContextState>()(
     }),
     {
       name: activeContextKey(undefined),
+      storage: createJSONStorage(() => windowFirst),
       partialize: (state) => ({
         selectedProject: state.selectedProject,
         selectedVersion: state.selectedVersion,
@@ -141,7 +182,7 @@ export function scopeActiveContextTo(username: string | undefined): Promise<void
   //    ``rehydrate()`` merges what it finds and an empty slot finds nothing.
   //
   // So: read the slot first, then either restore from it or clear.
-  const stored = typeof window === "undefined" ? null : window.localStorage.getItem(key);
+  const stored = typeof window === "undefined" ? null : storedPin(key);
   useActiveContextStore.persist.setOptions({ name: key });
 
   if (stored === null) {

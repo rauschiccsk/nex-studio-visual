@@ -27,6 +27,7 @@ import {
   type AgentTerminalSession,
 } from "@/services/api/agentTerminal";
 import { humanizeApiError } from "@/services/apiError";
+import { useActiveContextStore } from "@/store/activeContextStore";
 
 type SlotStatus = "idle" | "loading" | "spawning" | "ending";
 
@@ -88,9 +89,11 @@ export const useAgentTerminalStore = create<AgentTerminalState>()((set, get) => 
       const rows = await listAgentTerminalSessionsApi();
       set((s) => {
         const next: Partial<AgentTerminalState> = { initialized: true };
+        // DEV-537: one console per build — the window shows the one of the build it has pinned.
+        const slug = useActiveContextStore.getState().selectedProject?.slug;
         for (const role of ROLES) {
           const active = rows.find(
-            (r) => r.role === role && r.ended_at === null,
+            (r) => r.role === role && r.ended_at === null && (!slug || r.project_slug === slug),
           );
           next[role] = {
             ...s[role],

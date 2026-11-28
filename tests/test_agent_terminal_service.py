@@ -170,6 +170,26 @@ class TestSpawn:
 
         await service.end_session(first.id, terminated_by="user", db=db_session)
 
+    @pytest.mark.asyncio
+    async def test_one_account_has_a_console_on_each_of_its_builds(
+        self,
+        db_session,
+        fake_project,
+        cat_spawn,
+    ):
+        """DEV-537 — one account runs builds side by side: one console per (person, role, project)."""
+        user = seed_user(db_session, username="ri_two_builds", role="ri")
+        second = service.PROJECTS_ROOT / "second-project" / ".claude" / "agents" / "ai-agent"
+        second.mkdir(parents=True)
+        (second / "CLAUDE.md").write_text("# ai-agent agent\nTest prompt.\n")
+
+        first = await service.spawn(user_id=user.id, role="ai-agent", project_slug=fake_project, db=db_session)
+        other = await service.spawn(user_id=user.id, role="ai-agent", project_slug="second-project", db=db_session)
+
+        assert (first.project_slug, other.project_slug) == (fake_project, "second-project")
+        await service.end_session(first.id, terminated_by="user", db=db_session)
+        await service.end_session(other.id, terminated_by="user", db=db_session)
+
     # E3(a) (CR-NS-039): removed test_spawn_different_roles_coexist — only the Coordinator interactive
     # terminal is spawnable now, so "multiple roles per user coexist" is no longer a supported behavior.
 

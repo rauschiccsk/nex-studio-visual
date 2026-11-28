@@ -67,10 +67,12 @@ class AgentTerminalSession(Base, UUIDMixin, TimestampMixin):
             "terminated_by IS NULL OR terminated_by IN ('idle', 'user', 'crash', 'server_restart')",
             name="ck_ats_terminated_by",
         ),
+        # DEV-537: one active break-glass console per (person, role, project) — one account runs builds side by side.
         Index(
-            "uq_ats_user_role_active",
+            "uq_ats_user_role_project_active",
             "user_id",
             "role",
+            "project_slug",
             unique=True,
             postgresql_where="ended_at IS NULL",
         ),

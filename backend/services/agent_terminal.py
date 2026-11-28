@@ -373,7 +373,7 @@ async def spawn(
     Raises:
         AgentTerminalError: invalid role/slug or missing agent spec.
         SessionConflictError: an active session already exists for this
-            ``(user_id, role)`` pair.
+            ``(user_id, role, project_slug)`` — DEV-537: one per build, so one account runs builds side by side.
     """
     spec_path = _resolve_agent_spec(project_slug, role)
 
@@ -381,12 +381,13 @@ async def spawn(
         select(AgentTerminalSession).where(
             AgentTerminalSession.user_id == user_id,
             AgentTerminalSession.role == role,
+            AgentTerminalSession.project_slug == project_slug,
             AgentTerminalSession.ended_at.is_(None),
         ),
     ).scalar_one_or_none()
     if existing is not None:
         raise SessionConflictError(
-            f"Active {role} session already running for user {user_id} (session_id={existing.id})",
+            f"Active {role} session already running for user {user_id} on {project_slug} (session_id={existing.id})",
         )
 
     project_root = PROJECTS_ROOT / project_slug

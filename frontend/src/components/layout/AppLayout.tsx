@@ -4,6 +4,7 @@ import { AppShell } from "nex-shared";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import AccountBand from "./AccountBand";
+import OpenVersionsStrip from "./OpenVersionsStrip";
 import PageErrorBoundary from "@/components/layout/PageErrorBoundary";
 import { PersistentTerminalsLayer } from "@/components/PersistentTerminalsLayer";
 import { useAuthStore } from "@/store/authStore";
@@ -19,6 +20,8 @@ export default function AppLayout() {
 
   return (
     <AppShell sidebar={<Sidebar />} header={<Topbar />}>
+      {/* DEV-537: every open version above every screen — one click switches this window to that build. */}
+      <OpenVersionsStrip />
       {/* DEV-192: a page that crashes says so here — the menu and the top bar stay. */}
       <PageErrorBoundary>
         <Outlet />

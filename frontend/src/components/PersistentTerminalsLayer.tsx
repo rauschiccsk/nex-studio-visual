@@ -42,6 +42,7 @@ import {
   useAgentTerminalStore,
   type SlotState,
 } from "@/store/agentTerminalStore";
+import { useActiveContextStore } from "@/store/activeContextStore";
 import { useAuthStore } from "@/store/authStore";
 import { isAdminAccount } from "@/services/permissions";
 
@@ -74,6 +75,14 @@ export function PersistentTerminalsLayer() {
     if (isDirector && !initialized) void refresh();
     if (!user) reset();
   }, [isDirector, user, initialized, refresh, reset]);
+
+  // DEV-537: one console per build — when this window switches to another build, it shows that build's console.
+  const pinnedSlug = useActiveContextStore((s) => s.selectedProject?.slug);
+  useEffect(() => {
+    if (isDirector && initialized) void refresh();
+    // `initialized` and `refresh` must not re-run this — only a switch of the window's build does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinnedSlug]);
 
   // Lazy spawn — slot's WS only attaches after the first time the user
   // has actually navigated to that role's route. A session sitting in
