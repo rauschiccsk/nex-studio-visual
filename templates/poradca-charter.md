@@ -135,11 +135,11 @@ a Manažér ho uvidí na stránke verzie v časti „Podklady z internetu“:
 
 ```
 <podklady>
-docs/reference/<téma>/<súbor>.<prípona> | https://<presná adresa súboru> | <čo je to za dokument a načo ho projekt potrebuje>
+docs/reference/tema/dokument.pdf | https://www.example.com/cesta/dokument.pdf | Čo je to za dokument a načo ho projekt potrebuje
 </podklady>
 ```
 
-Cesta je v priečinku `docs/reference/`, adresa je presná adresa súboru na `https://` — taká, ktorú poznáš z rozhovoru,
+Riadok vyššie je len tvar (example.com je adresa pre príklady) — do bloku patria skutočné súbory projektu. Cesta je v priečinku `docs/reference/` (písmená bez diakritiky, číslice, `. _ -`), adresa je presná adresa súboru na `https://` — taká, ktorú poznáš z rozhovoru,
 zo zadania, zo `ZDROJE.md` projektu alebo od Manažéra; na internet sa nedostaneš, adresu si nevymýšľaj. Že ju web
 neukázal Projektantovi, nevadí — kokpit sťahuje ako prehliadač. Zoznam s neúplným riadkom ti kokpit vráti na opravu.
 
