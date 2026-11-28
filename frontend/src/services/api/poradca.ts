@@ -1,6 +1,7 @@
 // Poradca (ICCINT-167) — conversations with a read-and-advise-only agent. Backend: `backend/api/routes/poradca.py`.
 
 import api, { fetchBlob } from "../api";
+import type { components } from "@/services/api/pipeline.generated";
 import type {
   PoradcaAgentTicketsAttached,
   PoradcaConversation,
@@ -65,6 +66,13 @@ export function askPoradcaApi(
   attachments: PoradcaImageUpload[] = [],
 ): Promise<PoradcaConversationDetail> {
   return api.post<PoradcaConversationDetail>(`/poradca/conversations/${id}/messages`, { question, attachments });
+}
+
+/** DEV-514 — what became of the documents the answer offers (paired with the project's last download). */
+export type PoradcaReferencesState = components["schemas"]["PoradcaReferencesState"];
+
+export function getPoradcaReferencesStateApi(messageId: string): Promise<PoradcaReferencesState> {
+  return api.get<PoradcaReferencesState>(`/poradca/messages/${messageId}/references`);
 }
 
 /** DEV-513 — „Stiahnuť do projektu“: the documents from the internet the answer lists go into the project. */

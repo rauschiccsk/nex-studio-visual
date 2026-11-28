@@ -1560,7 +1560,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * References State
+         * @description DEV-514 — what became of the documents the answer offers: paired with the project's last download by path and
+         *     address, so the answer says „stiahnuté“ or „nestiahnuté: dôvod“ under itself — after a reload too. 25.11.2026 the
+         *     Director pressed „Stiahnuť do projektu“ in NEX DualBook and nothing under the answer said the manual came.
+         */
+        get: operations["references_state_api_v1_poradca_messages__message_id__references_get"];
         put?: never;
         /**
          * Add References
@@ -7234,6 +7240,25 @@ export interface components {
             url: string;
         };
         /**
+         * PoradcaReferenceState
+         * @description DEV-514 — one document a Poradca answer offers, as the project has it now: ``not_yet`` (not downloaded from this
+         *     address), ``downloaded`` (with its size) or ``failed`` (with the reason).
+         */
+        PoradcaReferenceState: {
+            /** Description */
+            description: string;
+            /** Path */
+            path: string;
+            /** Said */
+            said?: string | null;
+            /** Size */
+            size?: number | null;
+            /** State */
+            state: string;
+            /** Url */
+            url: string;
+        };
+        /**
          * PoradcaReferencesStarted
          * @description DEV-513 — „Stiahnuť do projektu“: whether the download started now (``False`` while one is already going on —
          *     it takes the documents in its turn after the Manažér tries again) and how many documents the answer offers.
@@ -7243,6 +7268,16 @@ export interface components {
             count: number;
             /** Started */
             started: boolean;
+        };
+        /**
+         * PoradcaReferencesState
+         * @description DEV-514 — the documents a Poradca answer offers and whether the project's download is going on now.
+         */
+        PoradcaReferencesState: {
+            /** Items */
+            items: components["schemas"]["PoradcaReferenceState"][];
+            /** Running */
+            running: boolean;
         };
         /**
          * PoradcaRename
@@ -12406,6 +12441,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PoradcaTicketFounded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    references_state_api_v1_poradca_messages__message_id__references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoradcaReferencesState"];
                 };
             };
             /** @description Validation Error */

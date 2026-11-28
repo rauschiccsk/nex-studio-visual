@@ -216,3 +216,74 @@ def test_an_answer_with_an_incomplete_list_offers_nothing_and_says_why(world, we
         "chýba presná adresa https:// súboru — nájdi ju na internete, alebo položku vynechaj a povedz prečo. "
         "Požiadaj o opravu zoznamu podkladov."
     )
+
+
+# ── DEV-514 — the answer says under itself what became of the documents it offers ─────────────────────────────────────
+
+
+def test_the_answer_says_under_itself_what_came_and_what_did_not(world, web):  # noqa: F811
+    """25.11.2026 the Director pressed „Stiahnuť do projektu“ in NEX DualBook; the manual came, but nothing under the
+    answer said so — the sentence lived in the browser and the result only on the version's page."""
+    pages, _asked = web
+    pages["https://193.85.205.10/c/prirucka-2026.pdf"] = httpx.Response(200, content=b"%PDF-1.7\n")
+    client, _project, idea, _answer = _founded(world, LISTED_BRIEF)
+    world["answers"].append(
+        BANK_OFFER
+        + "<podklady>\ndocs/reference/x/chyba.pdf | https://www.unicreditbank.sk/z/chyba.pdf | Chýbajúci\n</podklady>\n"
+    )
+    answer = _ask(client, idea["conversation_id"], "Doplň príručku banky.")
+    url = f"/api/v1/poradca/messages/{answer['id']}/references"
+
+    before = client.get(url).json()
+    assert before["running"] is False
+    assert [(one["path"], one["state"]) for one in before["items"]] == [
+        ("docs/reference/banka/businessnet-connect-prirucka.pdf", "not_yet")
+    ]
+
+    client.post(url)
+    after = client.get(url).json()["items"]
+
+    assert after == [
+        {
+            "path": "docs/reference/banka/businessnet-connect-prirucka.pdf",
+            "url": "https://www.unicreditbank.sk/c/prirucka-2026.pdf",
+            "description": "Integračná príručka BusinessNet Connect (SK, marec 2026)",
+            "state": "downloaded",
+            "size": 9,
+            "said": None,
+        }
+    ]
+
+
+def test_a_document_that_did_not_come_says_why_and_another_address_is_not_yet(world, web):  # noqa: F811
+    pages, _asked = web
+    client, project, idea, _answer = _founded(world, LISTED_BRIEF)
+    # The founding downloaded the brief's list: the bank's manual at /b/prirucka.pdf did not come (no page for it).
+    world["answers"].append(
+        "<podklady>\n"
+        "docs/reference/banka/prirucka.pdf | https://www.unicreditbank.sk/b/prirucka.pdf | Príručka banky\n"
+        "docs/reference/dph/dph2025.xsd | https://ekr.financnasprava.sk/other/dph2025.xsd | Schéma XSD inde\n"
+        "</podklady>\n"
+    )
+    answer = _ask(client, idea["conversation_id"], "Čo s príručkou?")
+
+    items = client.get(f"/api/v1/poradca/messages/{answer['id']}/references").json()["items"]
+
+    failed, moved = items
+    assert (failed["state"], failed["size"]) == ("failed", None)
+    assert failed["said"] and failed["said"] == next(
+        one["said"]
+        for one in client.get(f"/api/v1/projects/{project.id}/references").json()["items"]
+        if one["path"] == "docs/reference/banka/prirucka.pdf"
+    )
+    assert (moved["state"], moved["said"]) == ("not_yet", None)
+
+
+def test_an_idea_offers_its_documents_as_not_yet_downloaded(world, web):  # noqa: F811
+    idea, (answer,) = _idea_with(world, BANK_OFFER)
+    client = _client(world["db"], world["me"])
+
+    shown = client.get(f"/api/v1/poradca/messages/{answer}/references").json()
+
+    assert shown["running"] is False
+    assert [one["state"] for one in shown["items"]] == ["not_yet"]

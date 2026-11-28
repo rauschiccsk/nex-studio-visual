@@ -96,6 +96,25 @@ class PoradcaReferenceRead(BaseModel):
     description: str
 
 
+class PoradcaReferenceState(BaseModel):
+    """DEV-514 — one document a Poradca answer offers, as the project has it now: ``not_yet`` (not downloaded from this
+    address), ``downloaded`` (with its size) or ``failed`` (with the reason)."""
+
+    path: str
+    url: str
+    description: str
+    state: str
+    size: Optional[int] = None
+    said: Optional[str] = None
+
+
+class PoradcaReferencesState(BaseModel):
+    """DEV-514 — the documents a Poradca answer offers and whether the project's download is going on now."""
+
+    running: bool
+    items: list[PoradcaReferenceState]
+
+
 class PoradcaReferencesStarted(BaseModel):
     """DEV-513 — „Stiahnuť do projektu“: whether the download started now (``False`` while one is already going on —
     it takes the documents in its turn after the Manažér tries again) and how many documents the answer offers."""

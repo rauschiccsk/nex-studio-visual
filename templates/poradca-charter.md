@@ -135,7 +135,7 @@ a Manažér ho uvidí na stránke verzie v časti „Podklady z internetu“:
 
 ```
 <podklady>
-docs/reference/banka/businessnet-connect-prirucka.pdf | https://www.unicreditbank.sk/content/dam/cee2020-pws-sk/sk-dokumenty/ostatne/obchodne_podmienky/elektronicke_bankovnictvo/BusinessNet_Connect_Integracna_prirucka.pdf | Integračná príručka BusinessNet Connect
+docs/reference/<téma>/<súbor>.<prípona> | https://<presná adresa súboru> | <čo je to za dokument a načo ho projekt potrebuje>
 </podklady>
 ```
 

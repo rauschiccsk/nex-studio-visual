@@ -64,6 +64,9 @@ function plainChoice(text: string): string {
  *  „Súhlasím“ under it and never shows the mark itself. */
 const CONSENT_RE = /<suhlas\s*\/>/g;
 
+/** DEV-511/514 — the block listing documents from the internet; the cockpit shows the list under the answer. */
+const PODKLADY_RE = /<podklady(?:\s[^>]*)?>[\s\S]*?<\/podklady>/g;
+
 /** DEV-442 — whether the answer asks the person's consent: Poradca marks it, the cockpit does not guess from the text. */
 export function asksConsent(content: string | null | undefined): boolean {
   return !!content && new RegExp(CONSENT_RE.source).test(content);
@@ -74,7 +77,9 @@ export function asksConsent(content: string | null | undefined): boolean {
  * (it does not let HTML through) would discard them with the content and a person would not see what a button inserts.
  */
 export function answerForDisplay(content: string): string {
-  let out = content.replace(CONSENT_RE, "");
+  // DEV-514: the list of documents from the internet is drawn under the answer with what became of each — the raw
+  // block in the text said it a second time, in tags.
+  let out = content.replace(CONSENT_RE, "").replace(PODKLADY_RE, "");
   for (const { tag, heading } of BLOCKS) {
     const re = new RegExp(`<${tag}(?:\\s[^>]*)?>\\s*([\\s\\S]*?)\\s*</${tag}>`, "g");
     out = out.replace(re, (_m, body: string) => {

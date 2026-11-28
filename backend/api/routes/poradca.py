@@ -72,6 +72,8 @@ from backend.schemas.poradca import (
     PoradcaProjectContext,
     PoradcaReferenceRead,
     PoradcaReferencesStarted,
+    PoradcaReferencesState,
+    PoradcaReferenceState,
     PoradcaRename,
     PoradcaReviewConversation,
     PoradcaScopeUpdate,
@@ -700,6 +702,37 @@ def _answer_for(db: Session, user: User, message_id: uuid.UUID) -> PoradcaMessag
 #: DEV-513 — the answers of an idea get their documents at the founding of the project, not by this button.
 REFERENCES_NOT_IN_A_PROJECT = "Podklady sa sťahujú do projektu — nápad ich dostane pri „Založiť projekt“."
 NO_REFERENCES = "Odpoveď neponúka podklady na stiahnutie."
+
+
+@router.get("/messages/{message_id}/references", response_model=PoradcaReferencesState)
+def references_state(
+    message_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> PoradcaReferencesState:
+    """DEV-514 — what became of the documents the answer offers: paired with the project's last download by path and
+    address, so the answer says „stiahnuté“ or „nestiahnuté: dôvod“ under itself — after a reload too. 25.11.2026 the
+    Director pressed „Stiahnuť do projektu“ in NEX DualBook and nothing under the answer said the manual came."""
+    msg = _answer_for(db, current_user, message_id)
+    _conversation, project = _conversation_for(db, current_user, msg.conversation_id)
+    offered = references.of_answer(msg.content)[0] if msg.author == AUTHOR_PORADCA else []
+    root = Path(project.source_path) if project is not None and project.source_path else None
+    have = {one.path: one for one in reference_docs.state(root)} if root else {}
+    items = []
+    for wanted in offered:
+        done = have.get(wanted.path)
+        same = done is not None and done.url == wanted.url
+        items.append(
+            PoradcaReferenceState(
+                path=wanted.path,
+                url=wanted.url,
+                description=wanted.description,
+                state=("downloaded" if done.ok else "failed") if same and done is not None else "not_yet",
+                size=done.size if same and done is not None else None,
+                said=done.said if same and done is not None and not done.ok else None,
+            )
+        )
+    return PoradcaReferencesState(running=bool(root) and reference_docs.running(root), items=items)
 
 
 @router.post("/messages/{message_id}/references", response_model=PoradcaReferencesStarted)
