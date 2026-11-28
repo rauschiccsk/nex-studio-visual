@@ -16,7 +16,7 @@ import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
 
 /** How often the strip asks where the builds stand — and at once when the window comes back to the front. */
-export const STRIP_POLL_MS = 15000;
+const STRIP_POLL_MS = 15000;
 
 type Light = { label: string; dot: string };
 const LIGHTS: Record<string, Light> = {
