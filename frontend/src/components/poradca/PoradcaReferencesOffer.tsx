@@ -23,7 +23,7 @@ interface Props {
   references: NonNullable<PoradcaMessage["references"]>;
 }
 
-/** How often the answer asks again while the project's download runs. */
+/** How often the answer asks again while the project's download runs. @internal — exported for its test. */
 export const POLL_MS = 3000;
 const BUSY = "Kokpit práve sťahuje podklady projektu — keď skončí, stlač „Stiahnuť do projektu“ znova.";
 
