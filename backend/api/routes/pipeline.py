@@ -34,7 +34,7 @@ from backend.db.models.pipeline import PipelineMessage, PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal, get_db
-from backend.schemas.agreement import AgreementRead
+from backend.schemas.agreement import AgreementRead, AgreementTopicRead
 from backend.schemas.pipeline import (
     AgentSession,
     BoardCiGate,
@@ -465,6 +465,17 @@ def get_agreement(
     authz.assert_version_access(db, current_user, version_id)
     found = agreement.current(db, version_id)
     return AgreementRead(**found) if found is not None else None
+
+
+@router.get("/{version_id}/agreement/dialog", response_model=list[AgreementTopicRead])
+def get_agreement_dialog(
+    version_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> list[AgreementTopicRead]:
+    """DEV-547 — the dialog of the Staviteľ and Poradca as topics with their rounds, for Riadiace centrum."""
+    authz.assert_version_access(db, current_user, version_id)
+    return [AgreementTopicRead(**topic) for topic in agreement.dialog(db, version_id)]
 
 
 @router.get("/{version_id}", response_model=PipelineBoardRead)

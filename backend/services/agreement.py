@@ -798,3 +798,107 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
         "conversation_id": record.conversation_id,
         "proposals": proposals,
     }
+
+
+# ── the dialog as Riadiace centrum shows it (DEV-547) ────────────────────────────────────────────────────────────────
+
+#: How long a part of the dialog may be — the Staviteľ's closing summary of a phase can run long; the rest is in the
+#: build's conversation.
+DIALOG_TEXT_MAX = 1500
+#: What the Špecifikácia and the plan are called as topics.
+TOPIC_TITLES = {rows.KIND_SPEC: "Špecifikácia", rows.KIND_PLAN: "Návrh (plán stavby)"}
+#: The colour a topic ends in — the cockpit's palette (Director 29.11.2026: „ak sa dohdonú výsledok zelenou farbou, ak
+#: sa nepodarilo dohodnúť červenou farbou … fialovú farbu“); a round still on the way is the one speaking.
+TOPIC_STATUS = {
+    rows.ASKING: "poradca",
+    rows.RETURNED: "stavitel",
+    rows.AGREED: "agreed",
+    rows.MANAZER: "manazer",
+    rows.ESCALATED: "disagreed",
+    rows.FAILED: "disagreed",
+}
+
+
+def _short(text: str) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= DIALOG_TEXT_MAX else text[: DIALOG_TEXT_MAX - 1].rstrip() + "…"
+
+
+def _builder_words(message: Optional[PipelineMessage], kind: str) -> str:
+    """What the Staviteľ said in a round: his cards (with his objections and recommendations), his question, or what
+    he said when he closed the phase."""
+    if message is None:
+        return ""
+    if kind == rows.KIND_CARDS:
+        consultation = (message.payload or {}).get("consultation") or {}
+        lines = []
+        for number, card in enumerate(consultation.get("decisions") or [], start=1):
+            recommended = next((o.get("label") for o in card.get("options") or [] if o.get("recommended")), None)
+            line = f"Karta {number}: {card.get('question', '')}"
+            if recommended:
+                line += f" — navrhujem: {recommended}"
+            if str(card.get("objection") or "").strip():
+                line += f" (nesúhlasím s tvojím návrhom: {card['objection']})"
+            lines.append(line)
+        return _short("\n".join(lines))
+    return _short(str(message.content or ""))
+
+
+def _title(message: Optional[PipelineMessage], kind: str) -> str:
+    if kind in TOPIC_TITLES:
+        return TOPIC_TITLES[kind]
+    if message is None:
+        return "Otázka Staviteľa"
+    if kind == rows.KIND_CARDS:
+        cards = ((message.payload or {}).get("consultation") or {}).get("decisions") or []
+        first = str(cards[0].get("question", "")) if cards else "Karty rozhodnutí"
+        return first + (f" (a {len(cards) - 1} ďalšie)" if len(cards) > 1 else "")
+    return (str(message.content or "").strip().splitlines() or ["Otázka Staviteľa"])[0][:160]
+
+
+def dialog(db: Session, version_id: uuid.UUID) -> list[dict[str, Any]]:
+    """DEV-547 — the agreement of the build as topics, oldest first: each a question, the cards, the Špecifikácia or
+    the plan, with its rounds — what the Staviteľ said, what Poradca answered, how the round ended — and the colour the
+    topic stands in. A round 1 starts a topic; the next rounds of the same phase and kind go on with it."""
+    from backend.db.models.poradca import PoradcaMessage
+
+    records = (
+        db.execute(
+            select(Agreement)
+            .where(Agreement.version_id == version_id)
+            .order_by(Agreement.created_at, Agreement.subject_seq)
+        )
+        .scalars()
+        .all()
+    )
+    seqs = {record.subject_seq for record in records}
+    messages = {
+        int(m.seq): m
+        for m in db.execute(
+            select(PipelineMessage).where(PipelineMessage.version_id == version_id, PipelineMessage.seq.in_(seqs))
+        ).scalars()
+    }
+    topics: list[dict[str, Any]] = []
+    for record in records:
+        said = messages.get(int(record.subject_seq))
+        answer = db.get(PoradcaMessage, record.answer_message_id) if record.answer_message_id else None
+        turn = {
+            "round": record.round,
+            "builder": _builder_words(said, record.kind),
+            "poradca": _short(plain(answer.content)) if answer is not None and answer.content else "",
+            "outcome": record.outcome,
+            "reason": record.reason,
+        }
+        last = topics[-1] if topics else None
+        going_on = (
+            last is not None
+            and record.round > 1
+            and (last["stage"], last["kind"]) == (record.stage, record.kind)
+            and last["rounds"][-1]["round"] == record.round - 1
+        )
+        if not going_on:
+            last = {"kind": record.kind, "stage": record.stage, "title": _title(said, record.kind), "rounds": []}
+            topics.append(last)
+        last["rounds"].append(turn)
+        last["status"] = TOPIC_STATUS[record.outcome]
+    return topics

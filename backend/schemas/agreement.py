@@ -37,6 +37,27 @@ class AgreementRead(BaseModel):
     proposals: list[AgreementProposal] = Field(default_factory=list)
 
 
+class AgreementTurnRead(BaseModel):
+    """DEV-547 — one round of a topic: what the Staviteľ said, what Poradca answered, how it ended."""
+
+    round: int
+    builder: str
+    poradca: str
+    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed"]
+    reason: Optional[str] = None
+
+
+class AgreementTopicRead(BaseModel):
+    """DEV-547 — a topic of the agreement and the colour it stands in."""
+
+    kind: Literal["cards", "question", "spec", "plan"]
+    stage: str
+    title: str
+    #: poradca (answering) · stavitel (working in what came back) · agreed · manazer · disagreed
+    status: Literal["poradca", "stavitel", "agreed", "manazer", "disagreed"]
+    rounds: list[AgreementTurnRead]
+
+
 class AgreementAccount(BaseModel):
     id: UUID
     username: str

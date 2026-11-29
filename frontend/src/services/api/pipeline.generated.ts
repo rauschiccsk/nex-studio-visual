@@ -1084,6 +1084,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline/{version_id}/agreement/dialog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agreement Dialog
+         * @description DEV-547 — the dialog of the Staviteľ and Poradca as topics with their rounds, for Riadiace centrum.
+         */
+        get: operations["get_agreement_dialog_api_v1_pipeline__version_id__agreement_dialog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline/{version_id}/ci": {
         parameters: {
             query?: never;
@@ -4107,6 +4127,47 @@ export interface components {
         AgreementSet: {
             /** On */
             on: boolean;
+        };
+        /**
+         * AgreementTopicRead
+         * @description DEV-547 — a topic of the agreement and the colour it stands in.
+         */
+        AgreementTopicRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cards" | "question" | "spec" | "plan";
+            /** Rounds */
+            rounds: components["schemas"]["AgreementTurnRead"][];
+            /** Stage */
+            stage: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "poradca" | "stavitel" | "agreed" | "manazer" | "disagreed";
+            /** Title */
+            title: string;
+        };
+        /**
+         * AgreementTurnRead
+         * @description DEV-547 — one round of a topic: what the Staviteľ said, what Poradca answered, how it ended.
+         */
+        AgreementTurnRead: {
+            /** Builder */
+            builder: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed";
+            /** Poradca */
+            poradca: string;
+            /** Reason */
+            reason?: string | null;
+            /** Round */
+            round: number;
         };
         /**
          * AppKitPart
@@ -11841,6 +11902,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgreementRead"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agreement_dialog_api_v1_pipeline__version_id__agreement_dialog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementTopicRead"][];
                 };
             };
             /** @description Validation Error */

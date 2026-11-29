@@ -37,6 +37,7 @@ import ConversationComposer from "@/components/controlCenter/ConversationCompose
 import SpecApprovalBar from "@/components/controlCenter/SpecApprovalBar";
 import ApproveBar from "@/components/controlCenter/ApproveBar";
 import AgreementBar from "@/components/controlCenter/AgreementBar";
+import AgreementDialog from "@/components/controlCenter/AgreementDialog";
 import BlockRecoveryBar from "@/components/controlCenter/BlockRecoveryBar";
 import SchemaApprovalBar from "@/components/controlCenter/SchemaApprovalBar";
 import PrivateFilesPanel from "@/components/controlCenter/PrivateFilesPanel";
@@ -291,7 +292,10 @@ export default function ControlCenterPage() {
       </div>
 
       {/* Centre — the SPINE: honest status pinned above the live conversation thread (the overflow region). */}
-      <div className={`col-start-1 row-start-3 flex min-h-0 min-w-0 flex-col md:row-start-2 ${conversationOnPhone}`}>
+      {/* DEV-547: what does not fit a squeezed row is cut off here, never drawn under the decisions below. */}
+      <div
+        className={`col-start-1 row-start-3 flex min-h-0 min-w-0 flex-col overflow-hidden md:row-start-2 ${conversationOnPhone}`}
+      >
         <HonestStatusStrip
           state={board?.state ?? null}
           projectName={selectedProject.name}
@@ -319,6 +323,9 @@ export default function ControlCenterPage() {
       <div className={`col-start-1 row-start-4 min-w-0 md:row-start-3 ${conversationOnPhone}`}>
         {/* DEV-540: where the agreement of the Staviteľ and Poradca stands (their conversation is the thread above), and
             the decision cards — the ones left to the Manažér with Poradca's proposal; without the agreement, one by one. */}
+        {/* DEV-547: the dialog of the Staviteľ and Poradca — one short band above the decisions, the whole of it in a
+            window. */}
+        <AgreementDialog board={board} versionId={versionId} onBoard={setBoard} />
         <AgreementBar board={board} versionId={versionId} onBoard={setBoard} />
         {/* ICCINT-25: right under the cards, because it is the same surface failing — when the cards could
             not be built, this is how you ask for them again instead of being left with the raw findings. */}

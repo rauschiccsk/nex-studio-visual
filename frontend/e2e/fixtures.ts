@@ -1271,6 +1271,47 @@ export function registerFixtures(): void {
   // DEV-540: the agreement of the Staviteľ and Poradca over the build's own consultation — Poradca decided the first
   // card, the second is the Manažér's (money), with Poradca's proposal beside the Staviteľ's. The layout check measures
   // the bar and the card.
+  // DEV-547: the dialog of the Staviteľ and Poradca — an agreed topic of two rounds and the Špecifikácia the Manažér
+  // decides, with a long word, so the layout check measures the bubbles on a phone too.
+  answer("get", "/api/v1/pipeline/{version_id}/agreement/dialog", [
+    {
+      kind: "cards",
+      stage: "navrh",
+      title: "Ako dlho skúšať doručenie faktúry, kým pôjde do manuálneho radu? (a 1 ďalšie)",
+      status: "agreed",
+      rounds: [
+        {
+          round: 1,
+          builder: "Karta 1: Ako dlho skúšať doručenie? — navrhujem: Skúšať 24 hodín, potom manuálny rad",
+          poradca: "Karta 1: Skúšať 24 hodín — Špecifikácia §5.2 počíta s denným výpadkom.",
+          outcome: "agreed",
+          reason: null,
+        },
+        {
+          round: 2,
+          builder: "Karta 1: Ako dlho skúšať doručenie? (nesúhlasím s tvojím návrhom: 24 hodín je pri mesačnej uzávierke veľa)",
+          poradca: "Uznávam — pri uzávierke 12 hodín.",
+          outcome: "agreed",
+          reason: null,
+        },
+      ],
+    },
+    {
+      kind: "spec",
+      stage: "priprava",
+      title: "Špecifikácia",
+      status: "manazer",
+      rounds: [
+        {
+          round: 1,
+          builder: "Špecifikácia je hotová.",
+          poradca: "Pokrýva zadanie; cenu licencie po roku smie určiť len Manažér.",
+          outcome: "manazer",
+          reason: "Toto rozhoduje len Manažér: Peniaze — cena licencie po roku",
+        },
+      ],
+    },
+  ]);
   answer("get", "/api/v1/pipeline/{version_id}/agreement", {
     kind: "cards",
     round: 1,
