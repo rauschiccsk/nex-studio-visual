@@ -30,6 +30,31 @@ describe("PipelineActivityFeed", () => {
     expect(screen.getByText(/Agent štartuje/)).toBeInTheDocument();
   });
 
+  it("a step of the cockpit's own check says whose work it is, never that an agent is starting (DEV-551)", () => {
+    const step = "Kokpit stavia aplikáciu na skúšku spustenia a spúšťa ju — pri prvej stavbe to trvá aj niekoľko minút.";
+    const { container } = render(
+      <PipelineActivityFeed activity={[line({ stage: "verifikacia", actor: "auditor", kind: "cockpit", line: step })]} />,
+    );
+
+    expect(screen.getByText("Pracuje kokpit")).toBeInTheDocument();
+    expect(screen.getByText(step)).toBeInTheDocument();
+    expect(screen.queryByText(/Agent štartuje/)).toBeNull();
+    expect(container.querySelector("svg.lucide-cog")).not.toBeNull();
+  });
+
+  it("once the agent's own lines come, the heading is the agent's again", () => {
+    render(
+      <PipelineActivityFeed
+        activity={[
+          line({ kind: "cockpit", line: "Skúška spustenia skončila — spúšťa sa Audítor." }),
+          line({ actor: "auditor", kind: "status", line: "pracuje…" }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Živá aktivita agenta")).toBeInTheDocument();
+  });
+
   it("always shows the live header", () => {
     render(<PipelineActivityFeed activity={[line()]} />);
     expect(screen.getByText(/Živá aktivita agenta/)).toBeInTheDocument();

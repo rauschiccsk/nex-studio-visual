@@ -10807,25 +10807,60 @@ async def _app_starts_after_fix(project_slug: str) -> tuple[bool, str]:
         return await _boot_leg(stack)
 
 
+#: DEV-551 — what the live activity says while the cockpit itself checks the app, before any agent runs. 29.11.2026
+#: Orthodox Hermenia 2.0.0: for 15 minutes of building and checking the screen said „Agent štartuje…“; the Director:
+#: „už niekoľko minút vypisuje len to že agent sa štartuje, prekontroluj či všetko je v poriadku.“
+SMOKE_STEP_BUILD = (
+    "Kokpit stavia aplikáciu na skúšku spustenia a spúšťa ju — pri prvej stavbe to trvá aj niekoľko minút."
+)
+SMOKE_STEP_BOOT = "Aplikácia beží — kokpit overuje, že sa spustila správne."
+SMOKE_STEP_UPDATES = "Kokpit overuje záložku Aktualizácie aplikácie."
+SMOKE_STEP_ACCEPTANCE = "Kokpit spúšťa skúšku vydania — funkcie a bezpečnostné pravidlá v bežiacej aplikácii."
+SMOKE_STEP_REHEARSAL = "Kokpit skúša nasadenie — inštaláciu, akú by zapísal na UAT."
+SMOKE_STEP_AUDITOR = "Skúška spustenia skončila — spúšťa sa Audítor."
+#: The frame type the live activity takes a step of the cockpit by (``pipeline_runner._activity_callback``).
+COCKPIT_STEP = "cockpit_step"
+
+StepCallback = Callable[[str], Awaitable[None]]
+
+
+def cockpit_steps(on_event: Optional[claude_agent.EventCallback]) -> StepCallback:
+    """DEV-551 — a step of the cockpit's own work into the build's live activity; nothing without a screen to tell."""
+
+    async def step(line: str) -> None:
+        if on_event is not None:
+            await on_event({"type": COCKPIT_STEP, "line": line})
+
+    return step
+
+
+async def _no_step(_line: str) -> None:
+    return None
+
+
 async def _run_release_smoke(
     project_slug: str,
     version_label: str,
     coverage_req: tuple[int, int],
     declared_assertions: Optional[set[str]] = None,
     unmatched_note: str = "",
+    on_step: StepCallback = _no_step,
 ) -> tuple[tuple[bool, str], Optional[tuple[bool, str, bool]]]:
     """gate-g-hardening GAP 1: the boot leg + the release-acceptance leg in ONE up/down cycle (A2). Returns
     ``((boot_ok, boot_detail), acceptance)`` where ``acceptance`` is ``(ok, detail, skipped)`` — or ``None``
     when the boot leg failed/short-circuited so acceptance never ran (the caller settles on the boot FAIL).
 
     Graceful SKIP when the project has no ``docker-compose.yml``: both legs SKIP. A structural pre-check FAIL
-    settles on the boot leg alone (:func:`_smoke_compose_target`). Never raises."""
+    settles on the boot leg alone (:func:`_smoke_compose_target`). Never raises. ``on_step`` (DEV-551) tells the
+    live activity each step the cockpit takes — no agent runs here, and the screen must not say one is starting."""
     root = claude_agent.PROJECTS_ROOT / project_slug
     compose, roles, verdict = _smoke_compose_target(project_slug)
     if verdict is not None:
         pre_ok, pre_detail = verdict
         return verdict, (True, pre_detail, True) if pre_ok else None
+    await on_step(SMOKE_STEP_BUILD)
     async with _boot_smoke_stack(project_slug, compose, roles) as stack:
+        await on_step(SMOKE_STEP_BOOT)
         boot_ok, boot_detail = await _boot_leg(stack)
         if not boot_ok:
             return (boot_ok, boot_detail), None
@@ -10833,9 +10868,11 @@ async def _run_release_smoke(
         # release blocker — 2b (static FE tab wired) THEN 2a (BE actually serves the completing version). A
         # failure is surfaced as a boot-leg FAIL → smoke_block → the runtime floor bites the verdict (2c);
         # acceptance never runs (mirrors a boot FAIL).
+        await on_step(SMOKE_STEP_UPDATES)
         akt_ok, akt_detail = await _run_aktualizacie_gate(stack, root, version_label)
         if not akt_ok:
             return (False, akt_detail), None
+        await on_step(SMOKE_STEP_ACCEPTANCE)
         acceptance = await _run_release_acceptance(
             stack, project_slug, coverage_req, declared_assertions, unmatched_note
         )
@@ -10844,6 +10881,7 @@ async def _run_release_smoke(
     # „Nasadiť“, and NEX Websites 1.1.0 passed this Verifikácia and failed on ICC's UAT (DEV-328). A failed rehearsal
     # is the Verifikácia's finding, said in a sentence; after the smoke stack is down, so the two never meet.
     if acceptance[0]:
+        await on_step(SMOKE_STEP_REHEARSAL)
         rehearsed, rehearsal = await deploy_rehearsal.rehearse(project_slug, version_label)
         if not rehearsed:
             return (False, rehearsal), acceptance
@@ -11872,7 +11910,7 @@ async def _run_conversation_kontrola_round(
     # (:func:`_commit_release_note`) is unchanged — this is an idempotent pre-write.
     _write_release_note_to_disk(db, version_id, claude_agent.PROJECTS_ROOT / slug)
     (smoke_ok, smoke_detail), acceptance = await _run_release_smoke(
-        slug, version_label, coverage_req, declared_assertions, unmatched_note
+        slug, version_label, coverage_req, declared_assertions, unmatched_note, on_step=cockpit_steps(on_event)
     )
     smoke_msg = _record_message(
         db,
@@ -13847,7 +13885,7 @@ async def _run_verifikacia_round(
     # (:func:`_commit_release_note`) is unchanged — this is an idempotent pre-write.
     _write_release_note_to_disk(db, version_id, claude_agent.PROJECTS_ROOT / slug)
     (smoke_ok, smoke_detail), acceptance = await _run_release_smoke(
-        slug, version_label, coverage_req, declared_assertions, unmatched_note
+        slug, version_label, coverage_req, declared_assertions, unmatched_note, on_step=cockpit_steps(on_event)
     )
     # v4.0.14 (Director 2026-07-20): the BUILD-FACT for the Auditor. _run_release_smoke runs `docker compose up
     # --build`, which rebuilds the app image from the CURRENT working tree (HEAD) — a code change invalidates the
@@ -13975,6 +14013,7 @@ async def _run_verifikacia_round(
     before_turn = (
         db.execute(select(func.max(PipelineMessage.seq)).where(PipelineMessage.version_id == version_id)).scalar() or 0
     )
+    await cockpit_steps(on_event)(SMOKE_STEP_AUDITOR)
     review = await invoke_agent_with_parse_retry(
         db,
         version_id=version_id,

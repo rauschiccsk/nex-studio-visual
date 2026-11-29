@@ -369,8 +369,9 @@ export interface ActivityLine {
   stage: PipelineStage;
   actor: PipelineActor;
   // "status" = a per-turn active-role signal ("…pracuje") that steps the rail
-  // through the agents in a round (CR-NS-018).
-  kind: "tool" | "text" | "status" | "";
+  // through the agents in a round (CR-NS-018). "cockpit" = a step of the cockpit's own work while no agent runs —
+  // the start check of Verifikácia (DEV-551).
+  kind: "tool" | "text" | "status" | "cockpit" | "";
   line: string;
 }
 

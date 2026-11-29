@@ -3,12 +3,13 @@
 // tool calls, partial reasoning), auto-scrolling. Ephemeral; not persisted.
 
 import { useEffect, useRef } from "react";
-import { FileText, Loader2, Terminal, Wrench } from "lucide-react";
+import { Cog, FileText, Loader2, Terminal, Wrench } from "lucide-react";
 
 import type { ActivityLine } from "../../services/api/pipeline";
 import { humanizeActivityLine } from "./humanizeActivityLine";
 
 function KindIcon({ kind, line }: { kind: ActivityLine["kind"]; line: string }) {
+  if (kind === "cockpit") return <Cog className="h-3 w-3 shrink-0 text-[var(--color-status-info)]" />;
   if (kind === "text") return <FileText className="h-3 w-3 shrink-0 text-[var(--color-text-muted)]" />;
   if (line.startsWith("spúšťa:")) return <Terminal className="h-3 w-3 shrink-0 text-[var(--color-status-info)]" />;
   return <Wrench className="h-3 w-3 shrink-0 text-[var(--color-status-success)]" />;
@@ -34,7 +35,8 @@ function PipelineActivityFeed({ activity }: Props) {
           follows the "in_progress/working = blue" taxonomy — not emerald (which means done). */}
       <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-status-info)]">
         <Loader2 className="h-3 w-3 animate-spin" />
-        Živá aktivita agenta
+        {/* DEV-551: while the cockpit itself checks the app (no agent runs yet), the panel says whose work it is. */}
+        {activity[activity.length - 1]?.kind === "cockpit" ? "Pracuje kokpit" : "Živá aktivita agenta"}
       </div>
       {activity.length === 0 ? (
         <div className="text-[11px] text-[var(--color-text-muted)]">Agent štartuje…</div>

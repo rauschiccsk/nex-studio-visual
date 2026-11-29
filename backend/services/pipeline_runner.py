@@ -202,6 +202,9 @@ def _activity_callback(version_id: uuid.UUID, stage: str, fallback_actor: str):
                 )
         if isinstance(evt, dict) and evt.get("type") == "active_role":
             line, kind = "pracuje…", "status"
+        elif isinstance(evt, dict) and evt.get("type") == orchestrator.COCKPIT_STEP:
+            # DEV-551: a step of the cockpit's own work (the start check) — said as the cockpit's, not an agent's.
+            line, kind = str(evt.get("line") or ""), "cockpit"
         else:
             line, kind = activity_line(evt)
         if not line:
