@@ -14571,6 +14571,7 @@ async def _route_manazer_fix_to_ai_agent(
     comment: str,
     on_message: Optional[MessageCallback] = None,
     auto_dispatch: bool = False,
+    author: str = "manazer",
 ) -> PipelineState:
     """CR-V2-054 — route a Manažér-directed fix at Verifikácia to the AI Agent (the FIXER), NOT the Auditor
     (the finder). This is the operator-actionable half of safeguard #5: a release-gate blocker becomes a
@@ -14584,13 +14585,17 @@ async def _route_manazer_fix_to_ai_agent(
     AUTONOMOUS re-verify loop, not human interventions), and re-enter Programovanie (``paused`` for a
     ``new_version`` so the manager confirms the re-run with the continue button; auto-dispatched on the ``fast_fix``
     lane, or when ``auto_dispatch`` is set — the v4.0.13 "Nechaj to opraviť" one-click, whose single click IS the
-    confirmation, runs the fix immediately)."""
+    confirmation, runs the fix immediately).
+
+    DEV-552, DEV-554: a card the agreement of the Staviteľ and Poradca decided goes the same way, said as Poradca's
+    (``author``) — never as words the Manažér wrote — and runs at once: the agreement IS the confirmation, the Manažér
+    has nothing to decide there."""
     version_id = state.version_id
     ret = _record_message(
         db,
         version_id=version_id,
         stage="verifikacia",
-        author="manazer",
+        author=author,
         recipient="ai_agent",
         kind="return",
         content=comment,
@@ -18170,7 +18175,11 @@ async def apply_action(
             brief = (
                 ans.get("free_text") or ans.get("note") or ans.get("label") or "Oprav blokujúce zlyhanie z Verifikácie."
             ).strip()
-            return await _route_manazer_fix_to_ai_agent(db, state, comment=brief)
+            # DEV-552: decided by the agreement — Poradca's words, and the fix runs without „Pokračovať“.
+            by_agreement = ans.get("via") == agreement.VIA
+            return await _route_manazer_fix_to_ai_agent(
+                db, state, comment=brief, auto_dispatch=by_agreement, author="poradca" if by_agreement else "manazer"
+            )
         # CR-V2-058 Part A: the PER-FAIL Decision Card (distinct source key ``verifikacia_fix`` so it never
         # collides with the exhaustion ``verifikacia_fail`` handler above — self-audit found the collision on
         # the hardcoded next-key). Three vetted options resolved from the screen:
@@ -18183,6 +18192,9 @@ async def apply_action(
         if c.get("source") == "verifikacia_fix":
             ans = answered.get("verifikacia_fix_next") or {}
             opt = ans.get("option_id")
+            # DEV-552: decided by the agreement — Poradca's words, and the fix runs without „Pokračovať“.
+            by_agreement = ans.get("via") == agreement.VIA
+            fix_author = "poradca" if by_agreement else "manazer"
             if ans.get("held"):
                 state.next_action = (
                     "Podržané — rozhodni neskôr (Decision Card): spusti opravu, usmerni ju, alebo podrž."
@@ -18219,7 +18231,9 @@ async def apply_action(
                 # v4.0.13: the one-click runs the fix IMMEDIATELY (auto_dispatch) — no redundant 'Pokračovať'
                 # (the click IS the confirmation; the state goes agent_working, so the "Znova overiť bez opravy"
                 # bar no longer competes for attention). A non-expert clicked "fix it" → it fixes.
-                return await _route_manazer_fix_to_ai_agent(db, state, comment=brief, auto_dispatch=True)
+                return await _route_manazer_fix_to_ai_agent(
+                    db, state, comment=brief, auto_dispatch=True, author=fix_author
+                )
             # ``guide`` (or an ``accept_fix``/``fix_it`` the Manažér amended with a free-text/note steer) → route the
             # operator's brief to the AI Agent (fixer). The brief prefers free_text, then the note the manager
             # typed on the card (v4.0.9: the always-visible note box IS a valid directive, not a dropped
@@ -18227,7 +18241,9 @@ async def apply_action(
             brief = (
                 ans.get("free_text") or ans.get("note") or ans.get("label") or "Oprav blokujúce zlyhanie z Verifikácie."
             ).strip()
-            return await _route_manazer_fix_to_ai_agent(db, state, comment=brief)
+            return await _route_manazer_fix_to_ai_agent(
+                db, state, comment=brief, auto_dispatch=by_agreement, author=fix_author
+            )
         # all decided → APPLY: re-dispatch the AI Agent (dispatch_directive frames every captured decision)
         _begin_dispatch(db, state)
         return state
