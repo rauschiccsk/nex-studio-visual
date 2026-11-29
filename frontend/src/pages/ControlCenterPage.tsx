@@ -37,7 +37,7 @@ import ConversationComposer from "@/components/controlCenter/ConversationCompose
 import SpecApprovalBar from "@/components/controlCenter/SpecApprovalBar";
 import ApproveBar from "@/components/controlCenter/ApproveBar";
 import AgreementBar from "@/components/controlCenter/AgreementBar";
-import AgreementDialog from "@/components/controlCenter/AgreementDialog";
+import { useAgreementDialog } from "@/hooks/useAgreementDialog";
 import BlockRecoveryBar from "@/components/controlCenter/BlockRecoveryBar";
 import SchemaApprovalBar from "@/components/controlCenter/SchemaApprovalBar";
 import PrivateFilesPanel from "@/components/controlCenter/PrivateFilesPanel";
@@ -85,6 +85,8 @@ export default function ControlCenterPage() {
   } = usePipelineWs(versionId);
   // DEV-51: the build's CI, read ONCE — the phase-bar line, the status strip and the rail all show the same answer.
   const ci = useBuildStatus(versionId);
+  // DEV-553: the dialog of the Staviteľ and Poradca, drawn in the conversation as it happens.
+  const agreementTopics = useAgreementDialog(versionId ?? undefined, board?.recent_messages?.length ?? 0);
   // DEV-127: the live preview of the Vizuál step as it really is — the strip and „Schváliť vizuál“ read the same answer.
   const vizualPreview = useVizualPreview(versionId, board?.state?.current_stage);
   // DEV-62: a phone has room for one column — the conversation or the task plan, switched by the tabs on top.
@@ -241,7 +243,7 @@ export default function ControlCenterPage() {
 
   return (
     <div
-      className="grid h-full grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] bg-[var(--color-canvas)] md:grid-cols-[minmax(0,1fr)_320px] md:grid-rows-[auto_minmax(0,1fr)_auto_auto]"
+      className="grid min-h-full grid-cols-1 grid-rows-[auto_auto_minmax(16rem,1fr)_auto_auto] md:h-full bg-[var(--color-canvas)] md:grid-cols-[minmax(0,1fr)_320px] md:grid-rows-[auto_minmax(0,1fr)_auto_auto]"
       style={planWidth ? { gridTemplateColumns: `minmax(0,1fr) ${planWidth}px` } : undefined}
     >
       {/* DEV-62: on a phone, the switch between the conversation and the task plan. */}
@@ -312,6 +314,7 @@ export default function ControlCenterPage() {
           messages={board?.recent_messages ?? []}
           activity={activity}
           working={!!working}
+          topics={agreementTopics}
         />
       </div>
 
@@ -321,12 +324,14 @@ export default function ControlCenterPage() {
           the Manažér (schvalit — advances to Programovanie); AgreementBar, and through it DecisionCardsBar,
           on a consultation blocker (decide — one Decision Card at a time, CR-V2-041); ReverifyBar on a settled
           version whose verified green drifted past HEAD (overit_znovu — CR-V2-057). */}
-      <div className={`col-start-1 row-start-4 min-w-0 md:row-start-3 ${conversationOnPhone}`}>
+      {/* DEV-553: the bars under the conversation take at most about half the screen (a third on a phone) and scroll
+          inside — the conversation, where the dialog of the Staviteľ and Poradca stands, never shrinks away under them;
+          on a phone it keeps at least 16rem and the page scrolls. */}
+      <div
+        className={`col-start-1 row-start-4 max-h-[30vh] min-w-0 overflow-y-auto md:row-start-3 md:max-h-[45vh] ${conversationOnPhone}`}
+      >
         {/* DEV-540: where the agreement of the Staviteľ and Poradca stands (their conversation is the thread above), and
             the decision cards — the ones left to the Manažér with Poradca's proposal; without the agreement, one by one. */}
-        {/* DEV-547: the dialog of the Staviteľ and Poradca — one short band above the decisions, the whole of it in a
-            window. */}
-        <AgreementDialog board={board} versionId={versionId} onBoard={setBoard} />
         <AgreementBar board={board} versionId={versionId} onBoard={setBoard} />
         {/* ICCINT-25: right under the cards, because it is the same surface failing — when the cards could
             not be built, this is how you ask for them again instead of being left with the raw findings. */}

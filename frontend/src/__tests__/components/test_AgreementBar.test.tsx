@@ -57,7 +57,9 @@ const PROPOSAL = {
   manazer: "Týka sa peňazí zákazníka.",
 };
 
-beforeEach(() => api.getAgreementApi.mockReset());
+beforeEach(() => {
+  api.getAgreementApi.mockReset();
+});
 afterEach(() => vi.useRealTimers());
 
 describe("the agreement in Riadiace centrum", () => {

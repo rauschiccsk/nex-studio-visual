@@ -17,7 +17,9 @@ import type { Idea, PoradcaMessage } from "@/types/poradca";
 const IDEA = { id: "i1", title: "Matrika", state: "brief_ready" } as Idea;
 const message = (extra: Partial<PoradcaMessage>) => ({ id: "m1", author: "poradca", status: "done", ...extra }) as PoradcaMessage;
 
-beforeEach(() => api.ideaAddedApi.mockReset());
+beforeEach(() => {
+  api.ideaAddedApi.mockReset();
+});
 
 describe("IdeaOutcomeActions (DEV-318)", () => {
   it("a brief that does not say who pays founds nothing yet and says so", () => {

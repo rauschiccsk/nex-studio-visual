@@ -19,6 +19,8 @@ import { useCodePaths } from "@/hooks/useCodePaths";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import type { ActivityLine, PipelineMessage, PipelineParticipant } from "../../services/api/pipeline";
 import PipelineActivityFeed from "../cockpit/PipelineActivityFeed";
+import AgreementTopicView from "./AgreementTopic";
+import type { AgreementTopic } from "@/services/api/agreement";
 import VizualChecklistBlock from "./VizualChecklistBlock";
 import { vizualChecklistOf } from "./vizualChecklist";
 import { ROLE_LABELS } from "../cockpit/labels";
@@ -75,9 +77,23 @@ interface Props {
   working: boolean;
   /** DEV-36: the version whose Vizuál checklists are ticked in this thread (no ticking without it). */
   versionId?: string;
+  /** DEV-553: the dialog of the Staviteľ and Poradca — each topic stands in the conversation where it happened. */
+  topics?: AgreementTopic[] | null;
 }
 
-function ConversationThread({ messages, activity, working, versionId }: Props) {
+/** DEV-553 — Poradca's words of the agreement and its notices, which a topic of the dialog already shows (in human
+ *  words, the technical text folded) — drawn once. Without the dialog the conversation keeps them. */
+function shownByTheDialog(m: PipelineMessage): boolean {
+  const payload = (m.payload ?? {}) as Record<string, unknown>;
+  const decision = payload.consultation_decision as { via?: string } | undefined;
+  if (m.author === "poradca")
+    return "agreement" in payload || decision?.via === "agreement" || payload.manazer_fix_directive === true;
+  return m.author === "system" && "agreement" in payload;
+}
+
+type Entry = { seq: number; message: PipelineMessage } | { seq: number; topic: AgreementTopic };
+
+function ConversationThread({ messages, activity, working, versionId, topics }: Props) {
   // DEV-88 — a file of the project the agent names is a link into NS Code, at the line it names.
   const projectSlug = useActiveContextStore((s) => s.selectedProject?.slug ?? undefined);
   const codePaths = useCodePaths(projectSlug);
@@ -116,15 +132,22 @@ function ConversationThread({ messages, activity, working, versionId }: Props) {
   const visibleMessages = messages.filter(
     (m) =>
       !(m.author === "system" && m.kind === "return" && m.recipient === "ai_agent") &&
-      m.payload?.dedo_proposal !== true,
+      m.payload?.dedo_proposal !== true &&
+      !(topics && topics.length > 0 && shownByTheDialog(m)),
   );
+  // DEV-553: a topic stands right after the message its last round answers — in the conversation, as it happens.
+  const entries: Entry[] = [
+    ...visibleMessages.map((message) => ({ seq: message.seq, message })),
+    ...(topics ?? []).map((topic) => ({ seq: topic.seq + 0.5, topic })),
+  ].sort((a, b) => a.seq - b.seq);
+  const dialogPulse = (topics ?? []).map((t) => `${t.rounds.length}:${t.status}`).join("|");
 
   // Auto-scroll to the newest bubble / activity line (a live console follows the bottom).
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [visibleMessages.length, activity.length, working]);
+  }, [visibleMessages.length, activity.length, working, dialogPulse]);
 
-  const empty = visibleMessages.length === 0 && !working;
+  const empty = entries.length === 0 && !working;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--color-canvas)] px-4 py-3">
@@ -135,7 +158,14 @@ function ConversationThread({ messages, activity, working, versionId }: Props) {
         </div>
       ) : (
         <ul className="space-y-3">
-          {visibleMessages.map((m) => {
+          {entries.map((entry) => {
+            if ("topic" in entry)
+              return (
+                <li key={`topic-${entry.seq}`} className="flex justify-start">
+                  <AgreementTopicView topic={entry.topic} />
+                </li>
+              );
+            const m = entry.message;
             const right = isOperator(m.author);
             // CR-V2-032: render the agent's FULL human-readable body (``payload.report``) — ``content`` is
             // only the one-line summary (deriveBrief / previews / lists). When the turn is a question, the

@@ -68,7 +68,9 @@ function bar(option: "a" | "b") {
   );
 }
 
-beforeEach(() => postPipelineActionApi.mockReset().mockResolvedValue(board()));
+beforeEach(() => {
+  postPipelineActionApi.mockReset().mockResolvedValue(board());
+});
 
 describe("the Manažér's card (DEV-548)", () => {
   it("says why it is his, in purple, and one Schváliť approves what both recommend with Poradca's instruction", async () => {
