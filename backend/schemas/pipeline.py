@@ -101,6 +101,18 @@ class PipelineMessageRead(BaseModel):
     seq: int
 
 
+class CockpitTicketRead(BaseModel):
+    """DEV-549 — the ticket a build stopped on a fault of the cockpit waits on, as Plane has it now."""
+
+    identifier: str
+    url: str
+    #: The column it stands in — ``None`` when Plane did not answer (``problem`` says why).
+    state: Optional[str] = None
+    #: The technical team closed it with its answer — „Prečítaj odpoveď v tikete“ has something to read.
+    answered: bool = False
+    problem: Optional[str] = None
+
+
 class DedoProposalRead(BaseModel):
     """A finding from our technical team WAITING for the Manažér's click (ICCINT-24).
 

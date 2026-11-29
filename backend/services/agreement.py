@@ -142,6 +142,14 @@ APPROVAL_HEAD = (
     "Manažér ({topics}), napíš <manazer>jedna veta prečo</manazer>."
 )
 APPROVAL_REPLY = "\n\nČo Staviteľ odpovedal na tvoje body z predošlého kola:\n{reply}"
+#: DEV-549 — a fault of the cockpit, not of the application: Poradca says so and the cockpit files the ticket.
+COCKPIT_FAULT_HINT = (
+    "\n\nKeď je príčinou chyba kokpitu (vývojového prostredia), nie aplikácie — kontrola kokpitu hlási chybu, ktorá "
+    "v aplikácii nie je, nástroj kokpitu zlyhá, karta radí opravovať aplikáciu, hoci je v poriadku —, vysvetli to "
+    "Staviteľovi a namiesto posudku pridaj blok <tiket-nsv>názov chyby na prvom riadku; pod ním čo kokpit robí zle, "
+    "kde a čím je to dokázané</tiket-nsv>. Kokpit založí tiket nášmu technickému tímu a vývoj sa pozastaví, kým "
+    "neodpovie — najprv oprava, potom pokračujeme. Chybu aplikácie takto neoznačuj; tú opraví Staviteľ."
+)
 
 #: What the Špecifikácia and the plan are called in the sentences.
 WHAT = {rows.KIND_SPEC: "Špecifikácia", rows.KIND_PLAN: "Návrh (plán stavby)"}
@@ -155,7 +163,7 @@ _FIELD = re.compile(r"^\s*(voľba|volba|prečo|preco|pokyn(?:\s+pre\s+staviteľa
 _NO_VALUE = {"", "-", "—", "–", "nič", "žiadny", "netreba", "pokyn netreba", "nie"}
 _MANAZER = re.compile(r"<manazer>(.*?)</manazer>", re.S | re.I)
 _DOHODA = re.compile(r"<dohoda>\s*(s[uú]hlas|nes[uú]hlas)\s*</dohoda>", re.I)
-_BLOCKS = re.compile(r"<(manazer|dohoda)>.*?</\1>", re.S | re.I)
+_BLOCKS = re.compile(r"<(manazer|dohoda|tiket-nsv)>.*?</\1>", re.S | re.I)
 #: How the Manažér's own decision starts on a card (``pipeline_status.OWN_DECISION_LABEL``).
 OWN_DECISION = "Vlastné rozhodnutie"
 
@@ -437,13 +445,13 @@ def question_for(subject: Subject, round_: int, rounds: int) -> str:
     common = {"round": round_, "rounds": rounds, "topics": MANAZER_TOPICS}
     if subject.kind == rows.KIND_CARDS:
         cards = (subject.consultation or {}).get("decisions", [])
-        return "\n".join([CARDS_HEAD.format(count=len(cards), **common), *_card_lines(cards)])
+        return "\n".join([CARDS_HEAD.format(count=len(cards), **common), *_card_lines(cards)]) + COCKPIT_FAULT_HINT
     if subject.kind == rows.KIND_QUESTION:
-        return QUESTION_HEAD.format(question=subject.text, **common)
+        return QUESTION_HEAD.format(question=subject.text, **common) + COCKPIT_FAULT_HINT
     text = APPROVAL_HEAD.format(phase=PHASE[subject.kind], what=WHAT[subject.kind], **common)
     if round_ > 1 and subject.text.strip():
         text += APPROVAL_REPLY.format(reply=subject.text.strip())
-    return text
+    return text + COCKPIT_FAULT_HINT
 
 
 # ── a round ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -608,7 +616,12 @@ async def settle_in(db: Session, answer_id: uuid.UUID) -> None:
     db.commit()
     await pipeline_publish.announce(db, record.version_id, before)
     try:
-        if record.kind == rows.KIND_CARDS:
+        from backend.services import cockpit_fault
+
+        if cockpit_fault.proposed(message.content):
+            # DEV-549: a fault of the cockpit — the ticket, and the build waits for the fix before anything else.
+            await cockpit_fault.stop_for_the_fix(db, state, record, message)
+        elif record.kind == rows.KIND_CARDS:
             await _settle_cards(db, state, record, subject, message.content)
         elif record.kind == rows.KIND_QUESTION:
             await _settle_question(db, state, record, message.content, rounds)
@@ -816,6 +829,7 @@ TOPIC_STATUS = {
     rows.MANAZER: "manazer",
     rows.ESCALATED: "disagreed",
     rows.FAILED: "disagreed",
+    rows.COCKPIT: "cockpit",
 }
 
 

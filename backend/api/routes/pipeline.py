@@ -40,6 +40,7 @@ from backend.schemas.pipeline import (
     BoardCiGate,
     BoardTask,
     CiStatusRead,
+    CockpitTicketRead,
     DedoProposalRead,
     DedoProposalRejectRequest,
     DedoProposalSendRequest,
@@ -56,14 +57,17 @@ from backend.services import (
     agreement,
     ci_status,
     claude_agent,
+    cockpit_fault,
     conversation_images,
     orchestrator,
     pipeline_publish,
     pipeline_runner,
+    plane_tickets,
 )
 from backend.services import dedo_message as dedo_message_service
 from backend.services.orchestrator import OrchestratorError
 from backend.services.pipeline_ws import registry
+from backend.services.plane_gateway import PlaneError
 from backend.services.poradca.attachments import AttachmentRefused
 
 logger = logging.getLogger(__name__)
@@ -363,6 +367,10 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
     # „Pokračovať“, which goes on with the fix. The cause decides which, and Dedo's reason for the release says it.
     if state is not None and orchestrator.released_in_verifikacia_fix_loop(db, version_id, state):
         available_actions = sorted({*available_actions, "overit_bez_opravy"})
+    # DEV-549 — stopped on a fault of the cockpit Poradca filed a ticket for: the one move is to read the technical
+    # team's answer in it (the ticket is the report — „Nahlásiť znova“ would only repeat it).
+    if state is not None and cockpit_fault.ticket_of(db, version_id) is not None:
+        available_actions = ["precitat_odpoved"]
     # ICCINT-24: the open proposal from our technical team, read from the DB rather than left for the FE to
     # find in the ``recent_messages`` tail — a busy build would push it out of that tail and the cockpit
     # would stop offering a proposal that still exists. One indexed query; ``None`` in the ordinary case.
@@ -476,6 +484,26 @@ def get_agreement_dialog(
     """DEV-547 — the dialog of the Staviteľ and Poradca as topics with their rounds, for Riadiace centrum."""
     authz.assert_version_access(db, current_user, version_id)
     return [AgreementTopicRead(**topic) for topic in agreement.dialog(db, version_id)]
+
+
+@router.get("/{version_id}/cockpit-ticket", response_model=Optional[CockpitTicketRead])
+def get_cockpit_ticket(
+    version_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> Optional[CockpitTicketRead]:
+    """DEV-549 — the ticket the build waits on and whether the technical team answered; ``None`` without one."""
+    authz.assert_version_access(db, current_user, version_id)
+    ticket = cockpit_fault.ticket_of(db, version_id)
+    if ticket is None:
+        return None
+    try:
+        found = cockpit_fault.answer_of(plane_tickets.gateway(), ticket["identifier"])
+    except PlaneError as exc:
+        return CockpitTicketRead(identifier=ticket["identifier"], url=ticket.get("url", ""), problem=str(exc))
+    return CockpitTicketRead(
+        identifier=found.identifier, url=found.url, state=found.state, answered=found.answer is not None
+    )
 
 
 @router.get("/{version_id}", response_model=PipelineBoardRead)

@@ -44,6 +44,7 @@ import PrivateFilesPanel from "@/components/controlCenter/PrivateFilesPanel";
 import { blockRecoveryOwnsInput, inputOwner } from "@/components/controlCenter/blockRecovery";
 import { composerOffersRevise } from "@/components/controlCenter/reviseControl";
 import { actionLabel } from "@/components/controlCenter/actionLabel";
+import CockpitFaultBar from "@/components/controlCenter/CockpitFaultBar";
 import ReportAgainBar from "@/components/controlCenter/ReportAgainBar";
 import RepeatConsultationBar from "@/components/controlCenter/RepeatConsultationBar";
 import ContinueAfterFixBar from "@/components/controlCenter/ContinueAfterFixBar";
@@ -352,6 +353,9 @@ export default function ControlCenterPage() {
           versionId={versionId}
           onBoard={setBoard}
         />
+        {/* DEV-549: stopped on a fault of the cockpit Poradca filed a ticket for — the ticket, where it stands, and
+            „Prečítaj odpoveď v tikete“. Exclusive with ReportAgainBar: the board offers one or the other. */}
+        <CockpitFaultBar board={board} versionId={versionId} onBoard={setBoard} />
         {/* ICCINT-13: the same story's next beat — ReportAgainBar says "our technical team is on it";
             once they have fixed it and released the build, this is the ONE button that carries it on.
             The two are mutually exclusive by construction (blocked vs. settled-after-fix). */}

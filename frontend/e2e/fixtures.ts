@@ -418,6 +418,31 @@ export const BUILD_STAGES: {
     ],
   },
   {
+    // DEV-549: Poradca found the fault and filed the ticket — the bar with the ticket and „Prečítaj odpoveď v tikete“.
+    name: "waiting on the ticket of a fault of the cockpit",
+    pages: ["/riadiace-centrum"],
+    overrides: [
+      override("get", "/api/v1/pipeline/{version_id}", {
+        ...PIPELINE,
+        state: {
+          ...STATE,
+          current_stage: "verifikacia",
+          status: "blocked",
+          block_reason: "framework_issue",
+          next_action: "Vývoj čaká na opravu kokpitu",
+        },
+        available_actions: ["precitat_odpoved"],
+        recent_messages: MESSAGES.slice(0, 1),
+      }),
+      override("get", "/api/v1/pipeline/{version_id}/cockpit-ticket", {
+        identifier: "DEV-551",
+        url: "https://plane.example/icc/projects/p1/issues/i551",
+        state: "Done",
+        answered: true,
+      }),
+    ],
+  },
+  {
     name: "when the version is finished",
     pages: ["/riadiace-centrum"],
     overrides: [

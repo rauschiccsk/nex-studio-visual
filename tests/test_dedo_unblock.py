@@ -290,18 +290,17 @@ class TestTheGuard:
         with pytest.raises(DedoMessageError):
             dedo_unblock.unblock_framework_issue(db_session, version_id=version.id, reason=_REASON)
 
-    @pytest.mark.parametrize("stage", ["done", "verifikacia"])
-    def test_a_phase_with_no_ai_agent_turn_is_refused_rather_than_made_a_second_dead_end(self, db_session, stage):
-        """The button must lead to a turn that CARRIES Dedo's answer, and only an AI-Agent turn does.
+    def test_a_phase_with_no_turn_at_all_is_refused_rather_than_made_a_second_dead_end(self, db_session):
+        """The button must lead to a turn. ``done`` has no actor at all — ``_begin_dispatch`` no-ops and the
+        Manažér presses a button that does nothing; refusing keeps it that way loudly.
 
-        ``done`` has no actor at all — ``_begin_dispatch`` no-ops and the Manažér presses a button that does
-        nothing. ``verifikacia`` is worse because it looks fine: the independent Auditor's turn runs, but
-        ``invoke_agent_with_parse_retry`` folds pending Dedo messages only for the AI Agent, so the answer
-        stays ``pending`` and the release window is spent. Neither is reachable today (framework_issue is
-        settled only from Príprava / Vizuál / Programovanie); refusing keeps it that way loudly.
+        ``verifikacia`` was refused here too until DEV-549: the Auditor's turn does not carry Dedo's answer. A fault
+        of the cockpit Poradca finds there now stops the build in Verifikácia (29.11.2026 Orthodox Hermenia — the
+        cockpit's own check), and going on there is the check run again from the start, which needs no answer —
+        :class:`TestVerifikaciaGoesOnByCheckingAgain`.
         """
         version, _ = _make_version(db_session)
-        state = _seed_blocked(db_session, version.id, current_stage=stage)
+        state = _seed_blocked(db_session, version.id, current_stage="done")
 
         with pytest.raises(DedoMessageError, match="no Staviteľ turn"):
             dedo_unblock.unblock_framework_issue(db_session, version_id=version.id, reason=_REASON)
@@ -311,11 +310,33 @@ class TestTheGuard:
 
     def test_no_phase_a_build_can_block_in_is_refused(self):
         """The other direction: a guard that refuses more than reality would STRAND a genuinely stuck build
-        with no way out at all. Every phase the engine can escalate from is an AI-Agent phase, so every one
-        of them passes the guard — while ``verifikacia`` (the Auditor's) does not."""
-        resumable = {s for s, a in orchestrator.STAGE_ACTOR.items() if a == orchestrator.AI_AGENT_ROLE}
-        assert set(_PHASES) <= resumable
-        assert "verifikacia" not in resumable and "done" not in resumable
+        with no way out at all. Every phase the engine can escalate from runs a turn — the AI Agent's, or in
+        Verifikácia (DEV-549) the Auditor's check — so every one of them passes the guard; ``done`` does not."""
+        resumable = {
+            s
+            for s, a in orchestrator.STAGE_ACTOR.items()
+            if a in (orchestrator.AI_AGENT_ROLE, orchestrator.AUDITOR_ROLE)
+        }
+        assert {*_PHASES, "verifikacia"} <= resumable
+        assert "done" not in resumable
+
+
+class TestVerifikaciaGoesOnByCheckingAgain:
+    """DEV-549 — released in Verifikácia, the build goes on by running the check again from the start."""
+
+    async def test_released_in_verifikacia_the_auditor_checks_again(self, db_session):
+        version, _ = _make_version(db_session)
+        state = _seed_blocked(db_session, version.id, current_stage="verifikacia")
+
+        dedo_unblock.unblock_framework_issue(db_session, version_id=version.id, reason=_REASON)
+        assert (state.status, state.resume_after_framework_fix) == ("awaiting_manazer", True)
+        await orchestrator.apply_action(db_session, version_id=version.id, action="pokracovat", payload={})
+
+        assert (state.current_stage, state.status, state.current_actor) == (
+            "verifikacia",
+            "agent_working",
+            orchestrator.AUDITOR_ROLE,
+        )
 
 
 # ── 3. the Manažér cannot do it ───────────────────────────────────────────────

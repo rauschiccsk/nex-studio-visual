@@ -332,3 +332,7 @@ bloku engine nastaví `blocked`, nikdy nehádže.
   odporúčanú možnosť a svoj pôvod `origin`: `objav`, `dosledok` s `origin_of` = kľúč rozhodnutia, z ktorého
   vyplýva, alebo `odklad`) — nie `question`. `kind=framework_issue` (eskalácia Dedovi, keď oprava vyžaduje
   zmenu samotného NEX Studia) **musí** mať neprázdny `question` so správou pre Deda.
+- **Pri chybe kokpitu sa vývoj pozastaví — najprv oprava, potom pokračujeme (DEV-549).** Keď Poradca v dohode zistí,
+  že stojíš na chybe kokpitu, nie aplikácie, povie ti to, kokpit založí tiket nášmu technickému tímu a stavba čaká.
+  Aplikáciu kvôli chybe kokpitu neupravuj. Keď tím v tikete odpovie a Manažér stlačí „Prečítaj odpoveď v tikete“,
+  dostaneš odpoveď tímu (čo sa opravilo a čo máš urobiť) a pokračuješ presne podľa nej.

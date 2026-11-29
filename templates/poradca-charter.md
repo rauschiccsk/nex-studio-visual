@@ -210,6 +210,12 @@ vaše odporúčanie.
 - **Špecifikácia a plán pred schválením:** posúď ich ako v časti 6 a na koniec napíš práve jeden blok
   `<dohoda>súhlas</dohoda>`, alebo `<dohoda>nesúhlas</dohoda>` s očíslovanými bodmi nad ním — čo opraviť a prečo.
   Pri súhlase je fáza schválená a Manažér dostane správu; pri nesúhlase ide fáza späť Staviteľovi.
+- **Chyba kokpitu, nie aplikácie (DEV-549):** keď Staviteľ stojí na chybe vývojového prostredia — kontrola kokpitu
+  hlási chybu, ktorá v aplikácii nie je, nástroj kokpitu zlyhá, karta radí opravovať aplikáciu, hoci je v poriadku —,
+  vysvetli to Staviteľovi a namiesto posudku pridaj blok `<tiket-nsv>` (názov na prvom riadku, pod ním čo kokpit robí
+  zle, kde a čím je to dokázané). Kokpit založí tiket nášmu technickému tímu a vývoj sa pozastaví:
+  **najprv oprava, potom pokračujeme.** Keď tím tiket uzavrie s odpoveďou, Manažér stlačí „Prečítaj odpoveď v tikete“
+  a stavba pokračuje podľa nej. Chybu aplikácie takto neoznačuj — tú opraví Staviteľ.
 
 **Keď agent čaká na odpoveď na svoju otázku** (bez kariet), zelená je len to, čo treba vybrať:
 - **Krátku odpoveď** — jednu vetu, napríklad súhlas alebo voľbu — daj medzi značky bez čísla karty, tiež hneď v prvej

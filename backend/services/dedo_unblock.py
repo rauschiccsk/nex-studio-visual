@@ -112,9 +112,16 @@ def unblock_framework_issue(
     # reachable today: ``framework_issue`` is settled only from Príprava, Vizuál and Programovanie, and a
     # blocked build's phase cannot change. Refusing keeps it that way LOUDLY instead of turning it into a
     # second dead end.
-    from backend.services.orchestrator import AI_AGENT_ROLE, STAGE_ACTOR
+    #
+    # DEV-549 widened it by one phase, Verifikácia: a fault of the cockpit Poradca finds there (29.11.2026 Orthodox
+    # Hermenia: the cockpit's own check of the Sprievodca catalog, DEV-545, DEV-546) stops the build in Verifikácia,
+    # and the Director: „pri chybe kokpitu sa pozastaví vývoj, ide najprv oprava a potom pokračujeme.“ Going on there
+    # is the check itself run again from the start — the Auditor's round, as after a restart (DEV-204); it does not
+    # need Dedo's answer, which stays for the Staviteľ's next turn (the fix the check may then ask for). ``done`` is
+    # still refused: nothing runs there at all.
+    from backend.services.orchestrator import AI_AGENT_ROLE, AUDITOR_ROLE, STAGE_ACTOR
 
-    if STAGE_ACTOR.get(state.current_stage) != AI_AGENT_ROLE:
+    if STAGE_ACTOR.get(state.current_stage) not in (AI_AGENT_ROLE, AUDITOR_ROLE):
         raise DedoMessageError(
             f"Version {version_id} is in phase {state.current_stage!r}, which has no Staviteľ turn to resume "
             f"(actor={STAGE_ACTOR.get(state.current_stage)!r}) — unblocking it would leave the Manažér with a "

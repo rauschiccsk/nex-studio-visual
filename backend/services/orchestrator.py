@@ -626,6 +626,11 @@ _ACTIONS = frozenset(
         # screen raise "Unknown action" (a dead end with no way out). Re-sends the recorded escalation and
         # records a fresh "re-reported" notification. NOT advancing (nothing about the phase changes).
         "nahlasit_znova",
+        # DEV-549: „Prečítaj odpoveď v tikete“ — a build stopped on a fault of the cockpit Poradca filed a ticket for
+        # goes on once the technical team closed the ticket with its answer: Poradca reads it, the build is released
+        # with it as the reason and continues (:func:`backend.services.cockpit_fault.read_the_answer`). Without the
+        # team's written answer it refuses and changes nothing — the Manažér still cannot release the build himself.
+        "precitat_odpoved",
         # ICCINT-25: "Skúsiť konzultáciu znova" — the way back when the ONE turn that was to build the Decision
         # Cards never came back (the model briefly unreachable, an unparseable answer). The engine falls open to
         # a plain stop with the findings listed, which is right; what was missing is any way to ask again, so a
@@ -2991,10 +2996,16 @@ async def _block_for_dedo(
     dedo_message: str,
     stage: str,
     on_message: Optional[MessageCallback] = None,
+    notice: Optional[str] = None,
+    ticket: Optional[dict[str, str]] = None,
 ) -> PipelineState:
     """Stop the build as a problem only NEX Studio's fix can clear — the agent's §15 escalation
     (:func:`_settle_framework_issue`) and the engine's own (DEV-209: a turn it cannot equip) alike: blocked /
-    ``framework_issue``, the Manažér's plain notice, and the message delivered to Dedo."""
+    ``framework_issue``, the Manažér's plain notice, and the message delivered to Dedo.
+
+    DEV-549: a fault Poradca found in the agreement brings its own ``notice`` and the ``ticket`` the cockpit filed —
+    the notice carries it, and „Prečítaj odpoveď v tikete“ reads the answer there
+    (:mod:`backend.services.cockpit_fault`)."""
     state.status = "blocked"
     state.block_reason = "framework_issue"
     state.next_action = _FRAMEWORK_ISSUE_NEXT_ACTION
@@ -3009,7 +3020,8 @@ async def _block_for_dedo(
         author="system",
         recipient="manazer",
         kind="notification",
-        content=(
+        content=notice
+        or (
             "Narazili sme na chybu, ktorú musí opraviť náš technický tím — nedá sa vyriešiť odtiaľto. "
             "Automaticky sme ho na ňu upozornili. Skús to o chvíľu znova, alebo zatiaľ pokračuj na inom projekte."
         ),
@@ -3017,6 +3029,7 @@ async def _block_for_dedo(
             "phase": stage,
             "framework_issue": True,
             "dedo_message": dedo_message,
+            **({"ticket": ticket} if ticket else {}),
         },
     )
     if on_message is not None:
@@ -5161,7 +5174,8 @@ def dispatch_directive(
     if action == "schvalit_schemu":
         # DEV-7: the approval IS the answer to the agent's question — it must reach the resumed task.
         return _latest_schema_approval(db, version_id)
-    if action == "pokracovat":
+    if action in ("pokracovat", "precitat_odpoved"):
+        # DEV-549: „Prečítaj odpoveď v tikete“ ends in the same resume.
         # ICCINT-13: a resume after Dedo's framework fix carries a directive (so every phase DISPATCHES it);
         # an ordinary pause-resume returns None and keeps the fresh-phase behaviour it always had.
         return framework_resume_directive(db, version_id)
@@ -17097,6 +17111,13 @@ async def _go_back_to_priprava(db: Session, state: PipelineState) -> PipelineSta
     return state
 
 
+def cockpit_fault_refusal() -> str:
+    """DEV-549 — „Prečítaj odpoveď v tikete“ on a build that does not wait on a ticket of the cockpit."""
+    from backend.services import cockpit_fault
+
+    return cockpit_fault.NO_TICKET
+
+
 async def apply_action(
     db: Session,
     *,
@@ -17239,6 +17260,14 @@ async def apply_action(
     # resuming into the same broken version burns a round and re-blocks. He keeps the ONE move that helps
     # (re-report) and the composer is closed for the duration — :func:`relay_manazer_message` refuses with
     # the same sentence rather than routing around this gate.
+    if state.status == "blocked" and state.block_reason == "framework_issue" and action == "precitat_odpoved":
+        # DEV-549: released only by the team's answer written in the ticket, then on at once — one press.
+        from backend.services import cockpit_fault
+
+        cockpit_fault.read_the_answer(db, state)
+        return await apply_action(db, version_id=version_id, action="pokracovat", payload={}, acting_user=acting_user)
+    if action == "precitat_odpoved":
+        raise OrchestratorError(cockpit_fault_refusal())
     if state.status == "blocked" and state.block_reason == "framework_issue" and action != "nahlasit_znova":
         raise OrchestratorError(FRAMEWORK_BLOCK_REFUSAL)
 

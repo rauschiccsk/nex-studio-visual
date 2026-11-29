@@ -87,6 +87,17 @@ describe("the strip above the decisions", () => {
     expect(await screen.findByText("Nedohodli sa — Nedohodli sa ani po 5 kolách.")).toBeInTheDocument();
   });
 
+  it("a fault of the cockpit ends in a red ring, says it waits for the fix and names the ticket", async () => {
+    const reason = "Chyba kokpitu — tiket DEV-551; vývoj čaká na opravu.";
+    show([{ ...CARDS, status: "cockpit", rounds: [turn(1, "cockpit", "Kontrola kokpitu je chybná.", reason)] }]);
+    const strip = await screen.findByRole("region", { name: "Dialóg Staviteľa a Poradcu" });
+
+    expect(strip).toHaveTextContent("1 kolo · chyba kokpitu — čaká na opravu");
+    expect(strip.querySelector('[data-tone="cockpit"]')).toHaveTextContent(reason);
+    const dots = within(strip).getByTestId("dots").querySelectorAll(".rounded-full");
+    expect(dots[dots.length - 1]?.className).toContain("ring-[var(--color-state-error-fg)]");
+  });
+
   it("without any topic there is no dialog", async () => {
     const { container } = show([]);
     await waitFor(() => expect(api.getAgreementDialogApi).toHaveBeenCalled());
@@ -112,7 +123,7 @@ describe("the window of the whole dialog", () => {
     expect(opened.querySelector('[data-tone="poradca"]')).toHaveTextContent("Treba rozhodnutie o cene.");
     expect(opened.querySelector('[data-tone="manazer"]')).toHaveTextContent(REASON);
     expect(within(dialog).getByRole("list", { name: "Farby" })).toHaveTextContent(
-      "StaviteľPoradcadohodnuténedohodli sarozhoduje Manažér",
+      "StaviteľPoradcadohodnuténedohodli sarozhoduje Manažérchyba kokpitu",
     );
   });
 

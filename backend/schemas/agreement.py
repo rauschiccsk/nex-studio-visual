@@ -30,7 +30,7 @@ class AgreementRead(BaseModel):
     kind: Literal["cards", "question", "spec", "plan"]
     round: int
     rounds: int
-    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed"]
+    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed", "cockpit"]
     #: Why the Manažér decides — his words; ``None`` while Poradca answers or when they agreed.
     reason: Optional[str] = None
     conversation_id: Optional[UUID] = None
@@ -43,7 +43,7 @@ class AgreementTurnRead(BaseModel):
     round: int
     builder: str
     poradca: str
-    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed"]
+    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed", "cockpit"]
     reason: Optional[str] = None
 
 
@@ -53,8 +53,9 @@ class AgreementTopicRead(BaseModel):
     kind: Literal["cards", "question", "spec", "plan"]
     stage: str
     title: str
-    #: poradca (answering) · stavitel (working in what came back) · agreed · manazer · disagreed
-    status: Literal["poradca", "stavitel", "agreed", "manazer", "disagreed"]
+    #: poradca (answering) · stavitel (working in what came back) · agreed · manazer · disagreed · cockpit (DEV-549: a
+    #: fault of the cockpit, the build waits for the fix)
+    status: Literal["poradca", "stavitel", "agreed", "manazer", "disagreed", "cockpit"]
     rounds: list[AgreementTurnRead]
 
 

@@ -28,7 +28,8 @@ RETURNED = "returned"  # Poradca found holes in the Špecifikácia or the plan �
 MANAZER = "manazer"  # a decision only the Manažér makes — it waits for him
 ESCALATED = "escalated"  # no agreement within the rounds — the Manažér decides
 FAILED = "failed"  # Poradca could not answer — the Manažér decides as before
-OUTCOMES = (ASKING, AGREED, RETURNED, MANAZER, ESCALATED, FAILED)
+COCKPIT = "cockpit"  # DEV-549: a fault of the cockpit — the ticket is filed and the build waits for the fix
+OUTCOMES = (ASKING, AGREED, RETURNED, MANAZER, ESCALATED, FAILED, COCKPIT)
 
 
 class Agreement(Base, UUIDMixin, TimestampMixin):

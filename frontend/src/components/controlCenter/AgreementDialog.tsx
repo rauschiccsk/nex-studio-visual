@@ -24,7 +24,7 @@ const DIALOG_POLL_MS = 3000;
 const SHOWN = 10;
 
 type Status = AgreementTopic["status"];
-type Tone = "stavitel" | "poradca" | "agreed" | "disagreed" | "manazer";
+type Tone = "stavitel" | "poradca" | "agreed" | "disagreed" | "manazer" | "cockpit";
 
 /** The cockpit's palette — warning (yellow), info (blue), success (green), error (red), and the purple of the Overview. */
 const BUBBLE: Record<Tone, string> = {
@@ -33,6 +33,7 @@ const BUBBLE: Record<Tone, string> = {
   agreed: "border-[var(--color-state-success-fg)]/30 bg-[var(--color-state-success-bg)]",
   disagreed: "border-[var(--color-state-error-fg)]/30 bg-[var(--color-state-error-bg)]",
   manazer: "border-purple-600/30 bg-purple-600/10 text-purple-700 dark:text-purple-400",
+  cockpit: "border-[var(--color-state-error-fg)]/30 bg-[var(--color-state-error-bg)]",
 };
 const DOT: Record<Tone, string> = {
   stavitel: "bg-[var(--color-state-warning-fg)]",
@@ -40,6 +41,8 @@ const DOT: Record<Tone, string> = {
   agreed: "bg-[var(--color-state-success-fg)]",
   disagreed: "bg-[var(--color-state-error-fg)]",
   manazer: "bg-purple-600",
+  // DEV-549: a fault of the cockpit — red like a stop, drawn as a ring so it is not read as a disagreement
+  cockpit: "bg-transparent ring-2 ring-inset ring-[var(--color-state-error-fg)]",
 };
 /** The colour of the end dot: a topic still on the way is the one speaking. */
 const END: Record<Status, Tone> = {
@@ -48,6 +51,7 @@ const END: Record<Status, Tone> = {
   agreed: "agreed",
   manazer: "manazer",
   disagreed: "disagreed",
+  cockpit: "cockpit",
 };
 const STATUS_WORDS: Record<Status, string> = {
   poradca: "Poradca odpovedá",
@@ -55,6 +59,7 @@ const STATUS_WORDS: Record<Status, string> = {
   agreed: "dohodnuté",
   manazer: "rozhoduje Manažér",
   disagreed: "nedohodli sa",
+  cockpit: "chyba kokpitu — čaká na opravu",
 };
 const LEGEND: [Tone, string][] = [
   ["stavitel", "Staviteľ"],
@@ -62,6 +67,7 @@ const LEGEND: [Tone, string][] = [
   ["agreed", "dohodnuté"],
   ["disagreed", "nedohodli sa"],
   ["manazer", "rozhoduje Manažér"],
+  ["cockpit", "chyba kokpitu"],
 ];
 /** The approval a topic of the Špecifikácia or the plan ends in — the action the board offers for it. */
 const APPROVAL: Partial<Record<AgreementTopic["kind"], PipelineActionName>> = { spec: "approve_spec", plan: "schvalit" };
@@ -233,6 +239,11 @@ export default function AgreementDialog({ board, versionId, onBoard }: Props) {
             Nedohodli sa{reasonOf(latest) ? ` — ${reasonOf(latest)}` : ""}
           </p>
         )}
+        {latest.status === "cockpit" && (
+          <p className={`mt-1.5 rounded border px-2 py-1 text-xs ${BUBBLE.cockpit}`} data-tone="cockpit">
+            {reasonOf(latest)}
+          </p>
+        )}
         {!windowOpen && <ErrorNote error={error} />}
       </section>
 
@@ -329,6 +340,11 @@ export default function AgreementDialog({ board, versionId, onBoard }: Props) {
                           {topic.status === "disagreed" && (
                             <Bubble tone="disagreed" who="Výsledok">
                               Nedohodli sa{reasonOf(topic) ? ` — ${reasonOf(topic)}` : ""}
+                            </Bubble>
+                          )}
+                          {topic.status === "cockpit" && (
+                            <Bubble tone="cockpit" who="Chyba kokpitu">
+                              {reasonOf(topic)}
                             </Bubble>
                           )}
                           {topic.status === "manazer" && (

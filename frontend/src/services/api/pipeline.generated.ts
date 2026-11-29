@@ -1131,6 +1131,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline/{version_id}/cockpit-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cockpit Ticket
+         * @description DEV-549 — the ticket the build waits on and whether the technical team answered; ``None`` without one.
+         */
+        get: operations["get_cockpit_ticket_api_v1_pipeline__version_id__cockpit_ticket_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline/{version_id}/dedo-proposal/reject": {
         parameters: {
             query?: never;
@@ -4113,7 +4133,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed";
+            outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed" | "cockpit";
             /** Proposals */
             proposals?: components["schemas"]["AgreementProposal"][];
             /** Reason */
@@ -4146,7 +4166,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "poradca" | "stavitel" | "agreed" | "manazer" | "disagreed";
+            status: "poradca" | "stavitel" | "agreed" | "manazer" | "disagreed" | "cockpit";
             /** Title */
             title: string;
         };
@@ -4161,7 +4181,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed";
+            outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed" | "cockpit";
             /** Poradca */
             poradca: string;
             /** Reason */
@@ -4697,6 +4717,25 @@ export interface components {
              * @default
              */
             version: string;
+        };
+        /**
+         * CockpitTicketRead
+         * @description DEV-549 — the ticket a build stopped on a fault of the cockpit waits on, as Plane has it now.
+         */
+        CockpitTicketRead: {
+            /**
+             * Answered
+             * @default false
+             */
+            answered: boolean;
+            /** Identifier */
+            identifier: string;
+            /** Problem */
+            problem?: string | null;
+            /** State */
+            state?: string | null;
+            /** Url */
+            url: string;
         };
         /** CodeFileRead */
         CodeFileRead: {
@@ -11964,6 +12003,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CiStatusRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cockpit_ticket_api_v1_pipeline__version_id__cockpit_ticket_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CockpitTicketRead"] | null;
                 };
             };
             /** @description Validation Error */

@@ -55,6 +55,7 @@ BASE: dict[str, str] = {
     "hotovo": "Označiť ako hotové",
     "na_riadnu_verziu": "Preniesť do riadnej verzie",
     "nahlasit_znova": "Nahlásiť znova",
+    "precitat_odpoved": "Prečítaj odpoveď v tikete",
     "zopakovat_konzultaciu": "Skúsiť konzultáciu znova",
     "vratit_do_pripravy": "Vrátiť do Prípravy",
     # No action of the engine — the live preview's own button on the Vizuál's strip (DEV-127, its own route).

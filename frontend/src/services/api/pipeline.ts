@@ -280,6 +280,7 @@ export type PipelineActionName =
   | "na_riadnu_verziu" // ICCINT-139: „Preniesť do riadnej verzie" — rýchla oprava, do ktorej práca nepatrí,
   //                      sa zastaví a založí sa riadna verzia s tým istým zadaním. Dráha sa NEPREPÍNA za behu.
   | "nahlasit_znova" // framework_issue recovery: re-report the NEX-Studio bug to the technical team — the Manažér's ONE concrete move on a framework_issue block. Hand-written union — no codegen regen for the verb.
+  | "precitat_odpoved" // DEV-549: „Prečítaj odpoveď v tikete" — a build stopped on a fault of the cockpit goes on with the technical team's answer from its closed ticket
   | "zopakovat_konzultaciu" // ICCINT-25: ask for the Decision Cards again after the turn that was to build them never came back (outage / unparseable answer) — the way back from a fail-open that used to be one-way.
   | "vratit_do_pripravy"; // DEV-367: „Vrátiť do Prípravy" — a regular version settled in Návrh / Vizuál goes back to Príprava (the Návrh, the task plan and the Vizuál are thrown away, the Špecifikácia opens again); never once Programovanie has begun
 
@@ -419,6 +420,13 @@ export interface CiStatus {
 
 export function getCiStatusApi(versionId: string): Promise<CiStatus> {
   return api.get<CiStatus>(`/pipeline/${versionId}/ci`);
+}
+
+/** DEV-549: the ticket a build stopped on a fault of the cockpit waits on, and whether the technical team answered. */
+export type CockpitTicket = components["schemas"]["CockpitTicketRead"];
+
+export function getCockpitTicketApi(versionId: string): Promise<CockpitTicket | null> {
+  return api.get<CockpitTicket | null>(`/pipeline/${versionId}/cockpit-ticket`);
 }
 
 /** DEV-127: the live preview of the Vizuál step as it really is — running, stopped (and why), or not needed. */
