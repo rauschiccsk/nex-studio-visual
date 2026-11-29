@@ -565,13 +565,21 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
         version_number=version.version_number,
         items=found.items,
         checks=[
-            UatCheckRead(item=c.item, status=c.status, note=c.note, checked_by=c.checked_by, updated_at=c.updated_at)
+            UatCheckRead(
+                item=c.item,
+                status=c.status,
+                note=c.note,
+                checked_by=c.checked_by,
+                updated_at=c.updated_at,
+                clear=c.clear,
+            )
             for c in found.checks.values()
         ],
         tested=found.tested,
         total=len(found.items),
         untested=found.untested,
         broken=found.broken,
+        unclear=found.unclear,
     )
 
 
@@ -599,7 +607,17 @@ def put_uat_check(
     authz.assert_customer_access(db, current_user, customer_id)
     _customer, row, changes = _uat_scope(db, customer_id, payload.version_number)
     try:
-        uat_checks.record(db, customer_id, row, changes, payload.item, payload.status, payload.note, current_user.id)
+        uat_checks.record(
+            db,
+            customer_id,
+            row,
+            changes,
+            payload.item,
+            payload.status,
+            payload.note,
+            current_user.id,
+            clear=payload.clear,
+        )
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

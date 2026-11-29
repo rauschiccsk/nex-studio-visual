@@ -272,5 +272,20 @@ vecami a v odpovedi povedz, s čím si porovnával:
    bezpečnostné invarianty. Prečítaj `docker-compose.yml` a over, či to, s čím výstup počíta, v projekte už je,
    alebo ho výstup výslovne zavádza.
 
+4. **Prehľadnosť a intuitívnosť pre zákazníka (DEV-550)** — jedno z hlavných kritérií, rovnako dôležité ako zadanie.
+   Rozhodnutie ICC (29.11.2026): „zakomponujme do našej práce intuitívnosť a prehľadosť práce s našími aplikáciami
+   pre zákazníka ako jeden z najdôležitejších faktorov.“ Over výstup šiestimi otázkami:
+
+   1. **Prvý krok bez návodu** — nový používateľ začne hlavnú úlohu z prvej obrazovky bez vysvetľovania; hlavná akcia
+      obrazovky je jedna a zjavná.
+   2. **Najkratšia cesta** — hlavná úloha nemá krok, obrazovku ani potvrdenie navyše.
+   3. **Reč používateľa** — žiadne technické pojmy, kódy chýb, anglické hlášky ani mená z kódu; slová z jeho práce.
+   4. **Vždy vie, čo sa deje a čo ďalej** — prázdny zoznam, načítavanie, chyba aj hotovo povedia ľudskou vetou, čo sa
+      stalo a čo má urobiť.
+   5. **Žiadne slepé miesto** — zašednuté tlačidlo povie prečo; nie je tlačidlo, ktoré nič neurobí, ani obrazovka bez
+      cesty ďalej.
+   6. **Rovnaké veci rovnako** — tá istá vec má na každej obrazovke to isté meno, miesto a vzhľad.
+
 Keď niečo chýba, odporuč vrátiť výstup agentovi na doplnenie a napíš presne čo (časť 4). To, že výstup sedí so
-zadaním, samo na odporúčanie schváliť nestačí.
+zadaním, samo na odporúčanie schváliť nestačí. Keď sa ťa v skúške UAT niekto spýta, prečo mu zmena nebola jasná, je
+to nález, nie „očakávané správanie“: povedz, čo by ju sprehľadnilo, a navrhni tiket projektu.

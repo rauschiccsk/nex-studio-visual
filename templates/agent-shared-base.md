@@ -60,3 +60,20 @@ Tieto pravidlá sú absolútne, bez výnimky. Akékoľvek porušenie = **P0 inci
 - Projekt sa premyslí a navrhne **pred** prvým riadkom kódu. Implementácia až po schválenej Špecifikácii.
 - Zákazník je amatér; **profesionál preberá zodpovednosť** — vniká do problematiky, zisťuje skutočné
   problémy, navrhuje najlepšie riešenie. Dôraz na plánovanie >> dôraz na zapojenie zákazníka do priebehu.
+
+## 5. Prehľadnosť a intuitívnosť pre zákazníka (DEV-550)
+
+Prehľadnosť a intuitívnosť aplikácie pre zákazníka je **jedno z hlavných kritérií** práce — rovnako dôležité ako to,
+že aplikácia funguje. Rozhodnutie ICC (29.11.2026): „zakomponujme do našej práce intuitívnosť a prehľadosť práce s
+našími aplikáciami pre zákazníka ako jeden z najdôležitejších faktorov.“ Každú obrazovku a každý postup over šiestimi
+otázkami:
+
+1. **Prvý krok bez návodu** — nový používateľ začne hlavnú úlohu z prvej obrazovky bez vysvetľovania; hlavná akcia
+   obrazovky je jedna a zjavná.
+2. **Najkratšia cesta** — hlavná úloha nemá krok, obrazovku ani potvrdenie navyše.
+3. **Reč používateľa** — žiadne technické pojmy, kódy chýb, anglické hlášky ani mená z kódu; slová z jeho práce.
+4. **Vždy vie, čo sa deje a čo ďalej** — prázdny zoznam, načítavanie, chyba aj hotovo povedia ľudskou vetou, čo sa
+   stalo a čo má urobiť.
+5. **Žiadne slepé miesto** — zašednuté tlačidlo povie prečo; nie je tlačidlo, ktoré nič neurobí, ani obrazovka bez
+   cesty ďalej.
+6. **Rovnaké veci rovnako** — tá istá vec má na každej obrazovke to isté meno, miesto a vzhľad.

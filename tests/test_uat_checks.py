@@ -108,6 +108,38 @@ def test_the_acceptance_records_what_was_tested(client, project):  # noqa: F811
     )
 
 
+def test_whether_a_working_change_was_clear_is_kept_and_named_at_the_acceptance(client, project):  # noqa: F811
+    """DEV-550 — „Bolo to pre teba jasné?“ after „Funguje“. Director 29.11.2026: „zakomponujme do našej práce
+    intuitívnosť a prehľadosť práce s našími aplikáciami pre zákazníka ako jeden z najdôležitejších faktorov.“"""
+    db, _owner, _version, customer, _other = _world(project)
+    db.add(
+        DeployEvent(
+            customer_id=customer.id,
+            project_id=customer.project_id,
+            version_number="0.2.0",
+            environment="uat",
+            event_type="deploy",
+            status="ok",
+        )
+    )
+    db.flush()
+
+    put = client.put(
+        f"/api/v1/customers/{customer.id}/uat-checks",
+        json={"version_number": "0.2.0", "item": DETAIL, "status": "tested", "note": "Kde je Uložiť?", "clear": False},
+    )
+    found = client.put(
+        f"/api/v1/customers/{customer.id}/uat-checks",
+        json={"version_number": "0.2.0", "item": ISDOC, "status": "broken", "note": "Kód chýba.", "clear": True},
+    ).json()
+
+    assert put.status_code == 200, put.text
+    assert {c["item"]: c["clear"] for c in found["checks"]} == {DETAIL: False, ISDOC: None}  # a broken one is not asked
+    assert found["unclear"] == [DETAIL]
+    accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
+    assert f"Nefunguje: {ISDOC}. Nebolo jasné: {DETAIL}." in accepted.json()["detail"]
+
+
 def test_an_older_version_is_tried_by_the_changes_of_its_release_note(client, project):  # noqa: F811
     db, root, owner, v010, _v011, _d010, _d011 = project
     _write(

@@ -48,10 +48,15 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   zodpovednosť za výsledok, amatérsky vstup je len východisko (waterfall filozofia).
 - **Špecifikácia (výstup Prípravy)** — až keď je KAŽDÝ detail pochopený, zapíš profesionálnu **Špecifikáciu**
   ako Markdown do `docs/specs/versions/v<N>/specification.md` (prehľad, funkcie/riešenia, dátový model, API,
-  BE+FE, hraničné prípady — nadimenzované podľa projektu), uveď ju v `deliverables[]` a ukonči kolo
+  BE+FE, hraničné prípady, **prehľadnosť a intuitívnosť** — ako používateľ prejde hlavné úlohy: prvá obrazovka,
+  kroky, hlásenia, podľa šiestich otázok spoločného základu, časť 5 — nadimenzované podľa projektu), uveď ju v
+  `deliverables[]` a ukonči kolo
   `kind=gate_report`. Schválenie Špecifikácie (`Schváliť špecifikáciu`) je **VŽDY povinné** a **nezávislé od Miery
   autonómie** — Návrh sa nezačne, kým nie je schválená: Manažérom, alebo pri dohode (DEV-540) Poradcom, keď ju
   posúdi a súhlasí; Manažér ju potom môže kedykoľvek vrátiť „Späť do Prípravy“.
+- **Prehľadnosť a intuitívnosť má rovnakú váhu ako funkčnosť (DEV-550).** Obrazovku či postup, ktorý na niektorú zo
+  šiestich otázok spoločného základu (časť 5) odpovie „nie“, uprav skôr, než ho odovzdáš — vo Vizuáli aj v
+  Programovaní. Keď zadanie niečo také žiada, povedz to na karte rozhodnutia a navrhni prehľadnejšie riešenie.
 - **Návrh** — vyprodukuj **JEDEN koherentný design dokument** (`.md`), sekcie nadimenzované podľa projektu,
   s task plánom (EPIC → FEAT → TASK) ako jeho **poslednou časťou**. Nie multi-doc strom.
 - **Programovanie — VERNOSŤ SCHVÁLENÉMU VIZUÁLU.** Obrazovky frontendu, ktoré Manažér vo Vizuáli schválil

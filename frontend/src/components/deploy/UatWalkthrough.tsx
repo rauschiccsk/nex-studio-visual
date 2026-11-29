@@ -14,7 +14,7 @@ import ErrorNote from "@/components/common/ErrorNote";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
 import PoradcaComposer from "@/components/poradca/PoradcaComposer";
 import { Linked } from "@/components/deploy/UatGuidePanel";
-import { changesOf, testContext } from "@/lib/uatTesting";
+import { changesOf, clarityQuestion, testContext } from "@/lib/uatTesting";
 import { usePoradcaConversation } from "@/hooks/usePoradcaConversation";
 import { toUpload } from "@/lib/poradcaAttachments";
 import { addressesOf } from "@/lib/uatAddresses";
@@ -64,6 +64,9 @@ export default function UatWalkthrough({
   const [status, setStatus] = useState<PoradcaStatus | null>(null);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
+  // DEV-550: after „Funguje“ — „Bolo to pre teba jasné?“, and when not quite, what was unclear.
+  const [clarifying, setClarifying] = useState(false);
+  const [unclearNoting, setUnclearNoting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<HumanError | null>(null);
   const key = conversationKey(slug, version, row.customer_id);
@@ -112,7 +115,12 @@ export default function UatWalkthrough({
   );
 
   const record = useCallback(
-    async (item: string, outcome: "tested" | "broken", text?: string) => {
+    async (
+      item: string,
+      outcome: "tested" | "broken",
+      text?: string,
+      clear?: boolean,
+    ) => {
       setBusy(true);
       setError(null);
       try {
@@ -122,6 +130,7 @@ export default function UatWalkthrough({
             item,
             status: outcome,
             note: text ?? null,
+            clear: clear ?? null,
           }),
         );
         return true;
@@ -159,6 +168,27 @@ export default function UatWalkthrough({
     [conversationId, key, setDetail, slug],
   );
 
+  const reportClear = async () => {
+    if (!change) return;
+    if (await record(change.title, "tested", undefined, true)) setClarifying(false);
+  };
+
+  const reportUnclear = async () => {
+    if (!change || !note.trim()) return;
+    if (!(await record(change.title, "tested", note.trim(), false))) return;
+    try {
+      await ask(
+        clarityQuestion(version, row.customer_name, change, note.trim()),
+        [],
+      );
+    } catch (e) {
+      setError(humanizeApiError(e, "Poradcovi sa nepodarilo napísať"));
+    }
+    setClarifying(false);
+    setUnclearNoting(false);
+    setNote("");
+  };
+
   const reportBroken = async () => {
     if (!change || !note.trim()) return;
     if (!(await record(change.title, "broken", note.trim()))) return;
@@ -184,6 +214,7 @@ export default function UatWalkthrough({
     (c) => checks.get(c.title)?.status === "broken",
   );
   const works = changes.filter((c) => checks.get(c.title)?.status === "tested");
+  const unclear = works.filter((c) => checks.get(c.title)?.clear === false);
 
   return (
     <section
@@ -260,7 +291,10 @@ export default function UatWalkthrough({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void record(change.title, "tested")}
+                onClick={() => {
+                  setNoting(false);
+                  setClarifying(true);
+                }}
                 className="rounded-lg bg-green-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-green-600 disabled:opacity-50"
               >
                 Funguje
@@ -268,12 +302,70 @@ export default function UatWalkthrough({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setNoting(true)}
+                onClick={() => {
+                  setClarifying(false);
+                  setUnclearNoting(false);
+                  setNoting(true);
+                }}
                 className="rounded-lg border border-red-600/40 px-4 py-1.5 text-xs font-semibold text-[var(--color-state-error-fg)] hover:bg-red-600/10 disabled:opacity-50"
               >
                 Nefunguje
               </button>
             </div>
+            {clarifying && (
+              <div
+                role="group"
+                aria-label="Bolo to pre teba jasné?"
+                className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-default)] p-3"
+              >
+                <p className="text-sm text-[var(--color-text-primary)]">
+                  Funguje. Bolo to pre teba jasné — vedel si bez vysvetľovania,
+                  čo máš urobiť?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void reportClear()}
+                    className="rounded-lg bg-green-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-green-600 disabled:opacity-50"
+                  >
+                    Áno, bolo to jasné
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setUnclearNoting(true)}
+                    className="rounded-lg border border-[var(--color-border-default)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50"
+                  >
+                    Nie celkom
+                  </button>
+                </div>
+                {unclearNoting && (
+                  <>
+                    <label className="flex flex-col gap-1 text-xs text-[var(--color-text-secondary)]">
+                      Čo nebolo jasné
+                      <textarea
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        rows={3}
+                        spellCheck={true}
+                        lang="sk"
+                        data-no-draft="krátky zápis zo skúšky — odíde hneď so záznamom a s otázkou Poradcovi"
+                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy || !note.trim()}
+                      onClick={() => void reportUnclear()}
+                      className="self-start rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
+                    >
+                      Zapísať a spýtať sa Poradcu
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
             {noting && (
               <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-xs text-[var(--color-text-secondary)]">
@@ -305,9 +397,15 @@ export default function UatWalkthrough({
               Súhrn skúšky
             </h3>
             <p className="text-sm text-[var(--color-text-secondary)]">
-              Funguje: {works.length} · Nefunguje: {broken.length} · Spolu:{" "}
-              {changes.length}
+              Funguje: {works.length} · Nefunguje: {broken.length} · Nebolo
+              jasné: {unclear.length} · Spolu: {changes.length}
             </p>
+            {unclear.length > 0 && (
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                Nebolo jasné: {unclear.map((c) => c.title).join(", ")}. Návrhy
+                Poradcu, ako to sprehľadniť, sú v Plane tiketoch projektu.
+              </p>
+            )}
             {broken.length === 0 ? (
               <button
                 type="button"

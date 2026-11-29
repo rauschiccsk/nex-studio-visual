@@ -418,6 +418,8 @@ class UatCheckRead(BaseModel):
     note: Optional[str] = None
     checked_by: Optional[str] = None
     updated_at: datetime
+    #: DEV-550 — „Bolo to pre teba jasné?“: yes, not quite, or not asked (``None``).
+    clear: Optional[bool] = None
 
 
 class UatProgressRead(BaseModel):
@@ -431,6 +433,8 @@ class UatProgressRead(BaseModel):
     total: int = 0
     untested: list[str] = Field(default_factory=list)
     broken: list[str] = Field(default_factory=list)
+    #: DEV-550 — the changes that work but were not clear to the person.
+    unclear: list[str] = Field(default_factory=list)
 
 
 class UatCheckWrite(BaseModel):
@@ -440,3 +444,5 @@ class UatCheckWrite(BaseModel):
     item: str = Field(..., min_length=1, max_length=2000)
     status: Optional[Literal["tested", "broken"]] = None
     note: Optional[str] = Field(default=None, max_length=4000)
+    #: DEV-550 — the answer to „Bolo to pre teba jasné?“ for a change that works.
+    clear: Optional[bool] = None

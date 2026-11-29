@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import CheckConstraint, Column, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
@@ -22,6 +22,9 @@ class UatCheck(Base, UUIDMixin, TimestampMixin):
     item = Column(Text, nullable=False)
     status = Column(String(10), nullable=False)
     note = Column(Text, nullable=True)
+    #: DEV-550 — „Bolo to pre teba jasné?“ after „Funguje“: yes, not quite (the note says what was unclear), or not
+    #: asked (a broken change, or recorded before the question).
+    clear = Column(Boolean, nullable=True)
     checked_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     __table_args__ = (

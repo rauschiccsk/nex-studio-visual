@@ -25,6 +25,12 @@ describe("acceptanceTesting", () => {
     ).toBe("Otestované 1 z 3. Neotestované: B. Nefunguje: C. ");
   });
 
+  it("names what worked but was not clear, as the acceptance record does (DEV-550)", () => {
+    expect(acceptanceTesting(progress({ tested: 3, unclear: ["B."] }))).toBe(
+      "Otestované 3 z 3. Nebolo jasné: B. ",
+    );
+  });
+
   it("says only the count when everything was tried", () => {
     expect(acceptanceTesting(progress({ tested: 3 }))).toBe(
       "Otestované 3 z 3. ",

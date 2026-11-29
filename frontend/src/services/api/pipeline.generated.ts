@@ -8985,6 +8985,8 @@ export interface components {
         UatCheckRead: {
             /** Checked By */
             checked_by?: string | null;
+            /** Clear */
+            clear?: boolean | null;
             /** Item */
             item: string;
             /** Note */
@@ -9005,6 +9007,8 @@ export interface components {
          * @description DEV-91 — record what the manager found for one change; ``status`` empty takes the record back.
          */
         UatCheckWrite: {
+            /** Clear */
+            clear?: boolean | null;
             /** Item */
             item: string;
             /** Note */
@@ -9102,6 +9106,8 @@ export interface components {
              * @default 0
              */
             total: number;
+            /** Unclear */
+            unclear?: string[];
             /** Untested */
             untested?: string[];
             /** Version Number */

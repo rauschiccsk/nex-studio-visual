@@ -35,6 +35,8 @@ class Check:
     note: Optional[str]
     checked_by: Optional[str]
     updated_at: datetime
+    #: DEV-550 — was it clear without an explanation; ``None`` when not asked.
+    clear: Optional[bool] = None
 
 
 @dataclass
@@ -55,6 +57,11 @@ class Progress:
     @property
     def broken(self) -> list[str]:
         return [i for i in self.items if i in self.checks and self.checks[i].status == BROKEN]
+
+    @property
+    def unclear(self) -> list[str]:
+        """DEV-550 — the changes that work but were not clear to the person."""
+        return [i for i in self.items if i in self.checks and self.checks[i].clear is False]
 
 
 def items(repo: Path, version_number: str, sha: Optional[str]) -> list[str]:
@@ -80,7 +87,12 @@ def progress(db: Session, customer_id: uuid.UUID, version: Version, changes: lis
     ).all()
     checks = {
         row.item: Check(
-            item=row.item, status=row.status, note=row.note, checked_by=_person(user), updated_at=row.updated_at
+            item=row.item,
+            status=row.status,
+            note=row.note,
+            checked_by=_person(user),
+            updated_at=row.updated_at,
+            clear=row.clear,
         )
         for row, user in rows
     }
@@ -96,9 +108,11 @@ def record(
     status: Optional[str],
     note: Optional[str],
     user_id: Optional[uuid.UUID],
+    clear: Optional[bool] = None,
 ) -> None:
     """Record what the manager found for one change; ``status=None`` takes the record back. Raises
-    :class:`ValueError` for a change the version's guide does not have or an unknown status."""
+    :class:`ValueError` for a change the version's guide does not have or an unknown status. ``clear`` (DEV-550) is
+    kept only for a change that works — a broken one is not asked."""
     if item not in changes:
         raise ValueError(UNKNOWN_ITEM)
     if status is not None and status not in STATUSES:
@@ -114,6 +128,7 @@ def record(
             db.flush()
         return
     text = (note or "").strip() or None
+    clear = clear if status == TESTED else None
     if row is None:
         db.add(
             UatCheck(
@@ -123,10 +138,11 @@ def record(
                 status=status,
                 note=text,
                 checked_by=user_id,
+                clear=clear,
             )
         )
     else:
-        row.status, row.note, row.checked_by = status, text, user_id
+        row.status, row.note, row.checked_by, row.clear = status, text, user_id, clear
     db.flush()
 
 
@@ -156,6 +172,8 @@ def acceptance_detail(found: Progress) -> str:
         parts.append("Neotestované: " + _listed(found.untested) + ".")
     if found.broken:
         parts.append("Nefunguje: " + _listed(found.broken) + ".")
+    if found.unclear:
+        parts.append("Nebolo jasné: " + _listed(found.unclear) + ".")
     return " ".join(parts)
 
 

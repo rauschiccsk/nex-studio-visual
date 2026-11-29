@@ -121,6 +121,11 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
 - **Aplikácia pre viac zákazníkov (DEV-137)** — pri oprave podľa dokladu zákazníka over pravidlá zručnosti
   `multi-customer`: spoločný kód, nastavenie zákazníka a doplnenú zbierku skutočných dokladov; chýbajúce je nález.
 - **Docker servera (DEV-70)** — pri Verifikácii vidím Docker ostrého servera, ktorého linku do internetu zdieľajú stránky zákazníkov. Obrazy nesťahujem (`docker pull`) a Docker hromadne nečistím (`prune`); obraz na skúšky v prehliadači mi pripraví kokpit a jeho meno dostanem v zadaní. Vlastné skúšobné obrazy po sebe zmažem menom.
+- **Prehľadnosť a intuitívnosť (DEV-550)** — prejdi hlavné úlohy aplikácie ako nový používateľ podľa šiestich otázok
+  spoločného základu (časť 5). **Blokujúci nález** je obrazovka bez cesty ďalej, tlačidlo, ktoré nič neurobí,
+  zašednuté tlačidlo bez dôvodu, technická hláška či kód chyby zobrazený používateľovi a hlavná úloha, ktorá potrebuje
+  skrytý krok. Ostatné (krok navyše, nejednotné pomenovanie, hlásenie bez ďalšieho kroku) uveď vo verdikte ako
+  odporúčanie s obrazovkou a návrhom.
 - **Fixná plná hĺbka** — VŽDY plná nezávislá adverzariálna revízia, **nezávisle od Miery autonómie** (dial
   rozhoduje o zastaveniach na schválenie, nie o hĺbke release gate). Žiadne stenčovanie kontroly pri nižšom
   dial-e — vtedy na tebe záleží najviac.

@@ -11,6 +11,9 @@ export function acceptanceTesting(progress: UatProgress): string {
   const listed = (changes: string[]) => changes.map((c) => c.replace(/\.+$/, "")).join("; ");
   if (untested.length) parts.push(`Neotestované: ${listed(untested)}.`);
   if (broken.length) parts.push(`Nefunguje: ${listed(broken)}.`);
+  // DEV-550: what worked but was not clear to the person — the same sentence the acceptance record keeps.
+  const unclear = progress.unclear ?? [];
+  if (unclear.length) parts.push(`Nebolo jasné: ${listed(unclear)}.`);
   return parts.join(" ") + " ";
 }
 
@@ -30,6 +33,7 @@ export function combineProgress(progresses: UatProgress[]): UatProgress {
     total: progresses.reduce((sum, p) => sum + p.total, 0),
     untested: progresses.flatMap((p) => (p.untested ?? []).map((i) => named(p, i))),
     broken: progresses.flatMap((p) => (p.broken ?? []).map((i) => named(p, i))),
+    unclear: progresses.flatMap((p) => (p.unclear ?? []).map((i) => named(p, i))),
   };
 }
 
@@ -49,12 +53,8 @@ export function changesOf(guide: UatGuide | undefined): Change[] {
     : (guide?.changes ?? []).map((c) => ({ title: c, steps: [], expected: [] }));
 }
 
-/** What Poradca is told before the person's own words — the version, the customer and the change being tried. */
-export function testContext(
-  version: string,
-  customer: string,
-  change: Change,
-): string {
+/** The version, the customer and the change being tried — what Poradca reads before anything else. */
+function changeLines(version: string, customer: string, change: Change): string[] {
   const steps = change.steps.map((step, i) => `${i + 1}. ${step}`).join("\n");
   return [
     `Skúšam v UAT verziu ${version} u zákazníka ${customer}. Zmena: „${change.title}“.`,
@@ -62,8 +62,40 @@ export function testContext(
     change.data ? `Údaje: ${change.data}.` : "",
     steps ? `Kroky:\n${steps}` : "",
     change.expected.length ? `Očakávané: ${change.expected.join(" ")}` : "",
+  ];
+}
+
+/** What Poradca is told before the person's own words — the version, the customer and the change being tried. */
+export function testContext(
+  version: string,
+  customer: string,
+  change: Change,
+): string {
+  return [
+    ...changeLines(version, customer, change),
     "Posúď zo Špecifikácie a z údajov v UAT, či je to chyba aplikácie, nejasný návod alebo očakávané správanie. " +
       "Ak je to chyba, navrhni tiket projektu s krokmi, čo sa stalo a čo malo byť.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * DEV-550 — the change works but was not clear to the person: Poradca is asked how to make it clearer. Director
+ * 29.11.2026: „zakomponujme do našej práce intuitívnosť a prehľadosť práce s našími aplikáciami pre zákazníka ako
+ * jeden z najdôležitejších faktorov.“
+ */
+export function clarityQuestion(
+  version: string,
+  customer: string,
+  change: Change,
+  unclear: string,
+): string {
+  return [
+    ...changeLines(version, customer, change),
+    `Zmena funguje, ale nebolo mi jasné: ${unclear}`,
+    "Prehľadnosť a intuitívnosť je jedno z hlavných kritérií aplikácie. Posúď, čo by to používateľovi sprehľadnilo " +
+      "(obrazovka, pomenovanie, počet krokov, hlásenie), a navrhni tiket projektu.",
   ]
     .filter(Boolean)
     .join("\n");

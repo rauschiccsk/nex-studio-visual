@@ -26,7 +26,7 @@ vi.mock("@/components/poradca/PoradcaAnswer", () => ({
 vi.mock("@/components/poradca/PoradcaComposer", () => ({ default: () => <div>pole Poradcu</div> }));
 
 import UatWalkthrough, { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
-import { testContext } from "@/lib/uatTesting";
+import { clarityQuestion, testContext } from "@/lib/uatTesting";
 import type { DeployMatrixRow } from "@/types/deploy";
 
 const SECTIONS = [
@@ -35,7 +35,7 @@ const SECTIONS = [
 ];
 const ROW = { customer_id: "c1", customer_name: "ICC", uat_version: "1.3.0", uat_url: "https://uat-icc-knowledge.isnex.eu" } as DeployMatrixRow;
 
-function progress(checks: { item: string; status: string; note?: string | null }[]) {
+function progress(checks: { item: string; status: string; note?: string | null; clear?: boolean | null }[]) {
   return { checks, total: SECTIONS.length, tested: 0, untested: [], broken: [] };
 }
 
@@ -59,18 +59,63 @@ describe("the context Poradca is told", () => {
 });
 
 describe("the walkthrough", () => {
-  it("one change at a time — „Funguje“ moves on", async () => {
+  it("one change at a time — „Funguje“ asks whether it was clear, and „Áno“ moves on (DEV-550)", async () => {
     deploy.getUatChecks.mockResolvedValue(progress([]));
-    deploy.setUatCheck.mockResolvedValue(progress([{ item: "Nová oblasť", status: "tested" }]));
+    deploy.setUatCheck.mockResolvedValue(progress([{ item: "Nová oblasť", status: "tested", clear: true }]));
     render(<UatWalkthrough slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
 
     expect(await screen.findByText("Zmena 1 z 2")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nová oblasť" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Otvoriť v UAT/ })).toHaveAttribute("href", ROW.uat_url);
     fireEvent.click(screen.getByRole("button", { name: "Funguje" }));
+    const question = screen.getByRole("group", { name: "Bolo to pre teba jasné?" });
+    expect(deploy.setUatCheck).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole("button", { name: "Áno, bolo to jasné" }));
 
     expect(await screen.findByText("Zmena 2 z 2")).toBeInTheDocument();
-    expect(deploy.setUatCheck).toHaveBeenCalledWith("c1", { version_number: "1.3.0", item: "Nová oblasť", status: "tested", note: null });
+    expect(deploy.setUatCheck).toHaveBeenCalledWith("c1", {
+      version_number: "1.3.0",
+      item: "Nová oblasť",
+      status: "tested",
+      note: null,
+      clear: true,
+    });
+    expect(screen.queryByRole("group", { name: "Bolo to pre teba jasné?" })).toBeNull();
+  });
+
+  it("„Nie celkom“ records what was unclear and asks Poradca how to make it clearer (DEV-550)", async () => {
+    deploy.getUatChecks.mockResolvedValue(progress([]));
+    deploy.setUatCheck.mockResolvedValue(
+      progress([{ item: "Nová oblasť", status: "tested", note: "Nevedel som, kde je Uložiť.", clear: false }]),
+    );
+    poradca.createPoradcaConversationApi.mockResolvedValue({
+      id: "conv2",
+      messages: [
+        { id: "m1", author: "human", content: "…" },
+        { id: "m2", author: "poradca", content: "Tlačidlo Uložiť dajme hore — navrhujem tiket." },
+      ],
+    });
+    render(<UatWalkthrough slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Funguje" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nie celkom" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Čo nebolo jasné" }), {
+      target: { value: "Nevedel som, kde je Uložiť." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Zapísať a spýtať sa Poradcu" }));
+
+    expect(await screen.findByText("Poradca: Tlačidlo Uložiť dajme hore — navrhujem tiket.")).toBeInTheDocument();
+    expect(deploy.setUatCheck).toHaveBeenCalledWith("c1", {
+      version_number: "1.3.0",
+      item: "Nová oblasť",
+      status: "tested",
+      note: "Nevedel som, kde je Uložiť.",
+      clear: false,
+    });
+    const [, question] = poradca.createPoradcaConversationApi.mock.calls[0]!;
+    expect(question).toBe(clarityQuestion("1.3.0", "ICC", SECTIONS[0]!, "Nevedel som, kde je Uložiť."));
+    expect(question).toContain("Zmena funguje, ale nebolo mi jasné: Nevedel som, kde je Uložiť.");
+    expect(question).toMatch(/navrhni tiket projektu\.$/);
   });
 
   it("„Nefunguje“ records what happened and asks Poradca with the whole context", async () => {
@@ -97,6 +142,7 @@ describe("the walkthrough", () => {
       item: "Export do PDF",
       status: "broken",
       note: "PDF je prázdne.",
+      clear: null,
     });
     const [slug, question, versionId] = poradca.createPoradcaConversationApi.mock.calls[0]!;
     expect([slug, versionId]).toEqual(["nex-knowledge", null]);
@@ -111,9 +157,24 @@ describe("the walkthrough", () => {
     render(<UatWalkthrough slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={accept} />);
 
     const summary = await screen.findByRole("status");
-    expect(summary).toHaveTextContent("Funguje: 2 · Nefunguje: 0 · Spolu: 2");
+    expect(summary).toHaveTextContent("Funguje: 2 · Nefunguje: 0 · Nebolo jasné: 0 · Spolu: 2");
     fireEvent.click(within(summary).getByRole("button", { name: "Všetko funguje — Akceptovať" }));
     expect(accept).toHaveBeenCalledWith(ROW);
+  });
+
+  it("what worked but was not clear is named in the summary, and Akceptovať stays (DEV-550)", async () => {
+    deploy.getUatChecks.mockResolvedValue(
+      progress([
+        { item: "Nová oblasť", status: "tested", clear: true },
+        { item: "Export do PDF", status: "tested", clear: false, note: "Nevedel som, kde je Export." },
+      ]),
+    );
+    render(<UatWalkthrough slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+
+    const summary = await screen.findByRole("status");
+    expect(summary).toHaveTextContent("Funguje: 2 · Nefunguje: 0 · Nebolo jasné: 1 · Spolu: 2");
+    expect(summary).toHaveTextContent("Nebolo jasné: Export do PDF. Návrhy Poradcu, ako to sprehľadniť, sú v Plane");
+    expect(within(summary).getByRole("button", { name: "Všetko funguje — Akceptovať" })).toBeInTheDocument();
   });
 
   it("something does not work — the summary names it and leads to the fix, not to Akceptovať", async () => {
