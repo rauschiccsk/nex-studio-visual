@@ -16,7 +16,7 @@ import pytest
 
 from backend.db.models import agreement as rows
 from backend.db.models.agreement import Agreement
-from backend.services import agreement, cockpit_fault, orchestrator, plane_tickets
+from backend.services import action_labels, agreement, cockpit_fault, orchestrator, plane_tickets
 from backend.services.orchestrator import OrchestratorError
 from backend.tests.fake_plane import FakePlane, gateway_for
 from tests.test_orchestrator_v2_consultation import _seed_consultation
@@ -100,7 +100,12 @@ async def test_poradca_finding_a_fault_of_the_cockpit_files_the_ticket_and_the_b
     told = _messages(db_session, version, author="poradca", recipient="ai_agent")
     assert told[-1].content == cockpit_fault.TO_BUILDER.format(ticket=f" (tiket {identifier})")
     notice = _messages(db_session, version, author="system", recipient="manazer")[-1]
-    assert notice.content == cockpit_fault.TO_MANAZER.format(identifier=identifier)
+    assert notice.content == action_labels.name_buttons(cockpit_fault.TO_MANAZER.format(identifier=identifier), {})
+    assert notice.content.endswith("stlač „Prečítaj odpoveď v tikete“.")
+    assert action_labels.state_sentence(db_session, state) == (
+        f"Vývoj čaká na opravu kokpitu (tiket {identifier}). Keď technický tím v tikete odpovie, stlač „Prečítaj "
+        "odpoveď v tikete“."
+    )
     assert notice.payload["ticket"]["identifier"] == identifier
     assert cockpit_fault.ticket_of(db_session, version.id)["identifier"] == identifier
     assert "Tiket: " + identifier in quiet[0]["dedo_message"]

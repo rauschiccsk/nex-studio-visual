@@ -541,6 +541,10 @@ def test_apply_action_is_sole_mutator_grep_guard():
             # able to EXECUTE it or the button could only error. NOT advancing — it arms one consultation
             # turn and the phase stays exactly where it was.
             "zopakovat_konzultaciu",
+            # DEV-549: + "precitat_odpoved" („Prečítaj odpoveď v tikete" — a build stopped on a fault of the cockpit
+            # Poradca filed a ticket for goes on once the technical team closed it with its answer). Only with that
+            # written answer; without it, it refuses and nothing moves. Advancing: ends in the resume of pokracovat.
+            "precitat_odpoved",
             "zostav_plan",
             "spustit_stavbu",
             "spustit_vizual",

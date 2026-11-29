@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from backend.db.models import agreement as rows
 from backend.db.models.agreement import Agreement
 from backend.db.models.pipeline import PipelineMessage, PipelineState
+from backend.services import action_labels
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +49,16 @@ TO_BUILDER = (
     "Našli sme chybu kokpitu, nie aplikácie — vývoj sa pozastaví, kým ju náš technický tím neopraví{ticket}. Keď v "
     "tikete odpovie, prečítam ti jeho odpoveď a pokračuješ podľa nej."
 )
-#: What the Manažér reads on the block.
+#: What the Manažér reads on the block — the button named by its action (DEV-373), the name filled in as drawn.
 TO_MANAZER = (
     "Poradca našiel chybu kokpitu, nie aplikácie, a založil tiket {identifier}. Vývoj počká na opravu — najprv oprava, "
-    "potom pokračujeme. Keď technický tím v tikete odpovie, stlač „Prečítaj odpoveď v tikete“."
+    "potom pokračujeme. Keď technický tím v tikete odpovie, stlač " + action_labels.press("precitat_odpoved") + "."
+)
+#: The build's sentence while it waits on the ticket — the board offers only that button then.
+NEXT_ACTION = (
+    "Vývoj čaká na opravu kokpitu (tiket {identifier}). Keď technický tím v tikete odpovie, stlač "
+    + action_labels.press("precitat_odpoved")
+    + "."
 )
 NOT_FILED = (
     "Poradca našiel chybu kokpitu, nie aplikácie; tiket sa založiť nepodarilo ({why}). Náš technický tím je "
@@ -141,11 +148,11 @@ async def stop_for_the_fix(db: Session, state: PipelineState, record: Agreement,
         notice=TO_MANAZER.format(identifier=ticket["identifier"]) if ticket else NOT_FILED.format(why=why),
         ticket=ticket,
     )
+    if ticket:
+        state.next_action = NEXT_ACTION.format(identifier=ticket["identifier"])
     record.outcome = rows.COCKPIT
     record.reason = REASON.format(identifier=ticket["identifier"]) if ticket else REASON_NOT_FILED.format(why=why)
     db.commit()
-    from backend.services import action_labels
-
     await registry.broadcast(
         state.version_id,
         {"type": "state_changed", "state": action_labels.read_state(db, state).model_dump(mode="json")},
