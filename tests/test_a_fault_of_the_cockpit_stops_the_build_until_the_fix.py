@@ -157,7 +157,7 @@ def test_poradca_is_told_how_to_say_a_fault_of_the_cockpit_in_every_round():
         agreement.Subject(rows.KIND_SPEC, 1, text="", stage="priprava"),
         agreement.Subject(rows.KIND_CARDS, 1, consultation={"decisions": []}, stage="navrh"),
     ):
-        assert agreement.question_for(subject, 1, 5).endswith(agreement.COCKPIT_FAULT_HINT), subject.kind
+        assert agreement.COCKPIT_FAULT_HINT in agreement.question_for(subject, 1, 5), subject.kind
     assert "<tiket-nsv>" in agreement.COCKPIT_FAULT_HINT and "najprv oprava, potom pokračujeme" in (
         agreement.COCKPIT_FAULT_HINT
     )

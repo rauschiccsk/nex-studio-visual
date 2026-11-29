@@ -41,8 +41,11 @@ class AgreementTurnRead(BaseModel):
     """DEV-547 — one round of a topic: what the Staviteľ said, what Poradca answered, how it ended."""
 
     round: int
+    #: DEV-554 — in a sentence or two for the Manažér; the whole technical text in ``*_detail``.
     builder: str
     poradca: str
+    builder_detail: str = ""
+    poradca_detail: str = ""
     outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed", "cockpit"]
     reason: Optional[str] = None
 
@@ -57,6 +60,10 @@ class AgreementTopicRead(BaseModel):
     #: fault of the cockpit, the build waits for the fix)
     status: Literal["poradca", "stavitel", "agreed", "manazer", "disagreed", "cockpit"]
     rounds: list[AgreementTurnRead]
+    #: DEV-554 — how the topic ended, in a sentence; ``None`` while it goes on.
+    result: Optional[str] = None
+    #: DEV-553 — where the topic stands in the build's conversation: after the message its last round answers.
+    seq: int = 0
 
 
 class AgreementAccount(BaseModel):

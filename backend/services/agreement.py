@@ -142,6 +142,15 @@ APPROVAL_HEAD = (
     "Manažér ({topics}), napíš <manazer>jedna veta prečo</manazer>."
 )
 APPROVAL_REPLY = "\n\nČo Staviteľ odpovedal na tvoje body z predošlého kola:\n{reply}"
+#: DEV-554 — what the Manažér reads of Poradca's answer in the dialog. The Director 29.11.2026: „text, ktorý je
+#: vypísaný do komunikacie je plne pokynov čísliel a pojmov, ani ja z toho skoro nič nerozumiem. Text má byť výstižný
+#: ludsky.“
+HUMAN_BLOCK = "pre-manazera"
+HUMAN_HINT = (
+    "\n\nNa začiatok odpovede napíš blok <pre-manazera>jedna až dve vety pre Manažéra: čo navrhuješ a prečo — ľudsky, "
+    "slovami jeho práce, bez ciest k súborom, kódu, čísiel riadkov, mien z kódu a skratiek</pre-manazera>. Až za ním "
+    "napíš Staviteľovi všetko, čo potrebuje."
+)
 #: DEV-549 — a fault of the cockpit, not of the application: Poradca says so and the cockpit files the ticket.
 COCKPIT_FAULT_HINT = (
     "\n\nKeď je príčinou chyba kokpitu (vývojového prostredia), nie aplikácie — kontrola kokpitu hlási chybu, ktorá "
@@ -163,7 +172,8 @@ _FIELD = re.compile(r"^\s*(voľba|volba|prečo|preco|pokyn(?:\s+pre\s+staviteľa
 _NO_VALUE = {"", "-", "—", "–", "nič", "žiadny", "netreba", "pokyn netreba", "nie"}
 _MANAZER = re.compile(r"<manazer>(.*?)</manazer>", re.S | re.I)
 _DOHODA = re.compile(r"<dohoda>\s*(s[uú]hlas|nes[uú]hlas)\s*</dohoda>", re.I)
-_BLOCKS = re.compile(r"<(manazer|dohoda|tiket-nsv)>.*?</\1>", re.S | re.I)
+_BLOCKS = re.compile(r"<(manazer|dohoda|tiket-nsv|pre-manazera)>.*?</\1>", re.S | re.I)
+_HUMAN = re.compile(r"<pre-manazera>(.*?)</pre-manazera>", re.S | re.I)
 #: How the Manažér's own decision starts on a card (``pipeline_status.OWN_DECISION_LABEL``).
 OWN_DECISION = "Vlastné rozhodnutie"
 
@@ -445,13 +455,17 @@ def question_for(subject: Subject, round_: int, rounds: int) -> str:
     common = {"round": round_, "rounds": rounds, "topics": MANAZER_TOPICS}
     if subject.kind == rows.KIND_CARDS:
         cards = (subject.consultation or {}).get("decisions", [])
-        return "\n".join([CARDS_HEAD.format(count=len(cards), **common), *_card_lines(cards)]) + COCKPIT_FAULT_HINT
+        return (
+            "\n".join([CARDS_HEAD.format(count=len(cards), **common), *_card_lines(cards)])
+            + COCKPIT_FAULT_HINT
+            + HUMAN_HINT
+        )
     if subject.kind == rows.KIND_QUESTION:
-        return QUESTION_HEAD.format(question=subject.text, **common) + COCKPIT_FAULT_HINT
+        return QUESTION_HEAD.format(question=subject.text, **common) + COCKPIT_FAULT_HINT + HUMAN_HINT
     text = APPROVAL_HEAD.format(phase=PHASE[subject.kind], what=WHAT[subject.kind], **common)
     if round_ > 1 and subject.text.strip():
         text += APPROVAL_REPLY.format(reply=subject.text.strip())
-    return text + COCKPIT_FAULT_HINT
+    return text + COCKPIT_FAULT_HINT + HUMAN_HINT
 
 
 # ── a round ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -813,11 +827,12 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
     }
 
 
-# ── the dialog as Riadiace centrum shows it (DEV-547) ────────────────────────────────────────────────────────────────
+# ── the dialog as Riadiace centrum shows it (DEV-547, DEV-553, DEV-554) ──────────────────────────────────────────────
 
-#: How long a part of the dialog may be — the Staviteľ's closing summary of a phase can run long; the rest is in the
-#: build's conversation.
+#: How long the technical text of a step may be — the rest is in the build's conversation.
 DIALOG_TEXT_MAX = 1500
+#: How long the human sentence of a step may be.
+HUMAN_MAX = 400
 #: What the Špecifikácia and the plan are called as topics.
 TOPIC_TITLES = {rows.KIND_SPEC: "Špecifikácia", rows.KIND_PLAN: "Návrh (plán stavby)"}
 #: The colour a topic ends in — the cockpit's palette (Director 29.11.2026: „ak sa dohdonú výsledok zelenou farbou, ak
@@ -831,22 +846,62 @@ TOPIC_STATUS = {
     rows.FAILED: "disagreed",
     rows.COCKPIT: "cockpit",
 }
+#: DEV-554 — what came of an agreed step, in a sentence.
+AGREED_RESULT = {
+    rows.KIND_CARDS: "Dohodli sa — pokračuje sa podľa návrhu Poradcu.",
+    rows.KIND_QUESTION: "Dohodli sa — Staviteľ pokračuje s odpoveďou Poradcu.",
+    rows.KIND_SPEC: "Dohodli sa — Špecifikácia je schválená.",
+    rows.KIND_PLAN: "Dohodli sa — plán stavby je schválený.",
+}
+RETURNED_RESULT = "Poradca vrátil Staviteľovi body na doplnenie."
+#: What the Staviteľ says when he closes a phase, in a sentence (his full closing stays in the details).
+CLOSED_WORDS = {
+    rows.KIND_SPEC: "Špecifikácia je hotová — posúď ju, prosím.",
+    rows.KIND_PLAN: "Plán stavby je hotový — posúď ho, prosím.",
+}
+_CODE_SPAN = re.compile(r"`[^`]*`")
+_SPACE_BEFORE_MARK = re.compile(r"\s+([?.!,;:…])")
 
 
-def _short(text: str) -> str:
+def _short(text: str, limit: int = DIALOG_TEXT_MAX) -> str:
     text = (text or "").strip()
-    return text if len(text) <= DIALOG_TEXT_MAX else text[: DIALOG_TEXT_MAX - 1].rstrip() + "…"
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _builder_words(message: Optional[PipelineMessage], kind: str) -> str:
-    """What the Staviteľ said in a round: his cards (with his objections and recommendations), his question, or what
-    he said when he closed the phase."""
+def _first_words(text: str) -> str:
+    """The first paragraph of a text — the Staviteľ starts a question and an objection with a sentence for the Manažér
+    (his charter) — without code spans, on one line."""
+    paragraph = (text or "").strip().split("\n\n", 1)[0]
+    words = _SPACE_BEFORE_MARK.sub(r"\1", " ".join(_CODE_SPAN.sub("", paragraph).split()))
+    return _short(words, HUMAN_MAX)
+
+
+def human_summary(content: str) -> Optional[str]:
+    """DEV-554 — Poradca's sentence for the Manažér (``<pre-manazera>``); ``None`` without one."""
+    match = _HUMAN.search(content or "")
+    text = " ".join(match.group(1).split()) if match else ""
+    return _short(text, HUMAN_MAX) if text else None
+
+
+def technical(content: str) -> str:
+    """Poradca's answer for the Staviteľ, readable: his cards as „Karta N“ with their lines, without the cockpit's
+    blocks and the sentence for the Manažér."""
+    text = _POSUDOK.sub(lambda m: f"Karta {m.group(1)}:\n{m.group(2).strip()}", content or "")
+    return _short(plain(text))
+
+
+def _cards_of(message: Optional[PipelineMessage]) -> list[dict[str, Any]]:
+    return list((((message.payload or {}).get("consultation") or {}).get("decisions") or [])) if message else []
+
+
+def _builder_detail(message: Optional[PipelineMessage], kind: str) -> str:
+    """What the Staviteľ said in a round, whole: his cards (with his objections and recommendations), his question, or
+    what he said when he closed the phase."""
     if message is None:
         return ""
     if kind == rows.KIND_CARDS:
-        consultation = (message.payload or {}).get("consultation") or {}
         lines = []
-        for number, card in enumerate(consultation.get("decisions") or [], start=1):
+        for number, card in enumerate(_cards_of(message), start=1):
             recommended = next((o.get("label") for o in card.get("options") or [] if o.get("recommended")), None)
             line = f"Karta {number}: {card.get('question', '')}"
             if recommended:
@@ -858,22 +913,89 @@ def _builder_words(message: Optional[PipelineMessage], kind: str) -> str:
     return _short(str(message.content or ""))
 
 
+def _builder_words(message: Optional[PipelineMessage], kind: str, round_: int) -> str:
+    """DEV-554 — what the Staviteľ said in a round, in a sentence or two for the Manažér."""
+    if message is None:
+        return ""
+    if kind == rows.KIND_CARDS:
+        parts = []
+        for card in _cards_of(message):
+            objection = str(card.get("objection") or "").strip()
+            if objection:
+                parts.append(f"Nesúhlasím s návrhom Poradcu: {_first_words(objection)}")
+                continue
+            recommended = next((o.get("label") for o in card.get("options") or [] if o.get("recommended")), None)
+            question = " ".join(str(card.get("question", "")).split())
+            parts.append(f"{question} Navrhujem: {recommended}." if recommended else question)
+        return _short("\n".join(parts), HUMAN_MAX * 2)
+    if kind in CLOSED_WORDS:
+        if round_ > 1:
+            return f"Zapracoval som tvoje body. {CLOSED_WORDS[kind]}"
+        return CLOSED_WORDS[kind]
+    return _first_words(str(message.content or ""))
+
+
+def _poradca_words(content: str, kind: str) -> str:
+    """DEV-554 — Poradca's answer for the Manažér: his own sentence, else what can be said of it without his words (an
+    answer written before he was asked for one)."""
+    from backend.services import cockpit_fault
+
+    said = human_summary(content)
+    if said:
+        return said
+    if cockpit_fault.proposed(content):
+        from backend.services.poradca.handoff import ticket_proposal
+
+        return f"Našiel som chybu kokpitu, nie aplikácie: {ticket_proposal(content).title}"
+    reason = manazer_only(content)
+    if reason:
+        return f"Toto rozhoduje Manažér — {reason}"
+    if kind == rows.KIND_CARDS:
+        cards = parse_cards(content)
+        return _short(
+            "\n".join(f"Karta {n}: {a.choice}" for n, a in sorted(cards.items()) if a.choice), HUMAN_MAX
+        ) or _first_words(plain(content))
+    if kind in CLOSED_WORDS:
+        found = verdict(content)
+        if found is True:
+            return "Súhlasím — môže sa schváliť."
+        if found is False:
+            return "Nesúhlasím — vraciam body na doplnenie."
+    return _first_words(plain(content))
+
+
+def _result(record: Agreement) -> Optional[str]:
+    """DEV-554 — how a topic ended, in a sentence; ``None`` while it goes on."""
+    if record.outcome == rows.AGREED:
+        return AGREED_RESULT[record.kind]
+    if record.outcome == rows.RETURNED:
+        return RETURNED_RESULT
+    if record.outcome == rows.ASKING:
+        return None
+    return record.reason
+
+
 def _title(message: Optional[PipelineMessage], kind: str) -> str:
     if kind in TOPIC_TITLES:
         return TOPIC_TITLES[kind]
     if message is None:
         return "Otázka Staviteľa"
     if kind == rows.KIND_CARDS:
-        cards = ((message.payload or {}).get("consultation") or {}).get("decisions") or []
+        cards = _cards_of(message)
         first = str(cards[0].get("question", "")) if cards else "Karty rozhodnutí"
         return first + (f" (a {len(cards) - 1} ďalšie)" if len(cards) > 1 else "")
-    return (str(message.content or "").strip().splitlines() or ["Otázka Staviteľa"])[0][:160]
+    first = (str(message.content or "").strip().splitlines() or [""])[0]
+    return " ".join(_CODE_SPAN.sub("", first).split())[:160] or "Otázka Staviteľa"
 
 
 def dialog(db: Session, version_id: uuid.UUID) -> list[dict[str, Any]]:
     """DEV-547 — the agreement of the build as topics, oldest first: each a question, the cards, the Špecifikácia or
     the plan, with its rounds — what the Staviteľ said, what Poradca answered, how the round ended — and the colour the
-    topic stands in. A round 1 starts a topic; the next rounds of the same phase and kind go on with it."""
+    topic stands in. A round 1 starts a topic; the next rounds of the same phase and kind go on with it.
+
+    DEV-553: ``seq`` is where the topic stands in the conversation — after the message its last round answers.
+    DEV-554: each step in a sentence or two for the Manažér, its technical text apart (``*_detail``), and the topic's
+    ``result`` in a sentence."""
     from backend.db.models.poradca import PoradcaMessage
 
     records = (
@@ -896,10 +1018,13 @@ def dialog(db: Session, version_id: uuid.UUID) -> list[dict[str, Any]]:
     for record in records:
         said = messages.get(int(record.subject_seq))
         answer = db.get(PoradcaMessage, record.answer_message_id) if record.answer_message_id else None
+        content = str(answer.content or "") if answer is not None else ""
         turn = {
             "round": record.round,
-            "builder": _builder_words(said, record.kind),
-            "poradca": _short(plain(answer.content)) if answer is not None and answer.content else "",
+            "builder": _builder_words(said, record.kind, record.round),
+            "builder_detail": _builder_detail(said, record.kind),
+            "poradca": _poradca_words(content, record.kind) if content else "",
+            "poradca_detail": technical(content) if content else "",
             "outcome": record.outcome,
             "reason": record.reason,
         }
@@ -915,4 +1040,6 @@ def dialog(db: Session, version_id: uuid.UUID) -> list[dict[str, Any]]:
             topics.append(last)
         last["rounds"].append(turn)
         last["status"] = TOPIC_STATUS[record.outcome]
+        last["result"] = _result(record)
+        last["seq"] = int(record.subject_seq)
     return topics

@@ -32,6 +32,8 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   a otázku (vo všetkých fázach, aj karty Verifikácie a Vizuálu) a posudzuje Špecifikáciu a plán **Poradca**; Manažér
   schvaľuje len vaše odporúčanie v témach, ktoré sú jeho (rozsah za zadanie, obchodné pravidlá zákazníka, peniaze,
   mazanie údajov, prístupy), a rozhodne to, na čom sa nedohodnete.
+  **Otázku Poradcovi aj námietku začni jednou vetou pre Manažéra (DEV-554)** — ľudsky, bez ciest, kódu a čísiel
+  riadkov; Manažér ju vidí v rozhovore, podrobnosti pre Poradcu napíš až za ňou (nový odsek).
   Odpoveď Poradcu **neprijímaj slepo — vyhodnoť ju**: súhlasíš → zapracuj a pokračuj; nesúhlasíš → vráť mu ju
   s dôvodom — kartu polož znova a do jej `objection` napíš prečo, otázku polož znova a začni ju slovom
   „NÁMIETKA:“, pri vrátenej Špecifikácii či pláne napíš v odpovedi, s ktorým bodom nesúhlasíš a prečo. Počet kôl

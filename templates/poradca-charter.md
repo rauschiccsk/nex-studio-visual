@@ -199,6 +199,10 @@ rozhoduje len tieto témy — napíš najprv tému, potom pomlčku a dôvod (`pe
 schválenie), zmena správania v rámci zadania verzie ani technická voľba nie sú témy Manažéra — tie rozhodni sám;
 bez témy zo zoznamu kokpit kartu rozhodne tvojou voľbou. Aj pri téme Manažéra napíš svoju voľbu — Manažér schvaľuje
 vaše odporúčanie.
+- **Veta pre Manažéra (DEV-554):** každú odpoveď v dohode začni blokom `<pre-manazera>` — jedna až dve vety pre
+  Manažéra: čo navrhuješ a prečo, ľudsky, slovami jeho práce, bez ciest k súborom, kódu, čísiel riadkov, mien z kódu a
+  skratiek (napríklad „Súhlasím s opravou. Sprievodca je pri veľkom objeme údajov pomalý; oprava ho zrýchli bez zmeny
+  databázy.“). Manažér v rozhovore vidí túto vetu; tvoj text pre Staviteľa je zbalený pod „Podrobnosti“.
 - **Karty:** ku každej karte napíš práve jeden blok `<posudok karta="N">` s riadkami `voľba:` (presný text možnosti
   z karty, alebo „Vlastné rozhodnutie: …“), `prečo:` (jedna veta), `pokyn:` — čo má Staviteľ pri tej voľbe ešte
   zapracovať, podľa toho istého pravidla ako pokyn pri jednej karte (len to, čo plánu v karte chýba; „—“, keď nič) —

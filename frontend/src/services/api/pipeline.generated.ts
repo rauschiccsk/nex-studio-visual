@@ -4158,8 +4158,15 @@ export interface components {
              * @enum {string}
              */
             kind: "cards" | "question" | "spec" | "plan";
+            /** Result */
+            result?: string | null;
             /** Rounds */
             rounds: components["schemas"]["AgreementTurnRead"][];
+            /**
+             * Seq
+             * @default 0
+             */
+            seq: number;
             /** Stage */
             stage: string;
             /**
@@ -4178,12 +4185,22 @@ export interface components {
             /** Builder */
             builder: string;
             /**
+             * Builder Detail
+             * @default
+             */
+            builder_detail: string;
+            /**
              * Outcome
              * @enum {string}
              */
             outcome: "asking" | "agreed" | "returned" | "manazer" | "escalated" | "failed" | "cockpit";
             /** Poradca */
             poradca: string;
+            /**
+             * Poradca Detail
+             * @default
+             */
+            poradca_detail: string;
             /** Reason */
             reason?: string | null;
             /** Round */
