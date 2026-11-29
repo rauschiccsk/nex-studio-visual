@@ -22,6 +22,8 @@ const NARROW = /\bmax-w-(2xl|3xl|4xl|5xl|6xl|7xl|screen-[a-z0-9]+)\b/;
 /** Where a wide max-width is right, and why. */
 const ALLOWED: Record<string, string> = {
   "components/deploy/AdoptInstanceDialog.tsx": "dialóg nad stránkou — okno má vlastnú šírku, stránka pod ním nie",
+  "components/controlCenter/AgreementDialog.tsx":
+    "okno celého dialógu Staviteľa a Poradcu nad Riadiacim centrom (DEV-547) — má vlastnú šírku, stránka pod ním nie",
 };
 
 function sources(dir: string): string[] {
