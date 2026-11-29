@@ -108,13 +108,13 @@ def _messages(db, version, **where) -> list[PipelineMessage]:
 
 
 def test_each_assessment_is_read_with_its_choice_why_instruction_and_a_word_for_the_manazer():
-    answer = CARDS_ANSWER + '<posudok karta="3">\nmanažér: Týka sa peňazí zákazníka.\n</posudok>'
+    answer = CARDS_ANSWER + '<posudok karta="3">\nmanažér: peniaze — týka sa peňazí zákazníka.\n</posudok>'
 
     found = agreement.parse_cards(answer)
 
     assert found[1] == agreement.Assessment("Voľba B1", "A1 by rozbila export.", INSTRUCTION_1, None)
     assert found[2] == agreement.Assessment("Voľba A2", "Zodpovedá Špecifikácii §3.", None, None)
-    assert found[3] == agreement.Assessment("", "", None, "Týka sa peňazí zákazníka.")
+    assert found[3] == agreement.Assessment("", "", None, "Peniaze — týka sa peňazí zákazníka.", "peniaze")
 
 
 def test_the_verdict_and_the_word_for_the_manazer_are_read_and_the_blocks_go_from_what_people_read():
@@ -122,7 +122,8 @@ def test_the_verdict_and_the_word_for_the_manazer_are_read_and_the_blocks_go_fro
     assert agreement.verdict("V poriadku.\n<dohoda>súhlas</dohoda>") is True
     assert agreement.verdict("Bez bloku.") is None
     assert (
-        agreement.manazer_only("Neviem.\n<manazer>Mazanie údajov zákazníka.</manazer>") == "Mazanie údajov zákazníka."
+        agreement.manazer_only("Neviem.\n<manazer>mazanie — staré faktúry.</manazer>")
+        == "Mazanie údajov — staré faktúry."
     )
     assert agreement.plain("Text.\n<dohoda>súhlas</dohoda>") == "Text."
 
@@ -157,18 +158,6 @@ def test_the_cards_go_to_poradca_only_for_an_account_with_the_agreement_and_once
     assert "Karta 2: Otázka 2?" in question and "manažér:" in question
     assert on_done is agreement.settle
     assert (first.kind, first.round, first.outcome) == (rows.KIND_CARDS, 1, rows.ASKING)
-
-
-def test_the_vizual_and_the_verifikacia_stay_the_manazers(db_session, poradca):
-    version = _seed_consultation(db_session)
-    _with_agreement(db_session, version)
-    message = _messages(db_session, version, kind="consultation")[-1]
-    # Named here, not read from the constant: a constant emptied by mistake would leave this loop with nothing to check.
-    for source in ("vizual_conflict", "verifikacia_fix", "verifikacia_fail"):
-        message.payload = {"consultation": {**message.payload["consultation"], "source": source}}
-        db_session.flush()
-        assert agreement.start_if_wanted(db_session, version.id) is None, source
-    assert poradca == []
 
 
 def test_when_poradca_cannot_run_the_manazer_decides_and_hears_why(db_session, poradca, monkeypatch):
@@ -277,7 +266,9 @@ async def test_a_card_only_the_manazer_decides_and_the_cards_tied_to_it_wait_for
     db_session.flush()
     _with_agreement(db_session, version)
     record = agreement.start_if_wanted(db_session, version.id)
-    answer = CARDS_ANSWER.replace("pokyn: —\n</posudok>", "pokyn: —\nmanažér: Týka sa peňazí zákazníka.\n</posudok>")
+    answer = CARDS_ANSWER.replace(
+        "pokyn: —\n</posudok>", "pokyn: —\nmanažér: peniaze — týka sa peňazí zákazníka.\n</posudok>"
+    )
     answer += '\n<posudok karta="3">\nvoľba: Voľba A1\nprečo: Stačí.\npokyn: —\n</posudok>'
 
     await agreement.settle_in(db_session, _answered(db_session, record, answer))
@@ -287,12 +278,12 @@ async def test_a_card_only_the_manazer_decides_and_the_cards_tied_to_it_wait_for
     done = db_session.get(Agreement, record.id)
     assert done.outcome == rows.MANAZER
     assert done.reason == agreement.CARDS_FOR_MANAZER.format(
-        list=f"karta 1 ({agreement.TIED}), karta 2 (Týka sa peňazí zákazníka.)"
+        list=f"karta 1 ({agreement.TIED}), karta 2 (Peniaze — týka sa peňazí zákazníka.)"
     )
     assert (_state(db_session, version).status, dispatched) == ("blocked", [])
     shown = agreement.current(db_session, version.id)
     assert shown["outcome"] == rows.MANAZER and [p["number"] for p in shown["proposals"]] == [1, 2, 3]
-    assert shown["proposals"][1]["manazer"] == "Týka sa peňazí zákazníka."
+    assert shown["proposals"][1]["manazer"] == "Peniaze — týka sa peňazí zákazníka."
 
 
 async def test_an_answer_the_build_moved_past_is_not_used(db_session, poradca, dispatched):
@@ -377,9 +368,13 @@ async def test_a_question_only_the_manazer_decides_waits_for_him(db_session, por
     _question(db_session, version, "Môžem zmazať staré faktúry zákazníka?")
     record = agreement.start_if_wanted(db_session, version.id)
 
-    await agreement.settle_in(db_session, _answered(db_session, record, "<manazer>Mazanie údajov zákazníka.</manazer>"))
+    await agreement.settle_in(
+        db_session, _answered(db_session, record, "<manazer>mazanie — staré faktúry zákazníka.</manazer>")
+    )
 
-    assert db_session.get(Agreement, record.id).reason == agreement.MANAZER_ONLY.format(why="Mazanie údajov zákazníka.")
+    assert db_session.get(Agreement, record.id).reason == agreement.MANAZER_ONLY.format(
+        why="Mazanie údajov — staré faktúry zákazníka."
+    )
     assert _messages(db_session, version, author="poradca", kind="answer") == [] and dispatched == []
 
 
@@ -589,7 +584,7 @@ def test_both_charters_know_the_agreement_and_none_the_summary():
     builder = (TEMPLATES / "ai-agent-charter.md").read_text(encoding="utf-8")
     advisor = (TEMPLATES / "poradca-charter.md").read_text(encoding="utf-8")
 
-    assert "Dohoda s Poradcom (DEV-540)" in builder and "`objection`" in builder and "„NÁMIETKA:“" in builder
+    assert "Dohoda s Poradcom (DEV-540, DEV-548)" in builder and "`objection`" in builder and "„NÁMIETKA:“" in builder
     assert (
         "Dohoda so Staviteľom (DEV-540)" in advisor and "`manažér:`" in advisor and "<dohoda>súhlas</dohoda>" in advisor
     )

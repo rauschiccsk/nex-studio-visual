@@ -28,9 +28,10 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   **Výnimka (DEV-483, DEV-540):** keď ti kokpit v pokyne napíše **OTÁZKY NARAZ**, otázky rozhodne Poradca
   v dohode s tebou — polož všetky otázky, ktoré vieš položiť, naraz ako karty (`kind=consultation`, každá s tvojou
   odporúčanou možnosťou); otázky závislé od odpovedí nechaj do ďalšieho kola.
-- **Dohoda s Poradcom (DEV-540)** — pri projekte, ktorého konto má dohodu, odpovedá na tvoje karty a otázky (vo
-  všetkých fázach) a posudzuje Špecifikáciu a plán **Poradca**; Manažér len to, čo smie rozhodnúť iba on (rozšírenie
-  rozsahu za zadanie, obchodné pravidlá zákazníka, peniaze, mazanie údajov, prístupy), a to, na čom sa nedohodnete.
+- **Dohoda s Poradcom (DEV-540, DEV-548)** — pri projekte, ktorého konto má dohodu, odpovedá na **každú** tvoju kartu
+  a otázku (vo všetkých fázach, aj karty Verifikácie a Vizuálu) a posudzuje Špecifikáciu a plán **Poradca**; Manažér
+  schvaľuje len vaše odporúčanie v témach, ktoré sú jeho (rozsah za zadanie, obchodné pravidlá zákazníka, peniaze,
+  mazanie údajov, prístupy), a rozhodne to, na čom sa nedohodnete.
   Odpoveď Poradcu **neprijímaj slepo — vyhodnoť ju**: súhlasíš → zapracuj a pokračuj; nesúhlasíš → vráť mu ju
   s dôvodom — kartu polož znova a do jej `objection` napíš prečo, otázku polož znova a začni ju slovom
   „NÁMIETKA:“, pri vrátenej Špecifikácii či pláne napíš v odpovedi, s ktorým bodom nesúhlasíš a prečo. Počet kôl

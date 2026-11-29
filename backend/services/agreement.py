@@ -51,8 +51,16 @@ logger = logging.getLogger(__name__)
 #: What the decide/answer/approval payload carries when the agreement applies Poradca's answer.
 VIA = "agreement"
 ROUNDS_KEY = "dohoda_kola"
-#: Card sources the Manažér keeps deciding himself — the Vizuál, and the Verifikácia's fixes (a quality gate).
-MANAZER_SOURCES = frozenset({"vizual_conflict", "verifikacia_fix", "verifikacia_fail"})
+#: DEV-548 — what only the Manažér decides: a fixed list, and Poradca names the topic first (``manažér: peniaze — …``).
+#: Director 29.11.2026: „Staviteľ každú otázku konzuľtuje s poradcom.“ A change of the database structure is no topic of
+#: his here — it has its own approval (Ri); nor is a change of behaviour within the version's brief.
+MANAZER_CATEGORIES = {
+    "rozsah": "Rozsah",
+    "pravidla": "Pravidlá zákazníka",
+    "peniaze": "Peniaze",
+    "mazanie": "Mazanie údajov",
+    "pristupy": "Prístupy",
+}
 #: How the Staviteľ starts a question he asks again because he does not agree with Poradca's answer.
 QUESTION_OBJECTION = "NÁMIETKA:"
 
@@ -93,9 +101,18 @@ MOVED_ON = "Kým Poradca odpovedal, stavba sa pohla ďalej — jeho odpoveď sa 
 NOT_APPLIED = "Odpoveď Poradcu sa nedala použiť ({why}) — rozhodni sám ako doteraz."
 POSITION_ROUND = "Poradca v dohode so Staviteľom (kolo {round} z {rounds}):\n\n{answer}"
 
-#: What Poradca must leave to the Manažér — the same words in every question.
+#: What Poradca must leave to the Manažér — the same words in every question (DEV-548: the fixed list, topic first).
 MANAZER_TOPICS = (
-    "rozšírenie rozsahu za zadanie verzie, obchodné pravidlá zákazníka, peniaze, mazanie údajov alebo prístupy"
+    "len tieto témy — napíš najprv tému, potom pomlčku a dôvod: rozsah (rozšírenie rozsahu za zadanie verzie), "
+    "pravidla (obchodné pravidlá zákazníka, ktoré Špecifikácia nemá), peniaze, mazanie (mazanie údajov zákazníka), "
+    "pristupy (prístupy a bezpečnosť); nie je to zmena štruktúry databázy (má vlastné schválenie), zmena správania "
+    "v rámci zadania verzie ani technická voľba — tie rozhodni sám"
+)
+#: DEV-548 — Poradca proposes to hold a card of Verifikácia: holding is waiting for a person, so the card is his.
+HOLD = "Poradca navrhuje kartu podržať — rozhodni, kedy a ako pokračovať"
+WITHOUT_TOPIC = (
+    "Poradca otázku nechal na Manažéra bez témy z pevného zoznamu ({why}) — rozhodni sám; pri ďalšej otázke ju "
+    "rozhodne Poradca."
 )
 
 CARDS_HEAD = (
@@ -152,6 +169,8 @@ class Assessment:
     instruction: Optional[str] = None
     #: Why only the Manažér may decide the card — ``None`` when Poradca decides it.
     manazer: Optional[str] = None
+    #: DEV-548 — the topic of the fixed list it falls under (``MANAZER_CATEGORIES``).
+    category: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -212,15 +231,27 @@ def _value(text: str) -> Optional[str]:
     return None if text.casefold().strip(" .") in _NO_VALUE else text
 
 
+def manazer_reason(text: str) -> Optional[tuple[str, str]]:
+    """DEV-548 — ``(topic, the sentence for the Manažér)`` when *text* starts with a topic of the fixed list
+    (``peniaze — mení sa cena`` → ``("peniaze", "Peniaze — mení sa cena")``); ``None`` for anything else — such a card
+    or question is not the Manažér's."""
+    words = re.split(r"\s*[—–:-]\s*|\s+", (text or "").strip(), maxsplit=1)
+    key = words[0].casefold().translate(str.maketrans("áäčďéíľĺňóôŕšťúýž", "aacdeillnoorstuyz")) if words else ""
+    if key not in MANAZER_CATEGORIES:
+        return None
+    rest = words[1].strip() if len(words) > 1 else ""
+    return key, MANAZER_CATEGORIES[key] + (f" — {rest}" if rest else "")
+
+
 def parse_cards(content: str) -> dict[int, Assessment]:
     """The ``<posudok>`` blocks of an answer, by card number; a block without a choice and without a word for the
-    Manažér is no assessment."""
+    Manažér is no assessment. DEV-548: the word for the Manažér counts only with a topic of the fixed list."""
     found: dict[int, Assessment] = {}
     for number, body in _POSUDOK.findall(content or ""):
         fields = _fields(body)
         choice = fields.get("volba", "").strip().strip('„“"')
-        manazer = _value(fields.get("manazer", "").strip())
-        if not choice and not manazer:
+        reason = manazer_reason(_value(fields.get("manazer", "").strip()) or "")
+        if not choice and not reason:
             continue
         found.setdefault(
             int(number),
@@ -228,7 +259,8 @@ def parse_cards(content: str) -> dict[int, Assessment]:
                 choice=choice,
                 why=fields.get("preco", ""),
                 instruction=_value(fields.get("pokyn", "").strip()),
-                manazer=manazer,
+                manazer=reason[1] if reason else None,
+                category=reason[0] if reason else None,
             ),
         )
     return found
@@ -242,9 +274,17 @@ def verdict(content: str) -> Optional[bool]:
     return not found[-1].casefold().startswith("nes")
 
 
-def manazer_only(content: str) -> Optional[str]:
+def manazer_block(content: str) -> Optional[str]:
+    """What Poradca wrote in ``<manazer>…</manazer>`` — ``None`` when he left nothing to the Manažér."""
     found = _MANAZER.search(content or "")
-    return found.group(1).strip() or "Poradca to nechal na Manažéra" if found else None
+    return found.group(1).strip() if found else None
+
+
+def manazer_only(content: str) -> Optional[str]:
+    """DEV-548 — the sentence for the Manažér when Poradca left it to him with a topic of the fixed list, else
+    ``None``."""
+    reason = manazer_reason(manazer_block(content) or "")
+    return reason[1] if reason else None
 
 
 def plain(content: str) -> str:
@@ -318,7 +358,7 @@ def subject_of(db: Session, state: PipelineState) -> Optional[Subject]:
 
     if state.status == "blocked" and state.block_reason == "decision_needed":
         found = orchestrator._latest_consultation(db, state.version_id)
-        if found is None or found[0].get("source") in MANAZER_SOURCES:
+        if found is None:
             return None
         consultation, seq = found
         objection = any(str(d.get("objection") or "").strip() for d in consultation.get("decisions", []))
@@ -616,6 +656,8 @@ async def _settle_cards(db: Session, state: PipelineState, record: Agreement, su
             why[key] = found.manazer if found is not None and found.manazer else NOT_ASSESSED
         elif found.manazer:
             why[key] = found.manazer
+        elif orchestrator._answer_holds(subject.consultation or {}, decision_payload(decision, found).get("option_id")):
+            why[key] = HOLD
     held = held_back(decisions, set(why))
     numbers = {str(d.get("key")): n for n, d in enumerate(decisions, start=1)}
     left = [f"karta {numbers[k]} ({why.get(k, TIED)})" for k in sorted(held, key=lambda k: numbers[k])]
@@ -639,6 +681,9 @@ async def _settle_question(db: Session, state: PipelineState, record: Agreement,
     only = manazer_only(content)
     if only is not None:
         _close(db, state, record, rows.MANAZER, MANAZER_ONLY.format(why=only))
+        return
+    if not plain(content) and manazer_block(content) is not None:
+        _close(db, state, record, rows.FAILED, WITHOUT_TOPIC.format(why=manazer_block(content) or "bez dôvodu"))
         return
     text = POSITION_ROUND.format(round=record.round, rounds=rounds, answer=plain(content)) + QUESTION_ANSWER_TAIL
     await pipeline_publish.apply_and_publish(db, state.version_id, "answer", {"text": text, "via": VIA})
@@ -741,6 +786,7 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
                     "option_id": payload.get("option_id"),
                     "free_text": payload.get("free_text"),
                     "manazer": found.manazer,
+                    "category": found.category,
                 }
             )
     return {

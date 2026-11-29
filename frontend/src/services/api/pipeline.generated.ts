@@ -4058,6 +4058,8 @@ export interface components {
          * @description Poradca's proposal for one card — shown on the cards left to the Manažér.
          */
         AgreementProposal: {
+            /** Category */
+            category?: string | null;
             /** Free Text */
             free_text?: string | null;
             /** Instruction */

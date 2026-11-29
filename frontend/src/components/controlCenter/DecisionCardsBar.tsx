@@ -233,6 +233,64 @@ function choiceClass(selected: boolean): string {
   }`;
 }
 
+/** The look of the Manažér's decision in the cockpit — the purple the Overview and Projects use (DEV-547, DEV-548). */
+const MANAZER_TONE = "border-purple-600/30 bg-purple-600/10 text-purple-700 dark:text-purple-400";
+const APPROVE_BUTTON =
+  "rounded bg-purple-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-purple-500 disabled:opacity-40";
+
+/** DEV-548 — a card only the Manažér decides: why (the topic of the fixed list), and „Schváliť“ for what the Staviteľ
+ *  and Poradca recommend — one button when they agree, both proposals when they do not. Deciding otherwise stays below. */
+function ManazerApproval({
+  proposal,
+  builder,
+  decisionKey,
+  busy,
+  onApprove,
+}: {
+  proposal: AgreementProposal;
+  builder: { id: string; label: string } | null;
+  decisionKey: string;
+  busy: boolean;
+  onApprove: (payload: { decision_key: string; option_id?: string; free_text?: string; note?: string }) => void;
+}) {
+  const note = proposal.instruction ?? undefined;
+  const poradcas = proposal.option_id
+    ? { decision_key: decisionKey, option_id: proposal.option_id, note }
+    : { decision_key: decisionKey, free_text: proposal.free_text ?? proposal.label, note };
+  const agree = builder !== null && proposal.option_id === builder.id;
+  return (
+    <div className={`mt-2 rounded border px-3 py-2 text-xs ${MANAZER_TONE}`} data-testid="manazer-only">
+      <p>
+        <span className="font-medium">Rozhoduje len Manažér:</span> {proposal.manazer}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {agree ? (
+          <button type="button" disabled={busy} className={APPROVE_BUTTON} onClick={() => onApprove(poradcas)}>
+            Schváliť: {proposal.label}
+          </button>
+        ) : (
+          <>
+            {builder && (
+              <button
+                type="button"
+                disabled={busy}
+                className={APPROVE_BUTTON}
+                onClick={() => onApprove({ decision_key: decisionKey, option_id: builder.id })}
+              >
+                Schváliť návrh Staviteľa: {builder.label}
+              </button>
+            )}
+            <button type="button" disabled={busy} className={APPROVE_BUTTON} onClick={() => onApprove(poradcas)}>
+              Schváliť návrh Poradcu: {proposal.label}
+            </button>
+          </>
+        )}
+      </div>
+      <p className="mt-1 text-[11px] opacity-80">Inak rozhodneš nižšie, ako pri každej karte.</p>
+    </div>
+  );
+}
+
 export default function DecisionCardsBar({ board, versionId, onBoard, proposals }: Props) {
   const messages = useMemo(() => board?.recent_messages ?? [], [board?.recent_messages]);
   const latest = useMemo(() => latestConsultation(messages), [messages]);
@@ -311,6 +369,23 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals 
 
   const canSubmit = !submitting && (own ? note.trim().length > 0 : picked != null);
 
+  /** DEV-548 — „Schváliť“ on a card the agreement left to the Manažér: one of the two recommendations, as it stands. */
+  async function approve(payload: { decision_key: string; option_id?: string; free_text?: string; note?: string }) {
+    setError(null);
+    setSubmitting(true);
+    try {
+      onBoard(await postPipelineActionApi(versionId, { action: "decide", payload }));
+      setPicked(null);
+      setOwn(false);
+      noteDraft.clear();
+      dismissPoradca();
+    } catch (err: unknown) {
+      setError(humanizeApiError(err, "Rozhodnutie zlyhalo"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function submit() {
     if (!current || !canSubmit) return;
     setError(null);
@@ -378,9 +453,13 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals 
         </p>
       )}
       {proposals?.[current.key]?.manazer && (
-        <p className="mt-1 text-xs text-[var(--color-state-warning-fg)]" data-testid="manazer-only">
-          <span className="font-medium">Rozhoduje len Manažér:</span> {proposals[current.key]?.manazer}
-        </p>
+        <ManazerApproval
+          proposal={proposals[current.key]!}
+          builder={current.options.find((o) => o.recommended) ?? null}
+          decisionKey={current.key}
+          busy={submitting}
+          onApprove={(payload) => void approve(payload)}
+        />
       )}
       {/* v4.0.11: the jargon (paths / codes / repro) is tucked behind a disclosure so the explanation
           above stays plain for a non-expert — nothing lost, one click away. */}
