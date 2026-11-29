@@ -140,6 +140,50 @@ def test_a_screen_of_the_left_panel_is_named_as_a_person_sees_it(tmp_path):
     ]
 
 
+# --- DEV-546: an address with a query or a fragment ---------------------------------------------------------------
+
+
+def _manual_app(tmp_path, path: str):
+    """Orthodox Hermenia's Príručka: its only step opens a tab — ``/manual?tab=convention``."""
+    import json
+
+    from tests.test_sprievodca_in_the_cockpit import MANIFEST
+
+    manifest = {**MANIFEST, "nav": [*MANIFEST["nav"], {"label": "Príručka", "path": "/manual", "icon": "📖"}]}
+    root = _helper_app(tmp_path)
+    write(root, "frontend/app.manifest.json", json.dumps(manifest, ensure_ascii=False))
+    edit_from = "  ],\n  subjects:"
+    source = (root / "frontend/src/guide.ts").read_text(encoding="utf-8")
+    assert source.count(edit_from) == 1
+    write(
+        root,
+        "frontend/src/guide.ts",
+        source.replace(
+            edit_from, f'    step("manual.convention", {{ path: () => "{path}", isDone: () => true }}),\n{edit_from}'
+        ),
+    )
+    write(
+        root,
+        "frontend/src/pages/ManualPage.tsx",
+        'export const M = () => <i {...guideTarget("manual.convention")} />;\n',
+    )
+    return root
+
+
+def test_a_step_that_opens_a_tab_of_a_screen_covers_the_screen(tmp_path):
+    """29.11.2026 Hermenia: „Príručka (/manual) nemá ani jeden krok“ — its step was ``/manual?tab=convention``."""
+    assert orchestrator.check_guide_catalog(_manual_app(tmp_path / "query", "/manual?tab=convention"), KIT) == []
+    assert orchestrator.check_guide_catalog(_manual_app(tmp_path / "fragment", "/manual#convention"), KIT) == []
+    assert orchestrator._screen_of("/manual/?tab=convention#x") == "/manual"
+    assert orchestrator._screen_of("/?tab=x") == "/"
+
+
+def test_a_screen_that_only_shares_the_beginning_is_still_no_step_of_it(tmp_path):
+    assert orchestrator.check_guide_catalog(_manual_app(tmp_path, "/manuals?tab=convention"), KIT) == [
+        "obrazovka „Príručka“ (/manual) z ľavého panela nemá v katalógu Sprievodcu ani jeden krok"
+    ]
+
+
 # --- the decision card ------------------------------------------------------------------------------------------------
 
 

@@ -10301,8 +10301,10 @@ def _slovak_names(root: Path) -> dict[str, str]:
 
 
 def _screen_of(path: str) -> str:
-    """A screen's address without its trailing slash (``/areas/`` → ``/areas``; ``/`` stays)."""
-    return path.rstrip("/") or "/"
+    """A screen's address: without what follows ``?`` or ``#`` and without its trailing slash (``/areas/`` → ``/areas``,
+    ``/manual?tab=convention`` → ``/manual``; ``/`` stays). DEV-546: Orthodox Hermenia's Príručka had one step, on a tab
+    of the screen, and the check said the screen had none."""
+    return re.split(r"[?#]", path, maxsplit=1)[0].rstrip("/") or "/"
 
 
 def check_guide_catalog(proj_root: Path, kit_version: Optional[str]) -> list[str]:
