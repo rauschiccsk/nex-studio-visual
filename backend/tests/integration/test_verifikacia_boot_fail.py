@@ -202,8 +202,9 @@ async def test_decide_guide_note_routes_manager_directive_to_fixer(db_session, m
 
     captured: dict[str, str] = {}
 
-    async def _capture_route(db, st, *, comment, on_message=None):
+    async def _capture_route(db, st, *, comment, on_message=None, auto_dispatch=False, author="manazer"):
         captured["comment"] = comment
+        captured["auto_dispatch"], captured["author"] = auto_dispatch, author
         return st
 
     monkeypatch.setattr(orchestrator, "_route_manazer_fix_to_ai_agent", _capture_route)
@@ -219,6 +220,8 @@ async def test_decide_guide_note_routes_manager_directive_to_fixer(db_session, m
     # The manager's DIRECTIVE (typed into the note box) IS the fix brief — NOT the bare option label.
     assert captured.get("comment") == directive
     assert captured["comment"] != "Usmerniť opravu"
+    # DEV-552: his own words, confirmed by his „Pokračovať“ — only the agreement's decision runs at once.
+    assert (captured["author"], captured["auto_dispatch"]) == ("manazer", False)
 
 
 @pytest.mark.asyncio
@@ -385,9 +388,9 @@ async def test_decide_fix_it_routes_auditor_scope_no_writing(db_session, monkeyp
     )
     captured: dict[str, str] = {}
 
-    async def _capture(db, st, *, comment, on_message=None, auto_dispatch=False):
+    async def _capture(db, st, *, comment, on_message=None, auto_dispatch=False, author="manazer"):
         captured["comment"] = comment
-        captured["auto_dispatch"] = auto_dispatch
+        captured["auto_dispatch"], captured["author"] = auto_dispatch, author
         return st
 
     monkeypatch.setattr(orchestrator, "_route_manazer_fix_to_ai_agent", _capture)
