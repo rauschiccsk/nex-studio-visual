@@ -37,6 +37,18 @@ def failed_services(detail: str) -> list[str]:
     return _FAILED_SERVICE_RE.findall(text[len(CONTAINER_FAILED) :].split("\n", 1)[0])
 
 
+#: DEV-545 — the checks of the sources before the start (nothing is built or started): their sentences begin so, and the
+#: boot check composes them from these very words.
+TEMPLATE_FRAME_INCOMPLETE = "Rám šablóny aplikácie nie je celý: "
+GUIDE_CATALOG_INCOMPLETE = "Katalóg krokov Sprievodcu nie je úplný: "
+SOURCE_CHECKS = (TEMPLATE_FRAME_INCOMPLETE, GUIDE_CATALOG_INCOMPLETE)
+
+
+def is_source_check(raw: str) -> bool:
+    """A failed check of the sources before the start — the app was not started, its sentence says what is missing."""
+    return (raw or "").strip().startswith(SOURCE_CHECKS)
+
+
 def humanize_release_failure(raw: str) -> str:
     """A plain-Slovak WHY clause for a raw release-smoke / boot / acceptance failure *detail*.
 
@@ -104,6 +116,8 @@ def release_failure_headline(raw: str) -> str:
     sa nespustila" for the SECOND case is false and sends everyone boot-debugging instead of at the failing
     check. This distinguishes them; the raw detail stays in ``technical_detail`` for the fixer either way."""
     r = (raw or "").strip()
+    if is_source_check(r):
+        return r  # DEV-545: already the Manažér's sentence — what the check of the sources found, nothing started
     low = r.lower()
     if low.startswith("aktualizácie"):
         # The app BOOTED — only the changelog (Aktualizácie) acceptance check failed. Say so honestly.

@@ -9360,6 +9360,19 @@ BOOT_FAIL_FIX_BRIEF = (
     "servera, vstupné skripty kontajnerov); oprav ju. Aplikáciu spúšťať nemusíš — spustenie po oprave overí "
     "kokpit sám tou istou skúškou."
 )
+#: DEV-545 — the brief of a failed check of the sources before the start (the template's frame, Sprievodca's catalog):
+#: the app was not started at all, so the start's files are no lead. 29.11.2026 Orthodox Hermenia's card sent the
+#: Staviteľ to docker-compose.yml and the Dockerfile for a catalog the check could not read.
+SOURCE_CHECK_FIX_BRIEF = (
+    "Kontrola zdrojov pred spustením našla, čo v aplikácii chýba — presne to menuje dôvod zlyhania. Aplikácia sa "
+    "pri tom nespúšťala, docker-compose.yml ani Dockerfile s tým nesúvisia. Oprav to, čo dôvod menuje, v súboroch, "
+    "ktoré menuje; kokpit to po oprave overí tou istou kontrolou."
+)
+
+
+def release_fix_brief(detail: str) -> str:
+    """DEV-545 — the brief a failed release check hands the fixer: to the sources it names, or to the start."""
+    return SOURCE_CHECK_FIX_BRIEF if failure_framing.is_source_check(detail) else BOOT_FAIL_FIX_BRIEF
 
 
 async def _smoke_failure_logs(base: list[str], since: Optional[dict[str, int]] = None) -> str:
@@ -9869,8 +9882,9 @@ _UPDATES_PATH_PROP_RE = re.compile(r"""\bpath\s*[=:]\s*\{?\s*$""")
 def _strip_ts_comments(text: str) -> str:
     """Strip ``/* … */`` block comments (covers JSX ``{/* … */}``) and ``// …`` line comments so a route/nav
     detection matches only LIVE source, never a commented-out mention (a false PRESENT). Deliberately naive (a
-    ``//`` inside a string literal is dropped too) — acceptable here, the gate's patterns never live in URLs."""
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    ``//`` inside a string literal is dropped too) — acceptable here, the gate's patterns never live in URLs.
+    DEV-545: a block comment leaves its line breaks, so a line of the result is the same line of the source."""
+    text = re.sub(r"/\*.*?\*/", lambda found: "\n" * found.group(0).count("\n"), text, flags=re.DOTALL)
     return re.sub(r"(?m)//.*$", "", text)
 
 
@@ -10193,6 +10207,14 @@ _GUIDE_STEP_ID_RE = re.compile(r"""\bid\s*:\s*["']([^"']+)["']""")
 _GUIDE_TARGET_RE = re.compile(r"""\btarget\s*:\s*["']([^"']+)["']""")
 #: A step's screen written as text: ``path: () => "/areas"``, ``path: (s) => `/areas/${s}` `` — its literal start.
 _GUIDE_PATH_RE = re.compile(r"""\bpath\s*:\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*[`"']([^`"'$]*)""")
+#: DEV-545: a step written through a helper — ``step("collection.create", { … })``: its name is the literal first
+#: argument of the call the step's object is the second argument of.
+_GUIDE_CALL_ID_RE = re.compile(r"""\b[A-Za-z_$][\w$]*\s*\(\s*["']([^"'\n]+)["']\s*,\s*$""")
+#: DEV-545: a step whose name the check cannot read from the source (made while the app runs) — named by its line.
+UNNAMED_STEP = (
+    "krok Sprievodcu na riadku {line} katalógu nemá meno, ktoré kontrola prečíta — meno kroku píš doslovne: "
+    '`id: "…"` v objekte kroku alebo `step("…", {{ … }})`'
+)
 _GUIDE_MARKER_RE = re.compile(r"""guideTarget\(\s*["']([^"']+)["']\s*\)|data-guide\s*=\s*\{?\s*["']([^"']+)["']""")
 _GUIDE_EXPORT_RE = re.compile(r"""\bexport\s+const\s+guide\b""")
 _GUIDE_HANDED_RE = re.compile(r"""defineApp\s*\([^;]*\bguide\b""", re.DOTALL)
@@ -10229,25 +10251,53 @@ def _top_level(text: str, span: tuple[int, int], spans: list[tuple[int, int]]) -
     return "".join(chars)
 
 
-def _guide_steps(source: str) -> list[dict[str, Optional[str]]]:
-    """The steps of a catalog source: every object with a quoted ``id`` and an ``isDone`` of its own."""
+def _guide_steps(source: str) -> list[dict[str, Any]]:
+    """The steps of a catalog source: every object with an ``isDone`` of its own, named by its quoted ``id`` or —
+    DEV-545 — by the literal first argument of the helper it is handed to (``step("area.create", { … })``). A step
+    whose name is not in the source (``step(`${kind}.open`, …)``) comes with ``id`` ``None`` and its ``line``."""
     spans = _object_spans(source)
-    steps = []
+    steps: list[dict[str, Any]] = []
     for span in sorted(spans):
         own = _top_level(source, span, spans)
-        found = _GUIDE_STEP_ID_RE.search(own)
-        if not found or not re.search(r"\bisDone\b", own):
+        if not re.search(r"\bisDone\b", own):
             continue
+        found = _GUIDE_STEP_ID_RE.search(own) or _GUIDE_CALL_ID_RE.search(source[max(0, span[0] - 200) : span[0]])
         target = _GUIDE_TARGET_RE.search(own)
         path = _GUIDE_PATH_RE.search(own)
         steps.append(
             {
-                "id": found.group(1),
+                "id": found.group(1) if found else None,
                 "target": target.group(1) if target else None,
                 "path": path.group(1) if path else None,
+                "line": source.count("\n", 0, span[0]) + 1,
             }
         )
     return steps
+
+
+def _is_test_source(path: Path) -> bool:
+    """DEV-545 — a test of the app (``src/test/…``, ``__tests__``, ``*.test.ts(x)``, ``*.spec.ts(x)``): what it
+    searches for (``guideTarget("${mark}")``) is no button on a screen. Orthodox Hermenia's tests counted as two stray
+    buttons."""
+    return (
+        "test" in path.parts
+        or "__tests__" in path.parts
+        or any(path.name.endswith(f".{kind}.{ext}") for kind in ("test", "spec") for ext in ("ts", "tsx"))
+    )
+
+
+#: DEV-545 — an entry of an app's Slovak catalog (``frontend/src/locales/sk.ts``): ``"app.nav.manual": "Príručka",``.
+_CATALOG_ENTRY_RE = re.compile(r"""^\s*["']([\w.-]+)["']\s*:\s*["']((?:[^"'\\]|\\.)*)["']""", re.MULTILINE)
+
+
+def _slovak_names(root: Path) -> dict[str, str]:
+    """DEV-545 — the texts of an app's Slovak catalog by key — a screen of the left panel is named as a person sees it,
+    not by its key (``app.nav.manual`` → „Príručka“). Empty when the app has no such catalog."""
+    try:
+        text = (root / "frontend" / "src" / "locales" / "sk.ts").read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return dict(_CATALOG_ENTRY_RE.findall(text))
 
 
 def _screen_of(path: str) -> str:
@@ -10283,17 +10333,21 @@ def check_guide_catalog(proj_root: Path, kit_version: Optional[str]) -> list[str
     app_source = next((body for p, body in frontend if p == root / "frontend" / "src" / "app.ts"), "")
     if not _GUIDE_HANDED_RE.search(app_source):
         problems.append("frontend/src/app.ts nedáva katalóg rámu — `defineApp(data, { …, guide })`")
-    steps = _guide_steps(catalog)
-    if not steps:
+    found_steps = _guide_steps(catalog)
+    problems += [UNNAMED_STEP.format(line=step["line"]) for step in found_steps if step["id"] is None]
+    steps = [step for step in found_steps if step["id"] is not None]
+    if not found_steps:
         problems.append(
             f"katalóg krokov Sprievodcu ({app_guide.CATALOG_FILE}) nemá ani jeden krok — každá dôležitá akcia "
             "aplikácie má svoj krok"
         )
         return problems
+    if not steps:
+        return problems
     markers = {
         found
         for path, body in frontend
-        if path != catalog_path
+        if path != catalog_path and not _is_test_source(path)
         for pair in _GUIDE_MARKER_RE.findall(body)
         for found in pair
         if found
@@ -10318,13 +10372,15 @@ def check_guide_catalog(proj_root: Path, kit_version: Optional[str]) -> list[str
     for stray in sorted(markers - wanted):
         problems.append(f'tlačidlo s guideTarget("{stray}") ukazuje na krok, ktorý katalóg nemá')
     screens = {_screen_of(step["path"]) for step in steps if step["path"] is not None}
+    names = _slovak_names(root)
     for entry in manifest.get("nav") or []:
         if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
             continue
         screen = _screen_of(entry["path"])
         if not any(s == screen or s.startswith(screen.rstrip("/") + "/") for s in screens):
+            label = entry.get("label", screen)
             problems.append(
-                f"obrazovka „{entry.get('label', screen)}“ ({screen}) z ľavého panela nemá v katalógu Sprievodcu "
+                f"obrazovka „{names.get(label, label)}“ ({screen}) z ľavého panela nemá v katalógu Sprievodcu "
                 "ani jeden krok"
             )
     return problems
@@ -10476,7 +10532,7 @@ def _smoke_compose_target(
             return (
                 compose,
                 uat_provisioner.identify_service_roles(services),
-                (False, "Rám šablóny aplikácie nie je celý: " + "; ".join(problems) + "."),
+                (False, failure_framing.TEMPLATE_FRAME_INCOMPLETE + "; ".join(problems) + "."),
             )
         # DEV-536: Sprievodca, when on, guides through a whole catalog of steps — said before anything is built.
         root = claude_agent.PROJECTS_ROOT / project_slug
@@ -10488,7 +10544,7 @@ def _smoke_compose_target(
                 uat_provisioner.identify_service_roles(services),
                 (
                     False,
-                    "Katalóg krokov Sprievodcu nie je úplný: "
+                    failure_framing.GUIDE_CATALOG_INCOMPLETE
                     + "; ".join(guide_problems)
                     + ". Pri špeciálnej aplikácii sa Sprievodca dá vypnúť na stránke projektu.",
                 ),
@@ -13881,7 +13937,7 @@ async def _run_verifikacia_round(
             payload={
                 "verdict": "FAIL",
                 "findings": [smoke_fail_content],
-                "proposed_fix": BOOT_FAIL_FIX_BRIEF,
+                "proposed_fix": release_fix_brief(smoke_detail),
                 "phase": "verifikacia",
                 "engine_override": "boot_fail",
                 "technical_detail": smoke_detail,
@@ -14346,6 +14402,8 @@ def _recheck_headline(detail: str) -> str:
     The first version of this sentence asserted "aplikácia sa stále nespustí" in every case, and the very first
     run it met had a healthy app and a failed test container."""
     text = (detail or "").strip()
+    if failure_framing.is_source_check(text):
+        return "kontrola zdrojov pred spustením stále nájde chybu"  # DEV-545: nothing was started
     services = failure_framing.failed_services(text)
     if services:
         return f"zlyhal kontajner {', '.join(services)}"
