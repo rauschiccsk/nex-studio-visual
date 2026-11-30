@@ -9,6 +9,7 @@ import { usePipelineWs } from "@/hooks/usePipelineWs";
 import { useBackendVersion } from "@/hooks/useBackendVersion";
 import { useCiMain } from "@/hooks/useCiMain";
 import { versionToPanel } from "@/lib/versionToPanel";
+import { PURPOSE } from "@/lib/pagePurpose";
 import type { UserRole } from "@/types/user";
 import { personName } from "@/utils/person";
 
@@ -213,27 +214,28 @@ export default function Sidebar() {
       maxWidth={widthLimit?.max}
       defaultWidth={widthLimit?.default}
     >
-      <NavItem icon={<IconHome />} label="Prehľad" active={isActive("/")} onClick={() => navigate("/")} />
+      <NavItem icon={<IconHome />} label="Prehľad" hint={PURPOSE.overview} active={isActive("/")} onClick={() => navigate("/")} />
       {/* Getting-started guide for a non-expert operator (handover). Always accessible (not project-scoped). */}
-      <NavItem icon={<IconGuide />} label="Ako začať" active={isActive("/getting-started")} onClick={() => navigate("/getting-started")} />
+      <NavItem icon={<IconGuide />} label="Ako začať" hint={PURPOSE.gettingStarted} active={isActive("/getting-started")} onClick={() => navigate("/getting-started")} />
       {/* DEV-89: the person's own quick notes — not tied to the selected project, so among the general entries. */}
-      <NavItem icon={<IconNotes />} label="Poznámky" active={isActive("/notes")} onClick={() => navigate("/notes")} />
+      <NavItem icon={<IconNotes />} label="Poznámky" hint={PURPOSE.notes} active={isActive("/notes")} onClick={() => navigate("/notes")} />
       {/* DEV-378: every installation across projects, always open — above Sprievodca and Projektant, right above Projekty
           (DEV-318), whose selected project sits right under it (Director 15.05.2026). */}
       <NavItem
         icon={<IconInstallations />}
         label="Inštalácie"
+        hint={PURPOSE.installations}
         active={isActive("/instalacie")}
         onClick={() => navigate("/instalacie")}
       />
       {/* DEV-560: Sprievodca — asks whether it is a new project or a change of an existing one, then hands over to the
           Projektant. Director 30.11.2026: „Pred Projektantom by sme mohli pridať "Sprievodca".“ */}
-      <NavItem icon={<IconJourney />} label="Sprievodca" active={isActive("/sprievodca")} onClick={() => navigate("/sprievodca")} />
+      <NavItem icon={<IconJourney />} label="Sprievodca" hint={PURPOSE.guide} active={isActive("/sprievodca")} onClick={() => navigate("/sprievodca")} />
       {/* DEV-318: a new project designed before it exists, so above Projekty (Director 06.11.2026: „Podľa mojej logiky
           "Návrhy" má byť nie pod ale nad "Projekty".“). DEV-561: named Projektant after its agent — Director 30.11.2026:
           „nápady nepopisuje čo presne táto funkcia robí“. Always open: no project needed. */}
-      <NavItem icon={<IconDesigner />} label="Projektant" active={isActive("/projektant")} onClick={() => navigate("/projektant")} />
-      <NavItem icon={<IconFolder />} label="Projekty" active={isActive("/projects")} onClick={() => navigate("/projects")} />
+      <NavItem icon={<IconDesigner />} label="Projektant" hint={PURPOSE.designer} active={isActive("/projektant")} onClick={() => navigate("/projektant")} />
+      <NavItem icon={<IconFolder />} label="Projekty" hint={PURPOSE.projects} active={isActive("/projects")} onClick={() => navigate("/projects")} />
 
       {/* Selected project indicator — placed directly under Projects
           (Director directive 2026-05-15: belongs near the source of
@@ -280,6 +282,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconVersions />}
         label="Verzie"
+        hint={PURPOSE.versions}
         active={hasProject ? location.pathname === `/projects/${selectedProject!.slug}` : false}
         onClick={() => navigate(hasProject ? `/projects/${selectedProject!.slug}` : projectsFallback)}
         disabled={!hasProject}
@@ -290,6 +293,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconPlaneTickets />}
         label="Plane tikety"
+        hint={PURPOSE.planeTickets}
         active={hasProject ? isActive(`/projects/${selectedProject!.slug}/plane-tikety`) : false}
         onClick={() => navigate(hasProject ? `/projects/${selectedProject!.slug}/plane-tikety` : projectsFallback)}
         disabled={!hasProject}
@@ -302,6 +306,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconRiadiace />}
         label="Riadiace centrum"
+        hint={PURPOSE.controlCenter}
         active={hasProject ? isActive("/riadiace-centrum") : false}
         onClick={() => navigate(hasProject ? "/riadiace-centrum" : projectsFallback)}
         // Disabled WITH A REASON (never silently, never hidden — the deploy-matrix treatment) when the
@@ -320,6 +325,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconPoradca />}
         label="Poradca"
+        hint={PURPOSE.advisor}
         active={hasProject ? isActive("/poradca") : false}
         onClick={() => navigate(hasProject ? "/poradca" : projectsFallback)}
         disabled={!hasProject || pipelineAccessDenied}
@@ -334,6 +340,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconSpec />}
         label="Dokumenty"
+        hint={PURPOSE.documents}
         active={hasProject ? isActive("/specifikacia") : false}
         onClick={() => navigate(hasProject ? "/specifikacia" : projectsFallback)}
         disabled={!hasProject}
@@ -343,6 +350,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconRepozitar />}
         label="Repozitár"
+        hint={PURPOSE.repository}
         active={hasProject ? isActive("/repozitar") : false}
         onClick={() => navigate(hasProject ? "/repozitar" : projectsFallback)}
         disabled={!hasProject}
@@ -354,6 +362,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconNsCode />}
         label="NS Code"
+        hint={PURPOSE.nsCode}
         active={hasProject ? isActive("/ns-code") : false}
         onClick={() => navigate(hasProject ? "/ns-code" : projectsFallback)}
         disabled={!hasProject}
@@ -366,6 +375,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconCustomers />}
         label="Zákazníci"
+        hint={PURPOSE.customers}
         active={hasProject ? isActive("/zakaznici") : false}
         onClick={() => navigate(hasProject ? "/zakaznici" : projectsFallback)}
         disabled={!hasProject}
@@ -374,6 +384,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconUat />}
         label="UAT"
+        hint={PURPOSE.uat}
         active={hasProject ? isActive("/uat") : false}
         onClick={() => navigate(hasProject ? "/uat" : projectsFallback)}
         disabled={!hasProject}
@@ -382,6 +393,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconProd />}
         label="PROD"
+        hint={PURPOSE.prod}
         active={hasProject ? isActive("/prod") : false}
         onClick={() => navigate(hasProject ? "/prod" : projectsFallback)}
         disabled={!hasProject}
@@ -393,6 +405,7 @@ export default function Sidebar() {
       <NavItem
         icon={<IconMetrics />}
         label="Náklady"
+        hint={PURPOSE.costs}
         active={hasProject ? isActive(`/projects/${selectedProject!.slug}/metrics`) : false}
         onClick={() => navigate(hasProject ? `/projects/${selectedProject!.slug}/metrics` : projectsFallback)}
         disabled={!hasProject}
@@ -402,26 +415,27 @@ export default function Sidebar() {
       <NavItem
         icon={<IconBilling />}
         label="Fakturácia"
+        hint={PURPOSE.billing}
         active={hasProject ? isActive(`/projects/${selectedProject!.slug}/billing`) : false}
         onClick={() => navigate(hasProject ? `/projects/${selectedProject!.slug}/billing` : projectsFallback)}
         disabled={!hasProject}
         disabledTitle="Vyber projekt pre prístup k fakturácii"
       />
 
-      <NavItem icon={<IconKbBook />} label="Dokumentácia" active={isActive("/kb")} onClick={() => navigate("/kb")} />
+      <NavItem icon={<IconKbBook />} label="Dokumentácia" hint={PURPOSE.knowledge} active={isActive("/kb")} onClick={() => navigate("/kb")} />
       {/* E4 (CR-NS-046): Credentials nav gated to Ri (mirrors the backend JWT-ri restriction + the
           presence toggle gate); nav visibility only. */}
       {user?.role === "ri" && (
-        <NavItem icon={<IconKey />} label="Prístupy" active={isActive("/credentials")} onClick={() => navigate("/credentials")} />
+        <NavItem icon={<IconKey />} label="Prístupy" hint={PURPOSE.credentials} active={isActive("/credentials")} onClick={() => navigate("/credentials")} />
       )}
 
       {/* "Aktualizácie" — user-facing changelog. Sits as the last item of the
           group directly ABOVE the Settings section header (Director directive). */}
-      <NavItem icon={<IconUpdates />} label="Aktualizácie" active={isActive("/updates")} onClick={() => navigate("/updates")} />
+      <NavItem icon={<IconUpdates />} label="Aktualizácie" hint={PURPOSE.updates} active={isActive("/updates")} onClick={() => navigate("/updates")} />
 
       {/* DEV-81: a line, not a heading — „Nastavenia“ above „Nastavenia“ said the same thing twice. */}
       <SectionDivider />
-      <NavItem icon={<IconSettings />} label="Nastavenia" active={isActive("/settings")} onClick={() => navigate("/settings")} />
+      <NavItem icon={<IconSettings />} label="Nastavenia" hint={PURPOSE.settings} active={isActive("/settings")} onClick={() => navigate("/settings")} />
     </ShellSidebar>
   );
 }

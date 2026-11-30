@@ -1,8 +1,8 @@
-// DEV-562 — what each function of the cockpit is for, in one sentence, kept in one place: the left menu says it when
-// the mouse rests on an item, the top bar beside the page's name. Director 30.11.2026: „Chcem, aby z prvého pohľadu
+// DEV-562, DEV-563 — what each function of the cockpit is for, in one sentence, kept in one place: the left menu says it
+// when the mouse rests on an item, the top bar beside the page's name. Director 30.11.2026: „Chcem, aby z prvého pohľadu
 // bola jasná na čo vlastne môže slúžiť daná funkcia.“ (placement: „Súhlasím“).
 
-const PURPOSE = {
+export const PURPOSE = {
   overview: "Čo sa deje vo všetkých projektoch a čo čaká na teba.",
   gettingStarted: "Krátky návod, ako s kokpitom pracovať od prvého kroku.",
   notes: "Tvoje rýchle poznámky, kým ich neroztriedíš.",

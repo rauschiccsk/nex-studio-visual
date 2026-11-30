@@ -192,6 +192,8 @@ describe("UserForm — mode='edit'", () => {
     expect(cb.checked).toBe(false);
   });
 
+  // nex-shared 0.42 (DEV-563 moved the cockpit onto it): Uložiť waits for a change — a change other than the password
+  // is made here, the password stays empty.
   it("password is optional — submit succeeds with empty password", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(
@@ -206,6 +208,7 @@ describe("UserForm — mode='edit'", () => {
         onCancel={vi.fn()}
       />,
     );
+    fireEvent.change(screen.getByLabelText("Meno"), { target: { value: "Tibor Nový" } });
     fireEvent.click(screen.getByRole("button", { name: /uložiť/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit).toHaveBeenCalledWith(
