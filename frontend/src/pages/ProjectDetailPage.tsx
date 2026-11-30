@@ -22,6 +22,7 @@ import DedoBriefBar from "@/components/projects/DedoBriefBar";
 import { AppTemplateConversionPrompt } from "@/components/controlCenter/AppTemplateConversionPrompt";
 import { templateConversionApplies } from "@/components/controlCenter/templateConversion";
 import { useAuthStore } from "@/store/authStore";
+import { useActiveContextStore } from "@/store/activeContextStore";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
 import ProjectSettingsSection from "@/components/project/ProjectSettingsSection";
@@ -201,6 +202,9 @@ export default function ProjectDetailPage() {
     setDeleteError(null);
     try {
       const deleted = await deleteProjectApi(project.id, deleteGithub);
+      // DEV-558: a deleted project pinned in this window leaves the left panel at once — not only at the next load.
+      const pinned = useActiveContextStore.getState();
+      if (pinned.selectedProject?.slug === project.slug) pinned.setSelectedProject(null);
       // DEV-342: the list of projects says what the delete did — the idea back in Nápady, the GitHub repository.
       const state: DeletedProjectState = {
         deletedProject: { name: project.name, notes: deleted?.notes ?? [], leftBehind: deleted?.left_behind ?? [] },

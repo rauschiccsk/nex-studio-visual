@@ -33,6 +33,7 @@ const {
   sendProjectDedoProposalApiMock,
   setSelectedProjectMock,
   setSelectedVersionMock,
+  pinnedMock,
   authStateMock,
   locationMock,
 } = vi.hoisted(() => ({
@@ -53,6 +54,8 @@ const {
   sendProjectDedoProposalApiMock: vi.fn(),
   setSelectedProjectMock: vi.fn(),
   setSelectedVersionMock: vi.fn(),
+  // DEV-558: what this window has pinned in the left panel.
+  pinnedMock: { selectedProject: null as { slug: string; name: string } | null },
   authStateMock: { user: { role: "ri", username: "admin", id: "u-admin" } as { role: string; username: string; id: string } | null },
   // DEV-57: where the manager arrived from — a link may carry `?rychla-oprava=1` or `#zadanie-od-deda`.
   locationMock: { search: "", hash: "" },
@@ -115,10 +118,12 @@ vi.mock("@/services/api/projectAdoption", () => ({
   getOwnChecksApi: vi.fn(() => Promise.resolve({ workflows: ["CI"] })),
   acknowledgeSetupApi: vi.fn(() => Promise.resolve({ setup_warnings: [] })),
 }));
-vi.mock("@/store/activeContextStore", () => ({
-  useActiveContextStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ setSelectedProject: setSelectedProjectMock, setSelectedVersion: setSelectedVersionMock }),
-}));
+vi.mock("@/store/activeContextStore", () => {
+  const useActiveContextStore = (selector: (s: Record<string, unknown>) => unknown) =>
+    selector({ setSelectedProject: setSelectedProjectMock, setSelectedVersion: setSelectedVersionMock });
+  useActiveContextStore.getState = () => ({ ...pinnedMock, setSelectedProject: setSelectedProjectMock });
+  return { useActiveContextStore };
+});
 vi.mock("@/store/authStore", () => ({
   useAuthStore: (selector: (s: Record<string, unknown>) => unknown) => selector(authStateMock),
 }));
@@ -333,6 +338,36 @@ describe("ProjectDetailPage — guarded delete (CR-V2-027)", () => {
         },
       }),
     );
+  });
+
+  it("a deleted project pinned in this window leaves the left panel at once (DEV-558)", async () => {
+    pinnedMock.selectedProject = { slug: "demo", name: "Demo" };
+    const ProjectDetailPage = await importPage();
+    render(<ProjectDetailPage />);
+    setSelectedProjectMock.mockClear();
+
+    await userEvent.click(await screen.findByRole("button", { name: /^zmazať projekt$/i }));
+    await userEvent.type(screen.getByLabelText(/na potvrdenie napíš/i), "ZMAZAŤ");
+    await userEvent.click(screen.getByRole("button", { name: /zmazať natrvalo/i }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/projects", expect.anything()));
+    expect(setSelectedProjectMock).toHaveBeenCalledWith(null);
+    pinnedMock.selectedProject = null;
+  });
+
+  it("another pinned project stays pinned when this one is deleted", async () => {
+    pinnedMock.selectedProject = { slug: "ine", name: "Iný projekt" };
+    const ProjectDetailPage = await importPage();
+    render(<ProjectDetailPage />);
+    setSelectedProjectMock.mockClear();
+
+    await userEvent.click(await screen.findByRole("button", { name: /^zmazať projekt$/i }));
+    await userEvent.type(screen.getByLabelText(/na potvrdenie napíš/i), "ZMAZAŤ");
+    await userEvent.click(screen.getByRole("button", { name: /zmazať natrvalo/i }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/projects", expect.anything()));
+    expect(setSelectedProjectMock).not.toHaveBeenCalledWith(null);
+    pinnedMock.selectedProject = null;
   });
 
   it("does not delete on a wrong confirmation word", async () => {
