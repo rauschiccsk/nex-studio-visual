@@ -177,7 +177,7 @@ export default function ProjectsPage() {
         </button>
         {/* DEV-318: a new idea is talked over with the Projektant first (DEV-343) — its brief prefills Nový projekt. */}
         <button
-          onClick={() => navigate("/napady")}
+          onClick={() => navigate("/projektant")}
           className="flex items-center gap-1.5 border border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] text-sm font-medium px-3 py-1.5 rounded-lg transition-colors"
         >
           <Lightbulb className="w-4 h-4" aria-hidden="true" />
@@ -231,7 +231,7 @@ export default function ProjectsPage() {
           <p className="text-sm text-[var(--color-text-muted)] mb-1">Žiadne projekty</p>
           <p className="text-xs text-[var(--color-text-muted)]">Vytvor prvý projekt a začni pracovať v NEX Studio.</p>
           <button
-            onClick={() => navigate("/napady")}
+            onClick={() => navigate("/projektant")}
             className="mt-4 mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] border border-[var(--color-border-strong)] rounded-lg transition-colors"
           >
             <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />

@@ -99,7 +99,7 @@ def test_without_a_person_the_sentence_says_what_to_do_in_the_cockpit(world):  #
     assert body["plane_identifier"] is None
     assert body["ticket_error"] == (
         "Konto alex nemá zodpovedného v Plane. Manažér ho nastaví v Nastaveniach, karta Používatelia, časť "
-        "„Zodpovedný v Plane“; potom pri nápade stlač „Založiť tiket projektu v DEV“."
+        "„Zodpovedný v Plane“; potom v rozhovore stlač „Založiť tiket projektu v DEV“."
     )
 
 

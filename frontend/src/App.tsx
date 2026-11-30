@@ -28,6 +28,8 @@ import UpdatesPage from "./pages/UpdatesPage";
 import ControlCenterPage from "./pages/ControlCenterPage";
 import PoradcaPage from "./pages/PoradcaPage";
 import IdeasPage from "./pages/IdeasPage";
+import GuidePage from "./pages/GuidePage";
+import ParamRedirect from "./components/common/ParamRedirect";
 import SpecificationPage from "./pages/SpecificationPage";
 import RepositoryPage from "./pages/RepositoryPage";
 import NsCodePage from "./pages/NsCodePage";
@@ -75,9 +77,14 @@ function App() {
             <Route index element={<DashboardPage />} />
             <Route path="getting-started" element={<GettingStartedPage />} />
             <Route path="notes" element={<NotesPage />} />
-            {/* DEV-318: Nápady — a new idea with Poradca before any project exists */}
-            <Route path="napady" element={<IdeasPage />} />
-            <Route path="napady/:ideaId" element={<IdeasPage />} />
+            {/* DEV-560: Sprievodca — a new project or a change of an existing one, then Projektant */}
+            <Route path="sprievodca" element={<GuidePage />} />
+            {/* DEV-318, DEV-561: Projektant (was Nápady) — a new project or a change designed with the Projektant */}
+            <Route path="projektant" element={<IdeasPage />} />
+            <Route path="projektant/:ideaId" element={<IdeasPage />} />
+            {/* DEV-561: the old address of Nápady keeps working */}
+            <Route path="napady" element={<Navigate to="/projektant" replace />} />
+            <Route path="napady/:ideaId" element={<ParamRedirect to="/projektant/:ideaId" />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/new" element={<NewProjectPage />} />
             <Route path="projects/:slug" element={<ProjectDetailPage />} />

@@ -1,5 +1,11 @@
-# Nápady — nový nápad s Projektantom, bez projektu (DEV-318)
+# Projektant (predtým Nápady) — nový projekt či zmena s Projektantom (DEV-318)
 
+> **DEV-561 (30.11.2026):** funkcia **Nápady** sa volá **Projektant** — v ponuke, v hornej lište aj v textoch kokpitu;
+> položka v nej je **rozhovor s Projektantom** a adresa `/projektant` (stará `/napady` presmeruje). Pred ňou je v ponuke
+> **Sprievodca** (DEV-560): opýta sa, či ide o nový projekt alebo úpravu existujúceho, a odovzdá človeka Projektantovi.
+> Director: „Premenujme nápady na "Projektant", pretože nápady nepopisuje čo presne táto funkcia robí a týmpádom nie je
+> intuitívne.“ Text nižšie vznikol pred premenovaním — kde hovorí o Nápadoch, myslí funkciu Projektant.
+>
 > **DEV-343 (10.11.2026):** agent v Nápadoch sa volá **Projektant**, Poradca ostáva len pri projektoch. Director: „my
 > v kokpite máme už agenta Poradca, a keď rozprávame s chlapcami medzi sebou pojem Poradca je chaotická“. Text nižšie
 > vznikol pred premenovaním — kde hovorí o Poradcovi v nápade, myslí Projektanta; po založení projektu rozhovor

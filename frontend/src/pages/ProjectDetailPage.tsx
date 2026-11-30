@@ -351,8 +351,8 @@ export default function ProjectDetailPage() {
             {fromIdea && (
               <p data-testid="from-idea" className="mt-1 text-[12px]">
                 {fromIdea.problem
-                  ? `Z nápadu „${fromIdea.title}“: ${fromIdea.problem}`
-                  : `Zadanie z nápadu „${fromIdea.title}“ je vo verzii 0.1.0.`}
+                  ? `Z rozhovoru s Projektantom „${fromIdea.title}“: ${fromIdea.problem}`
+                  : `Zadanie z rozhovoru s Projektantom „${fromIdea.title}“ je vo verzii 0.1.0.`}
                 {fromIdea.ticket && (
                   <>
                     {" "}Tiket v DEV:{" "}
@@ -366,8 +366,8 @@ export default function ProjectDetailPage() {
                     .
                   </>
                 )}{" "}
-                <a href={`/napady/${fromIdea.ideaId}`} className="underline">
-                  Otvoriť nápad
+                <a href={`/projektant/${fromIdea.ideaId}`} className="underline">
+                  Otvoriť rozhovor s Projektantom
                 </a>
               </p>
             )}

@@ -441,7 +441,7 @@ def run_argv(
     (``idea_id``) and works in the idea's empty folder — no project, no ``.git``, nothing to overlay. Exactly one.
     """
     if (project_slug is None) == (idea_id is None):
-        raise PoradcaUnavailable(f"{_LABEL}: otázka patrí projektu alebo nápadu — práve jednému")
+        raise PoradcaUnavailable(f"{_LABEL}: otázka patrí projektu alebo rozhovoru s Projektantom — práve jednému")
     if project_slug is not None:
         label = project_slug
         container_dir, host_dir = project_dirs(project_slug)
@@ -449,7 +449,7 @@ def run_argv(
         label = IDEA_LABEL
         container_dir, host_dir = idea_dirs(idea_id)
         if overlays or templates:
-            raise PoradcaUnavailable(f"{_LABEL}: nápad nemá projekt, nie je v ňom čo prekryť")
+            raise PoradcaUnavailable(f"{_LABEL}: rozhovor s Projektantom nemá projekt, nie je v ňom čo prekryť")
     _assert_mount_safe(
         host_dir, container_dir, str(session_dir(conversation_id)), str(run_dir(token)), str(empty_file())
     )

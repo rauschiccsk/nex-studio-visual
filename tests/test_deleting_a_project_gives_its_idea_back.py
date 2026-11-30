@@ -146,7 +146,7 @@ def test_the_delete_gives_the_idea_back_and_says_so(router_client, creator, db_s
     response = router_client.delete(f"/api/v1/projects/{project['id']}")
 
     assert response.status_code == 200, response.text
-    assert "Nápad „Orthodox Typikon“ je späť v Nápadoch aj s celým rozhovorom." in response.json()["notes"]
+    assert "Rozhovor „Orthodox Typikon“ je späť v Projektantovi celý, aj so zadaním." in response.json()["notes"]
     db_session.expire_all()
     assert db_session.get(PoradcaConversation, talk.id) is not None, "the idea's talk was deleted with the project"
     assert _messages(db_session, talk.id) == 1

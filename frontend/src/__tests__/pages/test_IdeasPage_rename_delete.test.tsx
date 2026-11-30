@@ -66,16 +66,16 @@ const ENDED = idea("i2", "Sklad", "founded", {
 
 function page() {
   return render(
-    <MemoryRouter initialEntries={["/napady"]}>
+    <MemoryRouter initialEntries={["/projektant"]}>
       <Routes>
-        <Route path="/napady" element={<IdeasPage />} />
-        <Route path="/napady/:ideaId" element={<IdeasPage />} />
+        <Route path="/projektant" element={<IdeasPage />} />
+        <Route path="/projektant/:ideaId" element={<IdeasPage />} />
       </Routes>
     </MemoryRouter>,
   );
 }
 
-const list = () => screen.findByRole("list", { name: "Moje nápady" });
+const list = () => screen.findByRole("list", { name: "Moje rozhovory s Projektantom" });
 const rowOf = async (title: string) => (await screen.findByText(title)).closest("li") as HTMLElement;
 
 beforeEach(() => {
@@ -97,18 +97,18 @@ describe("Nápady: rename and delete in the side panel (DEV-331)", () => {
     await list();
     for (const title of ["Matrika", "Sklad"]) {
       const row = await rowOf(title);
-      expect(within(row).getByRole("button", { name: "Premenovať nápad" })).toBeInTheDocument();
-      expect(within(row).getByRole("button", { name: "Vymazať nápad" })).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Premenovať rozhovor" })).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Vymazať rozhovor" })).toBeInTheDocument();
     }
   });
 
   it("the pencil renames the idea in place — through its conversation — and the list shows the new name", async () => {
     poradcaApi.renamePoradcaConversationApi.mockResolvedValue({});
     const row = await rowOf("Matrika");
-    fireEvent.click(within(row).getByRole("button", { name: "Premenovať nápad" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Premenovať rozhovor" }));
     ideasApi.listIdeasApi.mockResolvedValue([{ ...OPEN, title: "Pravoslávna matrika" }, ENDED]);
 
-    const field = screen.getByRole("textbox", { name: "Názov nápadu" });
+    const field = screen.getByRole("textbox", { name: "Názov rozhovoru" });
     fireEvent.change(field, { target: { value: "Pravoslávna matrika" } });
     fireEvent.submit(field.closest("form") as HTMLFormElement);
 
@@ -119,7 +119,7 @@ describe("Nápady: rename and delete in the side panel (DEV-331)", () => {
   it("an idea that ended nowhere is deleted for good, asked right in its row", async () => {
     ideasApi.throwAwayIdeaApi.mockResolvedValue(undefined);
     const row = await rowOf("Matrika");
-    fireEvent.click(within(row).getByRole("button", { name: "Vymazať nápad" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Vymazať rozhovor" }));
 
     const ask = await screen.findByRole("group", { name: "Potvrdenie vymazania" });
     expect(ask).toHaveTextContent("Vymazať „Matrika“ natrvalo?");
@@ -133,10 +133,10 @@ describe("Nápady: rename and delete in the side panel (DEV-331)", () => {
   it("an idea that ended in a project leaves the list only — the row says its talk stays in the project", async () => {
     ideasApi.throwAwayIdeaApi.mockResolvedValue(undefined);
     const row = await rowOf("Sklad");
-    fireEvent.click(within(row).getByRole("button", { name: "Vymazať nápad" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Vymazať rozhovor" }));
 
     const ask = await screen.findByRole("group", { name: "Potvrdenie vymazania" });
-    expect(ask).toHaveTextContent("Odstrániť „Sklad“ zo zoznamu Nápadov?");
+    expect(ask).toHaveTextContent("Odstrániť „Sklad“ zo zoznamu rozhovorov s Projektantom?");
     expect(ask).toHaveTextContent("Rozhovor ostane v Poradcovi projektu NEX Sklad.");
     fireEvent.click(within(ask).getByRole("button", { name: /^Odstrániť$/ }));
 

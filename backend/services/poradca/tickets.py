@@ -89,7 +89,8 @@ def proposal_of(message: PoradcaMessage) -> TicketProposal:
 
 #: DEV-318 — a new idea has no project: only a problem of the cockpit can be filed from it.
 IDEA_HAS_NO_PROJECT = (
-    "Nápad ešte nemá projekt — tiket na prácu v projekte sa dá založiť až v projekte. Z nápadu ide len tiket na kokpit."
+    "Rozhovor s Projektantom ešte nemá projekt — tiket na prácu v projekte sa dá založiť až v projekte. "
+    "Z Projektanta ide len tiket na kokpit."
 )
 
 
@@ -113,11 +114,13 @@ def context_lines(
     """What Andros Dedo needs to start on a problem of the cockpit — read now, never taken from the browser."""
     if project is None:  # DEV-318 — met in a new idea, before any project exists
         where = (
-            settings.app_public_url.rstrip("/") + f"/napady/{conversation.idea_id}" if settings.app_public_url else ""
+            settings.app_public_url.rstrip("/") + f"/projektant/{conversation.idea_id}"
+            if settings.app_public_url
+            else ""
         )
         return [
-            f"Nápad: „{conversation.title}“ (projekt zatiaľ neexistuje)",
-            f"Nápad v kokpite: {where}" if where else "Nápad v kokpite: v Nápadoch",
+            f"Rozhovor s Projektantom: „{conversation.title}“ (projekt zatiaľ neexistuje)",
+            f"Rozhovor v kokpite: {where}" if where else "Rozhovor v kokpite: v Projektantovi",
         ]
     lines = [f"Projekt: {project.name}"]
     version_id = message.version_id or conversation.version_id

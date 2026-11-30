@@ -26,7 +26,7 @@ export interface Removal {
 const NOUNS = {
   rozhovor: { rename: "Premenovať rozhovor", remove: "Vymazať rozhovor", field: "Názov rozhovoru", agent: "Poradca" },
   // DEV-343: an idea's agent is the Projektant — the Poradca is the project's.
-  nápad: { rename: "Premenovať nápad", remove: "Vymazať nápad", field: "Názov nápadu", agent: "Projektant" },
+  projektant: { rename: "Premenovať rozhovor", remove: "Vymazať rozhovor", field: "Názov rozhovoru", agent: "Projektant" },
 } as const;
 
 interface Props {

@@ -64,9 +64,9 @@ function renderIdea(shown: ReturnType<typeof founded>) {
   ideasApi.listIdeasApi.mockResolvedValue([shown]);
   ideasApi.getIdeaApi.mockResolvedValue(shown);
   return render(
-    <MemoryRouter initialEntries={["/napady/i1"]}>
+    <MemoryRouter initialEntries={["/projektant/i1"]}>
       <Routes>
-        <Route path="/napady/:ideaId" element={<IdeasPage />} />
+        <Route path="/projektant/:ideaId" element={<IdeasPage />} />
       </Routes>
     </MemoryRouter>,
   );

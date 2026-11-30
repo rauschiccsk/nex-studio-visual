@@ -36,7 +36,7 @@ def test_an_idea_without_a_project_is_the_projektants_and_a_projects_talk_the_po
 
 def test_the_projektant_introduces_itself_so_and_knows_the_poradca_is_the_projects():
     text = CHARTER.read_text(encoding="utf-8")
-    assert text.startswith("# Projektant v Nápadoch")
+    assert text.startswith("# Projektant — pravidlá")
     assert "Si **Projektant** kokpitu NEX Studio" in text and "Si **Poradca**" not in text
     assert "rozhovor pokračuje s Poradcom projektu" in text
 

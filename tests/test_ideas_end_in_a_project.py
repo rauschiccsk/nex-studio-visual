@@ -90,7 +90,7 @@ def test_a_project_founded_from_the_brief_gets_it_in_0_1_0_and_its_ticket(world)
     labels = {label["name"] for label in plane.labels if label["id"] in issue["labels"]}
     assert labels == {"Typ: Task", "Zodpovedný: Zoltán", "Druh práce: Požiadavka (CHR)"}
     assert [m["name"] for m in plane.modules] == ["Orthodox Register"]
-    assert "(z Nápadov)" in issue["description_html"]
+    assert "(z Projektanta)" in issue["description_html"]
 
 
 def test_a_brief_without_who_pays_founds_nothing(world):

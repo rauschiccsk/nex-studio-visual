@@ -18,7 +18,7 @@ const APP = fileURLToPath(new URL("../src/App.tsx", import.meta.url));
 export const PARAMS: Record<string, string> = {
   slug: PROJECT.slug,
   versionId: VERSION.id,
-  ideaId: IDEA.id, // DEV-318 — one idea of Nápady
+  ideaId: IDEA.id, // DEV-318 — one conversation with the Projektant
 };
 
 export interface Page {
@@ -35,7 +35,7 @@ const ROUTE = /<Route\b([^>]*?)element=\{\s*<(\w+)/gs;
 export function pages(source: string = readFileSync(APP, "utf-8")): Page[] {
   const found: Page[] = [];
   for (const [, attrs = "", element = ""] of source.matchAll(ROUTE)) {
-    if (element === "Navigate") continue;
+    if (element === "Navigate" || element === "ParamRedirect") continue; // DEV-561: an old address going on
     const path = /\bpath="([^"]*)"/.exec(attrs)?.[1];
     const index = /\bindex\b/.test(attrs);
     if (path === undefined && !index) continue; // the layout route that wraps the signed-in pages

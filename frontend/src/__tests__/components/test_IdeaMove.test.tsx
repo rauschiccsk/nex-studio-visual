@@ -26,7 +26,7 @@ describe("IdeaMove (DEV-542)", () => {
     const moved = vi.fn();
     render(<IdeaMove ideaId="i1" moves={[]} canMove onMoved={moved} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Presunúť nápad…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Presunúť rozhovor…" }));
     const select = await screen.findByRole("combobox", { name: "Na konto" });
     expect(screen.getByRole("button", { name: "Presunúť" })).toBeDisabled();
     await screen.findByRole("option", { name: "zoltan (Zoltán Rausch)" });
@@ -57,12 +57,12 @@ describe("IdeaMove (DEV-542)", () => {
     const moved = vi.fn();
     render(<IdeaMove ideaId="i1" moves={[]} canMove onMoved={moved} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Presunúť nápad…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Presunúť rozhovor…" }));
     await screen.findByRole("option", { name: "zoltan (Zoltán Rausch)" });
     fireEvent.change(screen.getByRole("combobox", { name: "Na konto" }), { target: { value: "u-zoltan" } });
     fireEvent.click(screen.getByRole("button", { name: "Presunúť" }));
 
-    expect(await screen.findByText(/Nápad sa nepodarilo presunúť/)).toBeInTheDocument();
+    expect(await screen.findByText(/Rozhovor sa nepodarilo presunúť/)).toBeInTheDocument();
     expect(moved).not.toHaveBeenCalled();
   });
 });

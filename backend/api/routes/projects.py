@@ -1693,7 +1693,7 @@ def delete_project(
     from backend.services import ci_runner
 
     ci_runner.deprovision(slug)
-    notes += [f"Nápad „{title}“ je späť v Nápadoch aj s celým rozhovorom." for title in returned]
+    notes += [f"Rozhovor „{title}“ je späť v Projektantovi celý, aj so zadaním." for title in returned]
     stayed = (port_registry_service.release_allocation(slug), orchestrator.throw_away_project_images(images))
     left_behind += [sentence for sentence in stayed if sentence]
 

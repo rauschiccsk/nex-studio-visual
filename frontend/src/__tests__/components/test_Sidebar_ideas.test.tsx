@@ -24,8 +24,8 @@ function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;
 }
 
-describe("Sidebar — Nápady (DEV-318)", () => {
-  it("stands right above Projekty and opens Nápady with no project pinned", () => {
+describe("Sidebar — Projektant (DEV-318, DEV-561)", () => {
+  it("stands right above Projekty and opens the Projektant with no project pinned", () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <Sidebar />
@@ -37,10 +37,10 @@ describe("Sidebar — Nápady (DEV-318)", () => {
 
     const tabs = screen.getAllByRole("button").map((b) => b.textContent ?? "");
     const projects = tabs.findIndex((t) => t.includes("Projekty"));
-    expect(tabs[projects - 1]).toContain("Nápady");
-    const ideas = screen.getByRole("button", { name: /Nápady/ });
+    expect(tabs[projects - 1]).toContain("Projektant");
+    const ideas = screen.getByRole("button", { name: /Projektant/ });
     expect(ideas).toBeEnabled();
     fireEvent.click(ideas);
-    expect(screen.getByTestId("where")).toHaveTextContent("/napady");
+    expect(screen.getByTestId("where")).toHaveTextContent("/projektant");
   });
 });

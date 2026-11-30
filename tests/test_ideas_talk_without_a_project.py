@@ -228,7 +228,7 @@ def test_a_cockpit_ticket_can_come_from_an_idea_a_project_ticket_cannot(db_sessi
     found_conversation, project = tickets._conversation_and_project(db_session, nsv_answer, project_needed=False)
     assert (found_conversation.id, project) == (conversation.id, None)
     assert tickets.context_lines(db_session, nsv_answer, conversation, None)[0] == (
-        "Nápad: „Nápad“ (projekt zatiaľ neexistuje)"
+        "Rozhovor s Projektantom: „Nápad“ (projekt zatiaľ neexistuje)"
     )
-    with pytest.raises(handoff.HandoffRefused, match="Nápad ešte nemá projekt"):
+    with pytest.raises(handoff.HandoffRefused, match="Rozhovor s Projektantom ešte nemá projekt"):
         tickets._conversation_and_project(db_session, project_answer, project_needed=True)

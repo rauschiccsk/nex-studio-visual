@@ -26,7 +26,7 @@ function pages(): string[] {
   const app = readFileSync(resolve(SRC, "App.tsx"), "utf8");
   const found = ["/"]; // the index route
   for (const [, path, element] of app.matchAll(/<Route\s+path="([^"]+)"\s+element=\{<(\w+)/g)) {
-    if (!path || element === "Navigate" || path === "*" || path === "/login") continue;
+    if (!path || element === "Navigate" || element === "ParamRedirect" || path === "*" || path === "/login") continue;
     found.push(`/${path.replace(/:[^/]+/g, "x")}`);
   }
   return found;
@@ -76,5 +76,33 @@ describe("DEV-93 — the top bar names every page", () => {
   ])("%s reads as in the sidebar: %s", (path, name) => {
     topbarAt(path);
     expect(screen.getByText(name)).toBeInTheDocument();
+  });
+});
+
+/** The sentence beside the page's name — what the page is for, or ``null`` when the top bar shows none. */
+function purposeAt(path: string): string | null {
+  const { unmount } = topbarAt(path);
+  const purpose = screen.queryByTestId("page-purpose")?.textContent ?? null;
+  unmount();
+  return purpose;
+}
+
+// DEV-562 — Director 30.11.2026: „Chcem, aby z prvého pohľadu bola jasná na čo vlastne môže slúžiť daná funkcia.“
+describe("DEV-562 — the top bar says what every page is for", () => {
+  it.each(pages())("%s says in a sentence what it is for", (path) => {
+    expect(purposeAt(path)).toMatch(/^— \S.{15,}\.$/);
+  });
+
+  it("a page the cockpit does not have says nothing it is not", () => {
+    expect(purposeAt("/no-such-page-in-the-cockpit")).toBeNull();
+  });
+
+  it.each([
+    ["/sprievodca", "— Prevedie ťa krok za krokom od prvého nápadu až po ostrú prevádzku — nový projekt alebo úprava existujúceho."],
+    ["/projektant", "— Navrhne s tebou nový projekt alebo zmenu existujúceho projektu a napíše zadanie."],
+    ["/projektant/x", "— Navrhne s tebou nový projekt alebo zmenu existujúceho projektu a napíše zadanie."],
+    ["/projects/x/plane-tikety", "— Tikety vybraného projektu v Plane — čo treba urobiť a v ktorej verzii."],
+  ])("%s says: %s", (path, sentence) => {
+    expect(purposeAt(path)).toBe(sentence);
   });
 });

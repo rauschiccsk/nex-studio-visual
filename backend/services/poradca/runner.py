@@ -344,7 +344,7 @@ def _idea_charter_text() -> str:
 def idea_scope_line(title: str) -> str:
     """What we are talking about in a new idea (DEV-318) — there is no project, version or installation yet."""
     return (
-        f"Nápad „{title}“ — projekt zatiaľ neexistuje. Projekt z neho založí, alebo zadanie do "
+        f"Rozhovor „{title}“ — projekt zatiaľ neexistuje. Projekt z neho založí, alebo zadanie do "
         "existujúceho projektu pridá, až človek tlačidlom pod zadaním, ktoré napíšeš."
     )
 

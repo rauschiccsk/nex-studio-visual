@@ -30,8 +30,8 @@ from backend.db.models.versions import Version
 from backend.services import action_labels
 
 NEW_APP_STEPS: tuple[tuple[str, str], ...] = (
-    ("napad", "Nápad"),
-    ("aplikacia", "Aplikácia"),
+    ("napad", "Projektant"),
+    ("aplikacia", "Projekt"),
     ("priprava", "Príprava"),
     ("navrh", "Návrh"),
     ("vizual", "Vizuál"),
@@ -41,7 +41,7 @@ NEW_APP_STEPS: tuple[tuple[str, str], ...] = (
     ("prod", "PROD"),
 )
 CHANGE_APP_STEPS: tuple[tuple[str, str], ...] = (
-    ("napad", "Nápad"),
+    ("napad", "Projektant"),
     ("nova_verzia", "Nová verzia"),
     *NEW_APP_STEPS[2:],
 )
@@ -50,10 +50,10 @@ WAITS_MANAZER = "manazer"
 WAITS_AGENT = "agent"
 
 NOT_YOURS = "Cesta patrí inému kontu."
-NO_SUCH_KIND = "Sprievodca pozná cestu „Nová aplikácia“ a „Úprava aplikácie“."
-CHANGE_NEEDS_APP = "Pri úprave aplikácie vyber aplikáciu, ktorú chceš upraviť."
+NO_SUCH_KIND = "Sprievodca pozná cestu „Nový projekt“ a „Úprava existujúceho projektu“."
+CHANGE_NEEDS_APP = "Pri úprave existujúceho projektu vyber projekt, ktorý chceš upraviť."
 VERSION_OF_ANOTHER_APP = "Verzia patrí inej aplikácii než táto cesta."
-IDEA_NOT_YOURS = "Nápad patrí inému kontu."
+IDEA_NOT_YOURS = "Rozhovor s Projektantom patrí inému kontu."
 
 _AWAITING_SENTENCES = {
     "priprava": "Staviteľ čaká na teba — odpovedz mu alebo schváľ Špecifikáciu.",
@@ -134,7 +134,7 @@ def _pinned(facts: Facts, path: str) -> Target:
 def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     """``(step key, sentence, whose turn, screen)`` for the work as the records have it."""
     new = facts.kind == KIND_NEW_APP
-    idea_path = f"/napady/{facts.idea_id}" if facts.idea_id else "/napady"
+    idea_path = f"/projektant/{facts.idea_id}" if facts.idea_id else "/projektant"
     if new and facts.idea_state not in ("founded",):
         if facts.idea_state == "brief_ready":
             return (
@@ -144,7 +144,7 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
                 Target(path=idea_path),
             )
         sentence = (
-            "Opíš Projektantovi v Nápadoch, akú aplikáciu chceš — spolu z toho spravíte zadanie."
+            "Opíš Projektantovi, akú aplikáciu chceš — spolu z toho spravíte zadanie."
             if facts.idea_id is None
             else "Dopíš s Projektantom zadanie aplikácie. Keď bude hotové, ukážem ti, kde ju založiť."
         )
@@ -153,9 +153,9 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
         if facts.idea_state == "brief_ready":
             sentence = "Zadanie je hotové — klikni „Pridať do projektu“."
         elif facts.idea_id is None:
-            sentence = f"Opíš Poradcovi v Nápadoch, čo chceš v aplikácii {facts.project_name} zmeniť."
+            sentence = f"Opíš Projektantovi, čo chceš v aplikácii {facts.project_name} zmeniť."
         else:
-            sentence = "Dopíš s Poradcom zadanie zmeny. Keď bude hotové, ukážem ti, kde ho pridať do projektu."
+            sentence = "Dopíš s Projektantom zadanie zmeny. Keď bude hotové, ukážem ti, kde ho pridať do projektu."
         return "napad", sentence, WAITS_MANAZER, Target(path=idea_path, project_slug=facts.project_slug)
     if facts.version_id is None and new:
         return (
@@ -167,7 +167,7 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     if facts.version_id is None:
         return (
             "nova_verzia",
-            f"Založ novú verziu aplikácie {facts.project_name} — tiket z nápadu do nej zaradím sám.",
+            f"Založ novú verziu aplikácie {facts.project_name} — tiket z rozhovoru s Projektantom do nej zaradím sám.",
             WAITS_MANAZER,
             _pinned(facts, f"/projects/{facts.project_slug}/versions/new"),
         )
@@ -220,9 +220,9 @@ def derive(facts: Facts) -> View:
     if facts.idea_title:
         title = facts.idea_title
     elif facts.kind == KIND_NEW_APP:
-        title = "Nová aplikácia"
+        title = "Nový projekt"
     else:
-        title = f"Úprava aplikácie {facts.project_name or ''}".strip()
+        title = f"Úprava projektu {facts.project_name or ''}".strip()
     return View(
         title=title,
         steps=steps,

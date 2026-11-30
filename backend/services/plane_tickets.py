@@ -30,7 +30,7 @@ SOURCES = {
     "zasobnik": "zo Zásobníka",  # before DEV-455 — the tickets founded then still say it
     "plane_tikety": "zo záložky Plane tikety",
     "kokpit": "z kokpitu",
-    "ideas": "z Nápadov",  # DEV-318 — the ticket of a project founded from an idea
+    "ideas": "z Projektanta",  # DEV-318 — the ticket of a project founded from an idea
     "uat": "zo skúšky na UAT",  # DEV-492 — a test that did not pass
     "dead_code": "z kontroly nepoužívaného kódu",  # DEV-492 — the cleanup of old dead code
 }
@@ -122,7 +122,7 @@ def file_ticket(
     text = (
         f"Robí: {doer}\n\n{description.strip()}\n\n"
         f"Založil: {person(user)} cez NEX Studio Visual ({SOURCES.get(source, source)}), "
-        + (f"projekt {project.name}." if project is not None else "Nápady (projekt zatiaľ neexistuje).")
+        + (f"projekt {project.name}." if project is not None else "Projektant (projekt zatiaľ neexistuje).")
     )
     return gateway.create_ticket(title=title, description=text, module=module, labels=labels)
 

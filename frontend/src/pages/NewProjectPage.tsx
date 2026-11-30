@@ -161,7 +161,7 @@ export default function NewProjectPage() {
         if (cancelled) return;
         const brief = idea.conversation.messages?.find((m) => m.id === answerId)?.idea_project;
         if (!brief) {
-          setIdeaNote("V tejto odpovedi nápadu nie je zadanie nového projektu — formulár vyplň sám.");
+          setIdeaNote("V tejto odpovedi Projektanta nie je zadanie nového projektu — formulár vyplň sám.");
           return;
         }
         setFromIdea({ title: idea.title, brief });
@@ -184,7 +184,7 @@ export default function NewProjectPage() {
         }
       })
       .catch((e: unknown) => {
-        if (!cancelled) setIdeaNote(humanizeApiError(e, "Nápad sa nepodarilo načítať").message + " Formulár vyplň sám.");
+        if (!cancelled) setIdeaNote(humanizeApiError(e, "Rozhovor s Projektantom sa nepodarilo načítať").message + " Formulár vyplň sám.");
       });
     return () => {
       cancelled = true;
@@ -388,7 +388,7 @@ export default function NewProjectPage() {
           className="flex-shrink-0 border-b border-[var(--color-border-default)] bg-[var(--color-accent-primary)]/10 px-6 py-2 text-xs text-[var(--color-text-secondary)]"
         >
           {fromIdea
-            ? `Formulár je vyplnený zo zadania nápadu „${fromIdea.title}“ — skontroluj ho a potvrď. Zadanie pôjde do verzie 0.1.0 a projekt dostane tiket v DEV.`
+            ? `Formulár je vyplnený zo zadania z rozhovoru s Projektantom „${fromIdea.title}“ — skontroluj ho a potvrď. Zadanie pôjde do verzie 0.1.0 a projekt dostane tiket v DEV.`
             : ideaNote}
         </div>
       )}
@@ -857,7 +857,7 @@ async function ideaOutcome(ideaId: string, answerId: string, projectId: string, 
       title,
       ticket: null,
       ticketUrl: null,
-      problem: humanizeApiError(e, "Zadanie z nápadu sa do projektu nezapísalo").message,
+      problem: humanizeApiError(e, "Zadanie z Projektanta sa do projektu nezapísalo").message,
     };
   }
 }

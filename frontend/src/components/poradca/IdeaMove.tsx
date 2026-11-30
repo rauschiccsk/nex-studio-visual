@@ -53,7 +53,7 @@ export default function IdeaMove({ ideaId, moves, canMove, onMoved }: Props) {
       setTarget("");
       onMoved();
     } catch (exc) {
-      setError(humanizeApiError(exc, "Nápad sa nepodarilo presunúť"));
+      setError(humanizeApiError(exc, "Rozhovor sa nepodarilo presunúť"));
     } finally {
       setBusy(false);
     }
@@ -72,7 +72,7 @@ export default function IdeaMove({ ideaId, moves, canMove, onMoved }: Props) {
           onClick={() => setOpen(true)}
           className="self-start rounded-md border border-[var(--color-border-default)] px-2 py-1 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
         >
-          Presunúť nápad…
+          Presunúť rozhovor…
         </button>
       )}
       {canMove && open && (

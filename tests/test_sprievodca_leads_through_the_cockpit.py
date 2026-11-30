@@ -54,8 +54,8 @@ def _at(facts: Facts) -> tuple:
 @pytest.mark.parametrize(
     ("facts", "expected"),
     [
-        (NEW, ("napad", ["napad"], 0, "manazer", "/napady")),
-        (replace(NEW, idea_state="brief_ready"), ("aplikacia", ["aplikacia"], 1, "manazer", "/napady")),
+        (NEW, ("napad", ["napad"], 0, "manazer", "/projektant")),
+        (replace(NEW, idea_state="brief_ready"), ("aplikacia", ["aplikacia"], 1, "manazer", "/projektant")),
         (
             replace(FOUNDED, version_status="planned"),
             ("priprava", ["priprava"], 2, "manazer", f"/projects/orthodox-register/versions/{VERSION_ID}"),
@@ -124,11 +124,11 @@ def test_a_journey_in_prod_is_finished():
 def test_a_change_goes_through_a_new_version():
     change = Facts(kind="change_app", project_slug="nex-manager", project_name="NEX Manager")
     assert _at(change)[:2] == ("napad", ["napad"])
-    assert derive(change).sentence == "Opíš Poradcovi v Nápadoch, čo chceš v aplikácii NEX Manager zmeniť."
+    assert derive(change).sentence == "Opíš Projektantovi, čo chceš v aplikácii NEX Manager zmeniť."
     assert _at(replace(change, idea_state="brief_ready"))[0] == "napad"
     added = replace(change, idea_state="added")
     assert _at(added) == ("nova_verzia", ["nova_verzia"], 1, "manazer", "/projects/nex-manager/versions/new")
-    assert [step.label for step in derive(added).steps][:3] == ["Nápad", "Nová verzia", "Príprava"]
+    assert [step.label for step in derive(added).steps][:3] == ["Projektant", "Nová verzia", "Príprava"]
 
 
 # ── the journey on the records ───────────────────────────────────────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ def test_a_new_application_from_the_idea_to_prod(world):  # noqa: F811
     db, me = world["db"], world["me"]
     api = _api(db, me)
     journey = api.post("/api/v1/journeys", json={"kind": "new_app"}).json()
-    assert (journey["current"], journey["target"]["path"]) == ("napad", "/napady")
+    assert (journey["current"], journey["target"]["path"]) == ("napad", "/projektant")
 
     idea, (answer,) = _idea_with(world, PAID_BRIEF)
     linked = api.post(f"/api/v1/journeys/{journey['id']}/idea", json={"idea_id": idea["id"]}).json()

@@ -511,7 +511,7 @@ async def test_an_idea_question_runs_in_its_own_folder_with_the_idea_rules_and_t
     first = seen["calls"][0]
     assert (first["project_slug"], first["idea_id"], first["overlays"]) == (None, idea.id, [])
     assert first["call"].charter_text == "charta návrhov"
-    assert first["call"].prompt.startswith("[Kontext z kokpitu]\nNápad „Matrika“ — projekt zatiaľ neexistuje.")
+    assert first["call"].prompt.startswith("[Kontext z kokpitu]\nRozhovor „Matrika“ — projekt zatiaľ neexistuje.")
     assert seen["prepared_for"] == idea.id
     assert seen["tools_for"] == {"user_id": world["user"].id}
 

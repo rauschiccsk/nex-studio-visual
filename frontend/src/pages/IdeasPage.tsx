@@ -5,7 +5,7 @@
 // needs no pinned project. On the left my ideas (the admin account sees all) with where each stands; on the right the
 // talk with Poradca — the same answers, attachments and live progress as in a project's Poradca — and, under the latest
 // brief, the two ways it ends: a new project, or the brief added to an existing one. The address carries the idea
-// (`/napady/<id>`); bare `/napady` starts a new one. Director 06.11.2026 on the name: „Súhlasím, nazveme to Nápady“.
+// (`/projektant/<id>`); bare `/napady` starts a new one. Director 06.11.2026 on the name: „Súhlasím, nazveme to Nápady“.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -56,7 +56,7 @@ function ideaRemoval(idea: Idea): Removal | undefined {
     ? `projektu ${idea.outcome_project_name}`
     : "projektu";
   return {
-    question: `Odstrániť „${idea.title}“ zo zoznamu Nápadov?`,
+    question: `Odstrániť „${idea.title}“ zo zoznamu rozhovorov s Projektantom?`,
     note: idea.talk_in_project
       ? `Rozhovor ostane v Poradcovi ${where}.`
       : `Tiket ostane v evidencii ${where} v Plane.`,
@@ -95,7 +95,7 @@ export default function IdeasPage() {
     try {
       setIdeas(await listIdeasApi());
     } catch (e: unknown) {
-      setLoadError(humanizeApiError(e, "Nápady sa nepodarilo načítať"));
+      setLoadError(humanizeApiError(e, "Rozhovory s Projektantom sa nepodarilo načítať"));
     }
   }, []);
 
@@ -115,7 +115,7 @@ export default function IdeasPage() {
     } catch (e: unknown) {
       if (shownIdea.current !== ideaId) return;
       setCurrent(null);
-      setLoadError(humanizeApiError(e, "Nápad sa nepodarilo načítať"));
+      setLoadError(humanizeApiError(e, "Rozhovor s Projektantom sa nepodarilo načítať"));
     }
   }, [ideaId]);
 
@@ -188,7 +188,7 @@ export default function IdeasPage() {
       if (idea.id === ideaId) void refreshCurrent();
       return true;
     } catch (e: unknown) {
-      setLoadError(humanizeApiError(e, "Nápad sa nepodarilo premenovať"));
+      setLoadError(humanizeApiError(e, "Rozhovor sa nepodarilo premenovať"));
       return false;
     }
   }
@@ -196,11 +196,11 @@ export default function IdeasPage() {
   async function remove(idea: Idea): Promise<boolean> {
     try {
       await throwAwayIdeaApi(idea.id);
-      if (idea.id === ideaId) navigate("/napady");
+      if (idea.id === ideaId) navigate("/projektant");
       await refreshList();
       return true;
     } catch (e: unknown) {
-      setLoadError(humanizeApiError(e, "Nápad sa nepodarilo vymazať"));
+      setLoadError(humanizeApiError(e, "Rozhovor sa nepodarilo vymazať"));
       return false;
     }
   }
@@ -219,7 +219,7 @@ export default function IdeasPage() {
       >
         {(
           [
-            ["list", "Nápady"],
+            ["list", "Rozhovory"],
             ["talk", "Rozhovor"],
           ] as const
         ).map(([id, label]) => (
@@ -247,29 +247,29 @@ export default function IdeasPage() {
       >
         <div className="flex items-center justify-between px-3 py-3">
           <h1 className="text-sm font-semibold text-[var(--color-text-primary)]">
-            Nápady
+            Projektant
           </h1>
           <button
             type="button"
-            onClick={() => open("/napady")}
+            onClick={() => open("/projektant")}
             className="flex items-center gap-1 rounded-lg bg-primary-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-primary-500"
           >
-            <Lightbulb className="h-3.5 w-3.5" /> Nový nápad
+            <Lightbulb className="h-3.5 w-3.5" /> Nový rozhovor
           </button>
         </div>
         <ul
-          aria-label="Moje nápady"
+          aria-label="Moje rozhovory s Projektantom"
           className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3"
         >
           {ideas.length === 0 && (
             <li className="px-2 text-xs text-[var(--color-text-muted)]">
-              Zatiaľ žiadny nápad.
+              Zatiaľ žiadny rozhovor s Projektantom.
             </li>
           )}
           {ideas.map((i) => (
             <PoradcaConversationItem
               key={i.id}
-              noun="nápad"
+              noun="projektant"
               conversation={{
                 title: i.title,
                 running: i.running,
@@ -281,7 +281,7 @@ export default function IdeasPage() {
               authorName={null}
               subtitle={`${ideaStateLabel(i)} · ${formatDate(i.updated_at)}${i.cost != null ? ` · ${formatCost(i.cost)}` : ""}`}
               removal={ideaRemoval(i)}
-              onSelect={() => open(`/napady/${i.id}`)}
+              onSelect={() => open(`/projektant/${i.id}`)}
               onRename={(title) => rename(i, title)}
               onDelete={() => remove(i)}
             />
@@ -323,14 +323,14 @@ export default function IdeasPage() {
           >
             <span>
               {current.state === "founded"
-                ? `Z nápadu vznikol projekt ${current.outcome_project_name}; zadanie je vo verzii 0.1.0.`
+                ? `Z rozhovoru vznikol projekt ${current.outcome_project_name}; zadanie je vo verzii 0.1.0.`
                 : `Zadanie je tiketom projektu ${current.outcome_project_name}; verziu mu určí Manažér v Plane tiketoch.`}
               {current.plane_identifier
                 ? ` Tiket v DEV: ${current.plane_identifier}.`
                 : ""}{" "}
               {current.talk_in_project
                 ? "Rozhovor pokračuje v Poradcovi projektu."
-                : "Projekt vedie iný manažér — rozhovor ostáva tu v Nápadoch."}
+                : "Projekt vedie iný manažér — rozhovor ostáva tu v Projektantovi."}
             </span>
             {current.talk_in_project && (
               <>
@@ -356,13 +356,13 @@ export default function IdeasPage() {
               <button
                 type="button"
                 onClick={() =>
-                  navigate("/napady", {
+                  navigate("/projektant", {
                     state: { followUp: followUpStart(current) },
                   })
                 }
                 className="underline"
               >
-                Nový nápad nadväzujúci na tento projekt
+                Nový rozhovor nadväzujúci na tento projekt
               </button>
             )}
           </div>
@@ -383,7 +383,7 @@ export default function IdeasPage() {
           ref={thread.ref}
           onScroll={thread.onScroll}
           role="log"
-          aria-label="Rozhovor s Projektantom o nápade"
+          aria-label="Rozhovor s Projektantom"
           className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3"
         >
           <ErrorNote error={loadError} />
@@ -395,7 +395,7 @@ export default function IdeasPage() {
           {!ideaId && (
             <div className="max-w-xl space-y-1 text-xs text-[var(--color-text-muted)]">
               <p>
-                Vlož svoj nápad na novú aplikáciu — kratší text napíš rovno sem,
+                Vlož svoj nápad na nový projekt — kratší text napíš rovno sem,
                 dlhší návrh (Markdown z Obsidianu, text alebo PDF) prilož
                 sponkou vedľa poľa, aj s náčrtmi obrazoviek. Projektant si ho
                 prečíta celý, pozrie, čo už máme, opýta sa ťa po jednej otázke a
@@ -453,8 +453,8 @@ export default function IdeasPage() {
           disabledReason={
             concluded
               ? current?.talk_in_project
-                ? "Nápad skončil v projekte — rozhovor pokračuje v Poradcovi projektu."
-                : "Nápad skončil — zadanie je tiketom projektu, ktorý vedie iný manažér."
+                ? "Rozhovor skončil v projekte — pokračuje v Poradcovi projektu."
+                : "Rozhovor skončil — zadanie je tiketom projektu, ktorý vedie iný manažér."
               : notReady
                 ? `Projektant teraz nevie bežať: ${notReady}`
                 : running
@@ -463,7 +463,7 @@ export default function IdeasPage() {
           }
           limits={status}
           incoming={ideaId ? null : incoming}
-          placeholder={ideaId ? "Odpovedz Projektantovi…" : "Opíš svoj nápad…"}
+          placeholder={ideaId ? "Odpovedz Projektantovi…" : "Opíš, čo chceš postaviť alebo zmeniť…"}
           // DEV-408: Projektant asks so that „Súhlasím“ is a full answer — one click, once he has said something.
           quickReply={ideaId && lastMessage?.author === "poradca" ? AGREE : undefined}
           onAsk={async (question, files) => {
@@ -479,7 +479,7 @@ export default function IdeasPage() {
                 : await createIdeaApi(question, uploads);
               // DEV-538: an idea started on a journey of Sprievodca belongs to it — its outcome moves the journey on.
               void ideaStartedOnJourney(created.id);
-              navigate(`/napady/${created.id}`);
+              navigate(`/projektant/${created.id}`);
             }
             void refreshList();
           }}

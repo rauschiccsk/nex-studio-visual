@@ -24,11 +24,11 @@ RULES = Path(__file__).resolve().parents[1] / "templates" / "poradca-ideas-chart
 
 def test_the_projektants_rules_say_an_idea_ends_once():
     rules = " ".join(RULES.read_text(encoding="utf-8").split())
-    assert "Nápad končí len raz" in rules
+    assert "Rozhovor končí len raz" in rules
     assert "len pod posledným zadaním" in rules
-    assert "samostatný nový nápad" in rules
+    assert "samostatný nový rozhovor" in rules
     assert "docs/specs/versions/v0.1.0/customer-requirements.md" in rules
-    assert "Nesľubuj" in rules and "v tomto nápade nedokáže" in rules
+    assert "Nesľubuj" in rules and "v tomto rozhovore nedokáže" in rules
 
 
 def test_an_idea_founded_cannot_also_be_added_to_another_project(world):  # noqa: F811
@@ -66,7 +66,7 @@ def test_the_rules_name_the_follow_up_button_as_the_screen_shows_it():
     screen = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "pages" / "IdeasPage.tsx").read_text(
         encoding="utf-8"
     )
-    label = "Nový nápad nadväzujúci na tento projekt"
+    label = "Nový rozhovor nadväzujúci na tento projekt"
     assert label in screen
     rules = " ".join(RULES.read_text(encoding="utf-8").split())
     assert f"„{label}“" in rules

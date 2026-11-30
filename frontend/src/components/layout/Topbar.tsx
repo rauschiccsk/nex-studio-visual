@@ -3,6 +3,7 @@ import { Header, ThemeToggle } from "nex-shared";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuthStore } from "@/store/authStore";
 import { personName } from "@/utils/person";
+import { purposeFor } from "@/lib/pagePurpose";
 
 // Audit Theme 6: the breadcrumb names EVERY page (was only 4 → most read the generic "NEX Studio"). DEV-93: the
 // router's own pages are checked against this list (test_Topbar_names_every_page), so a new page cannot fall out.
@@ -11,7 +12,8 @@ const breadcrumbMap: Record<string, string> = {
   "/getting-started": "Ako začať",
   "/projects": "Projekty",
   "/projects/new": "Nový projekt",
-  "/napady": "Nápady", // DEV-318
+  "/sprievodca": "Sprievodca", // DEV-560
+  "/projektant": "Projektant", // DEV-318, DEV-561 (was Nápady)
   "/notes": "Poznámky",
   "/riadiace-centrum": "Riadiace centrum",
   "/poradca": "Poradca",
@@ -31,7 +33,7 @@ const breadcrumbMap: Record<string, string> = {
 function breadcrumbFor(pathname: string): string {
   if (breadcrumbMap[pathname]) return breadcrumbMap[pathname];
   // Dynamic project-scoped paths (/projects/<slug>[/versions/<id>|/plane-tikety|/metrics]).
-  if (pathname.startsWith("/napady/")) return "Nápad"; // DEV-318 — one idea of Nápady
+  if (pathname.startsWith("/projektant/")) return "Projektant"; // DEV-561 — one conversation with the Projektant
   if (pathname.startsWith("/projects/")) return "Projekt";
   return "NEX Studio Visual";
 }
@@ -52,6 +54,8 @@ export default function Topbar() {
   const user = useAuthStore((s) => s.user);
   const label = breadcrumbFor(location.pathname);
   const labelTooltip = breadcrumbTooltips[location.pathname];
+  // DEV-562: what the page is for, in a sentence, beside its name — seen at a glance on every page.
+  const purpose = purposeFor(location.pathname);
 
   // Audit Theme 6 (honesty): the old hardcoded green "Pripojené" dot was static markup — it never reflected
   // real connection state, so it lied when the backend/WS was down (the kernel-forbidden fake-green). Removed;
@@ -64,6 +68,16 @@ export default function Topbar() {
           <span className="text-[var(--color-text-secondary)]" title={labelTooltip}>
             {label}
           </span>
+          {/* Takes only the room the name leaves — on a phone the sentence is cut first, never the name. */}
+          {purpose && (
+            <span
+              className="min-w-0 flex-1 truncate text-[var(--color-text-muted)]"
+              data-testid="page-purpose"
+              title={purpose}
+            >
+              — {purpose}
+            </span>
+          )}
         </div>
       }
       right={

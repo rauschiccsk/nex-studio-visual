@@ -85,8 +85,8 @@ function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/napady" element={<IdeasPage />} />
-        <Route path="/napady/:ideaId" element={<IdeasPage />} />
+        <Route path="/projektant" element={<IdeasPage />} />
+        <Route path="/projektant/:ideaId" element={<IdeasPage />} />
         <Route path="*" element={<Where />} />
       </Routes>
     </MemoryRouter>,
@@ -116,7 +116,7 @@ function openIdea(lastStatus = "done") {
   ideasApi.listIdeasApi.mockResolvedValue([idea("talking")]);
   ideasApi.getIdeaApi.mockResolvedValue(idea("talking"));
   poradcaApi.getPoradcaConversationApi.mockResolvedValue({ id: "c1", messages: [question(lastStatus)] });
-  renderAt("/napady/i1");
+  renderAt("/projektant/i1");
 }
 
 describe("Nápady — Súhlasím jedným klikom (DEV-408)", () => {
@@ -143,9 +143,9 @@ describe("Nápady — Súhlasím jedným klikom (DEV-408)", () => {
 
   it("is not offered before Projektant said anything — a new idea starts with the idea itself", async () => {
     ideasApi.listIdeasApi.mockResolvedValue([]);
-    renderAt("/napady");
+    renderAt("/projektant");
 
-    await screen.findByPlaceholderText(/Opíš svoj nápad/);
+    await screen.findByPlaceholderText(/Opíš, čo chceš postaviť alebo zmeniť/);
 
     expect(screen.queryByRole("button", { name: "Súhlasím" })).toBeNull();
   });

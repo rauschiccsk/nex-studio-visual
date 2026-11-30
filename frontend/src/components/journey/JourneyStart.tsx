@@ -13,7 +13,7 @@ import { startJourneyApi, type JourneyKind } from "@/services/api/journeys";
 import { useJourneyStore } from "@/store/journeyStore";
 import type { ProjectRead } from "@/types";
 
-const WAY_NEW = "Nápad › Aplikácia › Príprava › Návrh › Vizuál › Programovanie › Verifikácia › UAT › PROD";
+const WAY_NEW = "Projektant › Projekt › Príprava › Návrh › Vizuál › Programovanie › Verifikácia › UAT › PROD";
 
 export default function JourneyStart({ projects }: { projects: ProjectRead[] }) {
   const navigate = useNavigate();
@@ -27,7 +27,7 @@ export default function JourneyStart({ projects }: { projects: ProjectRead[] }) 
     setError(null);
     try {
       follow(await startJourneyApi(kind, kind === "change_app" ? projectId : undefined));
-      navigate("/napady");
+      navigate("/projektant");
     } catch (exc) {
       setError(humanizeApiError(exc, "Cestu sa nepodarilo začať"));
     } finally {
@@ -39,11 +39,11 @@ export default function JourneyStart({ projects }: { projects: ProjectRead[] }) 
     <section aria-label="Začať so Sprievodcom" className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
         <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
-          <Plus className="h-4 w-4 text-primary-600" aria-hidden="true" /> Nová aplikácia
+          <Plus className="h-4 w-4 text-primary-600" aria-hidden="true" /> Nový projekt
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          S Projektantom v Nápadoch navrhneš aplikáciu, kokpit ju založí a Sprievodca ťa prevedie stavbou, skúškou v UAT
-          až po nasadenie do PROD.
+          S Projektantom navrhneš projekt, kokpit ho založí a Sprievodca ťa prevedie stavbou, skúškou v UAT až po
+          nasadenie do PROD.
         </p>
         <p className="text-xs text-[var(--color-text-muted)]">{WAY_NEW}</p>
         <button
@@ -53,25 +53,25 @@ export default function JourneyStart({ projects }: { projects: ProjectRead[] }) 
           className="inline-flex items-center gap-1.5 self-start rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
         >
           {busy === "new_app" && <Loader2 className="h-4 w-4 animate-spin" />}
-          Začať novú aplikáciu
+          Začať nový projekt
         </button>
       </div>
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
         <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
-          <PencilLine className="h-4 w-4 text-primary-600" aria-hidden="true" /> Úprava aplikácie
+          <PencilLine className="h-4 w-4 text-primary-600" aria-hidden="true" /> Úprava existujúceho projektu
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Návrh zmeny s Poradcom v Nápadoch, nová verzia s tiketom z nápadu, stavba, skúška v UAT a PROD — krok za
-          krokom.
+          S Projektantom navrhneš zmenu, z rozhovoru vznikne tiket do novej verzie, potom stavba, skúška v UAT a PROD —
+          krok za krokom.
         </p>
         <label className="flex flex-col gap-1 text-xs text-[var(--color-text-secondary)]">
-          Aplikácia
+          Projekt
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             className="max-w-sm rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
           >
-            <option value="">Vyber aplikáciu…</option>
+            <option value="">Vyber projekt…</option>
             {projects.map((project) => (
               <option key={project.id} value={project.id}>
                 {project.name}

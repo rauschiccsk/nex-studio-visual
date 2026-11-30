@@ -37,7 +37,7 @@ import { ideaStartedOnJourney, useJourneyStore, versionFoundedOnJourney } from "
 import type { Journey } from "@/services/api/journeys";
 import type { ProjectRead } from "@/types";
 
-const LABELS = ["Nápad", "Nová verzia", "Príprava", "Návrh", "Vizuál", "Programovanie", "Verifikácia", "UAT", "PROD"];
+const LABELS = ["Projektant", "Nová verzia", "Príprava", "Návrh", "Vizuál", "Programovanie", "Verifikácia", "UAT", "PROD"];
 const KEYS = ["napad", "nova_verzia", "priprava", "navrh", "vizual", "programovanie", "verifikacia", "uat", "prod"];
 
 function journey(at: string, over: Partial<Journey> = {}): Journey {
@@ -155,13 +155,13 @@ describe("the bar of Sprievodca", () => {
 describe("the two journeys on the Prehľad", () => {
   const projects = [{ id: "p1", name: "NEX Manager" }] as ProjectRead[];
 
-  it("a new application starts in Nápady and the window follows it", async () => {
+  it("a new project starts with the Projektant and the window follows it", async () => {
     api.startJourneyApi.mockResolvedValue(journey("napad", { kind: "new_app" }));
     render(<JourneyStart projects={projects} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Začať novú aplikáciu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Začať nový projekt" }));
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/napady"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/projektant"));
     expect(api.startJourneyApi).toHaveBeenCalledWith("new_app", undefined);
     expect(useJourneyStore.getState().activeId).toBe("j1");
   });
@@ -171,7 +171,7 @@ describe("the two journeys on the Prehľad", () => {
     render(<JourneyStart projects={projects} />);
     expect(screen.getByRole("button", { name: "Začať úpravu" })).toBeDisabled();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Aplikácia" }), { target: { value: "p1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Projekt" }), { target: { value: "p1" } });
     fireEvent.click(screen.getByRole("button", { name: "Začať úpravu" }));
 
     await waitFor(() => expect(api.startJourneyApi).toHaveBeenCalledWith("change_app", "p1"));
@@ -191,7 +191,7 @@ describe("the idea and the version go to the journey", () => {
   });
 
   it("a version founded on „Nová verzia“ of the same application belongs to the change — and what did not go is said", async () => {
-    api.linkJourneyVersionApi.mockResolvedValue(journey("priprava", { warnings: ["Tiket z nápadu sa do verzie nedostal."] }));
+    api.linkJourneyVersionApi.mockResolvedValue(journey("priprava", { warnings: ["Tiket z rozhovoru s Projektantom sa do verzie nedostal."] }));
     useJourneyStore.setState({ activeId: "j1", current: journey("nova_verzia") });
 
     await versionFoundedOnJourney("v2", "nex-inbox");
@@ -199,7 +199,7 @@ describe("the idea and the version go to the journey", () => {
     await versionFoundedOnJourney("v2", "nex-manager");
 
     expect(api.linkJourneyVersionApi).toHaveBeenCalledWith("j1", "v2");
-    expect(useJourneyStore.getState().warnings).toEqual(["Tiket z nápadu sa do verzie nedostal."]);
+    expect(useJourneyStore.getState().warnings).toEqual(["Tiket z rozhovoru s Projektantom sa do verzie nedostal."]);
   });
 });
 
@@ -207,7 +207,7 @@ describe("the strip shows journeys that are no version yet", () => {
   it("an idea on its way is in the strip; a click follows it and opens its screen", async () => {
     getStanding.mockResolvedValue({ projects: [] });
     api.listJourneysApi.mockResolvedValue([
-      journey("napad", { id: "j7", kind: "new_app", title: "Pravoslávny kalendár", target: { path: "/napady/i7" } as Journey["target"] }),
+      journey("napad", { id: "j7", kind: "new_app", title: "Pravoslávny kalendár", target: { path: "/projektant/i7" } as Journey["target"] }),
     ]);
     render(
       <MemoryRouter>
@@ -216,10 +216,10 @@ describe("the strip shows journeys that are no version yet", () => {
     );
 
     const chip = await screen.findByRole("button", { name: /Pravoslávny kalendár/ });
-    expect(chip).toHaveTextContent("Nápad · rozpracovaný");
+    expect(chip).toHaveTextContent("Projektant · rozpracovaný");
     fireEvent.click(chip);
 
     expect(useJourneyStore.getState().activeId).toBe("j7");
-    expect(navigate).toHaveBeenCalledWith("/napady/i7");
+    expect(navigate).toHaveBeenCalledWith("/projektant/i7");
   });
 });

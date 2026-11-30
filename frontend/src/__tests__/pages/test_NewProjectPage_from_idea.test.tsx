@@ -80,7 +80,7 @@ describe("Nový projekt from an idea (DEV-318)", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/vyplnený zo zadania nápadu „Matrika“/)).toBeInTheDocument();
+    expect(await screen.findByText(/vyplnený zo zadania z rozhovoru s Projektantom „Matrika“/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByDisplayValue("Orthodox Register")).toBeInTheDocument());
     expect(screen.getByDisplayValue("orthodox-register")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Pravoslávna matrika")).toBeInTheDocument();

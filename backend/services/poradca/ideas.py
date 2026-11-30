@@ -37,7 +37,7 @@ STATE_ADDED = OUTCOME_ADDED
 #: The version a project founded from an idea gets its brief in — the one the cockpit founds with every new project.
 FIRST_VERSION = "0.1.0"
 
-NO_BRIEF = "V nápade ešte nie je zadanie — Projektant ho napíše, keď je všetko jasné."
+NO_BRIEF = "V rozhovore ešte nie je zadanie — Projektant ho napíše, keď je všetko jasné."
 REWRITTEN = "Toto zadanie Projektant neskôr prepísal — použi to posledné, pod jeho poslednou odpoveďou."
 NOT_A_NEW_PROJECT = "Posledné zadanie dopĺňa existujúci projekt — tlačidlo pod ním ho pridá do jeho Zásobníka."
 NOT_AN_ADDITION = "Posledné zadanie je na nový projekt — tlačidlo pod ním otvorí formulár Nový projekt."
@@ -46,14 +46,14 @@ NO_WORK_KIND = (
     "a on zadanie doplní."
 )
 NOT_NEW = (
-    f"Projekt už nemá nezačatú verziu {FIRST_VERSION} — zadanie z nápadu patrí len do projektu, ktorý si z neho práve "
-    "založil."
+    f"Projekt už nemá nezačatú verziu {FIRST_VERSION} — zadanie z rozhovoru s Projektantom patrí len do projektu, "
+    "ktorý si z neho práve založil."
 )
 
-NOT_FOUNDED = "Z nápadu nevznikol projekt — tiket projektu v DEV sa zakladá len pre projekt založený z nápadu."
+NOT_FOUNDED = "Z rozhovoru nevznikol projekt — tiket projektu v DEV sa zakladá len pre projekt založený z Projektanta."
 NO_RESPONSIBLE = (
     "Konto {username} nemá zodpovedného v Plane. Manažér ho nastaví v Nastaveniach, karta Používatelia, časť "
-    "„Zodpovedný v Plane“; potom pri nápade stlač „Založiť tiket projektu v DEV“."
+    "„Zodpovedný v Plane“; potom v rozhovore stlač „Založiť tiket projektu v DEV“."
 )
 NO_RESPONSIBLE_ADDITION = (
     "Konto {username} nemá zodpovedného v Plane. Manažér ho nastaví v Nastaveniach, karta Používatelia, časť "
@@ -173,7 +173,7 @@ def _brief_message(db: Session, conversation: PoradcaConversation, message_id: U
 
 
 def _ended_elsewhere(idea: Idea) -> OutcomeRefused:
-    return OutcomeRefused("Nápad už skončil — pozri, kam, v zozname Nápadov.")
+    return OutcomeRefused("Rozhovor už skončil — pozri, kam, v zozname Projektanta.")
 
 
 def _conclude(
@@ -263,8 +263,8 @@ def file_project_ticket(
         source="ideas",
         title=f"{project.name} ({project.slug}): zadanie prvej verzie {FIRST_VERSION}",
         description=(
-            f"{brief.brief}\n\nZadanie vzniklo v Nápadoch kokpitu („{conversation.title}“) a je zapísané vo verzii "
-            f"{FIRST_VERSION} projektu."
+            f"{brief.brief}\n\nZadanie vzniklo v Projektantovi kokpitu („{conversation.title}“) a je zapísané "
+            f"vo verzii {FIRST_VERSION} projektu."
         ),
         labels=(
             f"{plane_responsible.TICKET_TYPE_GROUP}: Task",
@@ -341,7 +341,7 @@ def add(
         user=user,
         source="ideas",
         title=addition.title,
-        description=f"{addition.brief}\n\nZadanie vzniklo v Nápadoch kokpitu („{conversation.title}“).",
+        description=f"{addition.brief}\n\nZadanie vzniklo v Projektantovi kokpitu („{conversation.title}“).",
         labels=(
             f"{plane_responsible.TICKET_TYPE_GROUP}: Task",
             f"{plane_responsible.RESPONSIBLE_GROUP}: {responsible}",
@@ -409,9 +409,9 @@ async def throw_away(db: Session, idea: Idea, conversation: PoradcaConversation)
 
 # ── DEV-542 — the admin account moves an idea to another account ──────────────────────────────────────────────────────
 
-MOVE_ONLY_ADMIN = "Nápad presúva len účet admin."
-MOVE_SAME = "Nápad už patrí tomuto kontu."
-MOVE_NO_ACCOUNT = "Konto, na ktoré sa má nápad presunúť, neexistuje alebo je vypnuté."
+MOVE_ONLY_ADMIN = "Rozhovor s Projektantom presúva len účet admin."
+MOVE_SAME = "Rozhovor už patrí tomuto kontu."
+MOVE_NO_ACCOUNT = "Konto, na ktoré sa má rozhovor presunúť, neexistuje alebo je vypnuté."
 
 
 class MoveRefused(Exception):

@@ -56,7 +56,7 @@ export default function IdeaOutcomeActions({
           {!project.work_kind && (
             <p role="status" className="text-[12px] text-[var(--color-state-warning-fg)]">
               Zadanie ešte nehovorí, kto prvú verziu platí — zákazník, alebo je to dar ICC. Povedz to Poradcovi a on
-              ho doplní; dovtedy sa projekt z nápadu založiť nedá.
+              ho doplní; dovtedy sa projekt z rozhovoru založiť nedá.
             </p>
           )}
           <button

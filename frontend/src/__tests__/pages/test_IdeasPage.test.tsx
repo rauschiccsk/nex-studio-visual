@@ -93,8 +93,8 @@ function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/napady" element={<IdeasPage />} />
-        <Route path="/napady/:ideaId" element={<IdeasPage />} />
+        <Route path="/projektant" element={<IdeasPage />} />
+        <Route path="/projektant/:ideaId" element={<IdeasPage />} />
         <Route path="*" element={<Where />} />
       </Routes>
     </MemoryRouter>,
@@ -129,17 +129,17 @@ describe("Nápady (DEV-318)", () => {
       id: "i3",
       conversation: { messages: [] },
     });
-    renderAt("/napady");
+    renderAt("/projektant");
 
     // The list stands at once, empty („Zatiaľ žiadny nápad.“), and fills when the ideas arrive — wait for them
     // (CI 10.11.2026 found it still empty on a slower runner).
-    const list = await screen.findByRole("list", { name: "Moje nápady" });
+    const list = await screen.findByRole("list", { name: "Moje rozhovory s Projektantom" });
     expect(await within(list).findByText(/Zadanie hotové/)).toBeInTheDocument();
     expect(
       within(list).getByText(/Založený ako NEX Sklad/),
     ).toBeInTheDocument();
 
-    fireEvent.change(await screen.findByPlaceholderText(/Opíš svoj nápad/), {
+    fireEvent.change(await screen.findByPlaceholderText(/Opíš, čo chceš postaviť alebo zmeniť/), {
       target: { value: "Matrika pre farnosť" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Opýtať sa/ }));
@@ -161,7 +161,7 @@ describe("Nápady (DEV-318)", () => {
         brief("m-new", "Orthodox Register"),
       ],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     const outcome = await screen.findByTestId("idea-outcome");
     expect(screen.getAllByTestId("idea-outcome")).toHaveLength(1);
@@ -187,17 +187,17 @@ describe("Nápady (DEV-318)", () => {
       id: "c1",
       messages: [brief("m-new", "Orthodox Register")],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     expect(
       await screen.findByText(
-        /Z nápadu vznikol projekt Orthodox Register; zadanie je vo verzii 0.1.0. Tiket v DEV: DEV-400./,
+        /Z rozhovoru vznikol projekt Orthodox Register; zadanie je vo verzii 0.1.0. Tiket v DEV: DEV-400./,
       ),
     ).toBeInTheDocument();
     await screen.findByText("Zadanie."); // the brief answer is on screen — and offers nothing any more
     expect(screen.queryByTestId("idea-outcome")).toBeNull();
-    expect(screen.getByText(/Nápad skončil v projekte/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Zahodiť nápad/ })).toBeNull();
+    expect(screen.getByText(/Rozhovor skončil v projekte/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Zahodiť rozhovor/ })).toBeNull();
   });
 });
 
@@ -237,13 +237,13 @@ describe("Nápady name their agent the Projektant (DEV-343)", () => {
         },
       ],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     await screen.findByText("Aký je rozsah prvej verzie?");
     expect(screen.getAllByText("Projektant").length).toBeGreaterThan(0);
     expect(screen.getByText(/Projektant pracuje/)).toBeInTheDocument();
     expect(
-      screen.getByRole("log", { name: "Rozhovor s Projektantom o nápade" }),
+      screen.getByRole("log", { name: "Rozhovor s Projektantom" }),
     ).toBeInTheDocument();
     expect(notTheProjects(said())).toBeNull();
   });
@@ -260,11 +260,11 @@ describe("Nápady name their agent the Projektant (DEV-343)", () => {
       id: "c1",
       messages: [brief("m-new", "Orthodox Register")],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     await screen.findByText("Zadanie.");
     expect(
-      screen.getByText(/rozhovor pokračuje v Poradcovi projektu/),
+      screen.getByText(/Rozhovor skončil v projekte — pokračuje v Poradcovi projektu\./),
     ).toBeInTheDocument();
     expect(notTheProjects(said())).toBeNull();
   });
@@ -273,7 +273,7 @@ describe("Nápady name their agent the Projektant (DEV-343)", () => {
 describe("a new idea starts with the Projektant (DEV-343)", () => {
   it("the empty Nápady say who will talk it over", async () => {
     ideasApi.listIdeasApi.mockResolvedValue([]);
-    renderAt("/napady");
+    renderAt("/projektant");
 
     expect(
       await screen.findByText(/prilož\s+sponkou vedľa poľa.*Projektant si ho\s+prečíta celý, pozrie, čo už máme/s),
@@ -298,20 +298,20 @@ describe("an idea that needs another project goes on in the cockpit (DEV-350)", 
       id: "c1",
       messages: [brief("m-new", "NEX Legal Watch")],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Nový nápad nadväzujúci na tento projekt",
+        name: "Nový rozhovor nadväzujúci na tento projekt",
       }),
     );
 
     const box = (await screen.findByPlaceholderText(
-      /Opíš svoj nápad/,
+      /Opíš, čo chceš postaviť alebo zmeniť/,
     )) as HTMLTextAreaElement;
     await waitFor(() =>
       expect(box.value).toBe(
-        "Nadväzuje na projekt NEX Legal Watch (nex-legal-watch), ktorý vznikol z nápadu „NEX Legal Watch“. Jeho zadanie " +
+        "Nadväzuje na projekt NEX Legal Watch (nex-legal-watch), ktorý vznikol z rozhovoru „NEX Legal Watch“. Jeho zadanie " +
           "je v dokumentácii projektu: docs/specs/versions/v0.1.0/customer-requirements.md.\n\nČo potrebujem:",
       ),
     );
@@ -331,11 +331,11 @@ describe("an idea that needs another project goes on in the cockpit (DEV-350)", 
       id: "c1",
       messages: [],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     expect(
       await screen.findByText(
-        /Projekt vedie iný manažér — rozhovor ostáva tu v Nápadoch\./,
+        /Projekt vedie iný manažér — rozhovor ostáva tu v Projektantovi\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -346,7 +346,7 @@ describe("an idea that needs another project goes on in the cockpit (DEV-350)", 
     ).toBeNull();
     expect(
       screen.queryByRole("button", {
-        name: "Nový nápad nadväzujúci na tento projekt",
+        name: "Nový rozhovor nadväzujúci na tento projekt",
       }),
     ).toBeNull();
   });
@@ -371,15 +371,15 @@ describe("a follow-up idea is named by what the person wants (DEV-350)", () => {
       id: "c1",
       messages: [brief("m-new", "NEX Legal Watch")],
     });
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Nový nápad nadväzujúci na tento projekt",
+        name: "Nový rozhovor nadväzujúci na tento projekt",
       }),
     );
     const box = (await screen.findByPlaceholderText(
-      /Opíš svoj nápad/,
+      /Opíš, čo chceš postaviť alebo zmeniť/,
     )) as HTMLTextAreaElement;
     await waitFor(() => expect(box.value).toContain("Čo potrebujem:"));
     fireEvent.change(box, {
@@ -422,16 +422,16 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
         messages: [brief("m-new", "NEX Legal Watch")],
       })
       .mockImplementation(() => new Promise(() => {}));
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     const follow = await screen.findByRole("button", {
-      name: "Nový nápad nadväzujúci na tento projekt",
+      name: "Nový rozhovor nadväzujúci na tento projekt",
     });
     // After the Projektant's finished answer the page asks about the founded idea again — that answer is still out.
     await waitFor(() => expect(ideasApi.getIdeaApi).toHaveBeenCalledTimes(2));
     fireEvent.click(follow);
     const box = (await screen.findByPlaceholderText(
-      /Opíš svoj nápad/,
+      /Opíš, čo chceš postaviť alebo zmeniť/,
     )) as HTMLTextAreaElement;
     await waitFor(() => expect(box.value).toContain("Čo potrebujem:"));
 
@@ -440,7 +440,7 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    expect(screen.queryByText(/Nápad skončil v projekte/)).toBeNull();
+    expect(screen.queryByText(/Rozhovor skončil v projekte/)).toBeNull();
     fireEvent.change(box, {
       target: { value: `${box.value} Čítanie pre inú aplikáciu` },
     });
@@ -468,9 +468,9 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
     poradcaApi.getPoradcaConversationApi.mockImplementation((id: string) =>
       Promise.resolve({ id, messages: [] }),
     );
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
-    const list = await screen.findByRole("list", { name: "Moje nápady" });
+    const list = await screen.findByRole("list", { name: "Moje rozhovory s Projektantom" });
     fireEvent.click(await within(list).findByText("Sklad"));
     expect(
       await screen.findByRole("heading", { name: "Sklad" }),
@@ -511,12 +511,12 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
       .mockImplementation((id: string) =>
         id === "c2" ? Promise.resolve({ id, messages: [] }) : new Promise(() => {}),
       );
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
     fireEvent.click(
       await screen.findByRole("button", { name: /Pridať do projektu/ }),
     );
-    const list = screen.getByRole("list", { name: "Moje nápady" });
+    const list = screen.getByRole("list", { name: "Moje rozhovory s Projektantom" });
     fireEvent.click(within(list).getByText("Sklad"));
     expect(
       await screen.findByRole("heading", { name: "Sklad" }),
@@ -544,9 +544,9 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
     poradcaApi.getPoradcaConversationApi.mockImplementation((id: string) =>
       Promise.resolve({ id, messages: [] }),
     );
-    renderAt("/napady/i1");
+    renderAt("/projektant/i1");
 
-    const list = await screen.findByRole("list", { name: "Moje nápady" });
+    const list = await screen.findByRole("list", { name: "Moje rozhovory s Projektantom" });
     fireEvent.click(await within(list).findByText("Sklad"));
     expect(
       await screen.findByRole("heading", { name: "Sklad" }),
@@ -558,6 +558,6 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
     });
 
     expect(screen.getByRole("heading", { name: "Sklad" })).toBeInTheDocument();
-    expect(screen.queryByText(/Nápad sa nepodarilo načítať/)).toBeNull();
+    expect(screen.queryByText(/Rozhovor s Projektantom sa nepodarilo načítať/)).toBeNull();
   });
 });

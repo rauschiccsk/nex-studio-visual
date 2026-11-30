@@ -322,7 +322,7 @@ def _idea_for(db: Session, user: User, idea_id: uuid.UUID):
     try:
         return ideas.get_for(db, user, idea_id)
     except ideas.IdeaGone as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Nápad sa nenašiel.") from exc
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Rozhovor s Projektantom sa nenašiel.") from exc
 
 
 @router.get("/ideas", response_model=list[IdeaRead])
@@ -414,7 +414,7 @@ def idea_founded(
         db.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            detail="Verzia 0.1.0 projektu už má iné zadanie — zadanie z nápadu ho neprepíše.",
+            detail="Verzia 0.1.0 projektu už má iné zadanie — zadanie z Projektanta ho neprepíše.",
         ) from exc
     wanted = ideas.founding_references(db, idea)
     if wanted and project.source_path:
@@ -740,7 +740,9 @@ def _answer_for(db: Session, user: User, message_id: uuid.UUID) -> PoradcaMessag
 
 
 #: DEV-513 — the answers of an idea get their documents at the founding of the project, not by this button.
-REFERENCES_NOT_IN_A_PROJECT = "Podklady sa sťahujú do projektu — nápad ich dostane pri „Založiť projekt“."
+REFERENCES_NOT_IN_A_PROJECT = (
+    "Podklady sa sťahujú do projektu — rozhovor s Projektantom ich dostane pri „Založiť projekt“."
+)
 NO_REFERENCES = "Odpoveď neponúka podklady na stiahnutie."
 
 

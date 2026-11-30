@@ -45,7 +45,7 @@ export function followUpStart(
   idea: Pick<Idea, "title" | "outcome_project_name" | "outcome_project_slug">,
 ): string {
   return (
-    `${FOLLOW_UP_HEAD}${idea.outcome_project_name} (${idea.outcome_project_slug}), ktorý vznikol z nápadu ` +
+    `${FOLLOW_UP_HEAD}${idea.outcome_project_name} (${idea.outcome_project_slug}), ktorý vznikol z rozhovoru ` +
     `„${idea.title}“. Jeho zadanie je v dokumentácii projektu: docs/specs/versions/v0.1.0/customer-requirements.md.` +
     `\n\n${FOLLOW_UP_ASK}`
   );

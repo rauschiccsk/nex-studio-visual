@@ -62,7 +62,7 @@ export default function PlaneResponsiblePanel() {
         Zodpovedný v Plane
       </h3>
       <p className="text-xs text-[var(--color-text-muted)]">
-        Kto za tikety konta zodpovedá v evidencii DEV — pri tikete z nápadu, z Poradcu a z poznámky. Konto bez
+        Kto za tikety konta zodpovedá v evidencii DEV — pri tikete z Projektanta, z Poradcu a z poznámky. Konto bez
         nastavenia kokpit páruje podľa jeho mena.
       </p>
       {error && (

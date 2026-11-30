@@ -198,7 +198,7 @@ def test_an_idea_gets_its_documents_at_the_founding_not_by_the_button(world, web
 
     assert (refused.status_code, refused.json()["detail"]) == (
         409,
-        "Podklady sa sťahujú do projektu — nápad ich dostane pri „Založiť projekt“.",
+        "Podklady sa sťahujú do projektu — rozhovor s Projektantom ich dostane pri „Založiť projekt“.",
     )
     assert asked == []
 

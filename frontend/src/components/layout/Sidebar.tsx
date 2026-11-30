@@ -49,7 +49,9 @@ const IconBilling = () => <NavIcon glyph="🧾" />;
 const IconRiadiace = () => <NavIcon glyph="🎛️" />;
 const IconPoradca = () => <NavIcon glyph="💬" />;
 // DEV-318: Nápady — a new idea talked over with Poradca before any project exists.
-const IconIdeas = () => <NavIcon glyph="💡" />;
+const IconDesigner = () => <NavIcon glyph="📐" />;
+// DEV-560: Sprievodca — the way from a new project or a change to the ostrá prevádzka.
+const IconJourney = () => <NavIcon glyph="🗺️" />;
 const IconSpec = () => <NavIcon glyph="📄" />;
 // DEV-84: the CI runs of the selected project's repository.
 const IconRepozitar = () => <NavIcon glyph="🔀" />;
@@ -216,7 +218,7 @@ export default function Sidebar() {
       <NavItem icon={<IconGuide />} label="Ako začať" active={isActive("/getting-started")} onClick={() => navigate("/getting-started")} />
       {/* DEV-89: the person's own quick notes — not tied to the selected project, so among the general entries. */}
       <NavItem icon={<IconNotes />} label="Poznámky" active={isActive("/notes")} onClick={() => navigate("/notes")} />
-      {/* DEV-378: every installation across projects, always open — above Nápady, which stays right above Projekty
+      {/* DEV-378: every installation across projects, always open — above Sprievodca and Projektant, right above Projekty
           (DEV-318), whose selected project sits right under it (Director 15.05.2026). */}
       <NavItem
         icon={<IconInstallations />}
@@ -224,10 +226,13 @@ export default function Sidebar() {
         active={isActive("/instalacie")}
         onClick={() => navigate("/instalacie")}
       />
-      {/* DEV-318: Nápady — a new idea with Poradca before any project exists, so above Projekty (Director 06.11.2026:
-          „Podľa mojej logiky "Návrhy" má byť nie pod ale nad "Projekty".“ — the name became Nápady: „Súhlasím, nazveme to
-          Nápady“). Always open: no project needed. */}
-      <NavItem icon={<IconIdeas />} label="Nápady" active={isActive("/napady")} onClick={() => navigate("/napady")} />
+      {/* DEV-560: Sprievodca — asks whether it is a new project or a change of an existing one, then hands over to the
+          Projektant. Director 30.11.2026: „Pred Projektantom by sme mohli pridať "Sprievodca".“ */}
+      <NavItem icon={<IconJourney />} label="Sprievodca" active={isActive("/sprievodca")} onClick={() => navigate("/sprievodca")} />
+      {/* DEV-318: a new project designed before it exists, so above Projekty (Director 06.11.2026: „Podľa mojej logiky
+          "Návrhy" má byť nie pod ale nad "Projekty".“). DEV-561: named Projektant after its agent — Director 30.11.2026:
+          „nápady nepopisuje čo presne táto funkcia robí“. Always open: no project needed. */}
+      <NavItem icon={<IconDesigner />} label="Projektant" active={isActive("/projektant")} onClick={() => navigate("/projektant")} />
       <NavItem icon={<IconFolder />} label="Projekty" active={isActive("/projects")} onClick={() => navigate("/projects")} />
 
       {/* Selected project indicator — placed directly under Projects

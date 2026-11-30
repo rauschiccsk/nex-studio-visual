@@ -137,7 +137,7 @@ def link_version(
         except (version_tickets.TicketRefused, ValueError, PlaneError) as exc:
             logger.info("journey %s: the idea's ticket not put into v%s: %s", journey.id, version.version_number, exc)
             warnings.append(
-                f"Tiket z nápadu ({idea.plane_identifier}) sa do verzie nedostal: {exc} "
+                f"Tiket z rozhovoru s Projektantom ({idea.plane_identifier}) sa do verzie nedostal: {exc} "
                 "Zaraď ho na záložke Plane tikety."
             )
     result = _read(db, journey, warnings)
