@@ -59,6 +59,7 @@ import AskPoradcaBar from "@/components/controlCenter/AskPoradcaBar";
 import PhaseBar from "@/components/controlCenter/PhaseBar";
 import LivePreviewBar from "@/components/controlCenter/LivePreviewBar";
 import { useVizualPreview } from "@/hooks/useVizualPreview";
+import { vizualPreviewReady } from "@/lib/vizualPreviewReady";
 import BuildStatus from "@/components/controlCenter/BuildStatus";
 import { useBuildStatus } from "@/components/controlCenter/useBuildStatus";
 import HonestStatusStrip from "@/components/controlCenter/HonestStatusStrip";
@@ -315,6 +316,7 @@ export default function ControlCenterPage() {
           activity={activity}
           working={!!working}
           topics={agreementTopics}
+          previewReady={vizualPreviewReady(board?.state?.current_stage, vizualPreview.preview)}
         />
       </div>
 
@@ -389,6 +391,7 @@ export default function ControlCenterPage() {
             !!vizualPreview.preview?.needed &&
             (vizualPreview.preview.state === "stopped" || vizualPreview.preview.state === "missing")
           }
+          previewFailing={!!vizualPreview.preview?.needed && vizualPreview.preview.state === "failing"}
           previewStarting={!!vizualPreview.preview?.needed && vizualPreview.preview.state === "starting"}
         />
         {/* DEV-367: the whole Návrh / Vizuál is wrong — the version goes back to Príprava, after a second question. */}
