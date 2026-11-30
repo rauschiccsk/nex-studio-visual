@@ -154,7 +154,10 @@ async def return_to_previous(
     limit = settings.deploy_return_timeout
     deadline = asyncio.get_running_loop().time() + limit
     cmd = ["docker", "compose", "-f", str(compose_path), "up", "-d", "--force-recreate", "--no-build"]
-    started, failure = await orchestrator._deploy_compose_step(cmd, env, deadline, limit)
+    # DEV-564 — a service the new version gave its own name holds the container name the previous one needs.
+    started, failure = await orchestrator.remove_predecessors(compose_path, env, deadline, limit)
+    if started:
+        started, failure = await orchestrator._deploy_compose_step(cmd, env, deadline, limit)
     if not started:
         return True, f"Predpis predošlej verzie{named} je späť, ale nespustila sa: {failure} — inštalácia nebeží."
     serves, why = await orchestrator._verify_uat_serves(

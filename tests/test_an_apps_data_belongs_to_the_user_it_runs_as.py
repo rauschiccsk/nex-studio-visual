@@ -304,13 +304,19 @@ async def test_a_deploy_gives_the_data_to_the_app_after_the_folders_and_before_t
         steps.append(f"owners:{deploy_host}")
         return [], None
 
+    async def _predecessors(path, *_a, **_k):
+        steps.append("predecessors")
+        return True, ""
+
     _stub_the_rest(monkeypatch, compose, _step, _stop)
     monkeypatch.setattr(D, "prepare", lambda *_a, **_k: steps.append("folders") or ([], None))
     monkeypatch.setattr(D, "align_owners", _owners)
+    # DEV-564: the containers of a renamed service go right before the start, after everything that may still refuse.
+    monkeypatch.setattr(orchestrator, "remove_predecessors", _predecessors)
 
     await orchestrator._run_prod_deploy("nex-knowledge", "icc", "knowledge", "nex-knowledge", deploy_host=None)
 
-    assert steps == ["build", "folders", "owners:None", "up"]
+    assert steps == ["build", "folders", "owners:None", "predecessors", "up"]
 
 
 async def test_data_that_cannot_be_given_to_the_app_stops_the_deploy_before_the_start(monkeypatch, tmp_path):

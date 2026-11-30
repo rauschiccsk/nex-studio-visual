@@ -7437,6 +7437,67 @@ async def _deploy_compose_step(cmd: list[str], env: dict[str, str], deadline: fl
     return True, ""
 
 
+async def _docker_output(cmd: list[str], env: dict[str, str], deadline: float, limit: int) -> tuple[Optional[str], str]:
+    """What one ``docker`` command of a deploy prints, within the deploy's time budget → ``(output, why not)``."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env
+        )
+    except OSError as exc:
+        return None, str(exc)
+    try:
+        remaining = max(1.0, deadline - asyncio.get_running_loop().time())
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=remaining)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return None, f"prekročený časový limit ({limit}s)"
+    if proc.returncode != 0:
+        tail = (stderr or b"").decode("utf-8", "replace").strip()[-300:]
+        return None, (f"exit {proc.returncode}: {tail}" if tail else f"exit {proc.returncode}")
+    return (stdout or b"").decode("utf-8", "replace"), ""
+
+
+async def remove_predecessors(compose: Path, env: dict[str, str], deadline: float, limit: int) -> tuple[bool, str]:
+    """DEV-564 — before ``up``: the containers of the installation that ran a service under the name it had before
+    (:func:`uat_provisioner.predecessors`) are removed — ``up`` would stop on the container name they hold, or leave
+    them running beside their successor. Only containers of this compose project are asked about. → ``(done, why not)``.
+    """
+    try:
+        written = yaml.safe_load(compose.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        # Without a compose to read there is nothing to compare — ``up`` itself says why it cannot start.
+        return True, ""
+    project = written.get("name") if isinstance(written, dict) else None
+    if not isinstance(project, str) or not project:
+        return True, ""
+    listed, why = await _docker_output(
+        [
+            "docker",
+            "ps",
+            "-a",
+            "--filter",
+            f"label=com.docker.compose.project={project}",
+            "--format",
+            '{{.Names}}\t{{.Label "com.docker.compose.service"}}',
+        ],
+        env,
+        deadline,
+        limit,
+    )
+    if listed is None:
+        return False, f"kontajnery inštalácie sa nedali vypísať ({why})"
+    rows = (line.partition("\t") for line in listed.splitlines())
+    gone = uat_provisioner.predecessors(written, [(name, service) for name, tab, service in rows if tab])
+    if not gone:
+        return True, ""
+    # DEV-172: a removed container takes its unnamed volumes along; the named ones (the app's data) stay.
+    removed, why = await _docker_output(["docker", "rm", "-f", "-v", *gone], env, deadline, limit)
+    if removed is None:
+        return False, f"kontajner {', '.join(gone)} pod starým menom služby sa nedal odstrániť ({why})"
+    logger.info("DEV-564: removed %s — the same service under its former name", ", ".join(gone))
+    return True, ""
+
+
 async def _run_uat_deploy(
     project_slug: str,
     uat_slug: str,
@@ -7579,7 +7640,9 @@ async def _run_uat_deploy(
     # From here the new version is on the machine: whatever fails later, the containers it replaced are gone and a
     # migration may have run — the compose on the target must stay the new one (DEV-68). Every report from here on
     # carries where the backup lies: a failure after this point is exactly when someone needs it.
-    started, failure = await _deploy_compose_step(base + ["up", "-d", "--force-recreate"], env, deadline, limit)
+    started, failure = await remove_predecessors(compose, env, deadline, limit)
+    if started:
+        started, failure = await _deploy_compose_step(base + ["up", "-d", "--force-recreate"], env, deadline, limit)
     if not started:
         return InstanceDeployResult(
             False, failure + backup_note, new_version_started=True, revision_before=revision_before

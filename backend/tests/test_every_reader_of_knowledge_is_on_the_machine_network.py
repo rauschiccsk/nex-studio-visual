@@ -73,6 +73,21 @@ def _render(project: Path, existing: str | None = None) -> dict:
     )
 
 
+#: DEV-564 — the readers on the machine's network carry their container's name as their key in the written compose.
+WRITTEN = {"worker": "uat-icc-helpdesk-worker", "mailer": "uat-icc-helpdesk-mailer"}
+
+
+def _as_written_before(compose: dict) -> dict:
+    """The compose as a cockpit before DEV-506 wrote it — the readers under their keys, off the machine's network."""
+    services = {}
+    for name, svc in compose["services"].items():
+        former = next((old for old, new in WRITTEN.items() if new == name), None)
+        if former:
+            svc = {k: v for k, v in svc.items() if k != "networks"}
+        services[former or name] = svc
+    return {**compose, "services": services}
+
+
 def _networks(service: dict) -> list[str]:
     nets = service.get("networks") or []
     return sorted(nets if isinstance(nets, list) else nets.keys())
@@ -156,10 +171,7 @@ def test_with_its_own_routing_a_reader_joins_its_backend_s_networks_and_no_other
 def test_a_redeploy_puts_the_reader_on_the_network_its_backend_has(project) -> None:
     """24.11.2026: a redeploy takes the networks of the installation as they are — the worker that was left off must
     get them all the same."""
-    before = P.render_uat_compose(_render(project))
-    left_off = yaml.safe_load(before)
-    for name in ("worker", "mailer"):
-        left_off["services"][name].pop("networks", None)
+    left_off = _as_written_before(yaml.safe_load(P.render_uat_compose(_render(project))))
 
     services = _render(project, yaml.safe_dump(left_off))["services"]
 
@@ -205,17 +217,19 @@ def test_a_redeploy_of_an_installation_written_before_puts_its_reader_on_the_net
     a redeploy bumps the running installation's compose and does not render the services anew. The deploy itself, the
     way the deploy screen runs it, on an installation as cockpit 4.172.1 wrote it."""
     compose_path = _deploy(tmp_path).compose_path
-    before = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
-    for name in ("worker", "mailer"):
-        before["services"][name].pop("networks", None)
-    compose_path.write_text(P.render_uat_compose(before), encoding="utf-8")
+    written = compose_path.read_text(encoding="utf-8")
+    before = _as_written_before(yaml.safe_load(written))
+    # The cockpit's header stays (the file is the cockpit's); the body is the one the earlier cockpit wrote.
+    header = "".join(line for line in written.splitlines(keepends=True) if line.startswith("#"))
+    compose_path.write_text(header + yaml.safe_dump(before, sort_keys=False), encoding="utf-8")
 
     result = _deploy(tmp_path)
 
     services = yaml.safe_load(result.compose_path.read_text(encoding="utf-8"))["services"]
-    assert _networks(services["worker"]) == ["default", NET] and _networks(services["mailer"]) == ["default", NET]
+    worker, mailer = services[WRITTEN["worker"]], services[WRITTEN["mailer"]]
+    assert _networks(worker) == ["default", NET] and _networks(mailer) == ["default", NET]
     assert NET not in _networks(services["db"]) and NET not in _networks(services["migrate"])
-    assert "backend" in (services["worker"].get("links") or [])
+    assert "backend" in (worker.get("links") or [])
     assert P.READERS_JOINED.format(services="mailer, worker", networks=f"default, {NET}") in result.warnings
 
 
@@ -268,7 +282,7 @@ def test_the_worker_reaches_its_own_backend_by_a_link(project) -> None:
     """On the machine's network „backend“ answers from every installation there; the link scopes it to its own. The
     database is not on that network, so its name cannot be taken there (as for the backend itself)."""
     rendered = yaml.safe_load(P.render_uat_compose(_render(project)))
-    worker = rendered["services"]["worker"]
+    worker = rendered["services"][WRITTEN["worker"]]
 
     assert "backend" in (worker.get("links") or [])
 

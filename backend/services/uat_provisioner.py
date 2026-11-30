@@ -3574,6 +3574,122 @@ def links_within_installation(compose: dict[str, Any], network: str) -> tuple[di
     return compose, sorted(linked, key=order.index)
 
 
+#: DEV-564 — what a deploy says when it gave a service its own name on the shared network (ICCINT-104: never silent).
+OWN_NAMES_GIVEN = (
+    "Kokpit dal na spoločnej sieti stroja vlastné meno týmto službám: {services} — meno, ktoré nesú aj služby iných "
+    "inštalácií, tam už nenesú; vo vlastnej sieti inštalácie ich ostatné služby nájdu pod starým menom ako doteraz."
+)
+
+
+def _renamed_references(svc: dict[str, Any], renames: dict[str, str]) -> dict[str, Any]:
+    """A service whose references to other services (``depends_on``, ``links``, ``network_mode``, ``volumes_from``)
+    follow *renames* — a link keeps the name its caller uses."""
+    svc = copy.deepcopy(svc)
+    deps = svc.get("depends_on")
+    if isinstance(deps, dict):
+        svc["depends_on"] = {renames.get(str(name), name): cond for name, cond in deps.items()}
+    elif isinstance(deps, list):
+        svc["depends_on"] = [renames.get(str(name), name) for name in deps]
+    if isinstance(svc.get("links"), list):
+        links = []
+        for entry in svc["links"]:
+            target, _sep, alias = str(entry).partition(":")
+            links.append(f"{renames[target]}:{alias or target}" if target in renames else entry)
+        svc["links"] = links
+    mode = svc.get("network_mode")
+    if isinstance(mode, str) and mode.startswith("service:") and mode[len("service:") :] in renames:
+        svc["network_mode"] = "service:" + renames[mode[len("service:") :]]
+    if isinstance(svc.get("volumes_from"), list):
+        froms = []
+        for entry in svc["volumes_from"]:
+            source, sep, mode_ = str(entry).partition(":")
+            froms.append(f"{renames[source]}{sep}{mode_}" if source in renames else entry)
+        svc["volumes_from"] = froms
+    return svc
+
+
+def _networks_keeping_the_name(svc: dict[str, Any], shared: set[str], former: str) -> dict[str, Any]:
+    """The networks of a renamed service in mapping form: on the installation's own networks it answers to *former*
+    as well, on the shared ones only to its new name."""
+    nets = svc.get("networks")
+    confs = dict(nets) if isinstance(nets, dict) else {str(n): None for n in nets or []}
+    out: dict[str, Any] = {}
+    for name, conf in confs.items():
+        conf = dict(conf) if isinstance(conf, dict) else {}
+        aliases = [str(a) for a in conf.get("aliases") or [] if str(a) != former]
+        if name not in shared:
+            aliases.append(former)
+        if aliases:
+            conf["aliases"] = aliases
+        else:
+            conf.pop("aliases", None)
+        out[name] = conf
+    return out
+
+
+def own_names_on_the_shared_network(
+    compose: dict[str, Any], network: Optional[str] = None
+) -> tuple[dict[str, Any], list[str]]:
+    """DEV-564 — a service on the machine's shared network that Traefik does not route carries there a name of its
+    installation only.
+
+    30.11.2026 on MAGER (MSG-334): the worker of NEX HelpDesk ICC reads NEX Knowledge, so DEV-506 put it on
+    ``nex-ts-net``; compose gives a service its name on every network it is on and it cannot be taken off one, so the
+    network had a „worker“ of HelpDesk beside the „worker“ of NEX Knowledge and of Orthodox Hermenia, whose backends
+    are there too — the name was ambiguous for them, and the hlásič raised it daily. A routed service (frontend,
+    backend) keeps its name: Traefik needs it there and the links of DEV-306 lead every caller to its own one.
+
+    The key of such a service becomes its container's name (``<installation>-<service>``, which only it carries); on
+    the installation's own networks it answers to its former name too, so nothing that calls it there changes; what
+    other services say of it (``depends_on``, ``links`` …) follows. A service with a ``network_mode`` has no networks of
+    its own and stays. Returns ``(the compose, the former names of the services renamed)``; a second call changes
+    nothing. The container it ran as before goes at the deploy (:func:`predecessors`)."""
+    compose = copy.deepcopy(compose)
+    services = compose.get("services")
+    if not isinstance(services, dict):
+        return compose, []
+    shared = _shared_networks(compose, network)
+    routed = set(_routing_of(compose))
+    project = compose.get("name")
+    renames: dict[str, str] = {}
+    for name, svc in services.items():
+        if name in routed or not isinstance(svc, dict) or svc.get("network_mode") or not _networks_of(svc) & shared:
+            continue
+        own = str(svc.get("container_name") or (f"{project}-{name}" if isinstance(project, str) and project else ""))
+        if own and own != name and own not in services:
+            renames[name] = own
+    if not renames:
+        return compose, []
+    renamed: dict[str, Any] = {}
+    for name, svc in services.items():
+        svc = _renamed_references(svc, renames) if isinstance(svc, dict) else svc
+        if name in renames:
+            svc["container_name"] = renames[name]
+            svc["networks"] = _networks_keeping_the_name(svc, shared, name)
+            renamed[renames[name]] = svc
+        else:
+            renamed[name] = svc
+    compose["services"] = renamed
+    return compose, list(renames)
+
+
+def predecessors(compose: dict[str, Any], running: list[tuple[str, str]]) -> list[str]:
+    """DEV-564 — the containers of an installation that belong to none of its services any more but stand in the way
+    of one: a service the cockpit gave its own name (:func:`own_names_on_the_shared_network`) runs under its former
+    key until the deploy — holding the container name the service keeps, or answering to the former name the service
+    keeps as an alias — and a return to the previous version meets the same the other way round. ``running`` are
+    ``(container, its compose service)`` of the installation; the names of the containers to remove before ``up``.
+    A service a new version simply dropped is no such one and stays as it always did."""
+    services = {name: svc for name, svc in (compose.get("services") or {}).items() if isinstance(svc, dict)}
+    taken = {str(svc["container_name"]) for svc in services.values() if svc.get("container_name")}
+    former = {alias for svc in services.values() for alias in _aliases_of(svc, _networks_of(svc))}
+    return sorted(
+        container
+        for container, service in running
+        if service not in services and (container in taken or service in former)
+    )
+
+
 def _image_tag(version: Optional[str]) -> str:
     """Označenie obrazu odvodené od nasadenej verzie (ICCINT-103).
 
@@ -4021,8 +4137,10 @@ def render_uat_compose(compose: dict[str, Any], routing: Optional[Routing] = Non
     machine the installation runs on (DEV-275), this one when not given.
     """
     routing = routing or routing_for()
-    # DEV-306: whatever path wrote the compose — a first install, a redeploy, an adoption — its services on the shared
-    # network reach the services of their own installation.
+    # DEV-564: whatever path wrote the compose, a service on the shared network that is not routed carries there a name
+    # of its installation only. DEV-306: its services on the shared network reach the services of their own
+    # installation.
+    compose, _ = own_names_on_the_shared_network(compose, routing.network)
     compose, _ = links_within_installation(compose, routing.network)
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
@@ -4748,6 +4866,10 @@ def provision_uat(
         if joined:
             backend_networks = sorted(_networks_of(povysene["services"][roles["backend"]]))
             warnings.append(READERS_JOINED.format(services=", ".join(joined), networks=", ".join(backend_networks)))
+        # DEV-564 — said once, on the deploy that gave it (the compose writer gives it, render_uat_compose).
+        _, own_named = own_names_on_the_shared_network(povysene, routing.network)
+        if own_named:
+            warnings.append(OWN_NAMES_GIVEN.format(services=", ".join(sorted(own_named))))
         _, naviazane = links_within_installation(povysene, routing.network)
         if naviazane:
             # DEV-306 — said once, on the deploy that changed the installation (ICCINT-104: a change is never silent).
