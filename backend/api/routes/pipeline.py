@@ -283,7 +283,9 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
     ci_gate: Optional[BoardCiGate] = None
     if state is not None and state.status == "awaiting_manazer" and state.ci_pending_since is not None:
         if state.current_stage == "programovanie":
-            ci_gate = BoardCiGate(state="pending", message=orchestrator.PROGRAMOVANIE_CI_PENDING_NEXT_ACTION)
+            ci_gate = BoardCiGate(
+                state="pending", message=orchestrator.programovanie_ci_pending_sentence(db, version_id)
+            )
         elif state.current_stage == "verifikacia":
             ci_gate = BoardCiGate(state="pending", message=orchestrator.VERIFIKACIA_CI_PENDING_GATE)
     elif state is not None and state.current_stage == "programovanie" and state.status == "awaiting_manazer":

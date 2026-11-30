@@ -5142,12 +5142,13 @@ def _carried_by_the_uprav(db: Session, version_id: uuid.UUID) -> Optional[list[d
 
 def _speaker(payload: dict[str, Any], acting_user: Optional[User]) -> str:
     """DEV-540 — who says what an action records: Poradca when the agreement of the Staviteľ and Poradca applies his
-    answer (the cockpit's own call, with no person behind it — a request can never claim it), else the Manažér."""
+    answer (the cockpit's own call, with no person behind it — a request can never claim it), else the Manažér. DEV-570:
+    the step to Verifikácia the cockpit takes itself in the agreement is the cockpit's (``system``)."""
     if payload.get("via") != agreement.VIA:
         return "manazer"
     if acting_user is not None:
         raise OrchestratorError(agreement.NOT_A_PERSON)
-    return "poradca"
+    return "system" if payload.get("by") == agreement.BY_COCKPIT else "poradca"
 
 
 def _chosen_on_card(answer: dict[str, Any]) -> str:
@@ -8189,6 +8190,11 @@ PROGRAMOVANIE_CI_PENDING_NEXT_ACTION = (
     f"Programovanie je hotové — čaká sa na kontroly na GitHube; {_press('schvalit')} sa ponúkne, keď dobehnú. "
     "Kokpit to dorieši sám."
 )
+#: DEV-570 — with the agreement the cockpit takes the step to Verifikácia itself once CI is green.
+PROGRAMOVANIE_CI_PENDING_BY_AGREEMENT = (
+    "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, kokpit spustí overenie sám. "
+    "Staviteľ a Poradca pracujú v dohode."
+)
 PROGRAMOVANIE_CI_RED_NEXT_ACTION = (
     f"Kontroly na GitHube po Programovaní zlyhali — vráť prácu na opravu tlačidlom {_press('opravit_podla_ci')}."
 )
@@ -8221,6 +8227,45 @@ def programovanie_ci_red(db: Session, version_id: uuid.UUID) -> Optional[str]:
     The CI watcher records a red with the commit it judged (:func:`_settle_programovanie_ci_wait`); it holds the step to
     Verifikácia only while the repo is still at that commit — a fix moves HEAD, and a red of an older commit says
     nothing about the new one."""
+    note = _programovanie_ci_note(db, version_id, "red")
+    if note is None:
+        return None
+    head = _repo_head(claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id))
+    return str(note.get("ci") or "") if head and head == note.get("sha") else None
+
+
+#: DEV-570 — the longest the HEAD read waits in its thread; the git call itself stops at 15 s (:func:`_repo_head`).
+_REPO_HEAD_CAP = 20.0
+
+
+async def programovanie_ci_green(db: Session, version_id: uuid.UUID) -> Optional[str]:
+    """DEV-570 — what passed in the CI of the commit the version stands on after Programovanie, or ``None`` — the
+    condition on which the agreement steps to Verifikácia by itself (:func:`agreement.step_to_verification`). The
+    repo's HEAD is read in a thread: the caller runs on the main loop (ICCINT-74)."""
+    note = _programovanie_ci_note(db, version_id, "green")
+    if note is None:
+        return None
+    root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id)
+    try:
+        head = await run_blocking(_repo_head, root, cap=_REPO_HEAD_CAP)
+    except BlockingWorkTimedOut:
+        return None
+    return str(note.get("ci") or "") if head and head == note.get("sha") else None
+
+
+def programovanie_ci_pending_sentence(db: Session, version_id: uuid.UUID) -> str:
+    """DEV-570 — what the end of Programovanie says while its CI runs: with the agreement the cockpit takes the step
+    itself, so it offers no button."""
+    return (
+        PROGRAMOVANIE_CI_PENDING_BY_AGREEMENT
+        if agreement.wanted(db, version_id)
+        else PROGRAMOVANIE_CI_PENDING_NEXT_ACTION
+    )
+
+
+def _programovanie_ci_note(db: Session, version_id: uuid.UUID, gate: str) -> Optional[dict[str, Any]]:
+    """The payload of the latest gate note after Programovanie when it says ``gate``, else ``None`` — whether it is
+    still about the repo's HEAD is the caller's to compare (``sha``)."""
     note = db.execute(
         select(PipelineMessage)
         .where(
@@ -8232,12 +8277,7 @@ def programovanie_ci_red(db: Session, version_id: uuid.UUID) -> Optional[str]:
         .limit(1)
     ).scalar_one_or_none()
     payload = (note.payload or {}) if note is not None else {}
-    if payload.get("ci_gate") != "red":
-        return None
-    head = _repo_head(claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id))
-    if not head or head != payload.get("sha"):
-        return None
-    return str(payload.get("ci") or "")
+    return payload if payload.get("ci_gate") == gate else None
 
 
 async def _settle_programovanie_ci_wait(
@@ -8265,7 +8305,10 @@ async def _settle_programovanie_ci_wait(
         gate, content = "red", CI_RED_SENTENCE.format(detail=ci_detail)
         state.next_action = PROGRAMOVANIE_CI_RED_NEXT_ACTION
     elif ci_state == "green":
-        gate, content = "green", f"Kontroly na GitHube po Programovaní prešli: {ci_detail}. Môžeš prejsť na overenie."
+        gate, content = "green", f"Kontroly na GitHube po Programovaní prešli: {ci_detail}."
+        # DEV-570: with the agreement the cockpit takes the step itself (:func:`agreement.step_to_verification`).
+        if not agreement.wanted(db, state.version_id):
+            content += " Môžeš prejsť na overenie."
         state.next_action = PROGRAMOVANIE_NEXT_ACTION
     elif ci_state == "unknown":
         gate = "unknown"
@@ -16744,7 +16787,7 @@ async def _run_build_round(
                 # DEV-261: the cockpit pushed the last task's commit — the step to Verifikácia waits for its CI.
                 if _project_has_ci(project_root):
                     state.ci_pending_since = datetime.now(timezone.utc)
-                    state.next_action = PROGRAMOVANIE_CI_PENDING_NEXT_ACTION
+                    state.next_action = programovanie_ci_pending_sentence(db, version_id)
                 db.flush()
             return state
 

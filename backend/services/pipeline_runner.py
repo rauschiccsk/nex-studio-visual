@@ -135,7 +135,8 @@ async def settle_ci_waits(db) -> None:
 
     Called by the cockpit's CI watcher loop every minute. What :func:`orchestrator.settle_ci_waits` wrote is committed
     first, then sent to the open screens (the state, every new message); a version the red CI sent back to work (a fast
-    fix's own fix loop) gets its turn scheduled, as a Manažér's action would."""
+    fix's own fix loop) gets its turn scheduled, as a Manažér's action would. DEV-570: a green CI after Programovanie
+    is the agreement's step to Verifikácia (:func:`agreement.step_to_verification`)."""
     written: list[PipelineMessage] = []
 
     async def _keep(msg: PipelineMessage) -> None:
@@ -147,10 +148,15 @@ async def settle_ci_waits(db) -> None:
     db.commit()
     for msg in written:
         await _broadcast_message(msg.version_id, msg)
+    from backend.services import agreement
+
     for state in settled:
         await _broadcast_state(db, state.version_id, state)
         if state.status == "agent_working":
             schedule_dispatch(state.version_id)
+        else:
+            # DEV-570: a green CI after Programovanie — with the agreement the cockpit steps to Verifikácia itself.
+            await agreement.step_to_verification(db, state.version_id)
 
 
 def _message_callback(db, version_id: uuid.UUID):

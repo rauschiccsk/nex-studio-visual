@@ -20,9 +20,16 @@ account that has the agreement (``users.agreement``; learners decide one by one)
   approved, the Manažér gets a word about it and may return it „Späť do Prípravy“) or names what to fix (it goes back
   to the Staviteľ, who works in what he agrees with and says why not the rest).
 
-Vizuál and Verifikácia stay the Manažér's. Each round is a row (:class:`Agreement`); after the rounds of the setting
+Vizuál stays the Manažér's. Each round is a row (:class:`Agreement`); after the rounds of the setting
 ``dohoda_kola`` without agreement, or when Poradca cannot answer, the Manažér decides — with both positions on screen.
 Poradca's answers stand in Riadiace centrum as build messages of their own.
+
+**Verifikácia (DEV-570).** Director 30.11.2026: „Chcel by som pridať automatické spúšťanie overena, s tými istými
+podmienkami ako ostatné do 5 pokusov, mňa kontaktovať len vtedy, ak ani piatý krát sa nepodarí opraviť nález
+auditora“ — „Súhlasím“. Once Programovanie ends and its CI is green, the cockpit steps to Verifikácia itself
+(:func:`step_to_verification`); a card of Verifikácia Poradca decides starts the fix (DEV-552), and the cards the
+agreement decided in a row are the rounds of ``dohoda_kola`` (:func:`fixes_in_a_row`) — the card after the last of
+them is the Manažér's. „Schváliť na Hotovo“ stays his.
 
 Never raises into the build: every trouble is a sentence on the row and the decision stays with the Manažér.
 """
@@ -89,6 +96,24 @@ ESCALATED = (
     "Staviteľ a Poradca sa nedohodli ani po {rounds} kolách — rozhodni ty. Pozícia Staviteľa aj návrh Poradcu sú "
     "vyššie v rozhovore."
 )
+#: DEV-570 — the cards of Verifikácia: the ones the agreement decides in a row are the rounds of the fixes.
+FIX_SOURCES = ("verifikacia_fix", "verifikacia_fail")
+FIX_ESCALATED = (
+    "Ani {rounds}. oprava, na ktorej sa Staviteľ a Poradca dohodli, neodstránila nález Auditora — rozhodni ty, ako "
+    "ďalej. Nálezy Auditora aj doterajšie opravy sú vyššie v rozhovore; keď kartu rozhodneš ty, opravy sa počítajú "
+    "odznova."
+)
+#: DEV-570 — the cockpit's own step to Verifikácia is said as the cockpit's: neither Poradca nor the Manažér took it.
+BY_COCKPIT = "cockpit"
+STEP = (
+    "Kontroly na GitHube prešli a kokpit spúšťa overenie sám — Staviteľ a Poradca pracujú v dohode. Keď Auditor nájde "
+    "chybu, opravia ju v dohode; na teba sa kokpit obráti, až keď nález neodstráni ani {rounds}. oprava."
+)
+STEP_AFTER_FIX = (
+    "Kontroly na GitHube po {fix}. oprave z {rounds} prešli a kokpit spúšťa overenie sám. Keď nález Auditora "
+    "neodstráni ani {rounds}. oprava, rozhodneš ty."
+)
+STEP_REFUSED = "Overenie sa nedalo spustiť samo ({why}) — stlač {button}."
 MANAZER_ONLY = "Toto rozhoduje len Manažér: {why}"
 CARDS_FOR_MANAZER = "Karty, ktoré rozhoduje Manažér: {list}. Ostatné rozhodol Poradca v dohode so Staviteľom."
 NOT_ASSESSED = "Poradca kartu neposúdil"
@@ -231,6 +256,48 @@ def wanted(db: Session, version_id: uuid.UUID) -> bool:
 
 def max_rounds(db: Session) -> int:
     return system_setting.get_int(db, ROUNDS_KEY)
+
+
+# ── the fixes after Verifikácia (DEV-570) ────────────────────────────────────────────────────────────────────────────
+
+
+def is_fix_card(subject: Subject) -> bool:
+    """A card of Verifikácia — the Auditor found a blocker; deciding it starts a fix."""
+    return subject.kind == rows.KIND_CARDS and (subject.consultation or {}).get("source") in FIX_SOURCES
+
+
+def fixes_in_a_row(db: Session, version_id: uuid.UUID, before_seq: Optional[int] = None) -> int:
+    """DEV-570 — how many cards of Verifikácia before ``before_seq`` (all, when ``None``) the agreement decided in a
+    row, counted back from the latest: each started a fix, so they are the rounds of the fixes. A card the Manažér
+    decided himself ends the row — his decision starts the count anew."""
+    from backend.services import orchestrator
+
+    query = select(PipelineMessage.seq).where(
+        PipelineMessage.version_id == version_id,
+        orchestrator._carries_decision_queue(),
+        PipelineMessage.payload["consultation"]["source"].astext.in_(FIX_SOURCES),
+        PipelineMessage.seq > orchestrator.back_to_priprava_seq(db, version_id),
+    )
+    if before_seq is not None:
+        query = query.where(PipelineMessage.seq < before_seq)
+    cards = list(db.execute(query.order_by(PipelineMessage.seq.desc())).scalars())
+    if not cards:
+        return 0
+    decided = dict(
+        db.execute(
+            select(Agreement.subject_seq, Agreement.outcome).where(
+                Agreement.version_id == version_id,
+                Agreement.kind == rows.KIND_CARDS,
+                Agreement.subject_seq.in_(cards),
+            )
+        ).all()
+    )
+    count = 0
+    for seq in cards:
+        if decided.get(seq) != rows.AGREED:
+            break
+        count += 1
+    return count
 
 
 # ── reading Poradca's answer ─────────────────────────────────────────────────────────────────────────────────────────
@@ -427,7 +494,10 @@ def _previous(db: Session, version_id: uuid.UUID, stage: str, kind: str) -> Opti
 
 def round_for(db: Session, version_id: uuid.UUID, subject: Subject) -> int:
     """The round of this subject: the next one while the Staviteľ objects to Poradca's last answer (cards, a
-    question) or Poradca returned the phase to him (the Špecifikácia, the plan); else a new topic, round 1."""
+    question) or Poradca returned the phase to him (the Špecifikácia, the plan); else a new topic, round 1. A card of
+    Verifikácia is the next fix after the ones the agreement decided in a row (DEV-570)."""
+    if is_fix_card(subject):
+        return fixes_in_a_row(db, version_id, subject.seq) + 1
     previous = _previous(db, version_id, subject.stage, subject.kind)
     if previous is None:
         return 1
@@ -502,7 +572,13 @@ def start_if_wanted(db: Session, version_id: uuid.UUID) -> Optional[Agreement]:
     )
     db.add(record)
     if round_ > rounds:
-        _close(db, state, record, rows.ESCALATED, ESCALATED.format(rounds=rounds))
+        _close(
+            db,
+            state,
+            record,
+            rows.ESCALATED,
+            (FIX_ESCALATED if is_fix_card(subject) else ESCALATED).format(rounds=rounds),
+        )
         db.commit()
         _announce_later(version_id)
         return record
@@ -775,6 +851,59 @@ def _changes_the_database(db: Session, state: PipelineState) -> bool:
 
     comparison = orchestrator._schema_comparison(db, state.version_id)
     return comparison is not None and bool(comparison.changes)
+
+
+# ── the step to Verifikácia (DEV-570) ────────────────────────────────────────────────────────────────────────────────
+
+
+async def step_to_verification(db: Session, version_id: uuid.UUID) -> bool:
+    """DEV-570 — for an account with the agreement, take the step the Manažér would take by „Prejsť na overenie“ once
+    Programovanie ended and its CI is green; ``True`` when it was taken.
+
+    The CI watcher calls it right after it settled the wait (``pipeline_runner.settle_ci_waits``). Only the plain end
+    of Programovanie with a green CI at the repo's HEAD — a red or unknown CI, a card, a question or a pause stay as
+    they are. Never raises into the watcher: a refused step is said to the Manažér and the button stays his."""
+    from backend.services import action_labels, orchestrator, pipeline_publish
+
+    state = db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
+    if (
+        state is None
+        or not wanted(db, version_id)
+        or state.mode == "conversation"
+        or state.current_stage != "programovanie"
+        or state.status != "awaiting_manazer"
+        or state.ci_pending_since is not None
+        or "schvalit" not in orchestrator.determine_available_actions(state)
+        or not orchestrator.build_readiness(db, version_id)[0]  # tasks remain: the board offers „Pokračovať“
+        or await orchestrator.programovanie_ci_green(db, version_id) is None
+    ):
+        return False
+    rounds, fix = max_rounds(db), fixes_in_a_row(db, version_id)
+    comment = STEP_AFTER_FIX.format(fix=fix, rounds=rounds) if fix else STEP.format(rounds=rounds)
+    try:
+        await pipeline_publish.apply_and_publish(
+            db, version_id, "schvalit", {"via": VIA, "by": BY_COCKPIT, "comment": comment}
+        )
+    except Exception as exc:  # the step stays the Manažér's, said why (RunnerBusy, a refused action, …)
+        logger.exception("version %s: the cockpit could not step to Verifikácia", version_id)
+        db.rollback()
+        before = pipeline_publish.message_ids(db, version_id)
+        orchestrator._record_message(
+            db,
+            version_id=version_id,
+            stage="programovanie",
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=STEP_REFUSED.format(
+                why=str(exc)[:160] or type(exc).__name__, button=action_labels.press("schvalit")
+            ),
+            payload={"phase": "programovanie"},
+        )
+        db.commit()
+        await pipeline_publish.announce(db, version_id, before)
+        return False
+    return True
 
 
 def handled(db: Session, version_id: uuid.UUID, seq: int) -> bool:

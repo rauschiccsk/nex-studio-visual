@@ -93,8 +93,9 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         label="Dohoda Staviteľa a Poradcu — počet kôl",
         unit="kôl",
         description=(
-            "Koľkokrát si Staviteľ a Poradca smú vrátiť otázku, Špecifikáciu alebo plán, kým sa dohodnú. Keď sa "
-            "nedohodnú ani po tomto počte kôl, kokpit sa obráti na Manažéra a ukáže mu obe pozície."
+            "Koľkokrát si Staviteľ a Poradca smú vrátiť otázku, Špecifikáciu alebo plán, kým sa dohodnú, a koľko "
+            "opráv po Verifikácii smú spustiť za sebou. Keď sa nedohodnú ani po tomto počte kôl, alebo nález "
+            "Auditora neodstráni ani posledná oprava, kokpit sa obráti na Manažéra a ukáže mu obe pozície."
         ),
     ),
     # ── ICC ─────────────────────────────────────────────────────────

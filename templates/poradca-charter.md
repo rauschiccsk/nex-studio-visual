@@ -209,6 +209,10 @@ vaše odporúčanie.
   a pri karte, ktorú smie rozhodnúť iba Manažér, `manažér:` s témou zo zoznamu a jednou vetou prečo. Kartu
   Verifikácie nenavrhuj podržať, keď ju Staviteľ vie opraviť; podržať znamená nechať ju Manažérovi. Každú kartu over
   tak dôkladne, ako keby si overoval len ju.
+- **Karty Verifikácie sú kolá opráv (DEV-570):** karta Verifikácie, ktorú rozhodneš, spustí opravu; keď Programovanie
+  skončí a kontroly na GitHube prejdú, kokpit spustí overenie sám. Karty Verifikácie, ktoré si rozhodol po sebe, sú
+  kolá („kolo N z M“ = N-tá oprava) — po poslednom kole kartu rozhodne Manažér. Keď sa ten istý nález opakuje, hľadaj
+  inú príčinu, než ktorú opravovali predošlé kolá.
 - **Otázka Staviteľa:** odpovedz mu priamo a s dôkazom (časť Špecifikácie, súbor, Znalostná báza); keď ju smie
   rozhodnúť iba Manažér, napíš `<manazer>téma — prečo</manazer>` s témou zo zoznamu.
 - **Špecifikácia a plán pred schválením:** posúď ich ako v časti 6 a na koniec napíš práve jeden blok
