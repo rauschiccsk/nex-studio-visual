@@ -99,6 +99,11 @@ NO_ANSWER = "Poradca nedokončil odpoveď — rozhodni sám ako doteraz."
 NO_VERDICT = "Poradca nepovedal, či súhlasí (blok <dohoda>) — rozhodni sám ako doteraz."
 MOVED_ON = "Kým Poradca odpovedal, stavba sa pohla ďalej — jeho odpoveď sa nepoužila."
 NOT_APPLIED = "Odpoveď Poradcu sa nedala použiť ({why}) — rozhodni sám ako doteraz."
+#: DEV-559 — Poradca agrees with a plan that changes the database: the approval is Ri's, never the agreement's.
+SCHEMA_IS_THE_MANAZERS = (
+    "Poradca s Návrhom súhlasí. Návrh mení štruktúru databázy a tú schvaľuješ ty — schváľ Návrh tlačidlom nižšie; "
+    "kokpit štruktúru potom zapíše do Znalostnej bázy."
+)
 POSITION_ROUND = "Poradca v dohode so Staviteľom (kolo {round} z {rounds}):\n\n{answer}"
 
 #: What Poradca must leave to the Manažér — the same words in every question (DEV-548: the fixed list, topic first).
@@ -729,6 +734,11 @@ async def _settle_approval(db: Session, state: PipelineState, record: Agreement,
         _close(db, state, record, rows.FAILED, NO_VERDICT)
         return
     common = {"round": record.round, "rounds": rounds}
+    if agrees and record.kind == rows.KIND_PLAN and _changes_the_database(db, state):
+        # DEV-559: approving it would be refused (only Ri approves the database) and the round end in red, although
+        # Staviteľ and Poradca agreed — 30.11.2026 NEX DualBook 0.2.0, round 4 of its plan. The step is the Manažér's.
+        _close(db, state, record, rows.MANAZER, SCHEMA_IS_THE_MANAZERS)
+        return
     if agrees:
         stage = state.current_stage
         await pipeline_publish.apply_and_publish(
@@ -757,6 +767,14 @@ async def _settle_approval(db: Session, state: PipelineState, record: Agreement,
         {"via": VIA, "comment": RETURN_HEAD.format(what=WHAT_ACCUSATIVE[record.kind], findings=findings, **common)},
     )
     record.outcome = rows.RETURNED
+
+
+def _changes_the_database(db: Session, state: PipelineState) -> bool:
+    """DEV-559 — the plan carries a change of the database structure, which only Ri approves (DEV-7)."""
+    from backend.services import orchestrator
+
+    comparison = orchestrator._schema_comparison(db, state.version_id)
+    return comparison is not None and bool(comparison.changes)
 
 
 def handled(db: Session, version_id: uuid.UUID, seq: int) -> bool:
