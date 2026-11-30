@@ -9810,7 +9810,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "running" | "starting" | "stopped" | "missing";
+            state: "running" | "starting" | "failing" | "stopped" | "missing";
             /** Url */
             url?: string | null;
         };
@@ -9835,7 +9835,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "running" | "starting" | "stopped" | "missing" | "not_needed";
+            state: "running" | "starting" | "failing" | "stopped" | "missing" | "not_needed";
             /** Url */
             url?: string | null;
         };

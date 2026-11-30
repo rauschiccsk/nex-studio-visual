@@ -71,17 +71,25 @@ export default function LivePreviewBar({
       </div>
     );
   }
-  const down = preview?.needed && (preview.state === "stopped" || preview.state === "missing");
+  // DEV-567 — a preview that answers its app with an error (Vite's sentence in ``reason``) does not mend by waiting:
+  // said in a human sentence, Vite's own words apart below it, with the button that starts it again.
+  const failing = preview?.needed && preview.state === "failing";
+  const down = preview?.needed && (failing || preview.state === "stopped" || preview.state === "missing");
   if (down) {
     return (
       <div role="status" aria-label="Živý náhľad" className={STRIP}>
         <span className="text-[var(--color-state-warning-fg)]">
-          Živý náhľad nebeží{preview.reason ? ` — ${preview.reason}` : "."}
+          {failing
+            ? "Živý náhľad hlási chybu a sám sa z nej nespamätá — spusti ho znova."
+            : `Živý náhľad nebeží${preview.reason ? ` — ${preview.reason}` : "."}`}
         </span>
         <button type="button" onClick={onRestart} disabled={restarting || !onRestart} className={BUTTON}>
           {restarting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           {restarting ? "Spúšťam náhľad…" : actionLabel(board, "restart_preview")}
         </button>
+        {failing && preview.reason && (
+          <span className="w-full break-words text-[11px] text-[var(--color-text-muted)]">{preview.reason}</span>
+        )}
         {error && <span className="w-full text-[var(--color-status-error)]">{error}</span>}
       </div>
     );

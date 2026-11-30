@@ -36,6 +36,8 @@ interface Props {
   previewDown?: boolean;
   /** DEV-447: the preview runs but still prepares its libraries — the vizuál waits until it opens. */
   previewStarting?: boolean;
+  /** DEV-567: the preview runs but answers its app with an error — started again before the vizuál is approved. */
+  previewFailing?: boolean;
 }
 
 /** DEV-127: the same words the backend refuses „Schváliť vizuál“ with while the preview does not run — the preview's
@@ -43,10 +45,21 @@ interface Props {
 const vizualPreviewDown = (board: Props["board"]) =>
   `Živý náhľad nebeží — spusti ho tlačidlom „${actionLabel(board, "restart_preview")}“, pozri si ho a potom vizuál schváľ.`;
 
+/** DEV-567: the same words the backend refuses „Schváliť vizuál“ with while the preview answers with an error. */
+const vizualPreviewFailing = (board: Props["board"]) =>
+  `Živý náhľad hlási chybu — spusti ho znova tlačidlom „${actionLabel(board, "restart_preview")}“, pozri si ho a potom vizuál schváľ.`;
+
 /** DEV-447: the same words the backend refuses „Schváliť vizuál“ with while the preview still prepares. */
 const VIZUAL_PREVIEW_STARTING = "Živý náhľad sa ešte pripravuje — počkaj, kým sa otvorí, pozri si ho a potom vizuál schváľ.";
 
-export default function ApproveBar({ board, versionId, onBoard, previewDown = false, previewStarting = false }: Props) {
+export default function ApproveBar({
+  board,
+  versionId,
+  onBoard,
+  previewDown = false,
+  previewStarting = false,
+  previewFailing = false,
+}: Props) {
   const navigate = useNavigate();
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -135,6 +148,9 @@ export default function ApproveBar({ board, versionId, onBoard, previewDown = fa
       )}
       {!mayApprove && <p className="text-xs text-[var(--color-text-muted)]">{SCHEMA_APPROVER_ONLY}</p>}
       {isVizual && previewDown && <p className="text-xs text-[var(--color-text-muted)]">{vizualPreviewDown(board)}</p>}
+      {isVizual && previewFailing && (
+        <p className="text-xs text-[var(--color-text-muted)]">{vizualPreviewFailing(board)}</p>
+      )}
       {isVizual && previewStarting && (
         <p className="text-xs text-[var(--color-text-muted)]">{VIZUAL_PREVIEW_STARTING}</p>
       )}
@@ -173,7 +189,7 @@ export default function ApproveBar({ board, versionId, onBoard, previewDown = fa
         <button
           type="button"
           onClick={() => submit("schvalit", "Schválenie zlyhalo")}
-          disabled={submitting || !mayApprove || (isVizual && (previewDown || previewStarting))}
+          disabled={submitting || !mayApprove || (isVizual && (previewDown || previewStarting || previewFailing))}
           className={`shrink-0 rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50 ${
             isVizual && checkKeys.length === 0 ? "ml-auto" : ""
           }`}

@@ -15876,6 +15876,11 @@ VIZUAL_PREVIEW_DOWN = (
 )
 #: DEV-447: why it is refused while the preview still prepares its libraries — nothing to start, only to wait.
 VIZUAL_PREVIEW_STARTING = "Živý náhľad sa ešte pripravuje — počkaj, kým sa otvorí, pozri si ho a potom vizuál schváľ."
+#: DEV-567: why it is refused while the preview answers its app with an error — waiting will not mend it.
+VIZUAL_PREVIEW_FAILING = (
+    f"Živý náhľad hlási chybu — spusti ho znova tlačidlom {_press('restart_preview')}, pozri si ho a potom vizuál "
+    "schváľ."
+)
 
 
 #: DEV-505 — „Spustiť náhľad znova“ while the agent's turn runs: the agent may be installing the project's libraries.
@@ -15894,8 +15899,9 @@ def _turn_in_flight(db: Session, version_id: uuid.UUID) -> bool:
 async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool = False) -> dict:
     """DEV-127: the live preview a Manažér walks in the Vizuál step, as it really is.
 
-    ``{"needed": bool, "state": "running" | "starting" | "stopped" | "missing" | "not_needed", "url", "reason",
-    "frontends"}`` — ``starting`` (DEV-447): it runs, but does not answer yet.
+    ``{"needed": bool, "state": "running" | "starting" | "failing" | "stopped" | "missing" | "not_needed", "url",
+    "reason", "frontends"}`` — ``starting`` (DEV-447): it runs, but does not answer yet; ``failing`` (DEV-567): it runs
+    and answers its app with an error, Vite's sentence in ``reason``.
     Not needed outside the Vizuál step and when the AI's self-contained mockup is the preview (served by the cockpit
     itself). Docker is asked off the event loop (ICCINT-74).
 
@@ -15928,16 +15934,21 @@ async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool 
                 vizual_sandbox.preview_is_current, slug, **_preview_of(surface), cap=VIZUAL_PREVIEW_STATE_CAP
             ):
                 found = await _rebuild_preview_on_current_libraries(slug, private, surface)
-        elif turn_over and found["state"] in ("stopped", "missing"):
+        elif turn_over and found["state"] in ("stopped", "missing", "failing"):
+            # DEV-567: one that answers its app with an error does not mend by waiting — started again, as a stopped
+            # one, at the end of the turn: the Staviteľ's own reinstall is what usually breaks it.
             found = await _rebuild_preview_on_current_libraries(slug, private, surface)
         frontends.append({"name": surface.name, "label": surface.label, "directory": surface.directory, **found})
     down = [f for f in frontends if f["state"] != "running"]
-    # DEV-447: one that still prepares its libraries is „starting“ — unless another is down for good.
+    # DEV-447: one that still prepares its libraries is „starting“ — unless another is down for good. DEV-567: one that
+    # answers with an error is „failing“, said before one that only prepares.
     overall = (
         "running"
         if not down
         else "stopped"
         if any(f["state"] == "stopped" for f in down)
+        else "failing"
+        if any(f["state"] == "failing" for f in down)
         else "starting"
         if any(f["state"] == "starting" for f in down)
         else "missing"
@@ -17699,6 +17710,8 @@ async def apply_action(
             preview = await vizual_preview(db, state.version_id)
             if preview["needed"] and preview["state"] == "starting":
                 raise OrchestratorError(VIZUAL_PREVIEW_STARTING)
+            if preview["needed"] and preview["state"] == "failing":
+                raise OrchestratorError(VIZUAL_PREVIEW_FAILING)
             if preview["needed"] and preview["state"] != "running":
                 raise OrchestratorError(VIZUAL_PREVIEW_DOWN)
         # NOTE (nex-studio-visual, Director 2026-07-13): the old "never advance out of Návrh with an EMPTY plan"

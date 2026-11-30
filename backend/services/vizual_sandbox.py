@@ -802,21 +802,35 @@ def _stopped_reason(name: str) -> Optional[str]:
 
 #: DEV-447 — how long the readiness probe may wait for the preview's own page and its app entry, in seconds.
 READY_PROBE_SECONDS = 8
+#: DEV-567 — the probe's exit when the app's entry module answers with an error of its own (Vite could not build it):
+#: the preview runs, and waiting will not mend it. Vite's own sentence comes on the probe's output.
+PROBE_FAILING_EXIT = 3
 #: DEV-447 — asked INSIDE the preview container (its Node): the page, then the app's entry module the page names last —
-#: Vite answers that only once it has its libraries ready. Exit 0 = the preview answers.
+#: Vite answers that only once it has its libraries ready. Exit 0 = the preview answers; DEV-567: exit 3 = the entry
+#: module answered 500 with Vite's error (its ``message`` printed); any other answer (504 while Vite optimizes, no
+#: answer yet) = 1, still starting.
 _READY_PROBE = (
     "const base='http://127.0.0.1:5173';const s=AbortSignal.timeout(%d);"
     "fetch(base+'/',{signal:s}).then(r=>r.ok?r.text():Promise.reject()).then(h=>{"
     'const m=[...h.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)].map(x=>x[1]);'
     "return m.length?fetch(base+m[m.length-1],{signal:s}):{ok:true}})"
-    ".then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-) % (READY_PROBE_SECONDS * 1000)
+    ".then(async r=>{if(r.ok)process.exit(0);if(r.status!==500)process.exit(1);"
+    "const t=await r.text();const e=t.match(/const error = (\\{[\\s\\S]*?\\})\\s*\\n/);"
+    "let w='';try{w=e?JSON.parse(e[1]).message||'':''}catch(x){}"
+    "process.stdout.write(String(w||'HTTP 500'));process.exit(%d)})"
+    ".catch(()=>process.exit(1))"
+) % (READY_PROBE_SECONDS * 1000, PROBE_FAILING_EXIT)
 
 
-def preview_answers(name: str) -> bool:
-    """DEV-447: does the running preview ``name`` answer — its page and the app's entry module? ``False`` while Vite
-    still prepares its libraries after a start (20.11.2026 Orthodox Hermenia: the strip offered the link at once and
-    the opened preview said it was still being prepared). Never raises; a probe that cannot run is ``False``."""
+def preview_answer(name: str) -> tuple[bool, Optional[str]]:
+    """DEV-447: does the running preview ``name`` answer — its page and the app's entry module? Not while Vite still
+    prepares its libraries after a start (20.11.2026 Orthodox Hermenia: the strip offered the link at once and the
+    opened preview said it was still being prepared).
+
+    DEV-567 — ``(answers, failure)``: ``failure`` is Vite's sentence when the entry module answers with an error.
+    30.11.2026 NEX DualBook 0.2.0: the Staviteľ reinstalled the libraries under a running preview, Vite lost
+    ``@babel/core`` and answered every page 500 for an hour while the cockpit said the preview was still being
+    prepared. Never raises; a probe that cannot run is ``(False, None)``."""
     try:
         proc = subprocess.run(
             ["docker", "exec", name, "node", "-e", _READY_PROBE],
@@ -825,15 +839,18 @@ def preview_answers(name: str) -> bool:
             timeout=READY_PROBE_SECONDS + 5,
         )
     except (OSError, subprocess.SubprocessError):
-        return False
-    return proc.returncode == 0
+        return False, None
+    if proc.returncode == PROBE_FAILING_EXIT:
+        return False, _ANSI.sub("", proc.stdout).strip()[:_REASON_MAX] or "HTTP 500"
+    return proc.returncode == 0, None
 
 
 def preview_state(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> dict:
-    """DEV-127: ``{"state": "running" | "starting" | "stopped" | "missing", "url": str | None, "reason": str | None}``.
+    """DEV-127: ``{"state": "running" | "starting" | "failing" | "stopped" | "missing", "url", "reason"}``.
 
     DEV-447: ``starting`` — the container runs, the preview does not answer yet (Vite prepares its libraries); its
-    address is given only once it answers.
+    address is given only once it answers. DEV-567: ``failing`` — it runs and answers its app with an error, Vite's
+    sentence in ``reason``; it does not mend by waiting and is started again like a stopped one.
 
     ``stopped`` carries the last error line the preview left, so the cockpit can say WHY it is not running —
     on 28.09.2026 the preview of NEX Manager 1.3.0 died seven minutes after „Vizuál je pripravený" and the
@@ -843,7 +860,10 @@ def preview_state(slug: str, *, private: bool = False, directory: str = MAIN_FRO
     name = container_name(slug, directory)
     seen = _inspect_state(name)
     if seen["running"]:
-        if not preview_answers(name):
+        answers, failure = preview_answer(name)
+        if failure:
+            return {"state": "failing", "url": None, "reason": failure}
+        if not answers:
             return {"state": "starting", "url": None, "reason": None}
         return {"state": "running", "url": public_url(slug, private=private, directory=directory), "reason": None}
     if seen["exists"]:
