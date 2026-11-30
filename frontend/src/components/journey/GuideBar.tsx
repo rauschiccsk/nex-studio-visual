@@ -12,6 +12,7 @@ import { Check, Compass, X } from "lucide-react";
 import { cancelJourneyApi, getJourneyApi, type Journey } from "@/services/api/journeys";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
+import { standsHere } from "@/lib/guidePlace";
 
 /** How often the bar asks where the journey stands — and at once when the window comes back to the front.
  * @internal — exported for its test. */
@@ -26,6 +27,7 @@ export default function GuideBar() {
   const { follow, update, leave, setWarnings } = useJourneyStore.getState();
   const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
   const setSelectedVersion = useActiveContextStore((s) => s.setSelectedVersion);
+  const pinned = useActiveContextStore((s) => s.selectedProject?.slug ?? null);
   const previous = useRef<Journey | null>(null);
   const path = useRef(location.pathname);
   path.current = location.pathname;
@@ -72,7 +74,7 @@ export default function GuideBar() {
     };
   }, [activeId, read]);
 
-  if (!activeId || !journey) return null;
+  if (!activeId || !journey || !standsHere(journey, location.pathname, pinned)) return null;
 
   const end = async () => {
     await cancelJourneyApi(journey.id).catch(() => undefined);

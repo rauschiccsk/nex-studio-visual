@@ -79,6 +79,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the bar of Sprievodca", () => {
+  // DEV-565: the bar stands where the journey's project is pinned — these walk the journey of NEX Manager.
+  beforeEach(() => useActiveContextStore.setState({ selectedProject: { slug: "nex-manager", name: "NEX Manager" } }));
+
   it("shows the whole way, the step it stands on and what to do; „Pokračovať“ opens the screen with the build pinned", async () => {
     api.getJourneyApi.mockResolvedValue(journey("vizual"));
     useJourneyStore.setState({ activeId: "j1" });
