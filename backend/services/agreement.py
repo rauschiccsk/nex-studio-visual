@@ -776,6 +776,38 @@ def handled(db: Session, version_id: uuid.UUID, seq: int) -> bool:
 # ── what the screen reads ────────────────────────────────────────────────────────────────────────────────────────────
 
 
+#: DEV-557 — the outcomes that leave the step to the Manažér.
+LEFT_TO_MANAZER = (rows.MANAZER, rows.ESCALATED, rows.FAILED)
+#: The longest brief „Vrátiť Staviteľovi s bodmi Poradcu“ sends.
+RETURN_BRIEF_MAX = 6000
+RETURN_BRIEF = (
+    "Poradca {what} neodporučil schváliť. Zapracuj jeho body a daj {what} posúdiť znova. Jeho posúdenie:\n\n{points}"
+)
+
+
+def _advice(record: Agreement, content: str) -> dict[str, Any]:
+    """DEV-557 — what Poradca advises the Manažér on a Špecifikácia or a plan left to him: send it back with his points,
+    or approve it; his own words; and the brief the return sends. Nothing for other topics or without his verdict.
+
+    30.11.2026 NEX DualBook 0.2.0: Poradca did not recommend the plan, the Auditor found nothing blocking, the plan
+    changes the database (Ri approves) — the screen offered „Schváliť plán“ and said nothing of what to do next. The
+    Director: „ešte stále nie je mi jasné, aký je ďaľší krok.“"""
+    if record.kind not in CLOSED_WORDS or record.outcome not in LEFT_TO_MANAZER or not content:
+        return {}
+    found = verdict(content)
+    if found is None:
+        return {}
+    advice: dict[str, Any] = {
+        "advice": "approve" if found else "return",
+        "advice_words": _poradca_words(content, record.kind) or None,
+    }
+    if not found:
+        advice["return_brief"] = _short(
+            RETURN_BRIEF.format(what=WHAT_ACCUSATIVE[record.kind], points=plain(content)), RETURN_BRIEF_MAX
+        )
+    return advice
+
+
 def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
     """The round of where the build stands now — for Riadiace centrum: Poradca answering, or why the Manažér decides,
     and Poradca's proposals for the cards left to him. ``None`` when the agreement has nothing to say there."""
@@ -816,7 +848,14 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
                     "category": found.category,
                 }
             )
+    advice: dict[str, Any] = {}
+    if record.kind in CLOSED_WORDS and record.answer_message_id is not None:
+        from backend.db.models.poradca import PoradcaMessage
+
+        answer = db.get(PoradcaMessage, record.answer_message_id)
+        advice = _advice(record, str(answer.content or "") if answer is not None else "")
     return {
+        **advice,
         "kind": record.kind,
         "round": record.round,
         "rounds": max_rounds(db),
@@ -947,21 +986,26 @@ def _poradca_words(content: str, kind: str) -> str:
         from backend.services.poradca.handoff import ticket_proposal
 
         return f"Našiel som chybu kokpitu, nie aplikácie: {ticket_proposal(content).title}"
-    reason = manazer_only(content)
-    if reason:
-        return f"Toto rozhoduje Manažér — {reason}"
     if kind == rows.KIND_CARDS:
         cards = parse_cards(content)
         return _short(
             "\n".join(f"Karta {n}: {a.choice}" for n, a in sorted(cards.items()) if a.choice), HUMAN_MAX
         ) or _first_words(plain(content))
-    if kind in CLOSED_WORDS:
-        found = verdict(content)
-        if found is True:
-            return "Súhlasím — môže sa schváliť."
-        if found is False:
-            return "Nesúhlasím — vraciam body na doplnenie."
-    return _first_words(plain(content))
+    # DEV-556: his own first paragraph — never a sentence of what came of it (the topic's result says that, and why
+    # the Manažér decides): 30.11.2026 NEX DualBook's plan stood at the Manažér while the dialog wrote for Poradca
+    # „vraciam body na doplnenie“ and hid his „Návrh zatiaľ neodporúčam schváliť …“.
+    first = _first_words(plain(content))
+    if first:
+        return first
+    reason = manazer_only(content)
+    if reason:
+        return f"Toto rozhoduje Manažér — {reason}"
+    found = verdict(content) if kind in CLOSED_WORDS else None
+    if found is True:
+        return "Súhlasím."
+    if found is False:
+        return "Nesúhlasím."
+    return ""
 
 
 def _result(record: Agreement) -> Optional[str]:

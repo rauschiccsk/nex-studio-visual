@@ -76,7 +76,7 @@ async def test_a_new_topic_starts_with_round_one_and_each_ends_in_its_own_colour
     spec = topics[1]["rounds"][0]
     assert (spec["builder"], spec["poradca"], spec["poradca_detail"]) == (
         agreement.CLOSED_WORDS["spec"],
-        "Nesúhlasím — vraciam body na doplnenie.",
+        "1. Chýba X.",  # DEV-556: his own words, never „vraciam body“ — the result line says it went back
         "1. Chýba X.",
     )
     assert topics[1]["result"] == agreement.RETURNED_RESULT

@@ -4122,6 +4122,10 @@ export interface components {
         };
         /** AgreementRead */
         AgreementRead: {
+            /** Advice */
+            advice?: ("return" | "approve") | null;
+            /** Advice Words */
+            advice_words?: string | null;
             /** Conversation Id */
             conversation_id?: string | null;
             /**
@@ -4138,6 +4142,8 @@ export interface components {
             proposals?: components["schemas"]["AgreementProposal"][];
             /** Reason */
             reason?: string | null;
+            /** Return Brief */
+            return_brief?: string | null;
             /** Round */
             round: number;
             /** Rounds */

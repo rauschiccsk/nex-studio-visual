@@ -8,11 +8,13 @@
 // from here, never beside it: while Poradca assesses them they wait; the ones left to the Manažér carry Poradca's
 // proposal beside the Staviteľ's.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Undo2 } from "lucide-react";
 
+import ErrorNote from "@/components/common/ErrorNote";
 import DecisionCardsBar from "@/components/controlCenter/DecisionCardsBar";
 import { getAgreementApi, type Agreement } from "@/services/api/agreement";
-import type { PipelineBoard } from "@/services/api/pipeline";
+import { postPipelineActionApi, type PipelineBoard } from "@/services/api/pipeline";
+import { humanizeApiError, type HumanError } from "@/services/apiError";
 
 /** How often the bar asks again while Poradca answers. */
 const AGREEMENT_POLL_MS = 3000;
@@ -24,6 +26,74 @@ const WHAT: Record<Agreement["kind"], string> = {
   spec: "Špecifikáciu",
   plan: "Návrh",
 };
+
+/** DEV-557 — the Špecifikácia or the plan, as the next step names it. */
+const PHASE_WORK: Partial<Record<Agreement["kind"], string>> = { spec: "Špecifikáciu", plan: "Návrh" };
+
+/** DEV-557 — the next step of a Špecifikácia or a plan left to the Manažér: Poradca's advice in a sentence, his own
+ *  words, and — when he does not recommend it — sending it back with his points in one click. Director 30.11.2026:
+ *  „ešte stále nie je mi jasné, aký je ďaľší krok.“ */
+function NextStep({
+  agreement,
+  board,
+  versionId,
+  onBoard,
+}: {
+  agreement: Agreement;
+  board: PipelineBoard | null;
+  versionId: string;
+  onBoard: (board: PipelineBoard) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<HumanError | null>(null);
+  const work = PHASE_WORK[agreement.kind] ?? "výstup fázy";
+  const back = agreement.advice === "return" && !!agreement.return_brief;
+  const canReturn = back && !!board?.available_actions?.includes("uprav");
+
+  async function sendBack() {
+    setBusy(true);
+    setError(null);
+    try {
+      onBoard(await postPipelineActionApi(versionId, { action: "uprav", payload: { comment: agreement.return_brief } }));
+    } catch (e: unknown) {
+      setError(humanizeApiError(e, "Vrátenie Staviteľovi zlyhalo"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Ďalší krok"
+      className="border-t border-l-4 border-[var(--color-border-default)] border-l-purple-600 bg-purple-600/10 px-4 py-2.5 text-sm"
+    >
+      <p className="font-semibold text-purple-700 dark:text-purple-300">Ďalší krok je tvoj</p>
+      <p className="mt-0.5 text-[var(--color-text-primary)]">
+        {back
+          ? `Poradca odporúča ${work} zatiaľ neschvaľovať a vrátiť ho Staviteľovi na doplnenie.`
+          : `Poradca so schválením súhlasí — ak súhlasíš aj ty, schváľ ${work} tlačidlom nižšie.`}
+      </p>
+      {agreement.advice_words && (
+        <p className="mt-1 text-xs italic text-[var(--color-text-secondary)]">Poradca: „{agreement.advice_words}“</p>
+      )}
+      {agreement.reason && (
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">Prečo rozhoduješ ty: {agreement.reason}</p>
+      )}
+      {canReturn && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void sendBack()}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50 pointer-coarse:min-h-11"
+        >
+          <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+          {busy ? "Vraciam…" : "Vrátiť Staviteľovi s bodmi Poradcu"}
+        </button>
+      )}
+      <ErrorNote error={error} />
+    </section>
+  );
+}
 
 const DECIDES = new Set<Agreement["outcome"]>([
   "manazer",
@@ -107,7 +177,10 @@ export default function AgreementBar({ board, versionId, onBoard }: Props) {
           </span>
         </div>
       )}
-      {agreement && DECIDES.has(agreement.outcome) && agreement.reason && (
+      {agreement && DECIDES.has(agreement.outcome) && agreement.advice && (
+        <NextStep agreement={agreement} board={board} versionId={versionId} onBoard={onBoard} />
+      )}
+      {agreement && DECIDES.has(agreement.outcome) && !agreement.advice && agreement.reason && (
         <div
           role="note"
           className="border-t border-[var(--color-border-default)] bg-[var(--color-state-warning-bg)] px-4 py-2 text-xs text-[var(--color-state-warning-fg)]"

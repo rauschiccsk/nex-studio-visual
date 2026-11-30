@@ -35,6 +35,11 @@ class AgreementRead(BaseModel):
     reason: Optional[str] = None
     conversation_id: Optional[UUID] = None
     proposals: list[AgreementProposal] = Field(default_factory=list)
+    #: DEV-557 — on a Špecifikácia or a plan left to the Manažér: Poradca advises sending it back with his points, or
+    #: approving it; his words; and the brief „Vrátiť Staviteľovi s bodmi Poradcu“ sends.
+    advice: Optional[Literal["return", "approve"]] = None
+    advice_words: Optional[str] = None
+    return_brief: Optional[str] = None
 
 
 class AgreementTurnRead(BaseModel):

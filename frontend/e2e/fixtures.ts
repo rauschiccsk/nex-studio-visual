@@ -418,6 +418,37 @@ export const BUILD_STAGES: {
     ],
   },
   {
+    // DEV-557: the plan left to the Manažér — Poradca does not recommend it; the next step and the one-click return.
+    name: "the plan left to the Manažér with Poradca's advice",
+    pages: ["/riadiace-centrum"],
+    overrides: [
+      override("get", "/api/v1/pipeline/{version_id}", {
+        ...PIPELINE,
+        state: {
+          ...STATE,
+          current_stage: "navrh",
+          status: "awaiting_manazer",
+          block_reason: null,
+          next_action: "Manažér: posúdiť návrh",
+        },
+        available_actions: ["schvalit", "uprav"],
+        recent_messages: MESSAGES.slice(0, 1),
+      }),
+      override("get", "/api/v1/pipeline/{version_id}/agreement", {
+        kind: "plan",
+        round: 1,
+        rounds: 5,
+        outcome: "manazer",
+        reason: "Toto rozhoduje len Manažér: Návrh mení štruktúru databázy (nová tabuľka a migrácia), schvaľuje ju Ri.",
+        proposals: [],
+        advice: "return",
+        advice_words:
+          "Návrh zatiaľ neodporúčam schváliť. Takmer všetko sedí, ale oprava opravného pokladničného dokladu by v kóde nefungovala správne.",
+        return_brief: "Poradca Návrh (plán stavby) neodporučil schváliť. Zapracuj jeho body …",
+      }),
+    ],
+  },
+  {
     // DEV-549: Poradca found the fault and filed the ticket — the bar with the ticket and „Prečítaj odpoveď v tikete“.
     name: "waiting on the ticket of a fault of the cockpit",
     pages: ["/riadiace-centrum"],

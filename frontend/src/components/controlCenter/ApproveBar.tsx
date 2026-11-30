@@ -139,7 +139,8 @@ export default function ApproveBar({ board, versionId, onBoard, previewDown = fa
         <p className="text-xs text-[var(--color-text-muted)]">{VIZUAL_PREVIEW_STARTING}</p>
       )}
 
-      <div className="flex items-center gap-2">
+      {/* DEV-557: on a phone the buttons go under the comment instead of off the screen. */}
+      <div className="flex flex-wrap items-center gap-2">
         {checkKeys.length > 0 && (
           <span className="ml-auto text-xs text-[var(--color-text-secondary)]">
             Skontrolované {checkedCount} z {checkKeys.length}
@@ -157,7 +158,7 @@ export default function ApproveBar({ board, versionId, onBoard, previewDown = fa
               onChange={(e) => setComment(e.target.value)}
               placeholder="Komentár k schváleniu / pokyn na úpravu (voliteľné)"
               disabled={submitting}
-              className="flex-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-canvas)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] placeholder-[var(--color-text-muted)] focus:border-primary-500 focus:outline-none disabled:opacity-60"
+              className="min-w-0 flex-1 basis-60 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-canvas)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] placeholder-[var(--color-text-muted)] focus:border-primary-500 focus:outline-none disabled:opacity-60"
             />
             <button
               type="button"
