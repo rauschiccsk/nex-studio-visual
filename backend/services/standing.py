@@ -26,7 +26,7 @@ from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.versions import Version
 from backend.schemas.standing import OpenVersionStanding, ProjectStanding
-from backend.services import version_notes
+from backend.services import project_wait, version_notes
 
 #: Waiting on a person first, then the agent at work, then a build the Manažér paused.
 _ORDER = {"awaiting_manazer": 0, "blocked": 0, "agent_working": 1, "paused": 2}
@@ -61,6 +61,7 @@ def _open_versions(db: Session, project_id) -> list[OpenVersionStanding]:
                 tasks_total=total,
                 fast_fix=state.flow_type == "fast_fix",
                 last_note=version_notes.latest(db, version.id),
+                waits_on=project_wait.waits_on(db, version.id) if state.block_reason == "other_project" else None,
             )
         )
     return out
@@ -81,12 +82,17 @@ def _prod_version(db: Session, project_id) -> Optional[str]:
     ).scalar_one_or_none()
 
 
+def _order(version: OpenVersionStanding) -> int:
+    """DEV-571: a build waiting on another project waits on no person — it goes with the builds at work."""
+    return _ORDER["agent_working"] if version.waits_on else _ORDER.get(version.status, 3)
+
+
 def _rank(project: ProjectStanding) -> tuple:
     """Waiting on a person first, the longest waiting at the top; then at work, paused, and what stands still."""
     if not project.open_versions:
         return (3, _NEVER, project.name.lower())
-    first = min(project.open_versions, key=lambda v: (_ORDER.get(v.status, 3), v.waiting_since or _NEVER))
-    return (_ORDER.get(first.status, 3), first.waiting_since or _NEVER, project.name.lower())
+    first = min(project.open_versions, key=lambda v: (_order(v), v.waiting_since or _NEVER))
+    return (_order(first), first.waiting_since or _NEVER, project.name.lower())
 
 
 def project_standing(db: Session, user: User) -> list[ProjectStanding]:

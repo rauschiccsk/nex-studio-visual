@@ -113,6 +113,24 @@ class CockpitTicketRead(BaseModel):
     problem: Optional[str] = None
 
 
+class ProjectWaitRead(BaseModel):
+    """DEV-571 — the build stands on another project of the cockpit: the ticket for it and where it stands."""
+
+    #: ``proposed`` — Poradca prepared the ticket, the Manažér founds it; ``waiting`` — the ticket is in the other
+    #: project; ``delivered`` — that project's version with it is done.
+    status: Literal["proposed", "waiting", "delivered"]
+    project_name: str
+    project_slug: str
+    title: str
+    identifier: Optional[str] = None
+    url: Optional[str] = None
+    #: The version of the other project the ticket is in — ``None`` until the Manažér puts it in one.
+    in_version: Optional[str] = None
+    delivered_version: Optional[str] = None
+    #: The build goes on by itself once delivered (the agreement of the Staviteľ and Poradca).
+    by_itself: bool = False
+
+
 class DedoProposalRead(BaseModel):
     """A finding from our technical team WAITING for the Manažér's click (ICCINT-24).
 
@@ -347,6 +365,8 @@ class PipelineBoardRead(BaseModel):
     #: proposal can never be silently pending behind a screen that offers nothing — and a handled one
     #: (sent or rejected) is never offered twice, because resolving it archives the row.
     dedo_proposal: Optional[DedoProposalRead] = None
+    #: DEV-571: what the build waits on in another project of the cockpit — ``None`` when it does not.
+    project_wait: Optional[ProjectWaitRead] = None
     #: DEV-4: per open decision card (by its ``key``) — the decision it follows from and how many closed decisions a
     #: different choice reopens, from the whole record. Empty when no decision is offered.
     decision_context: dict[str, DecisionCardContextRead] = {}

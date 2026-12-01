@@ -56,6 +56,8 @@ BASE: dict[str, str] = {
     "na_riadnu_verziu": "Preniesť do riadnej verzie",
     "nahlasit_znova": "Nahlásiť znova",
     "precitat_odpoved": "Prečítaj odpoveď v tikete",
+    # DEV-571 — the ticket for the project the build stands on; the state names the project (:func:`action_labels`).
+    "poziadat_projekt": "Požiadať druhý projekt o doplnenie",
     "zopakovat_konzultaciu": "Skúsiť konzultáciu znova",
     "vratit_do_pripravy": "Vrátiť do Prípravy",
     # No action of the engine — the live preview's own button on the Vizuál's strip (DEV-127, its own route).
@@ -77,7 +79,7 @@ RETRY_LABEL = "Skús znova"
 RETRY_REASONS: frozenset[str] = frozenset({"agent_error", "system_error", "parse_exhaustion", "check_failed"})
 COMPOSER_REVISE_LABEL = "Uprav"
 #: A question of the agent's: its bar takes the answer only and the conversation box folds away — no ``uprav``.
-ANSWER_ONLY_REASONS: frozenset[str] = frozenset({"agent_question", "schema_approval"})
+ANSWER_ONLY_REASONS: frozenset[str] = frozenset({"agent_question", "schema_approval", "other_project"})
 #: ``pokracovat`` after our technical team's fix, after a restart or with a fix ready — its own bar, one word.
 CONTINUE_LABEL = "Pokračovať"
 #: ``pokracovat`` at the stop after the task plan STARTS the coding (DEV-214).
@@ -122,6 +124,12 @@ def action_labels(db: Session, state: Optional[PipelineState], actions: list[str
     else:
         labels["uprav"] = revise
     if _released(state):
+        labels["pokracovat"] = CONTINUE_LABEL
+    elif state.status == "blocked" and state.block_reason == "other_project":
+        # DEV-571: the build stands on another project — its ticket names the project, „Pokračovať“ once it delivered.
+        from backend.services import project_wait
+
+        labels["poziadat_projekt"] = project_wait.button_label(db, state.version_id)
         labels["pokracovat"] = CONTINUE_LABEL
     elif orchestrator.plan_awaits_start(db, state.version_id):
         labels["pokracovat"] = START_CODING_LABEL

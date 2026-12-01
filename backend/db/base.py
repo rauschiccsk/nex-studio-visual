@@ -20,6 +20,7 @@ from backend.db.models.foundation import User, UserAgentSettings, UserSession
 from backend.db.models.maintenance_run import MaintenanceRun
 from backend.db.models.orchestrator import OrchestratorSession
 from backend.db.models.pipeline import PipelineMessage, PipelineState
+from backend.db.models.project_wait import ProjectWait
 from backend.db.models.projects import Project
 from backend.db.models.system_settings import SystemSetting
 from backend.db.models.tasks import Epic, Feat, Task
@@ -34,6 +35,7 @@ ALL_MODELS: tuple[type, ...] = (
     Project,
     VersionTicket,
     Agreement,
+    ProjectWait,
     MaintenanceRun,
     Epic,
     Feat,
@@ -55,6 +57,7 @@ __all__ = [
     "ALL_MODELS",
     "VersionTicket",
     "Agreement",
+    "ProjectWait",
     "MaintenanceRun",
     "Base",
     "Credential",

@@ -249,7 +249,12 @@ export interface PipelineBoard {
   database_schema?: DatabaseSchema | null;
   // DEV-261: what holds the step from Programovanie to Verifikácia (the CI of the pushed commit) — null when nothing.
   ci_gate?: CiGate | null;
+  // DEV-571: what the build waits on in another project of the cockpit — null/absent when it does not.
+  project_wait?: ProjectWait | null;
 }
+
+/** DEV-571: the build stands on another project — the ticket for it and where it stands. */
+export type ProjectWait = components["schemas"]["ProjectWaitRead"];
 
 // ── action requests ──────────────────────────────────────────────────────────
 
@@ -280,6 +285,7 @@ export type PipelineActionName =
   | "na_riadnu_verziu" // ICCINT-139: „Preniesť do riadnej verzie" — rýchla oprava, do ktorej práca nepatrí,
   //                      sa zastaví a založí sa riadna verzia s tým istým zadaním. Dráha sa NEPREPÍNA za behu.
   | "nahlasit_znova" // framework_issue recovery: re-report the NEX-Studio bug to the technical team — the Manažér's ONE concrete move on a framework_issue block. Hand-written union — no codegen regen for the verb.
+  | "poziadat_projekt" // DEV-571: „Požiadať <projekt> o doplnenie" — the build stands on another project; Poradca prepared its ticket, one click files it there and the build waits on it
   | "precitat_odpoved" // DEV-549: „Prečítaj odpoveď v tikete" — a build stopped on a fault of the cockpit goes on with the technical team's answer from its closed ticket
   | "zopakovat_konzultaciu" // ICCINT-25: ask for the Decision Cards again after the turn that was to build them never came back (outage / unparseable answer) — the way back from a fail-open that used to be one-way.
   | "vratit_do_pripravy"; // DEV-367: „Vrátiť do Prípravy" — a regular version settled in Návrh / Vizuál goes back to Príprava (the Návrh, the task plan and the Vizuál are thrown away, the Špecifikácia opens again); never once Programovanie has begun

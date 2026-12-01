@@ -189,6 +189,17 @@ COCKPIT_FAULT_HINT = (
     "kde a čím je to dokázané</tiket-nsv>. Kokpit založí tiket nášmu technickému tímu a vývoj sa pozastaví, kým "
     "neodpovie — najprv oprava, potom pokračujeme. Chybu aplikácie takto neoznačuj; tú opraví Staviteľ."
 )
+#: DEV-571 — the question stands on ANOTHER project of the cockpit: Poradca prepares its ticket, the Manažér founds it
+#: with one click and the build waits until that project's version with the ticket is done.
+OTHER_PROJECT_HINT = (
+    "\n\nKeď Staviteľ stojí na tom, že iný projekt kokpitu musí niečo doplniť — popis rozhrania, koncový bod, údaj, "
+    "ktorý jeho dokumentácia nemá — a zadanie nedovoľuje to obísť ani odhadnúť, vysvetli to Staviteľovi a pridaj blok "
+    '<tiket-projektu projekt="slug toho projektu" druh="poziadavka" cesta="verzia">názov na prvom riadku; pod ním '
+    "presne, čo má ten projekt doplniť, a podľa čoho sa pozná hotové</tiket-projektu> (cesta „rychla-oprava“, keď ide "
+    "len o doplnenie dokumentácie). Slug je meno priečinka v /opt/project-docs. Manažér tiket založí jedným klikom a "
+    "stavba počká, kým bude verzia toho projektu s tiketom hotová; potom pokračuje sama. Takto označ len prácu v inom "
+    "projekte, nie v tomto."
+)
 
 #: What the Špecifikácia and the plan are called in the sentences.
 WHAT = {rows.KIND_SPEC: "Špecifikácia", rows.KIND_PLAN: "Návrh (plán stavby)"}
@@ -202,7 +213,7 @@ _FIELD = re.compile(r"^\s*(voľba|volba|prečo|preco|pokyn(?:\s+pre\s+staviteľa
 _NO_VALUE = {"", "-", "—", "–", "nič", "žiadny", "netreba", "pokyn netreba", "nie"}
 _MANAZER = re.compile(r"<manazer>(.*?)</manazer>", re.S | re.I)
 _DOHODA = re.compile(r"<dohoda>\s*(s[uú]hlas|nes[uú]hlas)\s*</dohoda>", re.I)
-_BLOCKS = re.compile(r"<(manazer|dohoda|tiket-nsv|pre-manazera)>.*?</\1>", re.S | re.I)
+_BLOCKS = re.compile(r"<(manazer|dohoda|tiket-nsv|tiket-projektu|pre-manazera)\b[^>]*>.*?</\1>", re.S | re.I)
 _HUMAN = re.compile(r"<pre-manazera>(.*?)</pre-manazera>", re.S | re.I)
 #: How the Manažér's own decision starts on a card (``pipeline_status.OWN_DECISION_LABEL``).
 OWN_DECISION = "Vlastné rozhodnutie"
@@ -536,7 +547,9 @@ def question_for(subject: Subject, round_: int, rounds: int) -> str:
             + HUMAN_HINT
         )
     if subject.kind == rows.KIND_QUESTION:
-        return QUESTION_HEAD.format(question=subject.text, **common) + COCKPIT_FAULT_HINT + HUMAN_HINT
+        return (
+            QUESTION_HEAD.format(question=subject.text, **common) + COCKPIT_FAULT_HINT + OTHER_PROJECT_HINT + HUMAN_HINT
+        )
     text = APPROVAL_HEAD.format(phase=PHASE[subject.kind], what=WHAT[subject.kind], **common)
     if round_ > 1 and subject.text.strip():
         text += APPROVAL_REPLY.format(reply=subject.text.strip())
@@ -711,11 +724,26 @@ async def settle_in(db: Session, answer_id: uuid.UUID) -> None:
     db.commit()
     await pipeline_publish.announce(db, record.version_id, before)
     try:
-        from backend.services import cockpit_fault
+        from backend.services import action_labels, cockpit_fault, project_wait
+        from backend.services.pipeline_ws import registry
 
+        other = (
+            project_wait.for_other_project(db, state.version_id, message.content)
+            if record.kind == rows.KIND_QUESTION
+            else None
+        )
         if cockpit_fault.proposed(message.content):
             # DEV-549: a fault of the cockpit — the ticket, and the build waits for the fix before anything else.
             await cockpit_fault.stop_for_the_fix(db, state, record, message)
+        elif other is not None:
+            # DEV-571: the question stands on another project — its ticket waits for the Manažér's click.
+            sentence = project_wait.stop_for_the_other_project(db, state, record.subject_seq, message, *other)
+            _close(db, state, record, rows.MANAZER, action_labels.say(db, state, sentence))
+            db.commit()
+            await registry.broadcast(
+                state.version_id,
+                {"type": "state_changed", "state": action_labels.read_state(db, state).model_dump(mode="json")},
+            )
         elif record.kind == rows.KIND_CARDS:
             await _settle_cards(db, state, record, subject, message.content)
         elif record.kind == rows.KIND_QUESTION:

@@ -100,6 +100,27 @@ describe("the strip of open versions", () => {
     await waitFor(() => expect(screen.getByText("2 čaká na teba")).toBeInTheDocument());
   });
 
+  it("DEV-571: a build waiting on another project names the project and is not counted as waiting on the person", async () => {
+    getStanding.mockResolvedValue({
+      projects: [
+        {
+          project_id: "p4",
+          name: "NEX Finance",
+          slug: "nex-finance",
+          open_versions: [{ ...version("v4", "0.1.0", "programovanie", "blocked"), waits_on: "NEX DualBook" }],
+        },
+        STANDING.projects[0],
+      ],
+    });
+    render(<OpenVersionsStrip />);
+
+    const strip = await screen.findByRole("navigation", { name: "Rozpracované verzie" });
+    expect(within(strip).getByRole("button", { name: /NEX Finance 0\.1\.0/ })).toHaveTextContent(
+      "NEX Finance 0.1.0Programovanie · čaká na NEX DualBook",
+    );
+    expect(within(strip).getByRole("status")).toHaveTextContent("1 čaká na teba");
+  });
+
   it("nothing open, nothing drawn", async () => {
     getStanding.mockResolvedValue({ projects: [STANDING.projects[2]] });
     const { container } = render(<OpenVersionsStrip />);

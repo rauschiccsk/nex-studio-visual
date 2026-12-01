@@ -245,6 +245,17 @@ async def _ci_watch_loop() -> None:
             raise
         except Exception:
             logger.exception("settling the versions waiting for CI failed")
+        # DEV-571: the builds that wait on another project of the cockpit — on a session of their own as well.
+        try:
+            db = SessionLocal()
+            try:
+                await pipeline_runner.settle_project_waits(db)
+            finally:
+                db.close()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("settling the builds waiting on another project failed")
         await asyncio.sleep(settings.ci_watch_interval_seconds)
 
 

@@ -107,6 +107,8 @@ BLOCK_REASON_VALUES = (
     "check_failed",
     # DEV-7: the AI Agent needs a database change only Ri may approve — a card with „Schváliť", not a free answer.
     "schema_approval",
+    # DEV-571: the build stands on another project of the cockpit — the ticket for it, then the wait, then „Pokračovať“.
+    "other_project",
 )
 MESSAGE_KIND_VALUES = (
     "kickoff",

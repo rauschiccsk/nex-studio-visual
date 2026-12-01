@@ -33,10 +33,13 @@ describe("cockpit block_reason phrases", () => {
       "check_failed",
       // DEV-7: + "schema_approval" — a database change only Ri may approve; a card with „Schváliť", not a question.
       "schema_approval",
+      // DEV-571: + "other_project" — the build stands on another project of the cockpit (its ticket, then the wait).
+      "other_project",
     ];
     for (const r of reasons) expect(BLOCK_REASON_LABELS[r]).toBeTruthy();
     expect(BLOCK_REASON_LABELS.schema_approval).toBe("Treba schváliť štruktúru databázy");
     expect(BLOCK_REASON_LABELS.agent_question).toBe("Agent sa pýta");
+    expect(BLOCK_REASON_LABELS.other_project).toBe("Stavba stojí na inom projekte");
     expect(BLOCK_REASON_LABELS.agent_error).toBe("Agent zlyhal");
     expect(BLOCK_REASON_LABELS.check_failed).toBe("Kontrola neprešla");
     expect(BLOCK_REASON_LABELS.check_failed).not.toMatch(/zlyhal/);

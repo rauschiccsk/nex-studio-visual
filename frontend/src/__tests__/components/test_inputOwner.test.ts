@@ -41,4 +41,10 @@ describe("inputOwner", () => {
   it.each(["agent_working", "awaiting_manazer", "paused"])("%s: the conversation box takes it", (status) => {
     expect(inputOwner({ status, block_reason: null, current_stage: "programovanie" })).toBe("rozhovor");
   });
+
+  it("DEV-571: while the build waits on another project the conversation box takes the text — it answers the question", () => {
+    expect(inputOwner({ status: "blocked", block_reason: "other_project", current_stage: "programovanie" })).toBe(
+      "rozhovor",
+    );
+  });
 });

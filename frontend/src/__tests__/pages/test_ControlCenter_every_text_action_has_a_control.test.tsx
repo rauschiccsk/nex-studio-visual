@@ -142,9 +142,11 @@ function exempt(b: PipelineBoard): Set<string> {
   return new Set();
 }
 
-/** What the relay becomes in the engine (`relay_manazer_message`): an answer to the agent's question, else a question. */
+/** What the relay becomes in the engine (`relay_manazer_message`): an answer to the agent's question — also while the
+ *  build waits on another project with that question open (DEV-571) — else a question. */
 function relayedAs(b: PipelineBoard): string {
-  return b.state?.status === "blocked" && b.state.block_reason === "agent_question" ? "answer" : "ask";
+  const answers = ["agent_question", "other_project"];
+  return b.state?.status === "blocked" && answers.includes(b.state.block_reason ?? "") ? "answer" : "ask";
 }
 
 /** Render the page, write into every field and press every button — twice over, so a control that waits for a choice

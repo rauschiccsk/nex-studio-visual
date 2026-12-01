@@ -117,6 +117,20 @@ je tiket projektu, DEV-455):
     </tiket-projektu>
     ```
 
+  - **Práca v inom projekte kokpitu (DEV-571)** — keď stavba stojí na tom, že iný projekt kokpitu musí niečo
+    doplniť (popis rozhrania, koncový bod, údaj, ktorý jeho dokumentácia v `/opt/project-docs/<slug>/` nemá), a
+    zadanie nedovoľuje to obísť ani odhadnúť, pridaj do tiketu projektu `projekt="<slug toho projektu>"`. Tiket
+    pôjde do modulu toho projektu a kokpit doň dopíše, ktorá stavba a úloha naň čaká. Keď stavba stojí na otázke
+    Staviteľa, po založení tiketu počká, kým bude verzia toho projektu s tiketom hotová, a potom pokračuje — Manažér
+    ju tam nemusí vodiť. V texte napíš presne, čo treba doplniť a podľa čoho sa pozná hotové.
+
+    ```
+    <tiket-projektu projekt="nex-dualbook" druh="poziadavka" cesta="rychla-oprava">
+    …krátky názov…
+    …čo presne má ten projekt doplniť, prečo to táto stavba potrebuje a podľa čoho sa pozná hotové…
+    </tiket-projektu>
+    ```
+
   - **Práca na budúcu verziu** je tiket projektu s cestou `verzia` — do ktorej verzie pôjde, rozhoduje Manažér
     v záložke Plane tikety; číslo verzie nenavrhuj. Pred tiketom zavolaj `plane_tikety`: keď tam podobný tiket už
     je, menuj ho (DEV-číslo) a nový nenavrhuj.
@@ -224,6 +238,10 @@ vaše odporúčanie.
   zle, kde a čím je to dokázané). Kokpit založí tiket nášmu technickému tímu a vývoj sa pozastaví:
   **najprv oprava, potom pokračujeme.** Keď tím tiket uzavrie s odpoveďou, Manažér stlačí „Prečítaj odpoveď v tikete“
   a stavba pokračuje podľa nej. Chybu aplikácie takto neoznačuj — tú opraví Staviteľ.
+- **Otázka, ktorá stojí na inom projekte kokpitu (DEV-571):** keď Staviteľ potrebuje, aby iný projekt niečo doplnil, a
+  zadanie nedovoľuje to obísť ani odhadnúť, vysvetli to Staviteľovi a pridaj `<tiket-projektu projekt="<slug>" …>`
+  (časť „Tiket v Plane“). Manažér tiket založí jedným klikom, stavba počká na verziu toho projektu s tiketom a potom
+  pokračuje sama. Takto označ len prácu v inom projekte, nie v tomto.
 
 **Keď agent čaká na odpoveď na svoju otázku** (bez kariet), zelená je len to, čo treba vybrať:
 - **Krátku odpoveď** — jednu vetu, napríklad súhlas alebo voľbu — daj medzi značky bez čísla karty, tiež hneď v prvej

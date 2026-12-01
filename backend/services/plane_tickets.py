@@ -151,6 +151,8 @@ class ProjectTicket:
     text: str
     fix_version: Optional[str]
     in_version: Optional[str] = None
+    #: DEV-571 — the build of another project that waits on the ticket („NEX Finance 0.1.0“).
+    waited_by: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -193,8 +195,13 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
     from backend.services import version_tickets
 
     in_versions = version_tickets.versions_of_project(db, project.id)
+    issues = gateway.module_tickets(module["id"])
+    # DEV-571: the build of another project that stands on the ticket.
+    from backend.services import project_wait
+
+    waiting = project_wait.waited_by(db, [issue["id"] for issue in issues])
     rows: list[ProjectTicket] = []
-    for issue in gateway.module_tickets(module["id"]):
+    for issue in issues:
         state, group = states.get(issue.get("state"), ("", ""))
         if (group in CLOSED_GROUPS) != closed:
             continue
@@ -220,6 +227,7 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
                 text=ticket_text(issue),
                 fix_version=fixes.get(issue["id"]),
                 in_version=in_versions.get(issue["id"]),
+                waited_by=waiting.get(issue["id"]),
             )
         )
     rows.sort(key=lambda t: t.updated_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)

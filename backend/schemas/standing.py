@@ -27,6 +27,8 @@ class OpenVersionStanding(BaseModel):
     fast_fix: bool = False
     #: DEV-151: the newest „Kde sme skončili“ — why the people stopped and what next, in their own words.
     last_note: Optional[VersionNoteRead] = None
+    #: DEV-571: the other project the build waits on while there is nothing for the person to press.
+    waits_on: Optional[str] = None
 
 
 class ProjectStanding(BaseModel):

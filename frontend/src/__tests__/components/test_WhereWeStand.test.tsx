@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import WhereWeStand from "@/components/dashboard/WhereWeStand";
-import { daysWords, zOrZo } from "@/components/dashboard/standingWords";
+import { daysWords, nextWords, turnWords, zOrZo } from "@/components/dashboard/standingWords";
 import * as standingApi from "@/services/api/standing";
 import * as versionsApi from "@/services/api/versions";
 
@@ -166,5 +166,15 @@ describe("WhereWeStand", () => {
       "5 dní",
       "11 dní",
     ]);
+  });
+
+  it("DEV-571: a build waiting on another project is that project's turn, not the person's", () => {
+    const waiting = open({ status: "blocked", block_reason: "other_project", waits_on: "NEX DualBook" });
+
+    expect(turnWords(waiting)).toBe("Čaká na projekt NEX DualBook");
+    expect(nextWords(waiting)).toBe("Keď projekt NEX DualBook dodá, čo stavba potrebuje, pokračuje sa v Riadiacom centre.");
+    expect(nextWords(open({ status: "blocked", block_reason: "other_project" }))).toBe(
+      "Stavba stojí na inom projekte — pokračuje sa v Riadiacom centre.",
+    );
   });
 });

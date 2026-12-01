@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from dataclasses import asdict
 from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
@@ -49,6 +50,7 @@ from backend.schemas.pipeline import (
     PipelineMessageRead,
     PipelineRelayRequest,
     PipelineRelayResponse,
+    ProjectWaitRead,
     ScreenshotLimits,
     VizualPreviewRead,
 )
@@ -63,6 +65,7 @@ from backend.services import (
     pipeline_publish,
     pipeline_runner,
     plane_tickets,
+    project_wait,
 )
 from backend.services import dedo_message as dedo_message_service
 from backend.services.orchestrator import OrchestratorError
@@ -373,6 +376,10 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
     # team's answer in it (the ticket is the report — „Nahlásiť znova“ would only repeat it).
     if state is not None and cockpit_fault.ticket_of(db, version_id) is not None:
         available_actions = ["precitat_odpoved"]
+    # DEV-571 — stands on another project: the ticket before it is founded, „Pokračovať“ once that project delivered.
+    waits = project_wait.view(db, version_id) if state is not None else None
+    if state is not None and project_wait.stands_on(state):
+        available_actions = project_wait.offered(waits, available_actions)
     # ICCINT-24: the open proposal from our technical team, read from the DB rather than left for the FE to
     # find in the ``recent_messages`` tail — a busy build would push it out of that tail and the cockpit
     # would stop offering a proposal that still exists. One indexed query; ``None`` in the ordinary case.
@@ -405,6 +412,7 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
         ),
         vizual_checklists=orchestrator.vizual_checklists(db, version_id),
         database_schema=orchestrator.database_schema_status(db, version_id),
+        project_wait=ProjectWaitRead(**asdict(waits)) if waits is not None else None,
         dedo_proposal=(
             DedoProposalRead(
                 message_id=proposal.id,

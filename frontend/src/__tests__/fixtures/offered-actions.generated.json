@@ -164,6 +164,19 @@
  {
   "flow_type": "new_version",
   "current_stage": "priprava",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "pokracovat",
+   "poziadat_projekt"
+  ]
+ },
+ {
+  "flow_type": "new_version",
+  "current_stage": "priprava",
   "status": "paused",
   "block_reason": null,
   "resume": null,
@@ -336,6 +349,19 @@
    "schvalit_schemu",
    "uprav",
    "vratit_do_pripravy"
+  ]
+ },
+ {
+  "flow_type": "new_version",
+  "current_stage": "navrh",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "pokracovat",
+   "poziadat_projekt"
   ]
  },
  {
@@ -520,6 +546,19 @@
  {
   "flow_type": "new_version",
   "current_stage": "vizual",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "pokracovat",
+   "poziadat_projekt"
+  ]
+ },
+ {
+  "flow_type": "new_version",
+  "current_stage": "vizual",
   "status": "paused",
   "block_reason": null,
   "resume": null,
@@ -686,6 +725,19 @@
    "ask",
    "schvalit_schemu",
    "uprav"
+  ]
+ },
+ {
+  "flow_type": "new_version",
+  "current_stage": "programovanie",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "pokracovat",
+   "poziadat_projekt"
   ]
  },
  {
@@ -859,6 +911,19 @@
    "ask",
    "schvalit_schemu",
    "uprav"
+  ]
+ },
+ {
+  "flow_type": "new_version",
+  "current_stage": "verifikacia",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "pokracovat",
+   "poziadat_projekt"
   ]
  },
  {
@@ -1058,6 +1123,20 @@
  {
   "flow_type": "fast_fix",
   "current_stage": "priprava",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "na_riadnu_verziu",
+   "pokracovat",
+   "poziadat_projekt"
+  ]
+ },
+ {
+  "flow_type": "fast_fix",
+  "current_stage": "priprava",
   "status": "paused",
   "block_reason": null,
   "resume": null,
@@ -1234,6 +1313,20 @@
    "na_riadnu_verziu",
    "schvalit_schemu",
    "uprav"
+  ]
+ },
+ {
+  "flow_type": "fast_fix",
+  "current_stage": "navrh",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "na_riadnu_verziu",
+   "pokracovat",
+   "poziadat_projekt"
   ]
  },
  {
@@ -1422,6 +1515,20 @@
  {
   "flow_type": "fast_fix",
   "current_stage": "vizual",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "na_riadnu_verziu",
+   "pokracovat",
+   "poziadat_projekt"
+  ]
+ },
+ {
+  "flow_type": "fast_fix",
+  "current_stage": "vizual",
   "status": "paused",
   "block_reason": null,
   "resume": null,
@@ -1600,6 +1707,20 @@
    "na_riadnu_verziu",
    "schvalit_schemu",
    "uprav"
+  ]
+ },
+ {
+  "flow_type": "fast_fix",
+  "current_stage": "programovanie",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "na_riadnu_verziu",
+   "pokracovat",
+   "poziadat_projekt"
   ]
  },
  {
@@ -1785,6 +1906,20 @@
    "na_riadnu_verziu",
    "schvalit_schemu",
    "uprav"
+  ]
+ },
+ {
+  "flow_type": "fast_fix",
+  "current_stage": "verifikacia",
+  "status": "blocked",
+  "block_reason": "other_project",
+  "resume": null,
+  "pause_reason": null,
+  "available_actions": [
+   "answer",
+   "na_riadnu_verziu",
+   "pokracovat",
+   "poziadat_projekt"
   ]
  },
  {

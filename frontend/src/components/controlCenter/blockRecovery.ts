@@ -55,6 +55,9 @@ export const BLOCKED_INPUT_OWNER: Record<BlockReason, InputOwner | null> = {
   // DEV-7: „Schváliť" is a button on SchemaApprovalBar; the answer box below it takes a „no, do it this way".
   schema_approval: "odpoved",
   framework_issue: null,
+  // DEV-571: ProjectWaitBar carries the ticket and „Pokračovať“; a message typed in the conversation box answers the
+  // question instead of waiting — the Manažér keeps the decision.
+  other_project: "rozhovor",
 };
 
 type OwnerState =

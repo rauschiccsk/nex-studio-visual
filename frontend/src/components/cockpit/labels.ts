@@ -90,6 +90,8 @@ export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
   // Plain Slovak, no internal "Dedo"/"framework" jargon (a non-expert Manažér doesn't know who "Dedo" is). The
   // Manažér's one concrete move is "Nahlásiť znova" (ReportAgainBar); it reads as a system/blocked red state.
   framework_issue: "NEX Studio má chybu — rieši ju náš technický tím",
+  // DEV-571: another project of the cockpit has to add something first — the ticket for it, then the wait.
+  other_project: "Stavba stojí na inom projekte",
 };
 
 // Slovak labels for EPIC/FEAT/TASK node statuses in the TaskPlanPanel tree (CR-NS-020 CR-5).

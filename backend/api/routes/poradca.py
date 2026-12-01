@@ -86,7 +86,15 @@ from backend.schemas.poradca import (
     PoradcaTicketProposalRead,
     PoradcaVersionInfo,
 )
-from backend.services import claude_agent, metrics, plane_tickets, project_files, reference_docs
+from backend.services import (
+    claude_agent,
+    metrics,
+    pipeline_publish,
+    plane_tickets,
+    project_files,
+    project_wait,
+    reference_docs,
+)
 from backend.services import version as version_service
 from backend.services.people import person_name
 from backend.services.plane_gateway import PlaneError
@@ -823,8 +831,11 @@ def found_plane_ticket(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> PoradcaTicketFounded:
-    """DEV-119 — „Založiť tiket": the edited proposal becomes a ticket in Plane, once; nothing else starts."""
-    _answer_for(db, current_user, message_id)
+    """DEV-119 — „Založiť tiket": the edited proposal becomes a ticket in Plane, once; nothing else starts. DEV-571: a
+    ticket for another project of the cockpit leaves the build that stands on it waiting — its screens learn it."""
+    answer = _answer_for(db, current_user, message_id)
+    waiting = tickets.waiting_build(db, answer)
+    before = pipeline_publish.message_ids(db, waiting) if waiting is not None else set()
     try:
         msg, created = tickets.found(db, plane_tickets.gateway(), message_id, current_user, **payload.model_dump())
         db.commit()
@@ -837,6 +848,8 @@ def found_plane_ticket(
     except PlaneError as exc:
         db.rollback()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    if created and waiting is not None:
+        project_wait.announce_from_worker(waiting, before)
     return PoradcaTicketFounded(plane_identifier=msg.plane_identifier, plane_url=msg.plane_url, created=created)
 
 

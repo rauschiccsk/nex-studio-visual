@@ -631,6 +631,10 @@ _ACTIONS = frozenset(
         # with it as the reason and continues (:func:`backend.services.cockpit_fault.read_the_answer`). Without the
         # team's written answer it refuses and changes nothing — the Manažér still cannot release the build himself.
         "precitat_odpoved",
+        # DEV-571: „Požiadať <projekt> o doplnenie“ — the build stands on another project of the cockpit and Poradca
+        # prepared the ticket for it: one click files it in that project's module and the build waits on it
+        # (:func:`backend.services.project_wait.found_ticket`). Starts no turn.
+        "poziadat_projekt",
         # ICCINT-25: "Skúsiť konzultáciu znova" — the way back when the ONE turn that was to build the Decision
         # Cards never came back (the model briefly unreachable, an unparseable answer). The engine falls open to
         # a plain stop with the findings listed, which is right; what was missing is any way to ask again, so a
@@ -859,6 +863,13 @@ def determine_available_actions(state: PipelineState) -> set[str]:
     # card before deciding; the card owns the action.
     if status == "blocked" and state.block_reason == "decision_needed":
         return {"decide", "ask"} | prenos | back
+
+    # DEV-571: the build stands on another project of the cockpit. The ticket for it while Poradca's is not founded,
+    # „Pokračovať“ once that project delivered — which of the two holds is the wait's (the board post-filters it,
+    # :func:`backend.services.project_wait.offered`). ``answer`` stays: the Manažér may answer the question himself and
+    # not wait. No ``ask`` — a turn now would leave the build's stop and lose what it waits on.
+    if status == "blocked" and state.block_reason == "other_project":
+        return {"answer", "poziadat_projekt", "pokracovat"} | prenos
 
     # Settled (awaiting_manazer / blocked): ask + uprav are universally valid — ``uprav`` doubles as the
     # error-block "Skús znova" / re-work recovery at any phase, and ``ask`` opens a direct AI-Agent
@@ -5175,6 +5186,13 @@ def dispatch_directive(
     if action == "schvalit_schemu":
         # DEV-7: the approval IS the answer to the agent's question — it must reach the resumed task.
         return _latest_schema_approval(db, version_id)
+    if action == "pokracovat":
+        # DEV-571: „Pokračovať“ after another project delivered — the answer to the Staviteľ's question.
+        from backend.services import project_wait
+
+        resumed = project_wait.resume_directive(db, version_id)
+        if resumed is not None:
+            return resumed
     if action in ("pokracovat", "precitat_odpoved"):
         # DEV-549: „Prečítaj odpoveď v tikete“ ends in the same resume.
         # ICCINT-13: a resume after Dedo's framework fix carries a directive (so every phase DISPATCHES it);
@@ -5319,7 +5337,10 @@ async def relay_manazer_message(db: Session, *, version_id: uuid.UUID, text: str
         raise OrchestratorError(DONE_RELAY_REFUSAL)
 
     # Settled → dispatch now. ``answer`` when the agent is blocked on its own question; else ``ask``.
-    action = "answer" if (state.status == "blocked" and state.block_reason == "agent_question") else "ask"
+    # DEV-571: a build that stands on another project still has its question open — a typed message answers it.
+    action = (
+        "answer" if (state.status == "blocked" and state.block_reason in ("agent_question", "other_project")) else "ask"
+    )
     new_state = await apply_action(db, version_id=version_id, action=action, payload={"text": text})
     return RelayResult(state=new_state, deferred=False, action=action)
 
@@ -17466,6 +17487,27 @@ async def apply_action(
     if state.dispatch_in_flight and action != "pause":
         raise OrchestratorError("Dispečer už beží pre túto verziu")
 
+    # DEV-571 — a build that stands on another project of the cockpit.
+    if action == "poziadat_projekt":
+        from backend.services import plane_gateway, project_wait
+
+        if not project_wait.stands_on(state):
+            raise OrchestratorError(project_wait.NOTHING_TO_FILE)
+        try:
+            project_wait.found_ticket(db, state, acting_user)
+        except (project_wait.WaitRefused, plane_gateway.PlaneError) as exc:
+            raise OrchestratorError(str(exc)) from exc
+        return state
+    if action == "pokracovat" and state.status == "blocked" and state.block_reason == "other_project":
+        from backend.services import project_wait
+
+        try:
+            project_wait.resume(db, state, _speaker(payload, acting_user))
+        except project_wait.WaitRefused as exc:
+            raise OrchestratorError(str(exc)) from exc
+        _begin_dispatch(db, state)
+        return state
+
     if action == "approve_spec":
         # End-Príprava: the ALWAYS-mandatory Špecifikácia approval (design §2.3, D3 — dial-INDEPENDENT, it
         # fires at every autonomy level including ``plna``). Advances Príprava → Návrh. Only valid in
@@ -18188,6 +18230,11 @@ async def apply_action(
         text = payload.get("text")
         if not text or not str(text).strip():
             raise OrchestratorError("Odpoveď je prázdna — napíš, čo agentovi odpovedáš.")
+        if state.block_reason == "other_project":
+            # DEV-571: the Manažér answered himself — the build no longer waits on the other project.
+            from backend.services import project_wait
+
+            project_wait.drop(db, version_id)
         _record_message(
             db,
             version_id=version_id,

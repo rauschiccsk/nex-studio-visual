@@ -89,4 +89,15 @@ describe("PlaneTicketsPage (DEV-120)", () => {
       await screen.findByText(/Tikety z Plane sa nepodarilo načítať — Plane na http:\/\/plane je nedostupný/),
     ).toBeInTheDocument();
   });
+
+  it("DEV-571: names the build of another project that waits on the ticket", async () => {
+    list.mockResolvedValue({
+      module: "NEX DualBook",
+      open_versions: [],
+      tickets: [ticket({ in_version: null, waited_by: "NEX Finance 0.1.0" })],
+    });
+    render(<PlaneTicketsPage />);
+
+    expect(await screen.findByText("Čaká na to NEX Finance 0.1.0")).toBeInTheDocument();
+  });
 });

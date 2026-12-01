@@ -25,6 +25,8 @@ const LIGHTS: Record<string, Light> = {
   blocked: { label: "zastavená", dot: "bg-red-600" },
   paused: { label: "pozastavená", dot: "bg-slate-400" },
 };
+/** DEV-571: a build waiting on another project's version — nothing for the person to press, so not „čaká na teba“. */
+const waitsOn = (project: string): Light => ({ label: `čaká na ${project}`, dot: "bg-sky-500" });
 /** The states in which the build waits on the person — counted in „čaká na teba“. */
 const WAITS_ON_PERSON = new Set(["awaiting_manazer", "blocked"]);
 
@@ -76,7 +78,7 @@ export default function OpenVersionsStrip() {
   }, [read]);
 
   if (chips.length === 0 && early.length === 0) return null;
-  const waiting = chips.filter((chip) => WAITS_ON_PERSON.has(chip.version.status)).length;
+  const waiting = chips.filter((chip) => WAITS_ON_PERSON.has(chip.version.status) && !chip.version.waits_on).length;
 
   return (
     <nav
@@ -88,7 +90,9 @@ export default function OpenVersionsStrip() {
         Rozpracované
       </span>
       {chips.map(({ project, version }) => {
-        const light = LIGHTS[version.status] ?? { label: version.status, dot: "bg-slate-400" };
+        const light = version.waits_on
+          ? waitsOn(version.waits_on)
+          : (LIGHTS[version.status] ?? { label: version.status, dot: "bg-slate-400" });
         const active = selectedVersion?.versionId === version.version_id;
         return (
           <button

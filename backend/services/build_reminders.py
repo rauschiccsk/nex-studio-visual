@@ -28,7 +28,7 @@ from backend.core.local_time import local_time
 from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
-from backend.services import notify, system_setting
+from backend.services import notify, project_wait, system_setting
 from backend.services.pipeline_runner import _cockpit_link, _notify_chat_ids
 from backend.services.pipeline_ws import registry
 
@@ -40,7 +40,8 @@ WAITING = ("awaiting_manazer", "blocked")
 #: Stopped on a fault of NEX Studio — the technical team's to fix, not the Manažér's to act on.
 NOT_THE_MANAZERS = ("framework_issue",)
 
-_PHASE = {
+#: The phases by their names on screen.
+PHASE_NAMES = {
     "priprava": "Príprava",
     "navrh": "Návrh",
     "vizual": "Vizuál",
@@ -55,6 +56,8 @@ _BLOCKED = {
     "system_error": "stavba spadla na systémovej chybe — treba skúsiť znova",
     "parse_exhaustion": "agent neodovzdal čitateľnú správu — treba skúsiť znova",
     "check_failed": "kontrola neprešla — treba rozhodnúť, ako ďalej",
+    # DEV-571: only while the ticket waits to be founded or the other project delivered — the wait itself is not his.
+    "other_project": "stavba stojí na inom projekte — treba založiť tiket alebo pokračovať",
 }
 
 Sender = Callable[[str, str], Awaitable[bool]]
@@ -71,7 +74,7 @@ def what_it_takes(state: PipelineState) -> str:
     """What the Manažér has to do, in words — never the agent's text, never a code."""
     if state.status == "blocked":
         return _BLOCKED.get(state.block_reason or "", "stavba stojí — treba sa pozrieť do Riadiaceho centra")
-    return f"čaká na tvoje schválenie fázy {_PHASE.get(state.current_stage, state.current_stage)}"
+    return f"čaká na tvoje schválenie fázy {PHASE_NAMES.get(state.current_stage, state.current_stage)}"
 
 
 def is_due(state: PipelineState, now: datetime, after: timedelta) -> bool:
@@ -113,6 +116,8 @@ async def remind_once(db: Session, now: Optional[datetime] = None, send: Sender 
     for state in list(states):
         if not is_due(state, now, after):
             continue
+        if project_wait.waits_on(db, state.version_id) is not None:
+            continue  # DEV-571: it waits on another project's version — nothing for the Manažér to press
         if registry.active_director_ids(state.version_id) and not registry.away_director_ids(state.version_id):
             continue  # someone has the build open and nobody stepped away — they see it there
         chat_ids = _notify_chat_ids(db, state.version_id)

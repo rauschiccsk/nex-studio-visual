@@ -1680,7 +1680,8 @@ export interface paths {
         put?: never;
         /**
          * Found Plane Ticket
-         * @description DEV-119 — „Založiť tiket": the edited proposal becomes a ticket in Plane, once; nothing else starts.
+         * @description DEV-119 — „Založiť tiket": the edited proposal becomes a ticket in Plane, once; nothing else starts. DEV-571: a
+         *     ticket for another project of the cockpit leaves the build that stands on it waiting — its screens learn it.
          */
         post: operations["found_plane_ticket_api_v1_poradca_messages__message_id__plane_ticket_post"];
         delete?: never;
@@ -6918,6 +6919,8 @@ export interface components {
             version_number: string;
             /** Waiting Since */
             waiting_since?: string | null;
+            /** Waits On */
+            waits_on?: string | null;
         };
         /**
          * OwnChecksRead
@@ -7030,6 +7033,7 @@ export interface components {
                 [key: string]: components["schemas"]["DecisionCardContextRead"];
             };
             dedo_proposal?: components["schemas"]["DedoProposalRead"] | null;
+            project_wait?: components["schemas"]["ProjectWaitRead"] | null;
             /** Recent Messages */
             recent_messages?: components["schemas"]["PipelineMessageRead"][];
             /**
@@ -7135,7 +7139,7 @@ export interface components {
          */
         PipelineStateRead: {
             /** Block Reason */
-            block_reason?: ("agent_question" | "decision_needed" | "agent_error" | "system_error" | "parse_exhaustion" | "framework_issue" | "check_failed" | "schema_approval") | null;
+            block_reason?: ("agent_question" | "decision_needed" | "agent_error" | "system_error" | "parse_exhaustion" | "framework_issue" | "check_failed" | "schema_approval" | "other_project") | null;
             /**
              * Created At
              * Format: date-time
@@ -7287,6 +7291,11 @@ export interface components {
             updated_at?: string | null;
             /** Url */
             url: string;
+            /**
+             * Waited By
+             * @description DEV-571: the build of another project that waits on the ticket („NEX Finance 0.1.0“).
+             */
+            waited_by?: string | null;
             /**
              * Warning
              * @description What is wrong with the ticket's labels, in words.
@@ -7727,7 +7736,7 @@ export interface components {
         PoradcaTicketDraft: {
             /**
              * Context
-             * @description What the cockpit adds to a ticket of the cockpit.
+             * @description What the cockpit adds to a ticket of the cockpit; for another project, the build that will wait.
              */
             context?: string[];
             /** Description */
@@ -7747,6 +7756,11 @@ export interface components {
             responsible_options: string[];
             /** Similar */
             similar?: components["schemas"]["PoradcaSimilarTicketRead"][];
+            /**
+             * Target Project
+             * @description DEV-571: the other project of the cockpit the ticket goes to; none for the own one.
+             */
+            target_project?: string | null;
             /**
              * Ticket Type
              * @enum {string}
@@ -8512,6 +8526,36 @@ export interface components {
              * @description Updated lifecycle status: active | archived | paused.
              */
             status?: ("active" | "archived" | "paused") | null;
+        };
+        /**
+         * ProjectWaitRead
+         * @description DEV-571 — the build stands on another project of the cockpit: the ticket for it and where it stands.
+         */
+        ProjectWaitRead: {
+            /**
+             * By Itself
+             * @default false
+             */
+            by_itself: boolean;
+            /** Delivered Version */
+            delivered_version?: string | null;
+            /** Identifier */
+            identifier?: string | null;
+            /** In Version */
+            in_version?: string | null;
+            /** Project Name */
+            project_name: string;
+            /** Project Slug */
+            project_slug: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "waiting" | "delivered";
+            /** Title */
+            title: string;
+            /** Url */
+            url?: string | null;
         };
         /**
          * RateChangeRead

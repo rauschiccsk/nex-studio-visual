@@ -159,6 +159,34 @@ async def settle_ci_waits(db) -> None:
             await agreement.step_to_verification(db, state.version_id)
 
 
+async def settle_project_waits(db) -> None:
+    """DEV-571 — the builds that wait on another project of the cockpit, once a minute: a build whose ticket's version
+    of that project is done is told so and, with the agreement, goes on by itself (as a press of „Pokračovať“ — the
+    Staviteľ gets it as the answer to his question). A build that could not go on gets the button and the reason."""
+    from backend.services import agreement, pipeline_publish, project_wait
+
+    delivered = project_wait.settle(db)
+    db.commit()
+    for item in delivered:
+        db.refresh(item.message)
+        await _broadcast_message(item.version_id, item.message)
+        state = db.execute(select(PipelineState).where(PipelineState.version_id == item.version_id)).scalar_one()
+        await _broadcast_state(db, item.version_id, state)
+        if not item.by_itself:
+            continue
+        try:
+            await pipeline_publish.apply_and_publish(
+                db, item.version_id, "pokracovat", {"via": agreement.VIA, "by": agreement.BY_COCKPIT}
+            )
+        except Exception as exc:  # the build stays delivered — the Manažér's „Pokračovať“, with the reason
+            logger.exception("version %s: the build did not go on after the other project delivered", item.version_id)
+            db.rollback()
+            before = pipeline_publish.message_ids(db, item.version_id)
+            project_wait.refused_to_go_on(db, item.version_id, str(exc)[:160] or type(exc).__name__)
+            db.commit()
+            await project_wait.announce(item.version_id, before)
+
+
 def _message_callback(db, version_id: uuid.UUID):
     """Build the incremental-broadcast hook (CR-NS-018): commit + broadcast one message
     the moment it's recorded, so bubbles appear as each agent finishes — not batched at

@@ -125,9 +125,11 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
       {draft && !draft.plane_identifier && (
         <>
           <p className="text-xs text-[var(--color-text-muted)]">
-            {project
-              ? "Tiket vznikne v module projektu v evidencii DEV. Je to návrh — verziu ani rýchlu opravu nezakladá, o tom rozhoduješ ty."
-              : "Tiket pre problém kokpitu vznikne v module NEX Studio Visual v evidencii DEV. Robí ho a zodpovedá zaň Andros Dedo."}
+            {project && draft.target_project
+              ? `Tiket vznikne v module projektu ${draft.target_project} v evidencii DEV — v projekte, na ktorom táto stavba stojí. Je to návrh — verziu ani rýchlu opravu nezakladá, o tom rozhoduješ ty v projekte ${draft.target_project}.`
+              : project
+                ? "Tiket vznikne v module projektu v evidencii DEV. Je to návrh — verziu ani rýchlu opravu nezakladá, o tom rozhoduješ ty."
+                : "Tiket pre problém kokpitu vznikne v module NEX Studio Visual v evidencii DEV. Robí ho a zodpovedá zaň Andros Dedo."}
           </p>
           <input
             lang="sk"

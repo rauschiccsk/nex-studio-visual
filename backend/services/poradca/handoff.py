@@ -12,6 +12,9 @@ DEV-119: a third block proposes a ticket in Plane — ``<tiket-nsv>`` for a prob
 solves it), ``<tiket-projektu druh="…" cesta="…">`` for work on the project, proposed for the next version or for a
 fast fix. The ticket is founded by a person's click after a preview (:mod:`backend.services.poradca.tickets`).
 
+DEV-571: ``<tiket-projektu projekt="<slug>" …>`` is a ticket for ANOTHER project of the cockpit — the one the build
+stands on (:mod:`backend.services.project_wait`); without ``projekt`` it is the conversation's own project, as before.
+
 DEV-218: a fourth block names tickets the agent asked for — ``<tiket-pre-agenta>DEV-186, DEV-187</tiket-pre-agenta>``.
 „Priložiť k odpovedi agentovi" attaches each one's content as a file, read from Plane at the click
 (:mod:`backend.services.poradca.agent_tickets`); Poradca never retypes a ticket.
@@ -81,6 +84,8 @@ class TicketProposal:
     description: str
     work_kind: Optional[str]
     way: Optional[str]
+    #: DEV-571 — ``projekt="<slug>"``: the ticket is for another project of the cockpit the build stands on.
+    project_slug: Optional[str] = None
 
 
 #: DEV-264 — every block Poradca prepares for someone else to act on.
@@ -240,6 +245,7 @@ def ticket_proposal(text: str) -> Optional[TicketProposal]:
         description="\n".join(body.splitlines()[1:]).strip(),
         work_kind=TICKET_WORK_KINDS.get(attributes.get("druh", "")) if project else None,
         way=TICKET_WAYS.get(attributes.get("cesta", "")) if project else None,
+        project_slug=(attributes.get("projekt") or None) if project else None,
     )
 
 

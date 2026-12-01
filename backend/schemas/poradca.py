@@ -329,10 +329,16 @@ class PoradcaTicketDraft(BaseModel):
     way: Optional[TicketWay] = Field(default=None, description="Poradca's proposal: the next version or a fast fix.")
     responsible_options: list[str]
     responsible: Optional[str] = None
-    context: list[str] = Field(default_factory=list, description="What the cockpit adds to a ticket of the cockpit.")
+    context: list[str] = Field(
+        default_factory=list,
+        description="What the cockpit adds to a ticket of the cockpit; for another project, the build that will wait.",
+    )
     similar: list[PoradcaSimilarTicketRead] = Field(default_factory=list)
     plane_identifier: Optional[str] = None
     plane_url: Optional[str] = None
+    target_project: Optional[str] = Field(
+        default=None, description="DEV-571: the other project of the cockpit the ticket goes to; none for the own one."
+    )
 
 
 class PoradcaTicketCreate(BaseModel):

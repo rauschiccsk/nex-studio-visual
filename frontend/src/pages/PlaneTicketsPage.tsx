@@ -190,6 +190,12 @@ export default function PlaneTicketsPage() {
                     Vo verzii {t.in_version}
                   </span>
                 )}
+                {/* DEV-571: a build of another project stands on this ticket and goes on once its version is done. */}
+                {t.waited_by && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]">
+                    Čaká na to {t.waited_by}
+                  </span>
+                )}
               </div>
               <div className="text-sm text-[var(--color-text-primary)] mt-1">{t.title}</div>
               <div className="text-xs text-[var(--color-text-muted)] mt-0.5">

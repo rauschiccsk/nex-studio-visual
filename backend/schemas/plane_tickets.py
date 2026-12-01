@@ -32,6 +32,10 @@ class PlaneTicketRead(BaseModel):
     in_version: Optional[str] = Field(
         default=None, description="The version the Manažér put the ticket into — it solves the ticket (DEV-455)."
     )
+    waited_by: Optional[str] = Field(
+        default=None,
+        description="DEV-571: the build of another project that waits on the ticket („NEX Finance 0.1.0“).",
+    )
 
 
 class OpenVersionRead(BaseModel):

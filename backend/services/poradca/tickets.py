@@ -10,6 +10,9 @@ rýchlej opravy.“ The same pattern as the Zásobník: Poradca changes nothing,
   and the way back to the conversation.
 * Work on the project (``project``) goes to the project's module with its work kind and a proposal — the next
   version or a fast fix. Only a proposal: the ticket creates and starts no version (DEV-29).
+* DEV-571: work on ANOTHER project of the cockpit (``projekt="<slug>"``) goes to that project's module. When the build
+  of this conversation stands on its question, the ticket names the build and the build waits on it
+  (:mod:`backend.services.project_wait`) — until that project's version with the ticket is done.
 
 Before founding, the preview names similar open tickets of the module, so the same thing is not filed twice; a second
 click returns the ticket the first one founded.
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import uuid
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -31,7 +35,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.poradca import AUTHOR_PORADCA, DONE, PoradcaConversation, PoradcaMessage
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
-from backend.services import action_labels, plane_responsible, plane_tickets
+from backend.services import action_labels, plane_responsible, plane_tickets, project_wait
 from backend.services.plane_gateway import PlaneGateway
 from backend.services.poradca.handoff import (
     HandoffRefused,
@@ -72,6 +76,16 @@ class Draft:
     similar: list[SimilarTicket] = field(default_factory=list)
     plane_identifier: Optional[str] = None
     plane_url: Optional[str] = None
+    #: DEV-571 — the other project of the cockpit the ticket goes to; ``None`` for the conversation's own project.
+    target_project: Optional[str] = None
+
+
+#: DEV-571 — a ticket for a project the cockpit does not lead (or archived).
+UNKNOWN_PROJECT = "Projekt „{slug}“ kokpit nevedie — tiket preň sa založiť nedá."
+#: DEV-571 — the line the preview adds when the build will wait on the ticket.
+BUILD_WILL_WAIT = (
+    "Stavba {project} {version} bude čakať, kým bude verzia projektu {target} s týmto tiketom hotová; potom pokračuje."
+)
 
 
 def proposal_of(message: PoradcaMessage) -> TicketProposal:
@@ -106,6 +120,32 @@ def _conversation_and_project(
     if project is None:
         raise HandoffRefused("Projekt rozhovoru už neexistuje.")
     return conversation, project
+
+
+def _target_project(db: Session, project: Project, proposal: TicketProposal) -> Project:
+    """DEV-571 — the project the ticket goes to: another project of the cockpit Poradca named, else the own one."""
+    slug = proposal.project_slug
+    if not slug or slug == project.slug:
+        return project
+    target = db.execute(select(Project).where(Project.slug == slug)).scalar_one_or_none()
+    if target is None or target.status == "archived":
+        raise HandoffRefused(UNKNOWN_PROJECT.format(slug=slug))
+    return target
+
+
+def _conversation_version(message: PoradcaMessage, conversation: Optional[PoradcaConversation]):
+    return message.version_id or (conversation.version_id if conversation is not None else None)
+
+
+def waiting_build(db: Session, message: PoradcaMessage) -> Optional[uuid.UUID]:
+    """DEV-571 — the version of the build a ticket founded from ``message`` would leave waiting, for the route that
+    founds it; ``None`` when none would."""
+    proposal = ticket_proposal(message.content)
+    if proposal is None or proposal.kind != "project" or not proposal.project_slug:
+        return None
+    conversation = db.get(PoradcaConversation, message.conversation_id)
+    version_id = _conversation_version(message, conversation)
+    return version_id if project_wait.would_wait(db, version_id) is not None else None
 
 
 def context_lines(
@@ -235,8 +275,17 @@ def draft(db: Session, plane: PlaneGateway, message: PoradcaMessage, user: Optio
             context=context_lines(db, message, conversation, project),
             similar=similar_tickets(plane, module, proposal.title),
         )
-    module = plane.find_module(project.plane_module_id, project.name)
+    target = _target_project(db, project, proposal)
+    module = plane.find_module(target.plane_module_id, target.name)
     people = plane_responsible.responsible_people(plane)
+    context: list[str] = []
+    if target.id != project.id:
+        waiting = project_wait.would_wait(db, _conversation_version(message, conversation))
+        version = db.get(Version, waiting.version_id) if waiting is not None else None
+        if version is not None:
+            context.append(
+                BUILD_WILL_WAIT.format(project=project.name, version=version.version_number, target=target.name)
+            )
     return Draft(
         kind="project",
         title=proposal.title,
@@ -246,7 +295,9 @@ def draft(db: Session, plane: PlaneGateway, message: PoradcaMessage, user: Optio
         way=proposal.way,
         responsible_options=people,
         responsible=plane_responsible.responsible_of(user, people),
+        context=context,
         similar=similar_tickets(plane, module, proposal.title),
+        target_project=target.name if target.id != project.id else None,
     )
 
 
@@ -301,21 +352,32 @@ def found(
             raise ValueError(WAY_MISSING)
         if responsible not in plane_responsible.responsible_people(plane):
             raise ValueError(f"„{responsible}“ v skupine „{plane_responsible.RESPONSIBLE_GROUP}“ evidencie DEV nie je.")
+        # DEV-571: a ticket for another project of the cockpit — and the build that stands on it waits on it.
+        target = _target_project(db, project, proposal)
+        waiting = (
+            project_wait.would_wait(db, _conversation_version(message, conversation))
+            if target.id != project.id
+            else None
+        )
         ref = plane_tickets.file_ticket(
             db,
             plane,
-            project=project,
+            project=target,
             user=user,
             source="poradca",
             title=title,
             description=(
-                f"{description.strip()}\n\nNávrh: {WAY_WORDS[way]}. O verzii rozhoduje Manažér — tiket ju nezakladá "
-                "ani nespúšťa."
+                project_wait.ticket_text(db, waiting, target, description, way)
+                if waiting is not None
+                else f"{description.strip()}\n\nNávrh: {WAY_WORDS[way]}. O verzii rozhoduje Manažér — tiket ju "
+                "nezakladá ani nespúšťa."
             ),
             labels=(*labels, f"{plane_responsible.RESPONSIBLE_GROUP}: {responsible}"),
             doer=responsible,
             work_kind=work_kind,
         )
+        if waiting is not None:
+            project_wait.after_poradca_ticket(db, waiting, target, message, proposal, ref)
     message.plane_issue_id, message.plane_identifier, message.plane_url = ref.id, ref.identifier, ref.url
     db.flush()
     return message, True
