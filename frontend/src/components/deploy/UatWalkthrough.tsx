@@ -6,6 +6,10 @@
  * Nápady. At the end the summary leads to „Akceptovať“ or to the fix. Director 28.11.2026: „Najviac ocením
  * interaktívnú práciu práve pri UAT testovaní. V UAT máme teraz zoznam čo treba testovať, ale chýba interaktívna
  * komunikácia.“
+ *
+ * DEV-588 — „Otvoriť v UAT“ and the addresses in the steps open the app the way it is entered: an app that signs in by
+ * a ticket from NEX Manager through the launch, as „Spustiť“ (UatAppLink). A plain link landed on its „Chýba lístok na
+ * spustenie“ — 01.12.2026 NEX DualBook 0.2.2 at ICC s.r.o.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
@@ -14,6 +18,7 @@ import ErrorNote from "@/components/common/ErrorNote";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
 import PoradcaComposer from "@/components/poradca/PoradcaComposer";
 import { Linked } from "@/components/deploy/UatGuidePanel";
+import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { changesOf, clarityQuestion, testContext } from "@/lib/uatTesting";
 import { usePoradcaConversation } from "@/hooks/usePoradcaConversation";
 import { toUpload } from "@/lib/poradcaAttachments";
@@ -33,6 +38,8 @@ interface Props {
   row: DeployMatrixRow;
   version: string;
   onAccept: (row: DeployMatrixRow) => void;
+  /** DEV-588: the app signs in by a ticket from NEX Manager — it opens through the launch. */
+  byTicket: boolean;
 }
 
 function conversationKey(
@@ -58,6 +65,7 @@ export default function UatWalkthrough({
   row,
   version,
   onAccept,
+  byTicket,
 }: Props) {
   const [guide, setGuide] = useState<UatGuide | null>(null);
   const [progress, setProgress] = useState<UatProgress | null>(null);
@@ -69,6 +77,8 @@ export default function UatWalkthrough({
   const [unclearNoting, setUnclearNoting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<HumanError | null>(null);
+  // DEV-588: what the launch said when it could not open the app.
+  const [launchSaid, setLaunchSaid] = useState<string | null>(null);
   const key = conversationKey(slug, version, row.customer_id);
   const [conversationId, setConversationId] = useState<string | null>(() =>
     rememberedConversation(key),
@@ -113,6 +123,12 @@ export default function UatWalkthrough({
     row.customer_id,
     Boolean(row.uat_url),
   );
+  const opening: UatOpening = {
+    slug,
+    customerId: row.customer_id,
+    byTicket,
+    onSaid: setLaunchSaid,
+  };
 
   const record = useCallback(
     async (
@@ -264,7 +280,7 @@ export default function UatWalkthrough({
             <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--color-text-primary)]">
               {change.steps.map((step, i) => (
                 <li key={i}>
-                  <Linked text={step} addresses={addresses} />
+                  <Linked text={step} addresses={addresses} opening={opening} />
                 </li>
               ))}
             </ol>
@@ -273,20 +289,20 @@ export default function UatWalkthrough({
                 key={i}
                 className="rounded-lg bg-green-600/10 px-3 py-2 text-sm text-[var(--color-state-success-fg)]"
               >
-                Očakávané: <Linked text={e} addresses={addresses} />
+                Očakávané:{" "}
+                <Linked text={e} addresses={addresses} opening={opening} />
               </p>
             ))}
             <div className="flex flex-wrap gap-2">
               {row.uat_url && (
-                <a
-                  href={row.uat_url}
-                  target="_blank"
-                  rel="noreferrer"
+                <UatAppLink
+                  url={row.uat_url}
+                  opening={opening}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />{" "}
                   Otvoriť v UAT
-                </a>
+                </UatAppLink>
               )}
               <button
                 type="button"
@@ -312,6 +328,14 @@ export default function UatWalkthrough({
                 Nefunguje
               </button>
             </div>
+            {launchSaid && (
+              <p
+                role="alert"
+                className="text-xs text-[var(--color-state-error-fg)]"
+              >
+                {launchSaid}
+              </p>
+            )}
             {clarifying && (
               <div
                 role="group"
@@ -484,10 +508,13 @@ export function UatWalkthroughSection({
   slug,
   rows,
   onAccept,
+  byTicket,
 }: {
   slug: string;
   rows: DeployMatrixRow[];
   onAccept: (row: DeployMatrixRow) => void;
+  /** DEV-588: the app signs in by a ticket from NEX Manager. */
+  byTicket: boolean;
 }) {
   const onUat = rows.filter((r) => r.uat_version);
   const [customerId, setCustomerId] = useState<string>(
@@ -535,6 +562,7 @@ export function UatWalkthroughSection({
           row={row}
           version={row.uat_version}
           onAccept={onAccept}
+          byTicket={byTicket}
         />
       )}
     </section>

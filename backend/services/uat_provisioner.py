@@ -4686,10 +4686,12 @@ def provision_uat(
         )
     if registration_warning:
         warnings.append(registration_warning)
-    # DEV-268: the ones the cockpit reads back itself are no one's to supply.
-    synthesised_secrets = [
-        k for k in synthesised_secrets if k not in SECRETS_THE_COCKPIT_READS.get(full_project_slug or project_slug, ())
-    ]
+    # DEV-268: the ones the cockpit reads back itself are no one's to supply — DEV-589: nor the ones another app of
+    # the customer takes from this installation through ``@app-secret`` (its random value is the one that app gets).
+    read_back = SECRETS_THE_COCKPIT_READS.get(full_project_slug or project_slug, frozenset()) | (
+        env_contract.taken_by_other_apps(projects_root, full_project_slug or project_slug)
+    )
+    synthesised_secrets = [k for k in synthesised_secrets if k not in read_back]
     if synthesised_secrets:
         # ICCINT-67: say WHICH secrets nobody supplied. They hold real random values, so nothing is open —
         # but a secret that must match an external system (webhook, paired service) will fail until it is

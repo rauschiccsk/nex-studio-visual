@@ -922,10 +922,17 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
 
       {/* DEV-539: the guide one change at a time with Sprievodca and Poradca — interactive, then Akceptovať or the fix. */}
       {environment === "uat" && slug && (
-        <UatWalkthroughSection slug={slug} rows={rows} onAccept={(row) => void handleAccept(row)} />
+        <UatWalkthroughSection
+          slug={slug}
+          rows={rows}
+          onAccept={(row) => void handleAccept(row)}
+          byTicket={matrix?.auth_mode === "token"}
+        />
       )}
       {/* DEV-90: what to try in UAT — the agent's test guide of the version, under the table. */}
-      {environment === "uat" && slug && <UatGuidePanel slug={slug} versions={verified} rows={rows} />}
+      {environment === "uat" && slug && (
+        <UatGuidePanel slug={slug} versions={verified} rows={rows} byTicket={matrix?.auth_mode === "token"} />
+      )}
 
       {/* DEV-238: „Postaviť nanovo“ on UAT — only after the explicit consent in the dialog. */}
       {rebuilding && (

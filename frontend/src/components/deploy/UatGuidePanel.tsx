@@ -15,6 +15,9 @@
 //
 // DEV-340 — the guide writes a placeholder where an address goes; the panel shows the full address of the customer
 // being tried in its place, as a link (lib/uatAddresses).
+//
+// DEV-588 — every way into the app opens it through UatAppLink: an app that signs in by a ticket from NEX Manager opens
+// signed in, as „Spustiť“; a plain link landed on its „Chýba lístok na spustenie“.
 import { Fragment, useEffect, useState } from "react";
 import { AlertTriangle, ExternalLink, ListChecks } from "lucide-react";
 
@@ -25,6 +28,7 @@ import { uatTicket } from "@/lib/preparedTicket";
 import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
 import { changesOf, combineProgress, type Change } from "@/lib/uatTesting";
 import { addressesOf, withAddresses } from "@/lib/uatAddresses";
+import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 
 interface Props {
@@ -32,6 +36,8 @@ interface Props {
   /** Verified versions, newest first — the ones UAT can get. */
   versions: string[];
   rows: DeployMatrixRow[];
+  /** DEV-588: the app signs in by a ticket from NEX Manager — its addresses open through the launch. */
+  byTicket: boolean;
 }
 
 
@@ -52,21 +58,29 @@ function defaultCustomer(rows: DeployMatrixRow[], version: string): string {
   return (rows.find((r) => r.uat_version === version) ?? rows[0])?.customer_id ?? "";
 }
 
-/** DEV-340: a sentence of the guide with the customer's address in place of its placeholder, as a link. */
-export function Linked({ text, addresses }: { text: string; addresses: Record<string, string> }) {
+/** DEV-340: a sentence of the guide with the customer's address in place of its placeholder, as a link — DEV-588: one
+ *  that opens the app the way the app is entered. */
+export function Linked({
+  text,
+  addresses,
+  opening,
+}: {
+  text: string;
+  addresses: Record<string, string>;
+  opening: UatOpening;
+}) {
   return (
     <>
       {withAddresses(text, addresses).map((part, i) =>
         "url" in part ? (
-          <a
+          <UatAppLink
             key={i}
-            href={part.url}
-            target="_blank"
-            rel="noreferrer"
-            className="break-all text-primary-400 underline hover:text-primary-300"
+            url={part.url}
+            opening={opening}
+            className="break-all text-left text-primary-400 underline hover:text-primary-300"
           >
             {part.url}
-          </a>
+          </UatAppLink>
         ) : (
           <Fragment key={i}>{part.text}</Fragment>
         ),
@@ -75,7 +89,7 @@ export function Linked({ text, addresses }: { text: string; addresses: Record<st
   );
 }
 
-export default function UatGuidePanel({ slug, versions, rows }: Props) {
+export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props) {
   const [version, setVersion] = useState<string>(versions[0] ?? "");
   const [customerId, setCustomerId] = useState<string>(() => defaultCustomer(rows, versions[0] ?? ""));
   const [guides, setGuides] = useState<Record<string, UatGuide>>({});
@@ -85,6 +99,8 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
   const [noting, setNoting] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [filing, setFiling] = useState<PreparedText | null>(null);
+  // DEV-588: what the launch said when it could not open the app.
+  const [launchSaid, setLaunchSaid] = useState<string | null>(null);
 
   useEffect(() => {
     if (!versions.includes(version)) setVersion(versions[0] ?? "");
@@ -172,6 +188,7 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
     const changes = changesOf(g);
     const checks = new Map((progresses[v]?.checks ?? []).map((c) => [c.item, c]));
     const addresses = addressesOf(g, customerId, Boolean(customer?.uat_url));
+    const opening: UatOpening = { slug, customerId, byTicket, onSaid: setLaunchSaid };
     return (
       <div key={v}>
         {toTry.length > 1 && (
@@ -183,7 +200,7 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
 
           {g?.source === "guide" && g.nothing_to_test && changes.length === 0 && (
             <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
-              Nie je čo skúšať: <Linked text={g.nothing_to_test} addresses={addresses} />
+              Nie je čo skúšať: <Linked text={g.nothing_to_test} addresses={addresses} opening={opening} />
             </p>
           )}
           {g?.source === "release_notes" && (
@@ -203,13 +220,13 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
                       <p className="mt-1 text-xs text-[var(--color-text-muted)]">
                         {change.screen && (
                           <>
-                            Obrazovka: <Linked text={change.screen} addresses={addresses} />
+                            Obrazovka: <Linked text={change.screen} addresses={addresses} opening={opening} />
                           </>
                         )}
                         {change.screen && change.data && " · "}
                         {change.data && (
                           <>
-                            Testovacie údaje: <Linked text={change.data} addresses={addresses} />
+                            Testovacie údaje: <Linked text={change.data} addresses={addresses} opening={opening} />
                           </>
                         )}
                       </p>
@@ -218,14 +235,14 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
                       <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm text-[var(--color-text-primary)]">
                         {change.steps.map((step, j) => (
                           <li key={j}>
-                            <Linked text={step} addresses={addresses} />
+                            <Linked text={step} addresses={addresses} opening={opening} />
                           </li>
                         ))}
                       </ol>
                     )}
                     {change.expected.map((e, j) => (
                       <p key={j} className="mt-2 text-sm text-[var(--color-state-success-fg)]">
-                        Očakávané: <Linked text={e} addresses={addresses} />
+                        Očakávané: <Linked text={e} addresses={addresses} opening={opening} />
                       </p>
                     ))}
 
@@ -368,26 +385,24 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
               <li key={r.customer_id} className="flex flex-wrap items-center gap-x-2">
                 <span className="font-medium text-[var(--color-text-primary)]">{r.customer_name}:</span>
                 {(r.uat_urls ?? []).length === 0 ? (
-                  <a
-                    href={r.uat_url ?? undefined}
-                    target="_blank"
-                    rel="noreferrer"
+                  <UatAppLink
+                    url={r.uat_url ?? ""}
+                    opening={{ slug, customerId: r.customer_id, byTicket, onSaid: setLaunchSaid }}
                     className="inline-flex items-center gap-1 text-primary-400 hover:text-primary-300 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   >
                     <ExternalLink className="h-3 w-3" aria-hidden /> UAT
-                  </a>
+                  </UatAppLink>
                 ) : (
                   // DEV-164: a Web project — the administration and the web each have their address.
                   (r.uat_urls ?? []).map((link) => (
-                    <a
+                    <UatAppLink
                       key={link.url}
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
+                      url={link.url}
+                      opening={{ slug, customerId: r.customer_id, byTicket, onSaid: setLaunchSaid }}
                       className="inline-flex items-center gap-1 text-primary-400 hover:text-primary-300 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     >
                       <ExternalLink className="h-3 w-3" aria-hidden /> {link.label}
-                    </a>
+                    </UatAppLink>
                   ))
                 )}
                 {login.get(r.customer_id) && <span>prihlásenie: {login.get(r.customer_id)}</span>}
@@ -396,6 +411,11 @@ export default function UatGuidePanel({ slug, versions, rows }: Props) {
         </ul>
       )}
 
+      {launchSaid && (
+        <p role="alert" className="mt-2 text-xs text-[var(--color-state-error-fg)]">
+          {launchSaid}
+        </p>
+      )}
       <ErrorNote error={error} className="mt-3" />
       {earlier.length > 0 && customer && (
         <p className="mt-3 text-sm text-[var(--color-text-secondary)]">

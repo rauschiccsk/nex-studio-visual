@@ -72,7 +72,7 @@ beforeEach(() => {
 describe("UatGuidePanel (DEV-90)", () => {
   it("shows the guide of the newest version step by step, with the UAT link and the login", async () => {
     vi.mocked(getUatGuide).mockResolvedValue(GUIDE);
-    render(<UatGuidePanel slug="nex-inbox" versions={["1.8.0", "1.7.1"]} rows={ROWS} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.8.0", "1.7.1"]} rows={ROWS} />);
 
     const change = await screen.findByRole("heading", { name: "Detail faktúry v Chrome 109" });
     const card = change.closest("li") as HTMLElement;
@@ -90,7 +90,7 @@ describe("UatGuidePanel (DEV-90)", () => {
 
   it("asks for the version picked", async () => {
     vi.mocked(getUatGuide).mockResolvedValue(GUIDE);
-    render(<UatGuidePanel slug="nex-inbox" versions={["1.8.0", "1.7.1"]} rows={ROWS} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.8.0", "1.7.1"]} rows={ROWS} />);
     await screen.findByRole("heading", { name: "Detail faktúry v Chrome 109" });
 
     fireEvent.change(screen.getByLabelText("Verzia, ktorú skúšaš"), { target: { value: "1.7.1" } });
@@ -105,7 +105,7 @@ describe("UatGuidePanel (DEV-90)", () => {
       sections: [],
       changes: ["Export do CSV pri zozname faktúr.", "Rýchlejšie hľadanie."],
     });
-    render(<UatGuidePanel slug="nex-inbox" versions={["1.7.0"]} rows={ROWS} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.7.0"]} rows={ROWS} />);
 
     expect(await screen.findByText(/Návod na skúšku pre túto verziu nevznikol/)).toBeInTheDocument();
     expect(screen.getByText("Export do CSV pri zozname faktúr.")).toBeInTheDocument();
@@ -114,17 +114,17 @@ describe("UatGuidePanel (DEV-90)", () => {
 
   it("says when there is nothing to try, and when there is nothing to show", async () => {
     vi.mocked(getUatGuide).mockResolvedValue({ ...GUIDE, sections: [], nothing_to_test: "oprava len v skúškach CI." });
-    const { unmount } = render(<UatGuidePanel slug="nex-inbox" versions={["1.7.2"]} rows={ROWS} />);
+    const { unmount } = render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.7.2"]} rows={ROWS} />);
     expect(await screen.findByText("Nie je čo skúšať: oprava len v skúškach CI.")).toBeInTheDocument();
     unmount();
 
     vi.mocked(getUatGuide).mockResolvedValue({ ...GUIDE, source: "none", sections: [] });
-    render(<UatGuidePanel slug="nex-inbox" versions={["0.1.0"]} rows={ROWS} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["0.1.0"]} rows={ROWS} />);
     expect(await screen.findByText(/nemá návod na skúšku ani poznámky k vydaniu/)).toBeInTheDocument();
   });
 
   it("is not there when no version can go to UAT", () => {
-    const { container } = render(<UatGuidePanel slug="nex-inbox" versions={[]} rows={ROWS} />);
+    const { container } = render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={[]} rows={ROWS} />);
 
     expect(container).toBeEmptyDOMElement();
     expect(getUatGuide).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe("UatGuidePanel (DEV-90)", () => {
       { customer_id: "tata", customer_name: "TATA", uat_url: tataUrl, uat_version: "1.0.1" },
       { customer_id: "new", customer_name: "Nový zákazník", uat_url: null, uat_version: null },
     ] as unknown as DeployMatrixRow[];
-    render(<UatGuidePanel slug="author-asistent" versions={["1.0.1"]} rows={rows} />);
+    render(<UatGuidePanel byTicket={false} slug="author-asistent" versions={["1.0.1"]} rows={rows} />);
 
     const card = (await screen.findByRole("heading", { name: "Stav aplikácie" })).closest("li") as HTMLElement;
     const links = within(card).getAllByRole("link", { name: `${tataUrl}/api/v1/health` });
@@ -181,7 +181,7 @@ describe("UatGuidePanel (DEV-90)", () => {
       untested: [],
     });
     const rows = [{ ...ROWS[1], uat_version: "1.7.1" }, { ...ROWS[0], uat_version: "1.8.0" }] as DeployMatrixRow[];
-    render(<UatGuidePanel slug="nex-inbox" versions={["1.8.0"]} rows={rows} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.8.0"]} rows={rows} />);
     expect(await screen.findByText("Otestované 0 z 1")).toBeInTheDocument();
     expect(getUatChecks).toHaveBeenCalledWith("c1", "1.8.0");
 
@@ -202,7 +202,7 @@ describe("UatGuidePanel (DEV-90)", () => {
   it("turns a change that does not work into a ticket he files himself — nothing starts (DEV-492)", async () => {
     vi.mocked(getUatGuide).mockResolvedValue(GUIDE);
     vi.mocked(setUatCheck).mockResolvedValue({ ...PROGRESS, broken: ["Detail faktúry v Chrome 109"] });
-    render(<UatGuidePanel slug="nex-inbox" versions={["1.8.0"]} rows={ROWS} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.8.0"]} rows={ROWS} />);
     fireEvent.click(await screen.findByRole("button", { name: "Nefunguje" }));
     fireEvent.change(screen.getByLabelText("Čo sa stalo?"), { target: { value: "Biela stránka." } });
 
@@ -230,7 +230,7 @@ describe("UatGuidePanel (DEV-90)", () => {
       broken: ["Detail faktúry v Chrome 109"],
     });
     vi.mocked(setUatCheck).mockResolvedValue(PROGRESS);
-    render(<UatGuidePanel slug="nex-inbox" versions={["1.8.0"]} rows={ROWS} />);
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.8.0"]} rows={ROWS} />);
 
     expect(await screen.findByText(/Nefunguje: Biela stránka\./)).toBeInTheDocument();
     expect(screen.getByText(/nefunguje 1/)).toBeInTheDocument();

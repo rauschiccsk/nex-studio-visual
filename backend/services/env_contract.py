@@ -205,6 +205,21 @@ def for_project(project_path: Path) -> Contract:
     return parse(path.read_text(encoding="utf-8"))
 
 
+def taken_by_other_apps(projects_root: Path, project: str) -> set[str]:
+    """DEV-589 — the variables of *project*'s installation that other apps take through
+    ``# @app-secret: <project> <VARIABLE>`` (DEV-585). The installation's random value is the one the other app gets, so
+    nobody is to supply it. Read from the contracts of the projects' working trees — the same ones their deploys read
+    — never from a list kept by hand."""
+    taken: set[str] = set()
+    if not projects_root.is_dir():
+        return taken
+    for tree in sorted(p for p in projects_root.iterdir() if p.is_dir() and p.name != project):
+        for link in for_project(tree).of_kind(APP_SECRET):
+            if link.project == project:
+                taken.add(link.variable)
+    return taken
+
+
 def declares_legacy_admin(project_path: Path) -> bool:
     """Whether the app takes its ``admin`` password from ``ADMIN_INITIAL_PASSWORD`` (the field
     :data:`ADMIN_PASSWORD_LABEL`)."""
