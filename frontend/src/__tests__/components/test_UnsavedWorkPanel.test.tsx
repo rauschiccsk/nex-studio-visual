@@ -66,7 +66,7 @@ describe("UnsavedWorkPanel — the New-Version page's Uložiť / Zahodiť wherev
   it("saves the work of the refused project and says the version can be founded now", async () => {
     render(<UnsavedWorkPanel refusal={{ message: MESSAGE, projectId: "p-1", status: DIRTY }} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Uložiť ich" }));
+    fireEvent.click(screen.getByRole("button", { name: "Uložiť ju" }));
 
     expect(await screen.findByText("Neuložené zmeny sú vyriešené — klikni znova a verzia sa založí.")).toBeInTheDocument();
     expect(commitGitApi).toHaveBeenCalledWith("p-1");
@@ -79,7 +79,7 @@ describe("UnsavedWorkPanel — the New-Version page's Uložiť / Zahodiť wherev
 
     fireEvent.click(screen.getByRole("button", { name: "Zahodiť" }));
     expect(discardGitApi).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Naozaj zahodiť 1 zmena" }));
+    fireEvent.click(screen.getByRole("button", { name: "Naozaj zahodiť 1 zmenu" }));
 
     expect(await screen.findByText(/Neuložené zmeny sú vyriešené/)).toBeInTheDocument();
     expect(discardGitApi).toHaveBeenCalledWith("p-1");
@@ -89,7 +89,7 @@ describe("UnsavedWorkPanel — the New-Version page's Uložiť / Zahodiť wherev
     vi.mocked(getGitStatusApi).mockResolvedValue(TWO_DIRTY);
     render(<UnsavedWorkPanel refusal={{ message: MESSAGE, projectId: "p-1", status: DIRTY }} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Uložiť ich" }));
+    fireEvent.click(screen.getByRole("button", { name: "Uložiť ju" }));
 
     expect(await screen.findByText("Projekt má stále neuložené zmeny.")).toBeInTheDocument();
     expect(screen.getByText("Projekt má 2 zmeny, ktoré neboli uložené")).toBeInTheDocument();
@@ -100,17 +100,17 @@ describe("UnsavedWorkPanel — the New-Version page's Uložiť / Zahodiť wherev
     vi.mocked(commitGitApi).mockResolvedValue({ ok: false, error: "pre-commit hook failed" });
     render(<UnsavedWorkPanel refusal={{ message: MESSAGE, projectId: "p-1", status: DIRTY }} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Uložiť ich" }));
+    fireEvent.click(screen.getByRole("button", { name: "Uložiť ju" }));
 
     expect(await screen.findByText("Uloženie zmien zlyhalo — zmeny zostali neuložené.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Uložiť ich" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Uložiť ju" })).toBeEnabled();
   });
 
   it("when the engine could not tell, it says that — there is nothing to save or discard", () => {
     render(<UnsavedWorkPanel refusal={{ message: MESSAGE, projectId: "p-1", status: null }} />);
 
     expect(screen.getByText(MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Uložiť ich" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Uložiť ju" })).not.toBeInTheDocument();
   });
 });
 

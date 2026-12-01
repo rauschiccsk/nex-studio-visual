@@ -167,7 +167,7 @@ describe("WebSwitchPanel — Frontendy projektu (DEV-522)", () => {
     render(<WebSwitchPanel projectId="p-1" isWeb={false} onTemplate onSwitched={vi.fn()} />);
 
     expect(await screen.findByText(`Webový frontend sa pridať nedá: ${sentence}`)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Uložiť ich" }));
+    fireEvent.click(screen.getByRole("button", { name: "Uložiť ju" }));
 
     expect(await screen.findByRole("button", { name: "Pridať webový frontend" })).toBeInTheDocument();
     expect(commitGitApi).toHaveBeenCalledWith("p-1");
@@ -188,6 +188,6 @@ describe("WebSwitchPanel — Frontendy projektu (DEV-522)", () => {
     render(<WebSwitchPanel projectId="p-1" isWeb={false} onSwitched={vi.fn()} />);
 
     await screen.findByText(/sa pridať nedá/);
-    expect(screen.queryByRole("button", { name: "Uložiť ich" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Uložiť ju" })).not.toBeInTheDocument();
   });
 });

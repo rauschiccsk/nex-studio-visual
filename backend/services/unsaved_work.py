@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 from uuid import UUID
 
-from backend.services import cockpit_commit, git_state, workspace_owner
+from backend.services import cockpit_commit, git_state, project_files, workspace_owner
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +51,8 @@ def status(source_path: Optional[str]) -> dict:
         return dict(_CLEAN)
     if not git_state.workspace_is_git_repo(source_path):
         return {**_CLEAN, "not_a_repo": True}
+    # DEV-573: private/ (the Manažér's files for the agent, the Staviteľ's working copies) is never unsaved work.
+    project_files.keep_private_out(Path(source_path))
     # DEV-174: the cockpit's own files (agents' rules and skills, the task plan) are not the Manažér's unsaved work.
     # DEV-451: nor is the agent's memory — it is saved when a version is founded (:func:`refusal`).
     return git_state.working_tree_status(source_path, exclude=_NOT_THE_MANAGERS)
@@ -58,13 +60,15 @@ def status(source_path: Optional[str]) -> dict:
 
 def save(source_path: str, message: str) -> dict:
     """„Uložiť ich“ — commits exactly what :func:`status` shows (DEV-203): the cockpit's own files stay out of the
-    project's git, as they stay off the card. ``git_state.commit_all``'s answer."""
+    project's git, as they stay off the card. ``git_state.commit_all``'s answer. DEV-573: never private/."""
+    project_files.keep_private_out(Path(source_path))
     return git_state.commit_all(source_path, message, exclude=_NOT_THE_MANAGERS)
 
 
 def discard(source_path: str) -> dict:
     """„Zahodiť“ — throws away exactly what :func:`status` shows (DEV-203) and leaves the cockpit's own files as the
-    cockpit wrote them. ``git_state.discard_all``'s answer."""
+    cockpit wrote them. ``git_state.discard_all``'s answer. DEV-573: never private/."""
+    project_files.keep_private_out(Path(source_path))
     return git_state.discard_all(source_path, exclude=_NOT_THE_MANAGERS)
 
 

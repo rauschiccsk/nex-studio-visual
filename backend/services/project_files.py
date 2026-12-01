@@ -17,6 +17,7 @@ capped by :attr:`Settings.private_file_max_bytes`, and the file gets the project
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -26,6 +27,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 #: The folder in the project root the files live in — the same name the Career Asistent design already uses.
 PRIVATE_DIR = "private"
@@ -109,14 +112,32 @@ def ensure_ignored(project_root: Path, rel: str) -> None:
     git_dir = Path(project_root) / ".git"
     if not git_dir.exists():
         return
-    exclude_locally(
-        project_root, EXCLUDE_LINE, "NEX Studio (DEV-44): files the Manažér hands the Staviteľ — never committed."
-    )
+    exclude_locally(project_root, EXCLUDE_LINE, EXCLUDE_COMMENT)
     if not git_ignores(Path(project_root), rel):
         raise PrivateFileRefused(
             f"Súbor som neuložil: git by ho v projekte videl ({rel}). Pravidlá projektu vracajú priečinok "
             f"{PRIVATE_DIR}/ do gitu — to treba opraviť skôr, než sa doň dá niečo priložiť."
         )
+
+
+#: DEV-573 — why the line is there, whoever wrote it first.
+EXCLUDE_COMMENT = (
+    "NEX Studio (DEV-44, DEV-573): the project's private files and the Staviteľ's working copies — never committed."
+)
+
+
+def keep_private_out(project_root: Path | str) -> None:
+    """DEV-573 — ``private/`` stays out of git in every project, not only once the Manažér attached a file (DEV-44).
+
+    01.12.2026 NEX DualBook: the Staviteľ kept its working copies in ``private/agent-work`` (DEV-443 sends it there) —
+    1 159 files, 82 MB of npm cache and a cloned library — and nothing had excluded the folder, so founding a fast fix
+    stopped on it as unsaved work, with „Uložiť ich“ (``git add -A``) and „Zahodiť“ as the only ways on. Called before
+    every turn of the Staviteľ and by every look at the unsaved work. Never raises: a project whose exclusion cannot
+    be written is logged, and the unsaved-work check then shows the folder rather than hiding it."""
+    try:
+        exclude_locally(Path(project_root), EXCLUDE_LINE, EXCLUDE_COMMENT)
+    except OSError as exc:
+        logger.warning("private/ of %s could not be excluded from git: %s", project_root, exc)
 
 
 def exclude_locally(project_root: Path, line: str, comment: str) -> None:

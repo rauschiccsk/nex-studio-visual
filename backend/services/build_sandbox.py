@@ -602,6 +602,11 @@ async def prepare_turn(project_slug: str) -> None:
         sessions, session_failures, session_links = _chown_tree_sync(session_dir, uid=_SANDBOX_UID, gid=_SANDBOX_GID)
         # The project tree may legitimately be absent (a dry-run workspace); the mount then fails and is
         # classified as unavailable, which is the honest answer — do not invent a directory here.
+        if os.path.isdir(container_project_dir):
+            # DEV-573: the Staviteľ keeps its working copies in private/ (DEV-443) — out of git before it can write any.
+            from backend.services import project_files  # local — project_files is a leaf the sandbox need not load
+
+            project_files.keep_private_out(container_project_dir)
         project, project_failures, project_links = (
             _chown_tree_sync(container_project_dir, uid=_SANDBOX_UID, gid=_SANDBOX_GID)
             if os.path.isdir(container_project_dir)

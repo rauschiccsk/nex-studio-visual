@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { DirtyTreeGuard } from "../components/controlCenter/DirtyTreeGuard";
+import { unsavedWords } from "../components/controlCenter/unsavedWords";
 import type { GitStatus } from "@/services/api/projects";
 
 const dirty: GitStatus = {
@@ -40,6 +41,30 @@ describe("DirtyTreeGuard (v4.0.25 founding preflight)", () => {
     // the armed confirm button actually discards
     fireEvent.click(screen.getByRole("button", { name: /Naozaj zahodiť 2 zmeny/ }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it("DEV-574: the words follow the count — one change, a few, many", () => {
+    const one = { ...dirty, dirty_count: 1 };
+    const { unmount } = render(<DirtyTreeGuard status={one} onCommit={vi.fn()} onDiscard={vi.fn()} />);
+    expect(screen.getByText("Projekt má 1 zmenu, ktorá nebola uložená")).toBeInTheDocument();
+    expect(screen.getByText(/Pred založením verzie ju treba vyriešiť/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Zahodiť" }));
+    expect(screen.getByRole("button", { name: "Naozaj zahodiť 1 zmenu" })).toBeInTheDocument();
+    unmount();
+
+    render(<DirtyTreeGuard status={one} onCommit={vi.fn()} onDiscard={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Uložiť ju" })).toBeInTheDocument();
+
+    expect(unsavedWords(3)).toEqual({ changes: "3 zmeny", which: "ktoré neboli uložené", them: "ich" });
+    expect(unsavedWords(4).changes).toBe("4 zmeny");
+    expect(unsavedWords(5)).toEqual({ changes: "5 zmien", which: "ktoré neboli uložené", them: "ich" });
+    expect(unsavedWords(12).changes).toBe("12 zmien");
+  });
+
+  it("several changes read in the plural", () => {
+    render(<DirtyTreeGuard status={dirty} onCommit={vi.fn()} onDiscard={vi.fn()} />);
+    expect(screen.getByText("Projekt má 2 zmeny, ktoré neboli uložené")).toBeInTheDocument();
+    expect(screen.getByText(/Pred založením verzie ich treba vyriešiť/)).toBeInTheDocument();
   });
 
   it("disables the actions while busy", () => {

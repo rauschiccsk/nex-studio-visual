@@ -801,8 +801,8 @@ describe("NewVersionPage — the engine refuses founding over unsaved work (DEV-
     await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
     await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
 
-    expect(await screen.findByText("Projekt má 1 zmena, ktoré neboli uložené")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Uložiť ich" })).toBeInTheDocument();
+    expect(await screen.findByText("Projekt má 1 zmenu, ktorá nebola uložená")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uložiť ju" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeDisabled();
     expect(writeZadanieMock).not.toHaveBeenCalled();
   });

@@ -300,8 +300,8 @@ describe("Neuložené zmeny projektu (DEV-175)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Založiť novú verziu/i }));
 
-    expect(await screen.findByText("Projekt má 1 zmena, ktoré neboli uložené")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Uložiť ich" })).toBeInTheDocument();
+    expect(await screen.findByText("Projekt má 1 zmenu, ktorá nebola uložená")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uložiť ju" })).toBeInTheDocument();
     // Nie „zadanie sa zmenilo“: to by ho načítalo znova a Manažér by nevedel, čo sa stalo.
     expect(getProjectDedoProposalApi).not.toHaveBeenCalled();
     expect(onProposal).not.toHaveBeenCalled();

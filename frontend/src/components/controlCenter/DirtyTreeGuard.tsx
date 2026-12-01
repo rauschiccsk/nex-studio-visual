@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { GitStatus } from "@/services/api/projects";
+import { unsavedWords } from "@/components/controlCenter/unsavedWords";
 
 /**
  * Dirty-working-tree guard (v4.0.25). Shown on the New-Version page when the project has
@@ -24,7 +25,7 @@ export function DirtyTreeGuard({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const n = status.dirty_count;
-  const word = n === 1 ? "zmena" : n < 5 ? "zmeny" : "zmien";
+  const words = unsavedWords(n);
 
   return (
     <div className="rounded-lg border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-surface)] overflow-hidden">
@@ -33,10 +34,10 @@ export function DirtyTreeGuard({
           ⚠ neuložené zmeny
         </span>
         <h3 className="mt-2 text-[15px] font-semibold text-[var(--color-text-primary)]">
-          Projekt má {n} {word}, ktoré neboli uložené
+          Projekt má {words.changes}, {words.which}
         </h3>
         <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-          Asi sa nedokončila predošlá práca. Pred založením verzie ich treba vyriešiť — inak by
+          Asi sa nedokončila predošlá práca. Pred založením verzie {words.them} treba vyriešiť — inak by
           systém nevedel, čo do novej verzie patrí.
         </p>
       </div>
@@ -83,7 +84,7 @@ export function DirtyTreeGuard({
               onClick={onDiscard}
               className="flex-1 rounded-md bg-[var(--color-status-error)] py-2 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60"
             >
-              {busy ? "Zahadzujem…" : `Naozaj zahodiť ${n} ${word}`}
+              {busy ? "Zahadzujem…" : `Naozaj zahodiť ${words.changes}`}
             </button>
           </>
         ) : (
@@ -102,7 +103,7 @@ export function DirtyTreeGuard({
               onClick={onCommit}
               className="flex-1 rounded-md bg-[var(--color-accent-primary)] py-2 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60"
             >
-              {busy ? "Ukladám…" : "Uložiť ich"}
+              {busy ? "Ukladám…" : `Uložiť ${words.them}`}
             </button>
           </>
         )}
