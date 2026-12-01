@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 from backend.config.settings import settings
 from backend.core.agent_env import agent_env
 from backend.db.models.foundation import User, UserAgentSettings
+from backend.db.models.idea import Idea
 from backend.db.models.pipeline import PipelineState
 from backend.db.models.poradca import (
     AUTHOR_HUMAN,
@@ -416,8 +417,14 @@ def _idea_charter_text() -> str:
     return _IDEA_CHARTER.read_text(encoding="utf-8")
 
 
-def idea_scope_line(title: str) -> str:
-    """What we are talking about in a new idea (DEV-318) — there is no project, version or installation yet."""
+def idea_scope_line(title: str, project: Optional[Project] = None) -> str:
+    """What we are talking about in a new idea (DEV-318) — a new project, no version or installation yet; or, DEV-580,
+    a change of the existing ``project`` the Manažér named when the talk started."""
+    if project is not None:
+        return (
+            f"Rozhovor „{title}“ — zmena existujúceho projektu {project.name} ({project.slug}). Zadanie, ktoré "
+            "napíšeš, je pre tento projekt; človek ho doň pridá tlačidlom pod zadaním."
+        )
     return (
         f"Rozhovor „{title}“ — projekt zatiaľ neexistuje. Projekt z neho založí, alebo zadanie do "
         "existujúceho projektu pridá, až človek tlačidlom pod zadaním, ktoré napíšeš."
@@ -538,7 +545,9 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
                 tools = build_tools(project_id=project.id, version_id=conversation.version_id, user_id=user_id)
             else:
                 charter = _idea_charter_text()
-                scope = idea_scope_line(conversation.title)
+                idea = db.get(Idea, conversation.idea_id)
+                changed = db.get(Project, idea.project_id) if idea is not None and idea.project_id else None
+                scope = idea_scope_line(conversation.title, changed)
                 slug, idea_id = None, conversation.idea_id
                 from backend.services.poradca.idea_tools import build_idea_tools
 

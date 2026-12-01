@@ -62,6 +62,7 @@ from backend.schemas.poradca import (
     IdeaMoveRead,
     IdeaOutcome,
     IdeaProjectBriefRead,
+    IdeaProjectSet,
     IdeaRead,
     PoradcaAgentTicketsAttached,
     PoradcaAsk,
@@ -307,6 +308,7 @@ def _edit(db: Session, conversation: PoradcaConversation, **values: object) -> N
 
 def _idea_read(db: Session, idea, conversation: PoradcaConversation) -> IdeaRead:
     project = ideas.outcome_project(db, idea)
+    changed = ideas.changed_project(db, idea)
     read = _conversation_read(db, conversation)
     return IdeaRead(
         id=idea.id,
@@ -316,6 +318,9 @@ def _idea_read(db: Session, idea, conversation: PoradcaConversation) -> IdeaRead
         author_name=read.author_name,
         running=read.running,
         cost=ideas.cost(db, conversation.id),
+        project_slug=changed.slug if changed else None,
+        project_name=changed.name if changed else None,
+        outcome_refused=ideas.outcome_refusal(db, idea, conversation),
         outcome_project_slug=project.slug if project else None,
         outcome_project_name=project.name if project else None,
         talk_in_project=conversation.project_id is not None,
@@ -346,8 +351,10 @@ async def create_idea(
     """A new idea: its conversation with Poradca starts with the rough idea. Whoever may found a project may start
     one (the same role as Nový projekt)."""
     files = _accept_attachments(payload.attachments)
+    # DEV-580: a change of an existing project names it — one the person may open, as on the Projekty page.
+    changed = authz.assert_project_id_access(db, current_user, payload.project_id) if payload.project_id else None
     idea, conversation = ideas.create(
-        db, author=current_user, title=_title((payload.title or "").strip() or payload.question)
+        db, author=current_user, title=_title((payload.title or "").strip() or payload.question), project=changed
     )
     db.commit()
     _ask(db, conversation, payload.question, current_user, files)
@@ -371,6 +378,30 @@ def get_idea(
     idea_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> IdeaDetail:
     idea, conversation = _idea_for(db, current_user, idea_id)
+    return IdeaDetail(
+        **_idea_read(db, idea, conversation).model_dump(),
+        conversation=_detail(db, conversation),
+        moves=_idea_moves(db, idea),
+    )
+
+
+@router.put("/ideas/{idea_id}/project", response_model=IdeaDetail)
+def set_idea_project(
+    idea_id: uuid.UUID,
+    payload: IdeaProjectSet,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> IdeaDetail:
+    """DEV-580 — the Manažér names, or changes, the existing project the open talk changes (``null`` — a new project);
+    Projektant gets it with the next question."""
+    idea, conversation = _idea_for(db, current_user, idea_id)
+    changed = authz.assert_project_id_access(db, current_user, payload.project_id) if payload.project_id else None
+    try:
+        idea = ideas.set_project(db, idea, changed)
+        db.commit()
+    except ideas.OutcomeRefused as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return IdeaDetail(
         **_idea_read(db, idea, conversation).model_dump(),
         conversation=_detail(db, conversation),

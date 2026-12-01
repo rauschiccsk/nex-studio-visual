@@ -12,7 +12,9 @@ export function newProjectFromIdea(ideaId: string, messageId: string): string {
 }
 
 /** How the list names where an idea stands (the backend derives it — `ideas.state`). */
-export function ideaStateLabel(idea: Idea): string {
+export function ideaStateLabel(
+  idea: Pick<Idea, "state" | "outcome_project_name" | "outcome_project_slug">,
+): string {
   switch (idea.state) {
     case "brief_ready":
       return "Zadanie hotové";
@@ -23,6 +25,26 @@ export function ideaStateLabel(idea: Idea): string {
     default:
       return "Rozpracovaný";
   }
+}
+
+/** DEV-580 — a new talk waits for what it is about before its first message. */
+export const CHOOSE_SUBJECT = "Najprv vyber vyššie, či ide o nový projekt, alebo o zmenu projektu.";
+
+/** DEV-580 — what the talk is about, named first wherever the talk is shown: the existing project it changes, or a new
+ *  project. Director 01.12.2026: „na tejto obrazovke nie je na prvý pohľad (intuitívne) vidno, že ktorou aplikáciou
+ *  pracujem“. */
+export function ideaSubject(idea: Pick<Idea, "project_name" | "project_slug">): string {
+  const project = idea.project_name ?? idea.project_slug;
+  return project ? `Zmena projektu ${project}` : "Nový projekt";
+}
+
+/** DEV-580 — the line under the talk's name in the list: its project first, then where it stands. */
+export function ideaListLine(
+  idea: Pick<Idea, "project_name" | "project_slug" | "state" | "outcome_project_name" | "outcome_project_slug">,
+  rest: string,
+): string {
+  const project = idea.project_name ?? idea.project_slug;
+  return [project, ideaStateLabel(idea), rest].filter(Boolean).join(" · ");
 }
 
 /** DEV-318 — what the project's page says about the idea it was founded from (`fromIdea` of its navigation state). */

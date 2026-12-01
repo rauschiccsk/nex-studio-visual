@@ -6,6 +6,10 @@
 // talk with Poradca — the same answers, attachments and live progress as in a project's Poradca — and, under the latest
 // brief, the two ways it ends: a new project, or the brief added to an existing one. The address carries the idea
 // (`/projektant/<id>`); bare `/napady` starts a new one. Director 06.11.2026 on the name: „Súhlasím, nazveme to Nápady“.
+//
+// DEV-580 — a talk is about a new project or a change of an existing one, chosen before its first message and named
+// first wherever it is shown; a change pins its project in the menu. Director 01.12.2026: „na tejto obrazovke nie je na
+// prvý pohľad (intuitívne) vidno, že ktorou aplikáciou pracujem.“
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -14,6 +18,7 @@ import { Lightbulb } from "lucide-react";
 import ErrorNote from "@/components/common/ErrorNote";
 import IdeaMove from "@/components/poradca/IdeaMove";
 import IdeaOutcomeActions from "@/components/poradca/IdeaOutcomeActions";
+import IdeaProjectChoice, { NEW_PROJECT } from "@/components/poradca/IdeaProjectChoice";
 import IdeaProjectTicket from "@/components/poradca/IdeaProjectTicket";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
 import PoradcaComposer, { AGREE, type IncomingQuestion } from "@/components/poradca/PoradcaComposer";
@@ -24,15 +29,24 @@ import QuestionAttachments from "@/components/poradca/QuestionAttachments";
 import { draftKey } from "@/hooks/useDraft";
 import { useFollowBottom } from "@/hooks/useFollowBottom";
 import { usePoradcaConversation } from "@/hooks/usePoradcaConversation";
-import { followUpStart, followUpTitle, ideaStateLabel } from "@/lib/ideas";
+import {
+  CHOOSE_SUBJECT,
+  followUpStart,
+  followUpTitle,
+  ideaListLine,
+  ideaStateLabel,
+  ideaSubject,
+} from "@/lib/ideas";
 import { formatCost } from "@/lib/poradcaAnswer";
 import { toUpload } from "@/lib/poradcaAttachments";
 import {
   createIdeaApi,
   getIdeaApi,
   listIdeasApi,
+  setIdeaProjectApi,
   throwAwayIdeaApi,
 } from "@/services/api/ideas";
+import { listProjectsApi } from "@/services/api/projects";
 import {
   askPoradcaApi,
   getPoradcaStatusApi,
@@ -42,7 +56,8 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { isAdminAccount } from "@/services/permissions";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useAuthStore } from "@/store/authStore";
-import { ideaStartedOnJourney } from "@/store/journeyStore";
+import { ideaStartedOnJourney, useJourneyStore } from "@/store/journeyStore";
+import type { ProjectRead } from "@/types";
 import type { Idea, IdeaDetail, PoradcaStatus } from "@/types/poradca";
 import { formatDate } from "@/utils/format";
 import { latestProposalId } from "@/lib/poradcaHandoff";
@@ -70,13 +85,24 @@ export default function IdeasPage() {
   const location = useLocation();
   // DEV-350: a new idea opened from a founded one starts with what the cockpit knows — read once, then wiped.
   const [incoming, setIncoming] = useState<IncomingQuestion | null>(null);
+  // DEV-580: a follow-up talk is a change of the project it follows.
+  const [followedSlug, setFollowedSlug] = useState<string | null>(null);
   useEffect(() => {
-    const followUp = (location.state as { followUp?: string } | null)?.followUp;
-    if (ideaId || !followUp) return;
-    setIncoming({ question: followUp, held: null, fill: true });
+    const state = location.state as { followUp?: string; projectSlug?: string } | null;
+    if (ideaId || !state?.followUp) return;
+    setIncoming({ question: state.followUp, held: null, fill: true });
+    setFollowedSlug(state.projectSlug ?? null);
     window.history.replaceState({}, "");
   }, [ideaId, location.state]);
   const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
+  const pinnedSlug = useActiveContextStore((s) => s.selectedProject?.slug ?? null);
+  const pinned = useRef(pinnedSlug);
+  pinned.current = pinnedSlug;
+  const journey = useJourneyStore((s) => s.current);
+  // DEV-580: the projects a talk can change — loaded where it is chosen (a new talk, or „Zmeniť“ in the header).
+  const [projects, setProjects] = useState<ProjectRead[] | null>(null);
+  const [subject, setSubject] = useState("");
+  const [changingProject, setChangingProject] = useState(false);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [current, setCurrent] = useState<IdeaDetail | null>(null);
   const user = useAuthStore((s) => s.user);
@@ -132,8 +158,47 @@ export default function IdeasPage() {
 
   useEffect(() => {
     setLoadError(null);
+    setChangingProject(false);
     void refreshCurrent();
   }, [refreshCurrent]);
+
+  const needProjects = (!ideaId || changingProject) && projects === null;
+  useEffect(() => {
+    if (!needProjects) return;
+    let live = true;
+    listProjectsApi({ limit: 100 })
+      .then((found) => live && setProjects(found.items ?? []))
+      .catch((e: unknown) => live && setLoadError(humanizeApiError(e, "Projekty sa nepodarilo načítať")));
+    return () => {
+      live = false;
+    };
+  }, [needProjects]);
+
+  // DEV-580: a new talk knows what it is about when the window already says it — the founded project it follows, or the
+  // Sprievodca journey it starts on (the Manažér chose the project when he started „Úprava existujúceho projektu“).
+  useEffect(() => {
+    if (ideaId) {
+      setSubject("");
+      return;
+    }
+    if (followedSlug) {
+      const followed = projects?.find((p) => p.slug === followedSlug);
+      if (followed) setSubject(followed.id);
+      return;
+    }
+    if (!journey || journey.idea_id) return;
+    if (journey.kind === "change_app" && journey.project_id) setSubject(journey.project_id);
+    else if (journey.kind === "new_app") setSubject(NEW_PROJECT);
+  }, [ideaId, followedSlug, projects, journey]);
+
+  // DEV-580: while a talk about a change is open, the menu has its project pinned — as the project's own page does.
+  useEffect(() => {
+    const slug = current?.project_slug;
+    const name = current?.project_name;
+    if (!slug || !name) return;
+    if (pinned.current === slug) return;
+    setSelectedProject({ slug, name });
+  }, [current?.project_slug, current?.project_name, setSelectedProject]);
 
   // A finished answer may have brought a brief: where the idea stands is read again with the conversation.
   const lastMessage = detail?.messages?.[detail.messages.length - 1];
@@ -178,6 +243,17 @@ export default function IdeasPage() {
     navigate(
       `/poradca?${new URLSearchParams({ c: current.conversation_id }).toString()}`,
     );
+  }
+
+  async function changeProject(value: string) {
+    if (!current) return;
+    try {
+      setCurrent(await setIdeaProjectApi(current.id, value === NEW_PROJECT ? null : value));
+      setChangingProject(false);
+      void refreshList();
+    } catch (e: unknown) {
+      setLoadError(humanizeApiError(e, "Projekt rozhovoru sa nepodarilo zmeniť"));
+    }
   }
 
   // DEV-331 — renamed and deleted in its row exactly as a Poradca conversation (Director 09.11.2026).
@@ -279,7 +355,7 @@ export default function IdeasPage() {
               active={i.id === ideaId}
               busy={i.running}
               authorName={null}
-              subtitle={`${ideaStateLabel(i)} · ${formatDate(i.updated_at)}${i.cost != null ? ` · ${formatCost(i.cost)}` : ""}`}
+              subtitle={ideaListLine(i, `${formatDate(i.updated_at)}${i.cost != null ? ` · ${formatCost(i.cost)}` : ""}`)}
               removal={ideaRemoval(i)}
               onSelect={() => open(`/projektant/${i.id}`)}
               onRename={(title) => rename(i, title)}
@@ -297,6 +373,40 @@ export default function IdeasPage() {
         {current && (
           <header className="flex flex-shrink-0 flex-wrap items-center gap-3 border-b border-[var(--color-border-default)] px-4 py-2">
             <div className="min-w-0 flex-1">
+              {/* DEV-580: what the talk is about comes first — the talk's own name is free text. */}
+              <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-[var(--color-accent-primary)]">
+                <span data-testid="idea-subject">{ideaSubject(current)}</span>
+                {!concluded && !changingProject && (
+                  <button
+                    type="button"
+                    onClick={() => setChangingProject(true)}
+                    className="text-xs font-normal underline"
+                  >
+                    Zmeniť
+                  </button>
+                )}
+              </p>
+              {changingProject && !concluded && (
+                <div className="my-1 flex flex-wrap items-end gap-2">
+                  <IdeaProjectChoice
+                    value={
+                      current.project_slug
+                        ? (projects?.find((p) => p.slug === current.project_slug)?.id ?? "")
+                        : NEW_PROJECT
+                    }
+                    projects={projects ?? []}
+                    disabled={projects === null}
+                    onChange={(value) => void changeProject(value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setChangingProject(false)}
+                    className="pb-2 text-xs underline"
+                  >
+                    Zrušiť
+                  </button>
+                </div>
+              )}
               <h2 className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
                 {current.title}
               </h2>
@@ -357,7 +467,10 @@ export default function IdeasPage() {
                 type="button"
                 onClick={() =>
                   navigate("/projektant", {
-                    state: { followUp: followUpStart(current) },
+                    state: {
+                      followUp: followUpStart(current),
+                      projectSlug: current.outcome_project_slug,
+                    },
                   })
                 }
                 className="underline"
@@ -393,9 +506,15 @@ export default function IdeasPage() {
             </p>
           )}
           {!ideaId && (
-            <div className="max-w-xl space-y-1 text-xs text-[var(--color-text-muted)]">
+            <div className="max-w-xl space-y-2 text-xs text-[var(--color-text-muted)]">
+              <IdeaProjectChoice
+                value={subject}
+                projects={projects ?? []}
+                disabled={projects === null}
+                onChange={setSubject}
+              />
               <p>
-                Vlož svoj nápad na nový projekt — kratší text napíš rovno sem,
+                Vlož svoj nápad na nový projekt alebo na zmenu existujúceho — kratší text napíš rovno sem,
                 dlhší návrh (Markdown z Obsidianu, text alebo PDF) prilož
                 sponkou vedľa poľa, aj s náčrtmi obrazoviek. Projektant si ho
                 prečíta celý, pozrie, čo už máme, opýta sa ťa po jednej otázke a
@@ -451,7 +570,9 @@ export default function IdeasPage() {
         <PoradcaComposer
           draftKey={draftKey("ideas", ideaId ?? NEW_IDEA_DRAFT)}
           disabledReason={
-            concluded
+            !ideaId && subject === ""
+              ? CHOOSE_SUBJECT
+              : concluded
               ? current?.talk_in_project
                 ? "Rozhovor skončil v projekte — pokračuje v Poradcovi projektu."
                 : "Rozhovor skončil — zadanie je tiketom projektu, ktorý vedie iný manažér."
@@ -473,10 +594,10 @@ export default function IdeasPage() {
               setDetail(await askPoradcaApi(conversationId, question, uploads));
             } else {
               // DEV-350: a follow-up idea is named by what the person wants, not by the cockpit's first sentence.
-              const title = followUpTitle(question);
-              const created = title
-                ? await createIdeaApi(question, uploads, title)
-                : await createIdeaApi(question, uploads);
+              const title = followUpTitle(question) ?? undefined;
+              // DEV-580: a change names its project, so Projektant hears it with the first question.
+              const projectId = subject !== NEW_PROJECT ? subject : undefined;
+              const created = await createIdeaApi(question, uploads, title, projectId);
               // DEV-538: an idea started on a journey of Sprievodca belongs to it — its outcome moves the journey on.
               void ideaStartedOnJourney(created.id);
               navigate(`/projektant/${created.id}`);

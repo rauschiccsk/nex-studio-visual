@@ -1602,6 +1602,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/poradca/ideas/{idea_id}/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Idea Project
+         * @description DEV-580 — the Manažér names, or changes, the existing project the open talk changes (``null`` — a new project);
+         *     Projektant gets it with the next question.
+         */
+        put: operations["set_idea_project_api_v1_poradca_ideas__idea_id__project_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/poradca/ideas/{idea_id}/ticket": {
         parameters: {
             query?: never;
@@ -6262,6 +6283,8 @@ export interface components {
         IdeaCreate: {
             /** Attachments */
             attachments?: components["schemas"]["PoradcaAttachmentUpload"][];
+            /** Project Id */
+            project_id?: string | null;
             /** Question */
             question: string;
             /** Title */
@@ -6298,10 +6321,16 @@ export interface components {
             outcome_project_name?: string | null;
             /** Outcome Project Slug */
             outcome_project_slug?: string | null;
+            /** Outcome Refused */
+            outcome_refused?: string | null;
             /** Plane Identifier */
             plane_identifier?: string | null;
             /** Plane Url */
             plane_url?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Slug */
+            project_slug?: string | null;
             /**
              * Running
              * @default false
@@ -6391,10 +6420,16 @@ export interface components {
             outcome_project_name?: string | null;
             /** Outcome Project Slug */
             outcome_project_slug?: string | null;
+            /** Outcome Refused */
+            outcome_refused?: string | null;
             /** Plane Identifier */
             plane_identifier?: string | null;
             /** Plane Url */
             plane_url?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Slug */
+            project_slug?: string | null;
             /**
              * Running
              * @default false
@@ -6444,6 +6479,14 @@ export interface components {
             /** Work Kind */
             work_kind?: string | null;
         };
+        /**
+         * IdeaProjectSet
+         * @description DEV-580 — the project the open talk changes, named or changed by the Manažér; ``None`` — a new project.
+         */
+        IdeaProjectSet: {
+            /** Project Id */
+            project_id?: string | null;
+        };
         /** IdeaRead */
         IdeaRead: {
             /** Author Name */
@@ -6469,10 +6512,16 @@ export interface components {
             outcome_project_name?: string | null;
             /** Outcome Project Slug */
             outcome_project_slug?: string | null;
+            /** Outcome Refused */
+            outcome_refused?: string | null;
             /** Plane Identifier */
             plane_identifier?: string | null;
             /** Plane Url */
             plane_url?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Slug */
+            project_slug?: string | null;
             /**
              * Running
              * @default false
@@ -12905,6 +12954,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["IdeaMoveCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_idea_project_api_v1_poradca_ideas__idea_id__project_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdeaProjectSet"];
             };
         };
         responses: {

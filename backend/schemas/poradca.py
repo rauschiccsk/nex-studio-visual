@@ -369,6 +369,8 @@ class IdeaCreate(BaseModel):
     #: DEV-350 — the name the screen means (a follow-up idea: what the person wants, not the cockpit's own first
     #: sentence); without it the idea is named by the first words of its question.
     title: Optional[str] = Field(default=None, max_length=200)
+    #: DEV-580 — the existing project the talk changes; ``None`` — a new project.
+    project_id: Optional[UUID] = None
 
     @field_validator("question")
     @classmethod
@@ -388,6 +390,12 @@ class IdeaRead(BaseModel):
     running: bool = False
     #: What its answers cost in euros, by the price list of Náklady; ``None`` before any priced answer.
     cost: Optional[float] = None
+    #: DEV-580 — the existing project the talk changes, from its start; ``None`` — a new project.
+    project_slug: Optional[str] = None
+    project_name: Optional[str] = None
+    #: DEV-580 — why the latest brief cannot end the talk in its project (a new project's brief, or one for another
+    #: project); the screen says it instead of the button. ``None`` when it can.
+    outcome_refused: Optional[str] = None
     outcome_project_slug: Optional[str] = None
     outcome_project_name: Optional[str] = None
     #: When the brief was added to an existing project: the Zásobník requirement's number (REQ-N).
@@ -399,6 +407,12 @@ class IdeaRead(BaseModel):
     plane_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+
+
+class IdeaProjectSet(BaseModel):
+    """DEV-580 — the project the open talk changes, named or changed by the Manažér; ``None`` — a new project."""
+
+    project_id: Optional[UUID] = None
 
 
 class IdeaMoveRead(BaseModel):

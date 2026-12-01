@@ -41,6 +41,19 @@ export default function IdeaOutcomeActions({
     }
   }
 
+  // DEV-580: a talk about a change ends only in its project — a brief that does not fit it offers no button, only why.
+  if (idea.outcome_refused) {
+    return (
+      <p
+        data-testid="idea-outcome"
+        role="status"
+        className="ml-1 max-w-[90%] rounded-lg bg-[var(--color-state-warning-bg)] px-3 py-2 text-sm text-[var(--color-state-warning-fg)]"
+      >
+        {idea.outcome_refused}
+      </p>
+    );
+  }
+
   return (
     <div
       data-testid="idea-outcome"

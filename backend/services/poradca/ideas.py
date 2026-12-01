@@ -66,6 +66,18 @@ ADDITION_WITHOUT_KIND = (
 )
 
 
+#: DEV-580 — a talk about a change of an existing project ends only in that project.
+CHANGE_OF_ANOTHER_PROJECT = (
+    "Zadanie je pre projekt {brief}, no rozhovor je o zmene projektu {project}. Povedz Projektantovi, ktorý projekt "
+    "meníš, alebo projekt rozhovoru zmeň v jeho hlavičke."
+)
+CHANGE_IS_NO_NEW_PROJECT = (
+    "Rozhovor je o zmene projektu {project} — nový projekt z neho nezaložíš. Ak ide o nový projekt, vyber v hlavičke "
+    "rozhovoru „Nový projekt“."
+)
+PROJECT_AFTER_THE_END = "Rozhovor už skončil — projekt, o ktorom je, sa už nemení."
+
+
 class IdeaGone(LookupError):
     """No such idea for this person (or it was thrown away)."""
 
@@ -74,9 +86,12 @@ class OutcomeRefused(ValueError):
     """The idea cannot end this way now — a sentence for the person."""
 
 
-def create(db: Session, *, author: User, title: str) -> tuple[Idea, PoradcaConversation]:
-    """A new idea and its conversation — no project, no version."""
-    idea = Idea(author_id=author.id)
+def create(
+    db: Session, *, author: User, title: str, project: Optional[Project] = None
+) -> tuple[Idea, PoradcaConversation]:
+    """A new idea and its conversation — no version; ``project`` is the existing one it changes (DEV-580), ``None``
+    a new project. The conversation itself has no project until the outcome gives it one."""
+    idea = Idea(author_id=author.id, project_id=project.id if project is not None else None)
     db.add(idea)
     db.flush()
     conversation = runner.new_conversation(db, idea_id=idea.id, author=author, version_id=None, title=title)
@@ -156,6 +171,48 @@ def outcome_project(db: Session, idea: Idea) -> Optional[Project]:
     return db.get(Project, idea.outcome_project_id) if idea.outcome_project_id else None
 
 
+def changed_project(db: Session, idea: Idea) -> Optional[Project]:
+    """DEV-580 — the existing project the talk changes; ``None`` for a new project."""
+    return db.get(Project, idea.project_id) if idea.project_id else None
+
+
+def _change_refusal(changed: Optional[Project], content: str) -> Optional[str]:
+    """DEV-580 — why a brief cannot end a talk about a change of ``changed``: it founds a new project, or it is for
+    another one. ``None`` when it can, or when the talk is about a new project."""
+    if changed is None:
+        return None
+    if handoff.project_brief(content) is not None:
+        return CHANGE_IS_NO_NEW_PROJECT.format(project=changed.name)
+    addition = handoff.project_addition(content)
+    if addition is not None and addition.project_slug != changed.slug:
+        return CHANGE_OF_ANOTHER_PROJECT.format(brief=addition.project_slug, project=changed.name)
+    return None
+
+
+def outcome_refusal(db: Session, idea: Idea, conversation: PoradcaConversation) -> Optional[str]:
+    """DEV-580 — what the screen says under the latest brief instead of offering its button: the brief does not fit
+    the project the open talk changes. ``None`` when it fits, when there is no brief, or when the talk has ended."""
+    if idea.outcome is not None:
+        return None
+    latest = latest_brief(db, conversation.id)
+    return _change_refusal(changed_project(db, idea), latest.content) if latest is not None else None
+
+
+def set_project(db: Session, idea: Idea, project: Optional[Project]) -> Idea:
+    """DEV-580 — the Manažér names (or changes) the project the open talk is about; ``None`` — a new project.
+    Projektant gets it with the next question.
+
+    Raises:
+        OutcomeRefused: the talk has ended — it stays where it ended.
+    """
+    idea = _locked(db, idea)
+    if idea.outcome is not None:
+        raise OutcomeRefused(PROJECT_AFTER_THE_END)
+    idea.project_id = project.id if project is not None else None
+    db.flush()
+    return idea
+
+
 def _locked(db: Session, idea: Idea) -> Idea:
     """The idea's row, locked — a second click waits and then finds the outcome the first one wrote."""
     return db.execute(
@@ -201,7 +258,8 @@ def found(db: Session, idea: Idea, conversation: PoradcaConversation, *, message
     talk moves to the project. A second click returns what the first one did.
 
     Raises:
-        OutcomeRefused: no brief, a rewritten one, an addition, no work kind, or a project that is not new.
+        OutcomeRefused: no brief, a rewritten one, an addition, no work kind, a project that is not new, or a talk
+            about a change of an existing project (DEV-580).
         version_service.ZadanieWouldBeOverwritten: the version already has another Zadanie on disk (ICCINT-71).
     """
     idea = _locked(db, idea)
@@ -210,6 +268,9 @@ def found(db: Session, idea: Idea, conversation: PoradcaConversation, *, message
     if idea.outcome is not None:
         raise _ended_elsewhere(idea)
     message = _brief_message(db, conversation, message_id)
+    refusal = _change_refusal(changed_project(db, idea), message.content)
+    if refusal is not None:
+        raise OutcomeRefused(refusal)
     brief = handoff.project_brief(message.content)
     if brief is None:
         raise OutcomeRefused(NOT_A_NEW_PROJECT)
@@ -314,8 +375,8 @@ def add(
     ticket is filed first: when Plane refuses, nothing changes and the person tries again.
 
     Raises:
-        OutcomeRefused: no brief, a rewritten one, a new project's brief, a brief for another project, or one without
-            its work kind.
+        OutcomeRefused: no brief, a rewritten one, a new project's brief, a brief for another project (than it names,
+            or than the talk changes — DEV-580), or one without its work kind.
         PlaneError: Plane refused, or the account has no person of the „Zodpovedný“ group of the DEV register.
     """
     idea = _locked(db, idea)
@@ -329,6 +390,9 @@ def add(
         raise OutcomeRefused(NOT_AN_ADDITION)
     if addition.project_slug != project.slug:
         raise OutcomeRefused(f"Zadanie je pre projekt {addition.project_slug}, nie pre {project.slug}.")
+    refusal = _change_refusal(changed_project(db, idea), message.content)
+    if refusal is not None:
+        raise OutcomeRefused(refusal)
     if addition.work_kind is None:
         raise OutcomeRefused(ADDITION_WITHOUT_KIND)
     responsible = plane_responsible.responsible_of(user, plane_responsible.responsible_people(plane))

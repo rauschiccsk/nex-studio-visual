@@ -148,6 +148,25 @@ ručne čo ja robiť nebudem.“
   „Stiahnuť do projektu“; kokpit ho pridá k podkladom projektu. Projektant aj Poradca uvedú verejný súbor, aj keď im
   ho web prečítať nedovolí — kokpit sťahuje ako prehliadač (25.11.2026 príručka banky pre NEX DualBook).
 
+### 4.10 Projekt rozhovoru (DEV-580)
+01.12.2026 sa Director s Projektantom rozprával o novej verzii NEX Inbox na ceste Sprievodcu „Úprava existujúceho
+projektu“, ktorú začal s vybraným NEX Inbox. Obrazovka NEX Inbox menovala len v mene rozhovoru a v ponuke ostal
+pripnutý NEX Finance. Director: „na tejto obrazovke nie je na prvý pohľad (intuitívne) vidno, že ktorou aplikáciou
+pracujem“ — návrh: „Súhlasím“.
+- `ideas.project_id` (migrácia 167) — existujúci projekt, ktorý rozhovor mení; prázdny je nový projekt. Rozhovor
+  (`poradca_conversations.project_id`) ostáva bez projektu až do konca ako doteraz.
+- Nový rozhovor sa začne výberom „O čo v rozhovore ide“ (nový projekt alebo zmena projektu); pole správy dovtedy čaká.
+  Výber je hotový na ceste Sprievodcu (jej projekt, resp. nový projekt) a pri rozhovore nadväzujúcom na založený
+  projekt. Otvorený rozhovor ho zmení v hlavičke („Zmeniť“, `PUT /poradca/ideas/{id}/project`); skončený nie. Na ceste
+  „Úprava existujúceho projektu“ dostane rozhovor jej projekt aj pri pripojení (`journeys.link_idea`); rozhovor o inom
+  projekte sa k nej nepripojí.
+- Obrazovka ho menuje prvý: hlavička „Zmena projektu …“ / „Nový projekt“, zoznam rozhovorov (meno projektu pred
+  stavom), lišta Sprievodcu a pás Rozpracované („Úprava projektu … · meno rozhovoru“). Kým je otvorený rozhovor o zmene,
+  ponuka má jeho projekt pripnutý; krok „Projektant“ v Sprievodcovi pripína projekt aj s menom.
+- Projektant ho dostane v kontexte každej otázky (`runner.idea_scope_line`).
+- Rozhovor o zmene skončí len v svojom projekte: zadanie pre iný projekt ani zadanie nového projektu tlačidlo
+  neponúknu — obrazovka povie vetou prečo (`IdeaRead.outcome_refused`, tá istá veta pri odmietnutí na serveri).
+
 ## 5. Kto smie
 
 Nápad založí, kto smie zakladať projekty (ako Nový projekt, `require_shu_or_above`). Vidí ho autor, účet admin

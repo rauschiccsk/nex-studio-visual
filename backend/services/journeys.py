@@ -54,6 +54,7 @@ NO_SUCH_KIND = "Sprievodca pozná cestu „Nový projekt“ a „Úprava existuj
 CHANGE_NEEDS_APP = "Pri úprave existujúceho projektu vyber projekt, ktorý chceš upraviť."
 VERSION_OF_ANOTHER_APP = "Verzia patrí inej aplikácii než táto cesta."
 IDEA_NOT_YOURS = "Rozhovor s Projektantom patrí inému kontu."
+IDEA_OF_ANOTHER_APP = "Rozhovor s Projektantom je o zmene iného projektu než táto cesta."
 
 _AWAITING_SENTENCES = {
     "priprava": "Staviteľ čaká na teba — odpovedz mu alebo schváľ Špecifikáciu.",
@@ -156,7 +157,8 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
             sentence = f"Opíš Projektantovi, čo chceš v aplikácii {facts.project_name} zmeniť."
         else:
             sentence = "Dopíš s Projektantom zadanie zmeny. Keď bude hotové, ukážem ti, kde ho pridať do projektu."
-        return "napad", sentence, WAITS_MANAZER, Target(path=idea_path, project_slug=facts.project_slug)
+        # DEV-580: with the name too — the bar pins only a project it can name, and the menu kept the previous one.
+        return "napad", sentence, WAITS_MANAZER, _pinned(facts, idea_path)
     if facts.version_id is None and new:
         return (
             "aplikacia",
@@ -217,12 +219,15 @@ def derive(facts: Facts) -> View:
         Step(key=k, label=label, state="done" if i < at else "current" if i == at else "next")
         for i, (k, label) in enumerate(labels)
     ]
-    if facts.idea_title:
-        title = facts.idea_title
-    elif facts.kind == KIND_NEW_APP:
-        title = "Nový projekt"
-    else:
+    if facts.kind == KIND_CHANGE_APP:
+        # DEV-580: a change is named by its project first — the talk's own name is free text.
         title = f"Úprava projektu {facts.project_name or ''}".strip()
+        if facts.idea_title:
+            title = f"{title} · {facts.idea_title}"
+    elif facts.idea_title:
+        title = facts.idea_title
+    else:
+        title = "Nový projekt"
     return View(
         title=title,
         steps=steps,
@@ -272,9 +277,15 @@ def open_of(db: Session, user: User) -> list[Journey]:
 
 
 def link_idea(db: Session, user: User, journey: Journey, idea_id: UUID) -> None:
+    """The idea started on the journey. DEV-580: on „Úprava existujúceho projektu“ it gets the journey's project — the
+    Manažér chose it when he started the journey — so the talk is about that project from its first answer."""
     idea = db.get(Idea, idea_id)
     if idea is None or idea.author_id != user.id:
         raise JourneyRefused(IDEA_NOT_YOURS)
+    if journey.kind == KIND_CHANGE_APP and journey.project_id is not None and idea.outcome is None:
+        if idea.project_id is not None and idea.project_id != journey.project_id:
+            raise JourneyRefused(IDEA_OF_ANOTHER_APP)
+        idea.project_id = journey.project_id
     journey.idea_id = idea.id
     db.flush()
 

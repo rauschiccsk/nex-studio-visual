@@ -9,16 +9,25 @@ export function listIdeasApi(): Promise<Idea[]> {
   return api.get<Idea[]>("/poradca/ideas");
 }
 
-/** A new idea; ``title`` names it when the screen means a name of its own (DEV-350: a follow-up idea). */
+/** A new idea; ``title`` names it when the screen means a name of its own (DEV-350: a follow-up idea);
+ *  ``projectId`` is the existing project it changes (DEV-580), none for a new project. */
 export function createIdeaApi(
   question: string,
   attachments: PoradcaImageUpload[] = [],
   title?: string,
+  projectId?: string,
 ): Promise<IdeaDetail> {
-  return api.post<IdeaDetail>(
-    "/poradca/ideas",
-    title ? { question, attachments, title } : { question, attachments },
-  );
+  return api.post<IdeaDetail>("/poradca/ideas", {
+    question,
+    attachments,
+    ...(title ? { title } : {}),
+    ...(projectId ? { project_id: projectId } : {}),
+  });
+}
+
+/** DEV-580 — the Manažér names, or changes, the existing project the open talk changes; ``null`` — a new project. */
+export function setIdeaProjectApi(id: string, projectId: string | null): Promise<IdeaDetail> {
+  return api.put<IdeaDetail>(`/poradca/ideas/${id}/project`, { project_id: projectId });
 }
 
 export function getIdeaApi(id: string): Promise<IdeaDetail> {

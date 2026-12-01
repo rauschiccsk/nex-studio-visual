@@ -33,7 +33,14 @@ const poradcaApi = vi.hoisted(() => ({
   buildPoradcaWsUrl: () => "ws://test",
   getPoradcaAttachmentApi: vi.fn(),
 }));
+// DEV-580: the projects a new talk can change — the follow-ups below are changes of NEX Legal Watch.
+const projectsApi = vi.hoisted(() => ({
+  listProjectsApi: vi.fn(() =>
+    Promise.resolve({ items: [{ id: "p-lw", slug: "nex-legal-watch", name: "NEX Legal Watch" }], total: 1 }),
+  ),
+}));
 vi.mock("@/services/api/ideas", () => ideasApi);
+vi.mock("@/services/api/projects", () => projectsApi);
 vi.mock("@/services/api/poradca", () => poradcaApi);
 vi.mock("@/store/authStore", () => ({
   useAuthStore: (sel: (s: unknown) => unknown) =>
@@ -139,6 +146,10 @@ describe("Nápady (DEV-318)", () => {
       within(list).getByText(/Založený ako NEX Sklad/),
     ).toBeInTheDocument();
 
+    // DEV-580: first what the talk is about — here a new project.
+    fireEvent.change(await screen.findByRole("combobox", { name: /O čo v rozhovore ide/ }), {
+      target: { value: "new" },
+    });
     fireEvent.change(await screen.findByPlaceholderText(/Opíš, čo chceš postaviť alebo zmeniť/), {
       target: { value: "Matrika pre farnosť" },
     });
@@ -147,6 +158,8 @@ describe("Nápady (DEV-318)", () => {
       expect(ideasApi.createIdeaApi).toHaveBeenCalledWith(
         "Matrika pre farnosť",
         [],
+        undefined,
+        undefined,
       ),
     );
   });
@@ -392,6 +405,7 @@ describe("a follow-up idea is named by what the person wants (DEV-350)", () => {
         expect.stringContaining("Nadväzuje na projekt"),
         [],
         "Čítanie pre inú aplikáciu",
+        "p-lw", // DEV-580: a follow-up is a change of the project it follows
       ),
     );
   });
@@ -450,6 +464,7 @@ describe("an answer about an idea the page no longer shows is dropped (DEV-352)"
         expect.stringContaining("Nadväzuje na projekt"),
         [],
         "Čítanie pre inú aplikáciu",
+        "p-lw", // DEV-580: a follow-up is a change of the project it follows
       ),
     );
   });

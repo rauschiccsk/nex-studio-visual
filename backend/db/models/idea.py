@@ -29,6 +29,10 @@ class Idea(Base, UUIDMixin, TimestampMixin):
     #: Who started it — they and the admin account see it, as with Poradca's conversations. RESTRICT as there
     #: (ICCINT-169): deleting the author would take away the cost of the answers.
     author_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    #: DEV-580 — the existing project the talk changes, from its start; ``NULL`` — a new project. The screen names it
+    #: everywhere, Projektant gets it with every question, and the talk can end only in it (Director 01.12.2026: „na
+    #: tejto obrazovke nie je na prvý pohľad (intuitívne) vidno, že ktorou aplikáciou pracujem“).
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     outcome = Column(String(16), nullable=True)
     #: The project the idea ended in — founded from it, or the one its brief was added to.
     outcome_project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
