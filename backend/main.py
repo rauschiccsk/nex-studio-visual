@@ -55,10 +55,10 @@ from backend.db.session import SessionLocal, get_db
 from backend.services import agent_terminal as agent_terminal_service
 from backend.services import build_db as build_db_service
 from backend.services import build_sandbox as build_sandbox_service
+from backend.services import cockpit_update, smoke_scratch, turn_survival
 from backend.services import kb_index_sync as kb_index_sync_service
 from backend.services import maintenance as maintenance_service
 from backend.services import orchestrator as orchestrator_service
-from backend.services import smoke_scratch, turn_survival
 from backend.services.poradca import readiness as poradca_readiness
 from backend.services.poradca import runner as poradca_runner
 from backend.services.poradca import sandbox as poradca_sandbox
@@ -613,5 +613,9 @@ def running_version() -> dict:
 
     Bez prihlásenia zámerne: to isté číslo potrebuje aj prihlasovacia obrazovka. Nenesie nič, čo by
     sa nedalo prečítať z bežiaceho obrazu.
+
+    DEV-579: ``updating`` — aktualizácia NEX Studio Visual je ohlásená a backend sa o chvíľu reštartuje; každé
+    otvorené okno to povie a nové nasadenie sa nespustí. Okno sa na tú istú adresu pýta pravidelne a podľa zmeny
+    čísla ponúkne načítanie novej verzie.
     """
-    return {"version": settings.app_version}
+    return {"version": settings.app_version, "updating": cockpit_update.announced()}

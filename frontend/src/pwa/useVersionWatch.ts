@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUILD_ID } from "./buildId";
+import { useCockpitUpdatingStore } from "./cockpitUpdating";
 import { SERVER_BACK_EVENT } from "./serverBack";
 import {
   clearGuardState,
@@ -89,6 +90,8 @@ export function useVersionWatch(options?: VersionWatchOptions): {
       // "offer" - and in the preview also "reload": leave the decision to the person.
       // The bar can be dismissed; it appears again at the next check.
       setUpdateAvailable(true);
+      // DEV-579: from now on a request the new server refuses is said as the old window's (errorSentence).
+      useCockpitUpdatingStore.setState({ newerVersion: true });
     },
     [autoReload, versionUrl],
   );

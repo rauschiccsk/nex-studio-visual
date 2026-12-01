@@ -19,6 +19,8 @@
 
 import { createApiClient, ApiError } from "nex-shared";
 
+import { errorSentence } from "@/pwa/cockpitUpdating";
+
 // Re-export the lib error under the historical path (`import { ApiError } from "@/services/api"`).
 export { ApiError };
 
@@ -78,7 +80,9 @@ export const api = createApiClient({
   apiPrefix: "/api/v1",
   getToken: readToken,
   onUnauthorized: handleUnauthorizedRedirect,
-  // errorParser omitted → the lib's default FastAPI `{detail}` parser is used.
+  // DEV-579: FastAPI's `{detail}` as the lib's default parser reads it — and, once this window knows the server is
+  // newer than its screens, a refusal of the kind old screens get said as such.
+  errorParser: errorSentence,
 });
 
 /**

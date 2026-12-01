@@ -29,6 +29,8 @@ import { humanizeApiError } from "@/services/apiError";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import type { DeployEnvironment, DeployMatrix, DeployMatrixRow, DeployResult } from "@/types/deploy";
 import { acceptanceTesting, combineProgress } from "@/lib/uatTesting";
+import { DEPLOY_WAITS_FOR_UPDATE, useCockpitUpdatingStore } from "@/pwa/cockpitUpdating";
+
 import DeployBlockNotice from "./DeployBlockNotice";
 import { fmtDeployTime, fmtVer } from "./version";
 import { progressDescription } from "./progressDescription";
@@ -125,6 +127,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   const slug = selectedProject?.slug;
   const labels = LABELS[environment];
 
+  // DEV-579: while NEX Studio Visual is being updated, no deploy starts — the restart would cut it in half.
+  const cockpitUpdating = useCockpitUpdatingStore((s) => s.updating);
   const [matrix, setMatrix] = useState<DeployMatrix | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -331,6 +335,10 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
    * Returns null when the deploy is allowed.
    */
   function deployBlock(row: DeployMatrixRow): { title: string; note: string } | null {
+    // DEV-579: NEX Studio Visual is about to restart (or restarting) — a deploy started now would be cut in half.
+    if (cockpitUpdating !== null) {
+      return { title: DEPLOY_WAITS_FOR_UPDATE, note: "NEX Studio Visual sa aktualizuje" };
+    }
     // The route's FIRST gate (owner-or-ri) applies to BOTH tabs, so it is checked before the
     // PROD-only one. Without it a Medior who does not own the project loaded the page — the matrix
     // read is laxer — and met a live-looking "Nasadiť" on UAT that 403s: the same defect one tab over.

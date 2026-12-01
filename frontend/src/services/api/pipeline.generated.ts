@@ -3626,6 +3626,10 @@ export interface paths {
          *
          *     Bez prihlásenia zámerne: to isté číslo potrebuje aj prihlasovacia obrazovka. Nenesie nič, čo by
          *     sa nedalo prečítať z bežiaceho obrazu.
+         *
+         *     DEV-579: ``updating`` — aktualizácia NEX Studio Visual je ohlásená a backend sa o chvíľu reštartuje; každé
+         *     otvorené okno to povie a nové nasadenie sa nespustí. Okno sa na tú istú adresu pýta pravidelne a podľa zmeny
+         *     čísla ponúkne načítanie novej verzie.
          */
         get: operations["running_version_api_v1_version_get"];
         put?: never;

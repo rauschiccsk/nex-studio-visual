@@ -47,8 +47,8 @@ describe("the new-version banner", () => {
     render(<UpdateBanner onApply={vi.fn()} onDismiss={vi.fn()} />);
 
     const bar = screen.getByRole("status");
-    expect(bar).toHaveTextContent("Je k dispozícii novšia verzia.");
-    expect(screen.getByRole("button", { name: "Načítať" })).toBeInTheDocument();
+    expect(bar).toHaveTextContent("NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.");
+    expect(screen.getByRole("button", { name: "Načítať novú verziu" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zavrieť" })).toBeInTheDocument();
     // `status` is a notice, `alert` would be an error - this is an offer.
     expect(screen.queryByRole("alert")).toBeNull();
@@ -76,7 +76,7 @@ describe("the new-version banner", () => {
     const onDismiss = vi.fn();
     render(<UpdateBanner onApply={onApply} onDismiss={onDismiss} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Načítať" }));
+    await userEvent.click(screen.getByRole("button", { name: "Načítať novú verziu" }));
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onDismiss).not.toHaveBeenCalled();
 
@@ -104,7 +104,7 @@ describe("wiring of the banner in the app", () => {
 
     render(<App />);
 
-    expect(await screen.findByText("Je k dispozícii novšia verzia.")).toBeInTheDocument();
+    expect(await screen.findByText("NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.")).toBeInTheDocument();
     // We really are on the login page, not inside the app.
     expect(screen.getByText("Prihláste sa na svoj účet")).toBeInTheDocument();
   });
@@ -119,7 +119,7 @@ describe("wiring of the banner in the app", () => {
     render(<App />);
 
     await waitFor(() => expect(f).toHaveBeenCalled());
-    expect(screen.queryByText("Je k dispozícii novšia verzia.")).toBeNull();
+    expect(screen.queryByText("NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.")).toBeNull();
   });
 
   it("clicking 'Načítať' reloads the app", async () => {
@@ -127,8 +127,8 @@ describe("wiring of the banner in the app", () => {
     setPath("/login");
 
     render(<App />);
-    await screen.findByText("Je k dispozícii novšia verzia.");
-    await userEvent.click(screen.getByRole("button", { name: "Načítať" }));
+    await screen.findByText("NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.");
+    await userEvent.click(screen.getByRole("button", { name: "Načítať novú verziu" }));
 
     expect(reload).toHaveBeenCalled();
   });
@@ -138,11 +138,11 @@ describe("wiring of the banner in the app", () => {
     setPath("/login");
 
     render(<App />);
-    await screen.findByText("Je k dispozícii novšia verzia.");
+    await screen.findByText("NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.");
     await userEvent.click(screen.getByRole("button", { name: "Zavrieť" }));
 
     await waitFor(() =>
-      expect(screen.queryByText("Je k dispozícii novšia verzia.")).toBeNull(),
+      expect(screen.queryByText("NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.")).toBeNull(),
     );
   });
 

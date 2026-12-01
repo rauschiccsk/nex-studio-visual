@@ -38,5 +38,8 @@ def test_it_answers_without_signing_in(client) -> None:
 
 
 def test_it_carries_the_version_and_nothing_else(client) -> None:
-    """Čo netreba, to sa nevydáva: sonda ``/health`` nesie stav databázy a sandboxu, tu stačí číslo."""
-    assert set(client.get("/api/v1/version").json()) == {"version"}
+    """Čo netreba, to sa nevydáva: sonda ``/health`` nesie stav databázy a sandboxu, tu stačí číslo.
+
+    DEV-579: a jedno áno/nie — ohlásená aktualizácia NEX Studio Visual, ktorú povie každé otvorené okno (aj
+    prihlasovacie). Nenesie nič, čo by sa nedalo zbadať o pol minúty samo."""
+    assert set(client.get("/api/v1/version").json()) == {"version", "updating"}

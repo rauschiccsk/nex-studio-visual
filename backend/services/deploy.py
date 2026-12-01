@@ -94,6 +94,7 @@ from backend.services import (
     app_languages,
     backend_reach,
     ci_status,
+    cockpit_update,
     dedo_project_proposal,
     deploy_progress,
     deploy_return,
@@ -1540,6 +1541,10 @@ async def _deploy_from(
         customer_slug=_customer_dir_slug(customer),
         full_project_slug=project.slug,
     )
+    # DEV-579 — an update of NEX Studio Visual is about to restart this backend: a deploy started now would be cut in
+    # half. The update waits for the deploys that already run; a new one waits for the update.
+    if cockpit_update.announced():
+        raise ValueError(cockpit_update.UPDATING)
     if deploy_progress.bezi(instalacia):
         raise ValueError(
             "Pre túto inštaláciu už jedno nasadenie beží. Počkaj, kým skončí — druhé spustenie by "

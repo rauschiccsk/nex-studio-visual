@@ -7,7 +7,9 @@ import { useEffect } from "react";
 import { useAuthStore } from "./store/authStore";
 import { scopeActiveContextTo } from "./store/activeContextStore";
 import { useSessionKeepAlive } from "./hooks/useSessionKeepAlive";
+import { useCockpitUpdatingWatch } from "./pwa/cockpitUpdating";
 import { UpdateBanner } from "./pwa/UpdateBanner";
+import { UpdatingBar } from "./pwa/UpdatingBar";
 import { useVersionWatch } from "./pwa/useVersionWatch";
 import { SETTINGS } from "./config/settings";
 
@@ -60,6 +62,7 @@ function App() {
   // a new version itself. The watch and its banner live ABOVE the router so the login screen gets them too.
   // DEV-63: every minute, not every fifteen — plus on switching to the window and on the server coming back.
   const { updateAvailable, applyUpdate, dismiss } = useVersionWatch({ intervalMs: SETTINGS.VERSION_CHECK_INTERVAL_MS });
+  useCockpitUpdatingWatch(); // DEV-579: the update said in every window, and the new version offered right after it
 
   return (
     <ThemeProvider username={username}>
@@ -132,7 +135,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-      {updateAvailable && <UpdateBanner onApply={applyUpdate} onDismiss={dismiss} />}
+      {updateAvailable ? <UpdateBanner onApply={applyUpdate} onDismiss={dismiss} /> : <UpdatingBar />}
     </ThemeProvider>
   );
 }

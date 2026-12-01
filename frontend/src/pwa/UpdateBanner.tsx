@@ -21,10 +21,10 @@ export function UpdateBanner({ onApply, onDismiss }: UpdateBannerProps) {
     >
       <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-lg border border-border-default bg-surface-elevated px-4 py-3 shadow-lg">
         <span className="flex-1 text-sm text-text-primary">
-          Je k dispozícii novšia verzia.
+          NEX Studio Visual má novú verziu. Rozpísané správy ostanú uložené.
         </span>
         <Button variant="primary" size="sm" onClick={onApply} type="button">
-          Načítať
+          Načítať novú verziu
         </Button>
         <button
           type="button"
