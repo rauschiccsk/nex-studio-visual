@@ -53,6 +53,8 @@ interface Props {
   agentName?: "Poradca" | "Projektant";
   /** DEV-432 — the newest proposal of the conversation: only its buttons put it into Riadiace centrum. */
   latest?: boolean;
+  /** DEV-581 — a talk with Projektant without a project yet: when the documents of the answer come (no button). */
+  referencesWaitFor?: string | null;
 }
 
 export default function PoradcaAnswer({
@@ -61,6 +63,7 @@ export default function PoradcaAnswer({
   projectVersions = [],
   agentName = "Poradca",
   latest = true,
+  referencesWaitFor = null,
 }: Props) {
   const navigate = useNavigate();
   const setSelectedVersion = useActiveContextStore((s) => s.setSelectedVersion);
@@ -241,7 +244,11 @@ export default function PoradcaAnswer({
         </p>
       )}
       {!running && (message.references?.length ?? 0) > 0 && (
-        <PoradcaReferencesOffer messageId={message.id} references={message.references ?? []} />
+        <PoradcaReferencesOffer
+          messageId={message.id}
+          references={message.references ?? []}
+          waitsFor={referencesWaitFor}
+        />
       )}
       {!running && (
         <ChoiceSummary

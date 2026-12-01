@@ -1551,7 +1551,8 @@ export interface paths {
          * Idea Added
          * @description The idea's brief becomes a ticket of the existing project it names in Plane — any project of the cockpit
          *     (DEV-350, DEV-455); the talk moves to that project when its author may open it, otherwise it stays with him in
-         *     Nápady.
+         *     Nápady. DEV-581: the documents from the internet the answer lists are downloaded into the project after the
+         *     answer, added to what it has — once, by the click that added the brief.
          */
         post: operations["idea_added_api_v1_poradca_ideas__idea_id__added_post"];
         delete?: never;

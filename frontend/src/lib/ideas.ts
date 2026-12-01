@@ -47,6 +47,26 @@ export function ideaListLine(
   return [project, ideaStateLabel(idea), rest].filter(Boolean).join(" · ");
 }
 
+/** DEV-581 — when the documents a Projektant's answer lists come into a project: a talk without a project of its own
+ *  gets them at its end, not by „Stiahnuť do projektu“ (the server refuses it there). ``null`` once the talk went on
+ *  in its project — there the button works. */
+export function ideaReferencesWait(
+  idea: Pick<
+    Idea,
+    "state" | "project_name" | "project_slug" | "outcome_project_name" | "outcome_project_slug" | "talk_in_project"
+  >,
+): string | null {
+  if (idea.state === "founded" || idea.state === "added") {
+    if (idea.talk_in_project) return null;
+    const where = idea.outcome_project_name ?? idea.outcome_project_slug ?? "";
+    return `Podklady patria do projektu ${where} — NEX Studio Visual ich tam sťahuje pri konci rozhovoru.`;
+  }
+  const project = idea.project_name ?? idea.project_slug;
+  return project
+    ? `Podklady stiahne NEX Studio Visual do projektu ${project}, keď zadanie pridáš tlačidlom „Pridať do projektu“.`
+    : "Podklady stiahne NEX Studio Visual do nového projektu, keď ho založíš tlačidlom „Založiť projekt“.";
+}
+
 /** DEV-318 — what the project's page says about the idea it was founded from (`fromIdea` of its navigation state). */
 export interface FromIdea {
   ideaId: string;

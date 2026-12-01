@@ -34,6 +34,7 @@ import {
   followUpStart,
   followUpTitle,
   ideaListLine,
+  ideaReferencesWait,
   ideaStateLabel,
   ideaSubject,
 } from "@/lib/ideas";
@@ -549,6 +550,7 @@ export default function IdeasPage() {
                   projectVersions={[]}
                   agentName="Projektant"
                   latest={m.id === latestProposal}
+                  referencesWaitFor={current ? ideaReferencesWait(current) : null}
                 />
                 {current && !concluded && latestBrief?.id === m.id && (
                   <IdeaOutcomeActions

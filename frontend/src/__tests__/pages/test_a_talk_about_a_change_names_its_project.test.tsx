@@ -250,6 +250,31 @@ describe("the talk ends only in its project", () => {
   });
 });
 
+describe("DEV-581 — the documents of an answer in a talk without a project", () => {
+  it("say when they come instead of a button the server refuses", async () => {
+    ideasApi.getIdeaApi.mockResolvedValue(talk());
+    poradcaApi.getPoradcaConversationApi.mockResolvedValue({
+      id: "c1",
+      messages: [
+        {
+          ...addition("nex-inbox"),
+          references: [
+            { path: "docs/reference/verteco/openapi.json", url: "https://verteco.example/o.json", description: "Rozhranie" },
+          ],
+        },
+      ],
+    });
+    renderAt("/projektant/i1");
+
+    expect(
+      await screen.findByText(
+        "Podklady stiahne NEX Studio Visual do projektu NEX Inbox, keď zadanie pridáš tlačidlom „Pridať do projektu“.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stiahnuť do projektu" })).toBeNull();
+  });
+});
+
 describe("the words", () => {
   it("name the project first", () => {
     const open = { state: "open", outcome_project_name: null, outcome_project_slug: null };

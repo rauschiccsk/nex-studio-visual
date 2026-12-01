@@ -496,13 +496,16 @@ def idea_ticket(
 def idea_added(
     idea_id: uuid.UUID,
     payload: IdeaAddedCreate,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> IdeaOutcome:
     """The idea's brief becomes a ticket of the existing project it names in Plane — any project of the cockpit
     (DEV-350, DEV-455); the talk moves to that project when its author may open it, otherwise it stays with him in
-    Nápady."""
+    Nápady. DEV-581: the documents from the internet the answer lists are downloaded into the project after the
+    answer, added to what it has — once, by the click that added the brief."""
     idea, conversation = _idea_for(db, current_user, idea_id)
+    was_open = idea.outcome is None
     try:
         slug = ideas.addition_target(db, conversation, payload.message_id)
         project = db.execute(select(Project).where(Project.slug == slug)).scalar_one_or_none()
@@ -527,6 +530,9 @@ def idea_added(
         db.rollback()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     db.refresh(idea)
+    wanted = ideas.addition_references(db, idea) if was_open else []
+    if wanted and project.source_path:
+        background.add_task(reference_docs.start, Path(project.source_path), wanted, adding=True)
     return IdeaOutcome(**_idea_read(db, idea, conversation).model_dump())
 
 
@@ -778,9 +784,11 @@ def _answer_for(db: Session, user: User, message_id: uuid.UUID) -> PoradcaMessag
     return msg
 
 
-#: DEV-513 — the answers of an idea get their documents at the founding of the project, not by this button.
+#: DEV-513, DEV-581 — the answers of an idea get their documents at its end, not by this button: the founding
+#: downloads them into the new project, „Pridať do projektu“ into the project the brief was added to.
 REFERENCES_NOT_IN_A_PROJECT = (
-    "Podklady sa sťahujú do projektu — rozhovor s Projektantom ich dostane pri „Založiť projekt“."
+    "Podklady z rozhovoru s Projektantom stiahne NEX Studio Visual pri jeho konci — pri „Založiť projekt“ do nového "
+    "projektu, pri „Pridať do projektu“ do projektu, ku ktorému zadanie pridáš."
 )
 NO_REFERENCES = "Odpoveď neponúka podklady na stiahnutie."
 

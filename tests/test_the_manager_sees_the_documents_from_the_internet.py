@@ -198,7 +198,8 @@ def test_an_idea_gets_its_documents_at_the_founding_not_by_the_button(world, web
 
     assert (refused.status_code, refused.json()["detail"]) == (
         409,
-        "Podklady sa sťahujú do projektu — rozhovor s Projektantom ich dostane pri „Založiť projekt“.",
+        "Podklady z rozhovoru s Projektantom stiahne NEX Studio Visual pri jeho konci — pri „Založiť projekt“ do "
+        "nového projektu, pri „Pridať do projektu“ do projektu, ku ktorému zadanie pridáš.",
     )
     assert asked == []
 

@@ -295,6 +295,17 @@ def founding_references(db: Session, idea: Idea) -> list[references.Reference]:
     return references.of_brief(brief.brief)[0] if brief is not None else []
 
 
+def addition_references(db: Session, idea: Idea) -> list[references.Reference]:
+    """DEV-581 — the documents from the internet the answer whose brief was added to an existing project lists
+    (``<podklady>``); ``[]`` for an idea that was not added or an answer without the list. 01.12.2026 the brief for NEX
+    Inbox listed the VERTECO interface, its error dictionary and its developer documentation, and „Pridať do projektu“
+    would have left them outside the project — only the founding downloaded (DEV-511)."""
+    message = db.get(PoradcaMessage, idea.outcome_message_id) if idea.outcome_message_id else None
+    if idea.outcome != OUTCOME_ADDED or message is None:
+        return []
+    return references.of_answer(message.content)[0]
+
+
 def file_project_ticket(
     db: Session, plane: PlaneGateway, user: User, idea: Idea, conversation: PoradcaConversation, project: Project
 ) -> None:

@@ -21,6 +21,9 @@ import type { PoradcaMessage } from "@/types/poradca";
 interface Props {
   messageId: string;
   references: NonNullable<PoradcaMessage["references"]>;
+  /** DEV-581 — a talk with Projektant that has no project yet: when its documents come, instead of a button the server
+   *  must refuse. */
+  waitsFor?: string | null;
 }
 
 /** How often the answer asks again while the project's download runs. @internal — exported for its test. */
@@ -34,7 +37,7 @@ function size(bytes: number | null | undefined): string {
   return ` (${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB)`;
 }
 
-export default function PoradcaReferencesOffer({ messageId, references }: Props) {
+export default function PoradcaReferencesOffer({ messageId, references, waitsFor = null }: Props) {
   const [state, setState] = useState<PoradcaReferencesState | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -52,8 +55,8 @@ export default function PoradcaReferencesOffer({ messageId, references }: Props)
   }, [messageId]);
 
   useEffect(() => {
-    void read();
-  }, [read]);
+    if (!waitsFor) void read();
+  }, [read, waitsFor]);
 
   // While the download runs (or the click has just started it), the answer asks again until it is over.
   const running = waiting || state?.running === true;
@@ -109,7 +112,12 @@ export default function PoradcaReferencesOffer({ messageId, references }: Props)
           );
         })}
       </ul>
-      {missing && !running && (
+      {waitsFor && (
+        <p role="status" className="mt-1 text-[var(--color-text-muted)]">
+          {waitsFor}
+        </p>
+      )}
+      {!waitsFor && missing && !running && (
         <button
           type="button"
           onClick={() => void add()}

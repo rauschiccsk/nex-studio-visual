@@ -67,6 +67,17 @@ const CONSENT_RE = /<suhlas\s*\/>/g;
 /** DEV-511/514 — the block listing documents from the internet; the cockpit shows the list under the answer. */
 const PODKLADY_RE = /<podklady(?:\s[^>]*)?>[\s\S]*?<\/podklady>/g;
 
+/** DEV-582 — the Projektant's brief (`zadanie-projektu` for a new project, `doplnenie-projektu projekt="…"` for an
+ *  existing one): its tags become a heading and its content stays as written — headings and lists of a long brief read
+ *  better than a quote. The renderer shows no HTML, so until 01.12.2026 the tags stood in the answer as text. */
+const BRIEF_RE = /<(zadanie-projektu|doplnenie-projektu)((?:\s+[a-z-]+="[^"]*")*)\s*>\s*([\s\S]*?)\s*<\/\1>/g;
+
+function briefHeading(tag: string, attributes: string): string {
+  if (tag === "zadanie-projektu") return "Zadanie nového projektu";
+  const project = /\bprojekt="([^"]*)"/.exec(attributes)?.[1]?.trim();
+  return project ? `Zadanie pre projekt ${project}` : "Zadanie pre projekt";
+}
+
 /** DEV-442 — whether the answer asks the person's consent: Poradca marks it, the cockpit does not guess from the text. */
 export function asksConsent(content: string | null | undefined): boolean {
   return !!content && new RegExp(CONSENT_RE.source).test(content);
@@ -80,6 +91,9 @@ export function answerForDisplay(content: string): string {
   // DEV-514: the list of documents from the internet is drawn under the answer with what became of each — the raw
   // block in the text said it a second time, in tags.
   let out = content.replace(CONSENT_RE, "").replace(PODKLADY_RE, "");
+  out = out.replace(BRIEF_RE, (_m, tag: string, attributes: string, body: string) => {
+    return `\n**${briefHeading(tag, attributes)}:**\n\n${body.trim()}\n`;
+  });
   for (const { tag, heading } of BLOCKS) {
     const re = new RegExp(`<${tag}(?:\\s[^>]*)?>\\s*([\\s\\S]*?)\\s*</${tag}>`, "g");
     out = out.replace(re, (_m, body: string) => {
