@@ -11,7 +11,8 @@ The question is saved immediately; the answer is created as ``running`` and fill
 
 Stopping kills the ``docker run`` client and the container. The limit for a single question is
 ``settings.poradca_question_timeout``. A failure is always recorded as a sentence for the human — a question never
-stays hanging in ``running``: at backend start :func:`fail_orphans` closes those interrupted by a restart.
+stays hanging in ``running``: at backend start :func:`interrupted_answers` asks those a restart interrupted again
+(DEV-578) and closes, with the reason, the one that cannot be asked.
 """
 
 from __future__ import annotations
@@ -285,19 +286,93 @@ async def stop(message_id: UUID) -> bool:
     return True
 
 
-def fail_orphans(db: Session) -> int:
-    """At backend start: nobody will finish ``running`` answers from the last run — they are closed with a reason."""
-    result = db.execute(
-        update(PoradcaMessage)
-        .where(PoradcaMessage.status == RUNNING)
-        .values(
-            status=FAILED,
-            error="Odpoveď prerušil reštart NEX Studio Visual. Opýtaj sa znova.",
-            finished_at=datetime.now(timezone.utc),
+#: DEV-578 — what Poradca reads before a question an update of NEX Studio Visual interrupted: its session may hold the
+#: start of the cut-off answer, and the whole answer is what the person waits for.
+REASKED = "(Túto otázku prerušila aktualizácia NEX Studio Visual. Odpovedz na ňu znova, celú.)"
+#: …and why one could not be asked again.
+NOT_REASKED = (
+    "Odpoveď prerušila aktualizácia NEX Studio Visual a otázku sa nepodarilo položiť znova ({why}). Opýtaj sa znova."
+)
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    """An answer an update interrupted, to be asked again as it was asked."""
+
+    answer_id: UUID
+    conversation_id: UUID
+    question: str
+    user_id: UUID
+    first: bool
+    on_done: Optional[Callable[[UUID], Awaitable[None]]] = None
+
+
+def interrupted_answers(db: Session) -> list[Interrupted]:
+    """DEV-578 — at backend start: the answers a restart interrupted, each set to be asked again by :func:`ask_again`
+    (Director 01.12.2026: an update must not make anyone wait or ask twice). The question is the one the person asked,
+    with its attachments; the asker is the conversation's author; an answer the agreement of the Staviteľ and Poradca
+    waits for goes on into the agreement. One that cannot be asked — its question or conversation is gone — is closed
+    with the reason, as before."""
+    from backend.db.models.agreement import ASKING, Agreement  # local — the agreement imports this module
+    from backend.services import agreement
+
+    found: list[Interrupted] = []
+    rows = db.execute(select(PoradcaMessage).where(PoradcaMessage.status == RUNNING)).scalars().all()
+    for answer in rows:
+        conversation = db.get(PoradcaConversation, answer.conversation_id)
+        human = (
+            db.execute(
+                select(PoradcaMessage)
+                .where(
+                    PoradcaMessage.conversation_id == answer.conversation_id,
+                    PoradcaMessage.author == AUTHOR_HUMAN,
+                    PoradcaMessage.seq < answer.seq,
+                )
+                .order_by(PoradcaMessage.seq.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            if conversation is not None and conversation.deleted_at is None
+            else None
         )
-    )
+        if human is None:
+            answer.status, answer.finished_at = FAILED, datetime.now(timezone.utc)
+            answer.error = NOT_REASKED.format(why="otázka ani rozhovor už nie sú")
+            continue
+        earlier = db.execute(
+            select(PoradcaMessage.id).where(
+                PoradcaMessage.conversation_id == answer.conversation_id, PoradcaMessage.seq < human.seq
+            )
+        ).first()
+        waiting = db.execute(
+            select(Agreement.id).where(Agreement.answer_message_id == answer.id, Agreement.outcome == ASKING)
+        ).first()
+        answer.content, answer.steps, answer.error = "", [], None
+        found.append(
+            Interrupted(
+                answer_id=answer.id,
+                conversation_id=answer.conversation_id,
+                question=f"{REASKED}\n\n{human.content}{attachments.prompt_note(list(human.attachments or []))}",
+                user_id=conversation.author_id,
+                first=earlier is None,
+                on_done=agreement.settle if waiting is not None else None,
+            )
+        )
     db.commit()
-    return result.rowcount or 0
+    return found
+
+
+def ask_again(interrupted: Sequence[Interrupted]) -> list[asyncio.Task]:
+    """DEV-578 — each interrupted answer runs again, as :func:`ask` runs one: in the queue, in its container."""
+    tasks: list[asyncio.Task] = []
+    for item in interrupted:
+        entry = _Running(conversation_id=item.conversation_id, on_done=item.on_done)
+        _running[item.answer_id] = entry
+        entry.task = asyncio.get_running_loop().create_task(
+            _run(item.answer_id, item.conversation_id, item.question, item.user_id, item.first),
+            name=f"poradca-{item.answer_id}",
+        )
+        tasks.append(entry.task)
+    return tasks
 
 
 # ── beh ───────────────────────────────────────────────────────────────────────

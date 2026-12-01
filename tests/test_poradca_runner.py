@@ -294,14 +294,75 @@ async def test_concurrency_cap_queues_and_says_why(world, monkeypatch):
     assert db.get(PoradcaMessage, answer.id).status == "done"
 
 
-def test_fail_orphans_closes_answers_a_restart_interrupted(world):
-    db = world["db"]
-    msg = PoradcaMessage(conversation_id=world["conversation"].id, author="poradca", content="", status="running")
-    db.add(msg)
+def _interrupted(db, conversation, question: str | None) -> PoradcaMessage:
+    """A question and its answer as an update left them: the answer ``running``, half written, with steps."""
+    if question is not None:
+        db.add(PoradcaMessage(conversation_id=conversation.id, author="human", content=question, status="done"))
+        db.flush()
+    answer = PoradcaMessage(
+        conversation_id=conversation.id,
+        author="poradca",
+        content="Začiatok odpovede",
+        steps=[{"tool": "Read", "target": "app.py"}],
+        status="running",
+    )
+    db.add(answer)
     db.commit()
-    assert runner.fail_orphans(db) >= 1
-    db.refresh(msg)
-    assert msg.status == "failed" and "reštart" in msg.error
+    return answer
+
+
+async def test_an_answer_an_update_interrupted_is_asked_again_and_finished(world):
+    """DEV-578 — the person who asked does not ask twice: the interrupted answer runs again and is saved."""
+    db = world["db"]
+    answer = _interrupted(db, world["conversation"], "Prečo agent stojí?")
+
+    interrupted = runner.interrupted_answers(db)
+
+    assert [(i.answer_id, i.user_id, i.first, i.on_done) for i in interrupted] == [
+        (answer.id, world["user"].id, True, None)
+    ]
+    assert interrupted[0].question == f"{runner.REASKED}\n\nPrečo agent stojí?"
+    db.refresh(answer)
+    assert (answer.status, answer.content, answer.steps) == ("running", "", []), "the half answer is not shown"
+
+    runner.ask_again(interrupted)
+    await _finish(answer.id)
+    db.expire_all()
+    stored = db.get(PoradcaMessage, answer.id)
+    assert stored.status == "done", stored.error
+    assert "Agent stojí na teste" in stored.content
+
+
+def test_an_answer_whose_question_is_gone_is_closed_with_the_reason(world):
+    db = world["db"]
+    answer = _interrupted(db, world["conversation"], None)
+
+    assert runner.interrupted_answers(db) == []
+    db.refresh(answer)
+    assert (answer.status, answer.error) == (
+        "failed",
+        "Odpoveď prerušila aktualizácia NEX Studio Visual a otázku sa nepodarilo položiť znova (otázka ani rozhovor "
+        "už nie sú). Opýtaj sa znova.",
+    )
+
+
+def test_an_answer_the_agreement_waits_for_goes_on_into_the_agreement(world):
+    """The agreement of the Staviteľ and Poradca asked this question for a build — its answer must reach the build."""
+    from backend.db.models.agreement import Agreement
+    from backend.services import agreement
+    from tests.test_orchestrator_v2_dispatch_lifecycle import _make_version
+
+    db = world["db"]
+    answer = _interrupted(db, world["conversation"], "Dohoda so Staviteľom (kolo 1 z 3)")
+    version, _ = _make_version(db)
+    db.add(
+        Agreement(
+            version_id=version.id, stage="programovanie", kind="question", subject_seq=1, answer_message_id=answer.id
+        )
+    )
+    db.commit()
+
+    assert [i.on_done for i in runner.interrupted_answers(db)] == [agreement.settle]
 
 
 async def test_every_step_passes_the_secret_filter_before_db_and_websocket(world):

@@ -118,6 +118,11 @@ def _go_on_after_update(surviving: list[turn_survival.LiveTurn], cut_off: list) 
     return turn_survival.start(surviving, cut_off)
 
 
+def _ask_poradca_again(interrupted: list) -> list[asyncio.Task]:
+    """DEV-578 — the Poradca answers the update interrupted run again. A hook: a test process never starts Poradca."""
+    return poradca_runner.ask_again(interrupted)
+
+
 def _detach_turns() -> None:
     """DEV-577 — shutting down for an update: the running turns are let go, not killed. A hook, so a test process's
     ``TestClient`` shutdown does not leave the flag set for the rest of the session."""
@@ -390,6 +395,7 @@ async def lifespan(app: FastAPI):
     # here: this process owns no turn yet, so everything wearing the label is garbage by definition.
     surviving_turns = await _reap_build_orphans()
     recovered_builds: list = []
+    interrupted_poradca: list = []
 
     db = SessionLocal()
     try:
@@ -404,11 +410,11 @@ async def lifespan(app: FastAPI):
             logger.info("Recovered %d orphaned build pipeline(s) after restart", len(recovered_builds))
         if surviving_turns:
             logger.info("%d build turn(s) outlived the restart — their builds wait for them", len(surviving_turns))
-        # ICCINT-167: a Poradca answer interrupted by a restart will never be finished — it is closed with a reason,
-        # so that the conversation does not hang in „Poradca odpovedá…" forever.
-        failed_poradca = poradca_runner.fail_orphans(db)
-        if failed_poradca:
-            logger.info("Poradca: closed %d answer(s) interrupted by the restart", failed_poradca)
+        # ICCINT-167, DEV-578: a Poradca answer interrupted by a restart is asked again (below, once the loop runs);
+        # one that cannot be is closed with the reason, so the conversation never hangs in „Poradca odpovedá…".
+        interrupted_poradca = poradca_runner.interrupted_answers(db)
+        if interrupted_poradca:
+            logger.info("Poradca: %d answer(s) interrupted by the restart are asked again", len(interrupted_poradca))
         # …and finishes deleting records of deleted conversations that could not be fully deleted (a container
         # from the previous run was still writing to them; ``_reap_build_orphans`` above already cleaned that one up).
         swept_poradca = _sweep_poradca_trash()
@@ -456,7 +462,9 @@ async def lifespan(app: FastAPI):
         )
 
     # DEV-577: after the startup bookkeeping is committed — the builds go on, each once its surviving turn ends.
-    after_update_tasks = _go_on_after_update(surviving_turns, recovered_builds)
+    after_update_tasks = _go_on_after_update(surviving_turns, recovered_builds) + _ask_poradca_again(
+        interrupted_poradca
+    )
 
     try:
         yield

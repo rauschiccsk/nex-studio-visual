@@ -314,6 +314,8 @@ def _guard_prod_db_isolation(test_engine):
     _main_module._go_on_after_update = lambda surviving, cut_off: []
     _orig_detach_turns = _main_module._detach_turns
     _main_module._detach_turns = lambda: None
+    _orig_ask_poradca_again = _main_module._ask_poradca_again
+    _main_module._ask_poradca_again = lambda interrupted: []
 
     # 5. The same for the sweep of Poradca's trash (ICCINT-167): ``poradca_data_dir`` defaults to the LIVE
     #    cockpit's directory on this host — a test process has no business emptying it.
@@ -351,6 +353,7 @@ def _guard_prod_db_isolation(test_engine):
     _main_module._reap_build_orphans = _orig_reap_build_orphans
     _main_module._go_on_after_update = _orig_go_on_after_update
     _main_module._detach_turns = _orig_detach_turns
+    _main_module._ask_poradca_again = _orig_ask_poradca_again
     _main_module._sweep_poradca_trash = _orig_sweep_poradca_trash
     _model_pricing.ecb_rate = _orig_ecb_rate
     shutil.rmtree(_build_sandbox._CLAUDE_HOME_DIR, ignore_errors=True)
