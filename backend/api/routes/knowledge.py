@@ -109,7 +109,7 @@ async def _record_in_git(
 
     Why it did not reach GitHub, or ``None``. Git and the network run off the main loop."""
     rel = relative_path.replace("\\", "/").strip("/")
-    message = f"docs(kb): {rel} — {done} {user.username} v kokpite"
+    message = f"docs(kb): {rel} — {done} {user.username} v NEX Studio Visual"
     return await asyncio.to_thread(kb_git.record, manager.base_path, {rel: content}, message)
 
 

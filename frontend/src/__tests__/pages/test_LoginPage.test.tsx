@@ -50,7 +50,8 @@ describe("LoginPage", () => {
     const LoginPage = await importPage();
     render(<LoginPage />);
 
-    expect(screen.getByText("NEX Studio")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "NEX Studio Visual" })).toBeInTheDocument();
+    expect(screen.getByText(/^NEX Studio Visual v\S+ · ICC$/)).toBeInTheDocument(); // DEV-576: the name next to the version too
     expect(screen.getByText("Prihláste sa na svoj účet")).toBeInTheDocument();
     expect(screen.getByLabelText(/používateľské meno/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/heslo/i)).toBeInTheDocument();

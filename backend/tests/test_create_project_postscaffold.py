@@ -117,7 +117,7 @@ def test_provision_normalises_to_v2_shape(tmp_path: Path) -> None:
     # v1 universal CLAUDE.md replaced with the v2-native one (auto-loaded by the claude CLI from cwd).
     universal = (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
     assert "Demo Project" in universal  # {{PROJECT_NAME}} substituted
-    assert "NEX Studio v2.0.0" in universal
+    assert "Univerzálny CLAUDE.md (NEX Studio Visual)" in universal
     assert "Gate E" not in universal  # no v1 5-role guidance leaks in
 
 
@@ -247,7 +247,7 @@ def test_load_charter_missing_raises_descriptive_error(tmp_path: Path) -> None:
         _load_charter(tmp_path / "ai-agent" / "CLAUDE.md")
     message = str(exc_info.value)
     assert "missing" in message.lower()
-    assert "NEX Studio v2" in message  # actionable hint, not a raw FileNotFoundError
+    assert "Re-create the project through NEX Studio Visual" in message  # actionable hint, not a raw FileNotFoundError
 
 
 def test_load_charter_returns_content(tmp_path: Path) -> None:

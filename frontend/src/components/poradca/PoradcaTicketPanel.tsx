@@ -129,7 +129,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
               ? `Tiket vznikne v module projektu ${draft.target_project} v evidencii DEV — v projekte, na ktorom táto stavba stojí. Je to návrh — verziu ani rýchlu opravu nezakladá, o tom rozhoduješ ty v projekte ${draft.target_project}.`
               : project
                 ? "Tiket vznikne v module projektu v evidencii DEV. Je to návrh — verziu ani rýchlu opravu nezakladá, o tom rozhoduješ ty."
-                : "Tiket pre problém kokpitu vznikne v module NEX Studio Visual v evidencii DEV. Robí ho a zodpovedá zaň Andros Dedo."}
+                : "Tiket pre problém NEX Studio Visual vznikne v evidencii DEV, v module NEX Studio Visual. Robí ho a zodpovedá zaň Andros Dedo."}
           </p>
           <input
             lang="sk"
@@ -192,7 +192,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
           )}
           {context.length > 0 && (
             <div className="text-xs text-[var(--color-text-secondary)]">
-              Kokpit k tiketu doplní:
+              NEX Studio Visual k tiketu doplní:
               <ul className="mt-0.5 list-disc pl-5 text-[var(--color-text-muted)]">
                 {context.map((line) => (
                   <li key={line}>{line}</li>

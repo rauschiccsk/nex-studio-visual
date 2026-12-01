@@ -1,6 +1,6 @@
 ## Aplikácia hovorí jazykmi projektu (DEV-395)
 
-Aplikácia hovorí: **{{LANGUAGES}}**. Jazyky určuje Manažér v nastaveniach projektu v kokpite — ty ich nemeníš. Každý
+Aplikácia hovorí: **{{LANGUAGES}}**. Jazyky určuje Manažér v nastaveniach projektu v NEX Studio Visual — ty ich nemeníš. Každý
 človek si jazyk vyberie sám (Nastavenia → Moje konto); kým nevyberie, aplikácia hovorí jazykom inštalácie, ktorý určí
 Manažér pri zákazníkovi, inak hlavným jazykom. Rám šablóny, nex-shared aj server šablóny už hovoria každým z nich.
 
@@ -14,7 +14,7 @@ ako text, do všetkých katalógov naraz — nikdy „preložím neskôr“.
   názov sa zmestí do 22 znakov v každom jazyku.
 - Množné číslo je objekt tvarov (`{ "one": "…", "few": "…", "other": "…" }`) podľa pravidiel jazyka, tvar vyberie
   hodnota `count`; dátum a čas `formatDateTime` z nex-shared, nikdy natvrdo `sk-SK` ani iný jazyk.
-- Katalóg je obyčajný zoznam `"kľúč": text` — bez skladania z iných súborov (`...`), aby ho kokpit vedel prečítať.
+- Katalóg je obyčajný zoznam `"kľúč": text` — bez skladania z iných súborov (`...`), aby ho NEX Studio Visual vedelo prečítať.
 - Súbor, ktorý hovorí k agentovi, nie k človeku (vzorové údaje náhľadu Vizuálu), začína riadkom `// texts: for the agent`.
 - `frontend/app.manifest.json` má `"languages": {{CODES}}` (hlavný prvý); stráž `frontend/src/test/texts.test.ts`
   zo šablóny nevypínaš ani neobchádzaš.
@@ -33,7 +33,7 @@ ako text, do všetkých katalógov naraz — nikdy „preložím neskôr“.
 Projekt, ktorý jazyky práve dostal (manifest ich ešte nemá), prejde na ne podľa zručnosti `sablona-aplikacie`, časť
 „Jazyky“: manifest, katalóg pre každý jazyk, `src/locales/index.ts` a texty obrazoviek presunuté z kódu do katalógov.
 
-**Kokpit to pri Overení zmeria a verziu bez toho nepustí:** manifest má jazyky projektu, každý jazyk má katalóg, žiadnemu
+**NEX Studio Visual to pri Overení zmeria a verziu bez toho nepustí:** manifest má jazyky projektu, každý jazyk má katalóg, žiadnemu
 katalógu nechýba text hlavného, žiadny text nie je napísaný v kóde (pravidlo `nex-check-texts` šablóny — to isté, ktoré
 púšťa `src/test/texts.test.ts`) a šablóna nex-app-kit je aspoň {{MIN_KIT}}. Každý nález povie vetou — oprav všetky
 naraz. Audítor: text napísaný v kóde alebo chýbajúci preklad je **FAIL**.

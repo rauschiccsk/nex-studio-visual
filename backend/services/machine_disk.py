@@ -182,9 +182,9 @@ def room_refusal(deploy_host: Optional[str], *, installation: Path, built_here: 
     free = _free_bytes(deploy_host)
     if free is None:
         return (
-            f"Nasadenie sa nezačalo: kokpit nevedel zmerať voľné miesto na disku Dockera na stroji {label} — bez toho "
-            f"by stavba mohla zaplniť disk pod ostrými databázami. Skús to znova o chvíľu; keď to trvá, treba "
-            f"skontrolovať Docker na stroji {label}."
+            f"Nasadenie sa nezačalo: NEX Studio Visual nevedelo zmerať voľné miesto na disku Dockera na stroji {label} "
+            "— bez toho by stavba mohla zaplniť disk pod ostrými databázami. Skús to znova o chvíľu; keď to trvá, "
+            f"treba skontrolovať Docker na stroji {label}."
         )
     there = installation_images(installation)
     here = installation_images(built_here)

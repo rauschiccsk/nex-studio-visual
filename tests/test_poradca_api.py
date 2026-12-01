@@ -302,7 +302,7 @@ def test_context_lists_versions_with_build_state_and_where_an_instruction_can_go
     assert by["1.3.0"]["instruction_open"] is True and by["1.3.0"]["stage"] == "programovanie"
     assert by["1.0.0"]["instruction_open"] is False and "nezačala" in by["1.0.0"]["instruction_closed_reason"]
     assert "novej verzie" in by["1.1.0"]["instruction_closed_reason"]
-    assert "opravu kokpitu" in by["1.2.0"]["instruction_closed_reason"]
+    assert "opravu NEX Studio Visual" in by["1.2.0"]["instruction_closed_reason"]
     assert (
         _client(db_session, _user(db_session)).get(f"/api/v1/poradca/projects/{project.slug}/context").status_code
         == 403

@@ -212,9 +212,9 @@ def test_an_answer_with_an_incomplete_list_offers_nothing_and_says_why(world, we
 
     assert shown["idea_project"] is None and shown["references"] == []
     assert shown["incomplete_references"] == (
-        "Kokpit neponúka odpoveď, ktorej zoznam podkladov z internetu nie je úplný: docs/reference/banka/prirucka.pdf: "
-        "chýba presná adresa https:// súboru — nájdi ju na internete, alebo položku vynechaj a povedz prečo. "
-        "Požiadaj o opravu zoznamu podkladov."
+        "NEX Studio Visual neponúka odpoveď, ktorej zoznam podkladov z internetu nie je úplný: "
+        "docs/reference/banka/prirucka.pdf: chýba presná adresa https:// súboru — nájdi ju na internete, alebo položku "
+        "vynechaj a povedz prečo. Požiadaj o opravu zoznamu podkladov."
     )
 
 

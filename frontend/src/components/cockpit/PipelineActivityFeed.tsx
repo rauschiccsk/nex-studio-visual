@@ -36,7 +36,7 @@ function PipelineActivityFeed({ activity }: Props) {
       <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-status-info)]">
         <Loader2 className="h-3 w-3 animate-spin" />
         {/* DEV-551: while the cockpit itself checks the app (no agent runs yet), the panel says whose work it is. */}
-        {activity[activity.length - 1]?.kind === "cockpit" ? "Pracuje kokpit" : "Živá aktivita agenta"}
+        {activity[activity.length - 1]?.kind === "cockpit" ? "Pracuje NEX Studio Visual" : "Živá aktivita agenta"}
       </div>
       {activity.length === 0 ? (
         <div className="text-[11px] text-[var(--color-text-muted)]">Agent štartuje…</div>

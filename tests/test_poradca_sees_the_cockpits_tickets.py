@@ -6,7 +6,7 @@ template („Ak si ho ešte nezaložil, nájdeš ho tam pod tlačidlom Založiť
 the „Založiť tiket“ preview shows „ty ich nevidíš“, and the preview showed only open ones. Director, on the three fixes
 of Poradca's inaccuracies: „Súhlasím“; on doing this one: „áno“.
 
-One search for both: the preview keeps showing the open ones, Poradca's tool ``kokpit_tikety`` asks the same search for
+One search for both: the preview keeps showing the open ones, Poradca's tool ``tikety_nsv`` asks the same search for
 the closed ones too.
 """
 
@@ -57,18 +57,18 @@ def _poradca() -> tools.PoradcaTools:
 
 async def test_poradca_finds_the_closed_ticket_it_was_about_to_remind(plane):
     """The case of 13.11.2026: the ticket on the template's names is closed — Poradca reads its number and state."""
-    answer = await _poradca().kokpit_tikety({"nazov": "meno v šablóne projektov"})
+    answer = await _poradca().tikety_nsv({"nazov": "meno v šablóne projektov"})
 
     lines = answer.splitlines()
-    assert lines[0] == "Podobné tikety kokpitu (otvorené aj uzavreté), najpodobnejší prvý:"
+    assert lines[0] == "Podobné tikety NEX Studio Visual (otvorené aj uzavreté), najpodobnejší prvý:"
     # both share all three words with the question; among equals the newer comes first (DEV-388)
     assert [line.split(" ", 2)[:2] for line in lines[1:]] == [["DEV-380", "[Todo]"], ["DEV-372", "[Done]"]]
     assert not any("DEV-381" in line for line in lines), "a ticket on another matter is no match"
 
 
 async def test_nothing_similar_is_said_plainly(plane):
-    assert await _poradca().kokpit_tikety({"nazov": "faktúra zákazníka v eurách"}) == (
-        "V tiketoch kokpitu nie je podobný tiket — ani otvorený, ani uzavretý."
+    assert await _poradca().tikety_nsv({"nazov": "faktúra zákazníka v eurách"}) == (
+        "V tiketoch NEX Studio Visual nie je podobný tiket — ani otvorený, ani uzavretý."
     )
 
 
@@ -88,7 +88,7 @@ def test_poradca_is_given_the_tool_and_told_to_use_it():
     names = {tool.name for tool in tools.build_tools(project_id=uuid.uuid4(), version_id=None, user_id=uuid.uuid4())}
     charter = CHARTER.read_text(encoding="utf-8")
 
-    assert "kokpit_tikety" in names
+    assert "tikety_nsv" in names
     assert "ty ich nevidíš" not in charter
-    assert "Kým tiket kokpitu navrhneš\n    alebo pripomenieš, pozri nástrojom `kokpit_tikety`" in charter
-    assert "| `kokpit_tikety` |" in charter
+    assert "Kým tiket pre NEX Studio Visual navrhneš\n    alebo pripomenieš, pozri nástrojom `tikety_nsv`" in charter
+    assert "| `tikety_nsv` |" in charter

@@ -277,7 +277,7 @@ def test_a_fast_fix_nobody_classified_cannot_be_issued(project):
 
     assert p.work_kind is None and p.amounts is None
     assert p.cannot_issue == [st.KIND_UNDECIDED]
-    with pytest.raises(st.CannotIssue, match="kokpit to nehádá"):
+    with pytest.raises(st.CannotIssue, match="NEX Studio Visual to nehádá"):
         st.issue(db, v011, root, owner.id)
 
 
@@ -556,7 +556,7 @@ def test_a_fast_fix_and_a_new_version_carry_their_kind_from_the_start(client, pr
     assert db.get(Version, uuid.UUID(created.json()["id"])).work_kind == "change"
 
     # DEV-56: a fast fix without the Manažér's choice does not start at all — the cockpit never guesses it.
-    with pytest.raises(ValueError, match="kokpit to nehádá"):
+    with pytest.raises(ValueError, match="NEX Studio Visual to nehádá"):
         fast_fix_service.create_patch_version(db, project_id=proj_id, user_id=owner.id, work_kind=None)
     version = fast_fix_service.create_patch_version(db, project_id=proj_id, user_id=owner.id, work_kind="fix")
     assert version.work_kind == "fix"

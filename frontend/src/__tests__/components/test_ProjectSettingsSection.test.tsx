@@ -146,7 +146,7 @@ describe("DEV-42 — „Prístup len zo súkromnej siete“ in the project setti
     fireEvent.change(screen.getByLabelText("Databáza"), { target: { value: "" } });
 
     expect(screen.getByTestId("port-stays-db_port")).toHaveTextContent(
-      "Pridelený port sa nedá vymazať — kokpit ho drží v evidencii portov, aby ho nedostal iný projekt, kým na ňom beží inštalácia. Zmeniť ho na iné číslo môžeš.",
+      "Pridelený port sa nedá vymazať — NEX Studio Visual ho drží v evidencii portov, aby ho nedostal iný projekt, kým na ňom beží inštalácia. Zmeniť ho na iné číslo môžeš.",
     );
     expect(screen.getByRole("button", { name: /Uložiť/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /Uložiť/ }));

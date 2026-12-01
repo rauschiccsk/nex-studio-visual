@@ -60,7 +60,7 @@ export default function GuideSwitchPanel({ projectId, canEdit }: Props) {
       {guide && !guide.refusal && guide.on && (
         <p className="mt-2 text-sm text-[var(--color-text-primary)]">
           <span className="font-semibold">Zapnutý.</span> Aplikácia má „Ako urobiť“: človek napíše, čo chce urobiť, a
-          Sprievodca ho krok za krokom dovedie k cieľu — kliká vždy človek. Kroky pripravuje Staviteľ a kokpit pred
+          Sprievodca ho krok za krokom dovedie k cieľu — kliká vždy človek. Kroky pripravuje Staviteľ a NEX Studio Visual pred
           Overením skontroluje, že žiadna obrazovka neostala bez nich.
         </p>
       )}

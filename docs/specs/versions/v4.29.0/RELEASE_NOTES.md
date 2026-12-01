@@ -5,12 +5,12 @@ fungovalo inak, než malo. Ani jedna nevznikla od stola.
 
 ## Poznámky k vydaniu už nikto neprepisuje pod rukami
 
-NEX Studio si poznámky generuje z evidencie úloh a zapisuje ich do projektu. Robilo to
+NEX Studio Visual si poznámky generuje z evidencie úloh a zapisuje ich do projektu. Robilo to
 však aj tam, kde si ich projekt **napísal sám** — a prepísalo pekný zákaznícky text suchým
 zoznamom, v tej istej sekunde, ako manažér schválil fázu.
 
 Nezávislá previerka to dvakrát označila za rozrobenú prácu a stavbu zablokovala. Agent to
-poslušne vrátil a pri ďalšej bráne sa to prepísalo znova. Bojoval s kokpitom a vyhrať
+poslušne vrátil a pri ďalšej bráne sa to prepísalo znova. Bojoval s NEX Studio Visual a vyhrať
 nemohol.
 
 Generovaná poznámka odteraz nesie podpis. Bez podpisu a bez zhody s generátorom je to

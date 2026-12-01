@@ -98,7 +98,8 @@ async def test_a_build_waiting_longer_than_the_interval_reminds_once_per_interva
     assert await build_reminders.remind_once(db_session, NOW, telegram) == 1
     assert telegram.sent == [
         (
-            f"🔔 Pripomienka: NEX Manager 1.3.0 čaká na teba od 19.10. (3 dni) — agent sa pýta. NEX Studio{LINK}",
+            "🔔 Pripomienka: NEX Manager 1.3.0 čaká na teba od 19.10. (3 dni) — agent sa pýta. NEX Studio "
+            f"Visual{LINK}",
             "chat-zoltan",
         )
     ]
@@ -131,7 +132,7 @@ async def test_an_approval_says_which_phase(db_session):
 
     await build_reminders.remind_once(db_session, NOW, telegram)
 
-    assert telegram.sent[0][0].endswith(f"— čaká na tvoje schválenie fázy Príprava. NEX Studio{LINK}")
+    assert telegram.sent[0][0].endswith(f"— čaká na tvoje schválenie fázy Príprava. NEX Studio Visual{LINK}")
 
 
 async def test_silent_for_a_build_the_manazer_paused_and_for_a_fault_of_nex_studio(db_session):

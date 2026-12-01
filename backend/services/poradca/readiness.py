@@ -35,7 +35,7 @@ def problems() -> list[str]:
     # the container conditions are checked here, each separately.
     image = build_sandbox.sandbox_image()
     if shutil.which("docker") is None:
-        found.append("program docker nie je v kokpite k dispozícii — kontajner Poradcu sa nedá spustiť")
+        found.append("program docker nie je v NEX Studio Visual k dispozícii — kontajner Poradcu sa nedá spustiť")
     else:
         try:
             proc = subprocess.run(
@@ -55,7 +55,9 @@ def problems() -> list[str]:
         found.append(f"chýba priečinok s programom claude ({sandbox._CLAUDE_BIN_DIR})")
     data = sandbox.data_dir()
     if not data.is_dir():
-        found.append(f"chýba priečinok Poradcu {data} — v PROD compose kokpitu má byť pripojený na tej istej ceste")
+        found.append(
+            f"chýba priečinok Poradcu {data} — v PROD compose NEX Studio Visual má byť pripojený na tej istej ceste"
+        )
     elif not os.access(data, os.W_OK):
         found.append(f"do priečinka Poradcu {data} sa nedá zapisovať")
     if not runner._CHARTER.is_file():

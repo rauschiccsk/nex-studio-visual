@@ -1,13 +1,13 @@
 # v4.13.0 — Verzia neprejde ako overená, keď sú kontroly projektu červené
 
 NEX ProductCatalogs mal štyri dni po sebe červené kontroly na GitHube. Za ten čas
-NEX Studio vyhlásilo **dve verzie za overené** a jedna z nich šla do testovacieho
+NEX Studio Visual vyhlásilo **dve verzie za overené** a jedna z nich šla do testovacieho
 prostredia. Nikto si toho nevšimol, lebo overovanie sa na kontroly **vôbec
 nepozeralo**.
 
 ## Prečo
 
-Kedysi to NEX Studio kontrolovalo. V staršej podobe existoval krok „vydanie",
+Kedysi to NEX Studio Visual kontrolovalo. V staršej podobe existoval krok „vydanie",
 ktorý po odoslaní zmien počkal na výsledok kontrol a pri červenom zastavil.
 
 Keď sme prestavovali priebeh na dnešné štyri fázy, nasadzovanie sa z neho vybralo
@@ -19,7 +19,7 @@ nikto nezistil, že tam nie je.
 
 ## Čo sa mení
 
-Než môže byť verzia vyhlásená za overenú, NEX Studio sa **spýta na stav kontrol**
+Než môže byť verzia vyhlásená za overenú, NEX Studio Visual sa **spýta na stav kontrol**
 pre práve overovaný stav kódu:
 
 - **červené** → verzia neprejde a v hlásení stojí, ktorý beh padol

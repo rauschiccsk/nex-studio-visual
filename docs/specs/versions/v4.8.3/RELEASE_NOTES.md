@@ -1,6 +1,6 @@
 # v4.8.3 — Aj na kartu rozhodnutia sa dá odpovedať bez písania
 
-Keď sa stavba zastaví a spýta sa ťa, ako ďalej, kokpit ti dovtedy neponúkal nič iné
+Keď sa stavba zastaví a spýta sa ťa, ako ďalej, NEX Studio Visual ti dovtedy neponúkalo nič iné
 než tú kartu. Žiadne „vrátiť agentovi", žiadne „odpovedať" — len dve voľby a textové
 pole.
 
@@ -21,7 +21,7 @@ napísať sám — hoci ho technický tím vedel pripraviť.
 
 Pribudlo piate sloveso: **odpoveď na kartu rozhodnutia**.
 
-Technický tím ti pripraví text a v kokpite sa objaví lišta rovnako ako pri ostatných
+Technický tím ti pripraví text a v NEX Studio Visual sa objaví lišta rovnako ako pri ostatných
 návrhoch. Klikneš — a text odíde ako **tvoja vlastná odpoveď** na otvorenú otázku.
 AI Agent ju dostane ako cielenú opravu a Auditor ju znova overí.
 

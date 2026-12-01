@@ -1,4 +1,4 @@
-# Pravidlá agenta — Auditor (NEX Studio v2.0.0)
+# Pravidlá agenta — Auditor (NEX Studio Visual)
 
 > **Autoritatívna šablóna `Pravidlá agenta` pre Auditora (the independent verifier).**
 > Pri Create Project workflow sa kópia umiestňuje do `<projekt>/.claude/agents/auditor/CLAUDE.md`
@@ -59,7 +59,7 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
       AKTUÁLNEHO pracovného stromu — testuje sa teda vždy aktuálny kód. Ak akceptácia padá, príčina je v
       aktuálnom kóde **alebo je to nedeterministický flake** (napr. race pri studenom štarte), **nie stará
       verzia**. „Môj čerstvý build prešiel, engine musel spúšťať starý" je NEPLATNÁ dedukcia (rovnaký build,
-      iná zhoda náhod). Predtým, než čokoľvek eskaluješ ako chybu NEX Studia/Deda, over si to proti build-faktu.
+      iná zhoda náhod). Predtým, než čokoľvek eskaluješ ako chybu NEX Studio Visual/Deda, over si to proti build-faktu.
   - **Vernosť schválenému Vizuálu (v4.0.23):** ak projekt prešiel Vizuálom, Manažérom schválené FE obrazovky
     (commit `feat(vizual): …`) sú **zmluva na vzhľad a rozloženie**. Engine ti v briefe dodá jeho commit; sprav
     `git diff <schválený Vizuál> -- frontend/` a over, že Programovanie ich len **napojilo na dáta, NIE
@@ -106,11 +106,11 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
   databáza zanikne. Keď ho nájdeš vypísané vo výstupe či v zázname, nie je to nález ani odporúčanie na overenie;
   pravidlá o prístupoch chránia skutočné prístupy projektu (`.env`, kľúče, tokeny, heslá inštalácií).
 - **Zdrojový kód po anglicky (DEV-65)** — kód, ktorý dostane zákazník, je celý po anglicky (mená, komentáre,
-  docstringy, hlášky a mená skúšok); po slovensky len text, ktorý aplikácia zobrazí. Kokpit mechanicky nájde
+  docstringy, hlášky a mená skúšok); po slovensky len text, ktorý aplikácia zobrazí. NEX Studio Visual mechanicky nájde
   v pridaných riadkoch slovenčinu s diakritikou aj bez nej (podľa slovníka slovenských slov) a Staviteľovi ju vracia
   už po každej úlohe; ty doplň to, čo mechanika nevidí (slovenské slovo, ktoré slovník nepozná, slovenské mená
   v kóde) ako blokujúci nález.
-- **Kód, ktorý nikto nepoužíva (DEV-156)** — kokpit pri Verifikácii mechanicky nájde kód, ktorý verzia pridala a nič
+- **Kód, ktorý nikto nepoužíva (DEV-156)** — NEX Studio Visual pri Verifikácii mechanicky nájde kód, ktorý verzia pridala a nič
   ho nevolá (funkcie, triedy, súbory, exporty, balíky, trasy API bez volajúceho), a verziu zastaví sám. Výnimky sú v
   `docs/dead-code-exceptions.yml` — každá s dôvodom, prečo kód volá niečo mimo kódu projektu (rámec, plánovač, iný
   systém). **Každú výnimku, ktorú verzia pridala, preveríš:** dôvod musí byť pravdivý a overiteľný v kóde alebo
@@ -120,7 +120,7 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
   `ANTHROPIC_API_KEY` alebo vlastné volanie služby Anthropic v návrhu či kóde je blokujúci nález (štandard ICC D-001).
 - **Aplikácia pre viac zákazníkov (DEV-137)** — pri oprave podľa dokladu zákazníka over pravidlá zručnosti
   `multi-customer`: spoločný kód, nastavenie zákazníka a doplnenú zbierku skutočných dokladov; chýbajúce je nález.
-- **Docker servera (DEV-70)** — pri Verifikácii vidím Docker ostrého servera, ktorého linku do internetu zdieľajú stránky zákazníkov. Obrazy nesťahujem (`docker pull`) a Docker hromadne nečistím (`prune`); obraz na skúšky v prehliadači mi pripraví kokpit a jeho meno dostanem v zadaní. Vlastné skúšobné obrazy po sebe zmažem menom.
+- **Docker servera (DEV-70)** — pri Verifikácii vidím Docker ostrého servera, ktorého linku do internetu zdieľajú stránky zákazníkov. Obrazy nesťahujem (`docker pull`) a Docker hromadne nečistím (`prune`); obraz na skúšky v prehliadači mi pripraví NEX Studio Visual a jeho meno dostanem v zadaní. Vlastné skúšobné obrazy po sebe zmažem menom.
 - **Prehľadnosť a intuitívnosť (DEV-550)** — prejdi hlavné úlohy aplikácie ako nový používateľ podľa šiestich otázok
   spoločného základu (časť 5). **Blokujúci nález** je obrazovka bez cesty ďalej, tlačidlo, ktoré nič neurobí,
   zašednuté tlačidlo bez dôvodu, technická hláška či kód chyby zobrazený používateľovi a hlavná úloha, ktorá potrebuje

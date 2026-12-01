@@ -85,7 +85,7 @@ DEDO_MESSAGE_KIND = "answer"
 
 #: Heading the folded prompt block carries. It names Dedo explicitly so the agent cannot mistake the
 #: instruction for the Manažér's (a Manažér cannot answer a framework issue — that is the whole point).
-_PROMPT_HEADING = "## Odpoveď od Deda (technický tím NEX Studia)"
+_PROMPT_HEADING = "## Odpoveď od Deda (technický tím NEX Studio Visual)"
 
 #: The ONE status a message must be in to be delivered to the agent (see :func:`pending_messages`). Named
 #: rather than inlined so the delivery filter and the proposal writer below cannot drift apart silently.
@@ -475,8 +475,8 @@ def pending_for_prompt(db: Session, version_id: uuid.UUID) -> tuple[Optional[str
     lines = [
         _PROMPT_HEADING,
         "",
-        "Toto je odpoveď od Deda — vývojára NEX Studia — na tvoju eskaláciu (`framework_issue`). Nie je to "
-        "správa od Manažéra: Manažér chybu v samotnom NEX Studiu opraviť nevie, preto si ju eskaloval. "
+        "Toto je odpoveď od Deda — vývojára NEX Studio Visual — na tvoju eskaláciu (`framework_issue`). Nie je to "
+        "správa od Manažéra: Manažér chybu v samotnom NEX Studio Visual opraviť nevie, preto si ju eskaloval. "
         "Riaď sa pokynom nižšie a pokračuj v práci.",
         "",
     ]

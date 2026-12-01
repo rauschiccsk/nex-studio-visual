@@ -29,7 +29,8 @@ SOURCES = {
     "poradca": "z rozhovoru s Poradcom",
     "zasobnik": "zo Zásobníka",  # before DEV-455 — the tickets founded then still say it
     "plane_tikety": "zo záložky Plane tikety",
-    "kokpit": "z kokpitu",
+    "poznamka": "z poznámky",  # DEV-576: a note filed as a ticket (named "kokpit" before)
+    "plane_check": "z kontroly prepojenia s Plane",
     "ideas": "z Projektanta",  # DEV-318 — the ticket of a project founded from an idea
     "uat": "zo skúšky na UAT",  # DEV-492 — a test that did not pass
     "dead_code": "z kontroly nepoužívaného kódu",  # DEV-492 — the cleanup of old dead code

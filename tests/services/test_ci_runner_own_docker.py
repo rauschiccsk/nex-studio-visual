@@ -570,7 +570,7 @@ def test_an_unknown_project_is_refused_before_anything_changes(monkeypatch, caps
     code, converted, out = _convert(monkeypatch, capsys, ["--apply", "nex-webistes"])
 
     assert code == 2 and converted == []
-    assert out == ["kokpit taký projekt nemá: nex-webistes"]
+    assert out == ["NEX Studio Visual taký projekt nemá: nex-webistes"]
 
 
 def test_the_projects_come_with_the_repository_their_runner_registers_against(db_session) -> None:

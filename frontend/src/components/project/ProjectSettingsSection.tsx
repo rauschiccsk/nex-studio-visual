@@ -109,7 +109,7 @@ const PORT_FIELDS = ["backend_port", "frontend_port", "db_port"] as const;
 /** DEV-324: an assigned port is never emptied — the server refuses it (backend/services/project.py, the projects
  *  table is the port ledger); the screen says so at the field before a save. */
 const PORT_STAYS =
-  "Pridelený port sa nedá vymazať — kokpit ho drží v evidencii portov, aby ho nedostal iný projekt, kým na ňom beží inštalácia. Zmeniť ho na iné číslo môžeš.";
+  "Pridelený port sa nedá vymazať — NEX Studio Visual ho drží v evidencii portov, aby ho nedostal iný projekt, kým na ňom beží inštalácia. Zmeniť ho na iné číslo môžeš.";
 
 function diff(project: ProjectRead, form: FormState): ProjectUpdate {
   const out: ProjectUpdate = {};
@@ -363,7 +363,7 @@ export default function ProjectSettingsSection({ project, onSaved, canEdit, onUp
                 <p className="mt-1">
                   Prepíše sa evidencia — tu aj v znalostnej báze — ale bežiace kontajnery si
                   podržia staré porty. Aplikácia beží podľa svojho súboru{" "}
-                  <span className="font-mono">docker-compose.yml</span>, do ktorého kokpit
+                  <span className="font-mono">docker-compose.yml</span>, do ktorého NEX Studio Visual
                   nesiaha. Skutočný presun sú dva kroky: prepísať port tam a nasadiť nanovo.
                 </p>
               </div>
@@ -418,7 +418,7 @@ export default function ProjectSettingsSection({ project, onSaved, canEdit, onUp
             )}
             {editing && form.languages.join(",") !== languagesOf(project).join(",") && (
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                Zmena platí od najbližšieho ťahu agenta — preklady doplní agent v najbližšej verzii a kokpit ich pri
+                Zmena platí od najbližšieho ťahu agenta — preklady doplní agent v najbližšej verzii a NEX Studio Visual ich pri
                 Overení skontroluje.
               </p>
             )}

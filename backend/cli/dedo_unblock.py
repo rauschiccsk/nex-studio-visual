@@ -41,7 +41,7 @@ from backend.services import dedo_unblock as dedo_unblock_service
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m backend.cli.dedo_unblock",
-        description="Release a build blocked on a NEX Studio bug (framework_issue) after the fix has landed.",
+        description="Release a build blocked on a NEX Studio Visual bug (framework_issue) after the fix has landed.",
     )
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--version-id", help="UUID of the version to release")
@@ -91,8 +91,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Stavba odblokovaná (verzia {version_id}).")
     print(
-        f"Manažér teraz vidí v kokpite jediné tlačidlo „{action_labels.CONTINUE_LABEL}“. Ťah, ktorý ním spustí, "
-        "nesie tvoju odpoveď agentovi — stavba beží ďalej až po jeho kliknutí.",
+        f"Manažér teraz vidí v NEX Studio Visual jediné tlačidlo „{action_labels.CONTINUE_LABEL}“. Ťah, ktorý ním "
+        "spustí, nesie tvoju odpoveď agentovi — stavba beží ďalej až po jeho kliknutí.",
         file=sys.stderr,
     )
     return 0

@@ -64,16 +64,16 @@ export default function CockpitFaultBar({ board, versionId, onBoard }: Props) {
   const answered = !!ticket?.answered;
   return (
     <section
-      aria-label="Chyba kokpitu"
+      aria-label="Chyba NEX Studio Visual"
       className="border-t border-[var(--color-border-default)] bg-[var(--color-surface)]"
     >
       <div className="flex items-center gap-2 border-l-4 border-l-[var(--color-status-error)] bg-[var(--color-state-error-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--color-state-error-fg)]">
         <CircleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-        <span>Vývoj čaká na opravu kokpitu</span>
+        <span>Vývoj čaká na opravu NEX Studio Visual</span>
       </div>
       <div className="flex flex-col gap-2 px-4 py-3">
         <p className="text-xs text-[var(--color-text-muted)]">
-          Poradca našiel chybu kokpitu, nie tvojej aplikácie, a založil tiket nášmu technickému tímu. Najprv oprava,
+          Poradca našiel chybu NEX Studio Visual, nie tvojej aplikácie, a založil tiket nášmu technickému tímu. Najprv oprava,
           potom pokračujeme — keď tím tiket uzavrie s odpoveďou, Poradca ju prečíta a Staviteľ pokračuje podľa nej.
         </p>
         {ticket && (

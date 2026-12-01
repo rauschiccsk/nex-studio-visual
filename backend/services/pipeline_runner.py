@@ -473,7 +473,7 @@ def _is_token_stop_pause(db, version_id: uuid.UUID) -> bool:
 #: ping with no way in — and nothing anywhere said why. Naming the missing setting in the message reaches
 #: exactly the person who can fix it (they are the one holding the phone), and ``GET /health`` carries
 #: ``app_public_url_configured`` for the operator side.
-_NO_LINK_NOTE = "\n(odkaz do kokpitu chýba — na serveri nie je nastavené APP_PUBLIC_URL)"
+_NO_LINK_NOTE = "\n(odkaz do NEX Studio Visual chýba — na serveri nie je nastavené APP_PUBLIC_URL)"
 
 #: Log the missing-URL warning ONCE per process, not once per nudge — the condition is static config.
 _no_link_warning_logged = False
@@ -531,7 +531,7 @@ async def _maybe_notify(db, version_id: uuid.UUID, state: PipelineState) -> None
         .join(Version, Version.project_id == Project.id)
         .where(Version.id == version_id)
     ).one_or_none()
-    label = f"{proj_ver[0]} {proj_ver[1]}" if proj_ver else "NEX Studio"
+    label = f"{proj_ver[0]} {proj_ver[1]}" if proj_ver else "NEX Studio Visual"
     # Spine STEP 1 (adversarial fix): deep-link straight to /riadiace-centrum (the spine page) instead of the
     # retired /vyvoj route (which now only redirects onward), so the out-of-band nudge lands the away Manažér
     # on the live conversation, not a bounce.
@@ -541,11 +541,11 @@ async def _maybe_notify(db, version_id: uuid.UUID, state: PipelineState) -> None
     # Spine STEP 1: a ``paused`` settle is the token-stop poistka — distinct copy so an away Manažér knows
     # the build hit the token cap (and should check the token-limit state), not that it needs a review.
     if state.status == "done":
-        message = f"✅ {label}: build hotová (overené) — NEX Studio{link}"
+        message = f"✅ {label}: build hotová (overené) — NEX Studio Visual{link}"
     elif state.status == "paused":
-        message = f"⏸️ {label}: build pozastavený — prekročený token-limit — NEX Studio{link}"
+        message = f"⏸️ {label}: build pozastavený — prekročený token-limit — NEX Studio Visual{link}"
     else:
-        message = f"🔔 {label}: si na rade v NEX Studio{link}"
+        message = f"🔔 {label}: si na rade v NEX Studio Visual{link}"
     # The send is VERIFIED now (notify.send_telegram runs the script in checked mode and returns whether
     # Telegram accepted the message). Delivery is still best-effort — a nudge must never sink a settle — but
     # a nudge that reached NOBODY is stated plainly instead of being indistinguishable from a delivered one.

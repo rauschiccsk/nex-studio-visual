@@ -44,7 +44,7 @@ describe("cockpit block_reason phrases", () => {
     expect(BLOCK_REASON_LABELS.check_failed).toBe("Kontrola neprešla");
     expect(BLOCK_REASON_LABELS.check_failed).not.toMatch(/zlyhal/);
     expect(BLOCK_REASON_LABELS.framework_issue).toBe(
-      "NEX Studio má chybu — rieši ju náš technický tím",
+      "NEX Studio Visual má chybu — rieši ju náš technický tím",
     );
     expect(new Set(Object.values(BLOCK_REASON_LABELS)).size).toBe(
       reasons.length,

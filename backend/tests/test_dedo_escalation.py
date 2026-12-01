@@ -70,7 +70,7 @@ async def test_escalate_writes_file_and_pings_telegram(tmp_path, monkeypatch) ->
     assert len(sent) == 1
     msg, chat_id = sent[0]
     assert chat_id == "7204918893"
-    assert "NEX Studio potrebuje opravu (Dedo)" in msg
+    assert "NEX Studio Visual potrebuje opravu (Dedo)" in msg
     assert "acme-books" in msg
 
 

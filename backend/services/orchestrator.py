@@ -182,21 +182,21 @@ AUDITOR_ROLE = "auditor"
 #: (:func:`apply_action`'s framework-block gate and :func:`relay_manazer_message`) so the Manažér never
 #: gets two different explanations of the same rule.
 FRAMEWORK_BLOCK_REFUSAL = (
-    "Stavba je zablokovaná na chybe NEX Studia — ďalej ju pustí až náš technický tím, keď ju opraví."
+    "Stavba je zablokovaná na chybe NEX Studio Visual — ďalej ju pustí až náš technický tím, keď ju opraví."
 )
 
 #: What the Manažér's "Pokračovať" says to the build Dedo has just released (ICCINT-13). Recorded as the
 #: Manažér→AI-Agent approval message AND — via :func:`framework_resume_directive` — threaded into the
 #: resumed turn as its directive, so the agent is TOLD it is resuming after a framework fix instead of
 #: re-reading a generic phase brief. One text, one meaning, two consumers.
-FRAMEWORK_RESUME_CONTENT = "Chybu v NEX Studiu opravil náš technický tím — pokračuj v práci tam, kde si prestal."
+FRAMEWORK_RESUME_CONTENT = "Chybu v NEX Studio Visual opravil náš technický tím — pokračuj v práci tam, kde si prestal."
 
 #: The same fact framed FOR THE AGENT (:func:`framework_resume_directive`): it is the resumed turn's
 #: directive, so the round runner treats the press as a change-request (dispatch the agent) and not as a
 #: fresh-phase entry (show the preview, call nobody). Dedo's own answer rides ABOVE it in the prompt —
 #: ``invoke_agent_with_parse_retry`` prepends the pending ``author='dedo'`` block — hence "vyššie".
 FRAMEWORK_RESUME_DIRECTIVE = (
-    "Chybu v NEX Studiu, ktorú si eskaloval, náš technický tím (Dedo) opravil. Jeho odpoveď máš vyššie. "
+    "Chybu v NEX Studio Visual, ktorú si eskaloval, náš technický tím (Dedo) opravil. Jeho odpoveď máš vyššie. "
     "Pokračuj v práci tam, kde si prestal."
 )
 
@@ -749,11 +749,12 @@ BACK_TO_PRIPRAVA_FAST_FIX = "Rýchla oprava nemá Návrh ani Vizuál — do Prí
 BACK_TO_PRIPRAVA_CONVERSATION = "Stavba vedená rozhovorom sa do Prípravy týmto tlačidlom nevracia."
 BACK_TO_PRIPRAVA_NOT_SETTLED = "Do Prípravy sa dá verzia vrátiť, až keď Staviteľ dokončí svoj ťah."
 BACK_TO_PRIPRAVA_AFTER_FIX = (
-    f"Stavba čaká na pokračovanie po oprave chyby NEX Studia — najprv ju pusti ďalej tlačidlom {_press('pokracovat')}."
+    "Stavba čaká na pokračovanie po oprave chyby NEX Studio Visual — najprv ju pusti ďalej tlačidlom "
+    f"{_press('pokracovat')}."
 )
 BACK_TO_PRIPRAVA_AFTER_RESTART = (
-    f"Reštart kokpitu prerušil fázu — najprv ju dokonči tlačidlom {_press('pokracovat')} alebo usmerni tlačidlom "
-    f"{_press('uprav')}, potom sa dá verzia vrátiť do Prípravy."
+    f"Reštart NEX Studio Visual prerušil fázu — najprv ju dokonči tlačidlom {_press('pokracovat')} alebo usmerni "
+    f"tlačidlom {_press('uprav')}, potom sa dá verzia vrátiť do Prípravy."
 )
 BACK_TO_PRIPRAVA_BUILD_STARTED = "Programovanie už začalo — verzia sa do Prípravy vrátiť nedá."
 #: What the Manažér reads when the project's git did not take the return (the version is back in Príprava anyway).
@@ -1276,7 +1277,7 @@ def _surfaces_for_version(db: Session, version_id: uuid.UUID) -> tuple[project_s
         select(Project).join(Version, Version.project_id == Project.id).where(Version.id == version_id)
     ).scalar_one_or_none()
     if project is None:
-        raise OrchestratorNotFound(f"Verzia {version_id} v kokpite neexistuje.")
+        raise OrchestratorNotFound(f"Verzia {version_id} v NEX Studio Visual neexistuje.")
     return project_surfaces.surfaces_of(project)
 
 
@@ -1305,7 +1306,7 @@ def _project_slug_for_version(db: Session, version_id: uuid.UUID) -> str:
         select(Project.slug).join(Version, Version.project_id == Project.id).where(Version.id == version_id)
     ).scalar_one_or_none()
     if slug is None:
-        raise OrchestratorNotFound(f"Verzia {version_id} v kokpite neexistuje.")
+        raise OrchestratorNotFound(f"Verzia {version_id} v NEX Studio Visual neexistuje.")
     return slug
 
 
@@ -1667,11 +1668,11 @@ def _status_block_instruction(stage: str) -> str:
         # §15 escalation to Dedo (Director observation #6) — injected on EVERY turn (incl. --resume), so the
         # agent always knows the escape hatch even mid-build without a charter reset.
         "ESKALÁCIA NA DEDA (§15): ak naďabíš na problém, ktorý NEVIEŠ opraviť, lebo si vyžaduje zmenu "
-        "SAMOTNÉHO NEX Studia (nástroja/frameworku — NIE zákazníckeho projektu), NEOPAKUJ pokusy donekonečna "
-        "a NEPÝTAJ Manažéra, nech to opraví — on to nevie. Eskaluj Dedovi (meta-vývojárovi NEX Studia): "
+        "SAMOTNÉHO NEX Studio Visual (nástroja/frameworku — NIE zákazníckeho projektu), NEOPAKUJ pokusy donekonečna "
+        "a NEPÝTAJ Manažéra, nech to opraví — on to nevie. Eskaluj Dedovi (meta-vývojárovi NEX Studio Visual): "
         "vráť stavový blok s `kind` = `framework_issue` a do poľa `question` napíš JASNÚ správu pre Deda — "
         "len POZOROVATEĽNÉ FAKTY: čo presne zlyhalo (chyba/hláška), v akom kontexte, čo si spravil a commitol "
-        "(hash). NENAVRHUJ zmenu vnútra NEX Studia ani neteoretizuj o jeho príčine — nevidíš jeho zdroják, "
+        "(hash). NENAVRHUJ zmenu vnútra NEX Studio Visual ani neteoretizuj o jeho príčine — nevidíš jeho zdroják, "
         "hádal by si a zavádzaš. `awaiting` daj "
         "`manazer`. Build sa zablokuje a Dedo dostane tvoju správu."
     )
@@ -1828,7 +1829,8 @@ ICC_STANDARDS: tuple[IccStandard, ...] = (
             "nex-app-kit (napr. balíky spravuje Poetry), pridaj ho tam aj so zámkom presných verzií (poetry lock) —, "
             "vlastný ľavý panel, hornú lištu, prihlásenie, "
             "Aktualizácie a Nastavenia odstráň aj s ich cestami a tabuľkami (migráciou) a vlastné nastavenia zapíš ako "
-            "SettingDefinition — postup je v zručnosti sablona-aplikacie. Kokpit pred Overením overí, že rám je celý."
+            "SettingDefinition — postup je v zručnosti sablona-aplikacie. NEX Studio Visual pred Overením overí, že "
+            "rám je celý."
         ),
         check=_check_template_frame_standard,
     ),
@@ -1843,7 +1845,7 @@ ICC_STANDARDS: tuple[IccStandard, ...] = (
             "dajú do aplikácie: katalóg vo frontend/src/guide.ts (export const guide: GuideCatalog, app.ts ho dáva "
             "rámu), každá dôležitá akcia má krok, každá obrazovka z ľavého panela aspoň jeden, tlačidlo kroku nesie "
             "{...guideTarget(id)} a kontroly isDone/isAvailable sa pýtajú rozhrania aplikácie — postup je v zručnosti "
-            "sablona-aplikacie. Kokpit pred Overením overí, že katalóg je úplný."
+            "sablona-aplikacie. NEX Studio Visual pred Overením overí, že katalóg je úplný."
         ),
         check=_check_guide_standard,
     ),
@@ -1875,7 +1877,8 @@ DATA_TRANSFER_SENTENCE = (
     "(kit_users — používatelia s rolou a heslom; kit_system_settings — nastavenia, ktoré sa stanú SettingDefinition) "
     "a čo sa vedome zruší (relácie a použité lístky — ľudia sa prihlásia znova otvorením z NEX Managera). Údaje "
     "samotnej aplikácie (jej vlastné tabuľky mimo rámu) migrácia nemení a zostanú priradené tým istým ľuďom; skúška "
-    "migrácie na databáze s dátami overí, že po nej ostanú všetky. Pred nasadením na PROD kokpit databázu zálohuje."
+    "migrácie na databáze s dátami overí, že po nej ostanú všetky. Pred nasadením na PROD NEX Studio Visual databázu "
+    "zálohuje."
 )
 
 
@@ -1962,7 +1965,7 @@ def _priprava_directive(
             "4. DO STAVOVÉHO BLOKU PRIDAJ `flagship_features` (aspoň jednu položku): čo MÁ BYŤ po tejto "
             "oprave preukázateľné na BEŽIACEJ aplikácii — teda čo si človek reálne vyskúša a uvidí, že to "
             "funguje. Odvoď to zo smernice nižšie. Píš o TEJTO aplikácii a jej správaní, NIE o našich "
-            "nástrojoch, procese ani o NEX Studiu. Bez tejto deklarácie sa vydanie nedá overiť a Verifikácia "
+            "nástrojoch, procese ani o NEX Studio Visual. Bez tejto deklarácie sa vydanie nedá overiť a Verifikácia "
             "ho neprepustí.\n"
             "Ukonči odpoveď štruktúrovaným stavovým výstupom (F-007-orchestration-cockpit.md §5.3).\n\n"
             "--- SMERNICA MANAŽÉRA (toto je celé tvoje zadanie) ---\n" + directive_text
@@ -2078,7 +2081,7 @@ def _navrh_schema_rule(version_number: str, slug: str) -> str:
         f"`{_database_schema_rel(version_number)}` (tabuľky, stĺpce s typmi, obmedzenia, indexy — celý dokument, "
         f"NIE len zmenu) a uveď ho v `deliverables[]`. Začni zo schválenej schémy `{kb_doc}`, ak existuje, a "
         "doplň do nej, čo táto verzia mení. Štruktúru databázy schvaľuje Ri spolu s týmto Návrhom (SCHEMA_GOVERNANCE) "
-        "a schválenú zapíše kokpit do Znalostnej bázy — ty ju tam nezapisuješ. Aplikácia bez databázy tento "
+        "a schválenú zapíše NEX Studio Visual do Znalostnej bázy — ty ju tam nezapisuješ. Aplikácia bez databázy tento "
         "dokument nemá.\n"
     )
 
@@ -2475,7 +2478,7 @@ def people_names_rule(db: Session) -> str:
     """DEV-369 — the Auditor's rule: a person's name in the version's documentation is a gap. Director 12.11.2026:
     „Chcel by som aby naša dokumentácia bola profesionálná, a do budúcna nemá obsahovať mená pracovníkov.“"""
     names = people_names(db)
-    listed = f" Mená ľudí z kont kokpitu (aj skloňované): {', '.join(names)}." if names else ""
+    listed = f" Mená ľudí z kont NEX Studio Visual (aj skloňované): {', '.join(names)}." if names else ""
     return (
         "MENÁ ĽUDÍ: dokumentácia verzie (zadanie, Špecifikácia, Návrh, kontrakty, README, poznámky k vydaniu) ani kód "
         "nemenuje ľudí, len roly (Manažér, strana NEX Genesis, zákazník, vedenie zákazníka)." + listed + " Výskyt mena "
@@ -2682,8 +2685,8 @@ def _consultation_directive(
         "  • práve JEDNU možnosť označ `recommended: true` a daj jednoriadkové `rationale` (prečo ju odporúčaš).\n"
         # DEV-220: the card offers the Manažér's own decision under every option list; the agent's „iné“ would
         # show it twice.
-        f"  • možnosť typu „iné“ či „vlastná odpoveď“ NEPÍŠ — kokpit ku každej karte pridá „{OWN_DECISION_LABEL}“ "
-        "sám.\n" + ORIGIN_RULE + "\n"
+        "  • možnosť typu „iné“ či „vlastná odpoveď“ NEPÍŠ — NEX Studio Visual ku každej karte pridá "
+        f"„{OWN_DECISION_LABEL}“ samo.\n" + ORIGIN_RULE + "\n"
         # DEV-3 (ICCINT-122): the card's origin — the Manažér sees whether something broke or we just see more.
         # DEV-34: the cards used to be written one by one, each plan on its own — two decided cards then
         # contradicted each other, or a plan stopped half way, and only the next review round noticed.
@@ -3107,8 +3110,8 @@ def _audit_docker_rule(browser: str) -> str:
         )
     else:
         image = (
-            f"Na skúšky v prehliadači použi obraz `{settings.audit_browser_image}` — na serveri UŽ JE, kokpit ho "
-            "pripravil.\n"
+            f"Na skúšky v prehliadači použi obraz `{settings.audit_browser_image}` — na serveri UŽ JE, "
+            "NEX Studio Visual ho pripravilo.\n"
         )
     return (
         "DOCKER SERVERA (DEV-70): " + image + "Obrazy NESŤAHUJ (`docker pull`) a Docker hromadne NEČISTI "
@@ -3388,10 +3391,10 @@ _BILLING_CATEGORY_RULE = (
 
 #: DEV-260 — the plan is split so the main branch stays green after every task (the brief's half: GREEN_MAIN_RULE).
 GREEN_MAIN_PLAN_RULE = (
-    "PORADIE A ROZDELENIE ÚLOH: kokpit po každej úlohe odošle hlavnú vetvu a CI na nej beží — po každej úlohe musí "
-    "aplikácia štartovať a CI prejsť. Prechod, ktorý nahrádza staré časti novými, rozdeľ tak, že staré časti "
-    "odstráni až úloha, ktorá ich nahrádza (alebo nahradenie aj odstránenie daj do jednej úlohy). Úloha, po ktorej "
-    "je CI červené, kým nepríde ďalšia, je zlý rozklad."
+    "PORADIE A ROZDELENIE ÚLOH: NEX Studio Visual po každej úlohe odošle hlavnú vetvu a CI na nej beží — po každej "
+    "úlohe musí aplikácia štartovať a CI prejsť. Prechod, ktorý nahrádza staré časti novými, rozdeľ tak, že staré "
+    "časti odstráni až úloha, ktorá ich nahrádza (alebo nahradenie aj odstránenie daj do jednej úlohy). Úloha, po "
+    "ktorej je CI červené, kým nepríde ďalšia, je zlý rozklad."
 )
 
 
@@ -3410,8 +3413,8 @@ def plain_translations_rule(languages: Sequence[str]) -> str:
         f"JAZYKY APLIKÁCIE: aplikácia hovorí aj ďalšími jazykmi — {names}. KAŽDÝ epik, ktorý má "
         f"`plain_description`, má aj pole `plain_translations` — ten istý ľudský text v každom z týchto jazykov "
         f"({{{shape}}}), rovnako jednoriadkový a "
-        "bez žargónu, preložený, nie skrátený. Z nich kokpit skladá poznámky k vydaniu (Aktualizácie) v jazyku "
-        "človeka; epik bez prekladu kokpit vráti."
+        "bez žargónu, preložený, nie skrátený. Z nich NEX Studio Visual skladá poznámky k vydaniu (Aktualizácie) v "
+        "jazyku človeka; epik bez prekladu NEX Studio Visual vráti."
     )
 
 
@@ -3661,7 +3664,7 @@ def _backlog_scope_block(db: Session, version_id: uuid.UUID, items: Optional[lis
         "",
         "",
         f"{BACKLOG_HEADING} — Manažér ich zaradil do tejto verzie; sú súčasťou zadania, zapracuj ich rovnako ako "
-        "Zadanie. Po nasadení verzie do PROD ich kokpit uzavrie:",
+        "Zadanie. Po nasadení verzie do PROD ich NEX Studio Visual uzavrie:",
         *_requirement_lines(items),
     ]
     return "\n".join(lines) + "\n"
@@ -4229,7 +4232,7 @@ def _render_task_plan_md(db: Session, version: Version, project: Project, stage:
     work = (
         f"práca agenta na úlohách {forecast.text}"
         if forecast is not None
-        else "odhad práce agenta zatiaľ nie je (kokpit ešte nemá namerané stavby)"
+        else "odhad práce agenta zatiaľ nie je (NEX Studio Visual ešte nemá namerané stavby)"
     )
     if stage == "navrh":
         provenance = (
@@ -4523,7 +4526,7 @@ async def _publish_approved_schema(
         ) from exc
     saved = f", uložené ako {result.commit[:7]}" if result.commit else ""
     content = (
-        f"Štruktúru databázy schválil {acting_user.username} (Ri) — kokpit ju zapísal do Znalostnej bázy "
+        f"Štruktúru databázy schválil {acting_user.username} (Ri) — NEX Studio Visual ju zapísalo do Znalostnej bázy "
         f"({result.kb_path}{saved})."
     )
     if result.unpublished:
@@ -6230,7 +6233,7 @@ def _classify_machinery_false_negative(slug: str, prior_failures: list[str], las
         return (
             "verify_mechanical opakovane hlásil „commit not found“, no nahlásené commity "
             f"({', '.join(reachable)}) SÚ dosiahnuteľné z HEAD v {slug} — falošný poplach vo verify "
-            "(mašinéria NEX Studia), nie chyba projektu."
+            "(mašinéria NEX Studio Visual), nie chyba projektu."
         )
     return None
 
@@ -6265,7 +6268,7 @@ def _git_tag_version(project_root: Path, version_number: str, sha: str) -> None:
     tag = f"v{version_number}"
     try:
         subprocess.run(
-            ["git", "-C", str(project_root), "tag", "-f", "-a", tag, sha, "-m", f"NEX Studio: {tag} verified"],
+            ["git", "-C", str(project_root), "tag", "-f", "-a", tag, sha, "-m", f"NEX Studio Visual: {tag} verified"],
             capture_output=True,
             text=True,
             timeout=15,
@@ -6300,10 +6303,10 @@ def _git_publish(project_root: Path, args: list[str]) -> tuple[int, str, str]:
 #: DEV-96 — the brief's rule; the charter says the same for a session that has read it. DEV-173: the agent sends
 #: nothing — its permissions forbid ``git push`` and the old rule told it to push its red proofs all the same.
 PUSH_RULE = (
-    "Na GitHub nič neodosielaj — hlavnú vetvu odošle kokpit hneď po tejto úlohe. Červený dôkaz commitni na bočnú "
-    f"vetvu s predmetom, ktorý začína `{ci_runs.PROOF_MARK}`, a vráť sa na hlavnú vetvu; po úlohe ju na GitHub "
-    "odošle a kontroly na nej spustí kokpit. Jej výsledok nie je výsledok verzie a kokpit ho ukáže ako dôkaz, nie "
-    "ako chybu (DEV-105)."
+    "Na GitHub nič neodosielaj — hlavnú vetvu odošle NEX Studio Visual hneď po tejto úlohe. Červený dôkaz commitni na "
+    f"bočnú vetvu s predmetom, ktorý začína `{ci_runs.PROOF_MARK}`, a vráť sa na hlavnú vetvu; po úlohe ju na GitHub "
+    "odošle a kontroly na nej spustí NEX Studio Visual. Jej výsledok nie je výsledok verzie a NEX Studio Visual ho "
+    "ukáže ako dôkaz, nie ako chybu (DEV-105)."
 )
 
 #: DEV-96 — why a branch did not reach ``origin``, in the words the manager reads.
@@ -6685,7 +6688,7 @@ async def _commit_release_note(
 
 #: DEV-180 — what the Manažér reads when the cockpit's commit of documents did not land in git.
 DOCUMENTS_NOT_IN_GIT = (
-    "{what} sa nezapísali do gitu — {why}. Ostali len na disku kokpitu, takže kontroly na GitHube (CI) ich "
+    "{what} sa nezapísali do gitu — {why}. Ostali len na disku NEX Studio Visual, takže kontroly na GitHube (CI) ich "
     "nevidia. Stavba pokračuje."
 )
 
@@ -7144,11 +7147,11 @@ def _compose_drift(local_text: str, remote_text: Optional[str]) -> Optional[str]
     rozdielne = sorted({m for m in set(sluzby_tu) | set(sluzby_tam) if sluzby_tu.get(m) != sluzby_tam.get(m)})
     if rozdielne:
         return (
-            "predpis na cieli je iný než ten, ktorý drží kokpit — líšia sa služby: "
+            "predpis na cieli je iný než ten, ktorý drží NEX Studio Visual — líšia sa služby: "
             + ", ".join(rozdielne)
             + ". Nasadenie by cieľ prepísalo; najprv jeho stav prevezmi."
         )
-    return "predpis na cieli je iný než ten, ktorý drží kokpit (mimo služieb) — nasadenie zastavené"
+    return "predpis na cieli je iný než ten, ktorý drží NEX Studio Visual (mimo služieb) — nasadenie zastavené"
 
 
 #: Obraz, v ktorom sa na cieli vyrábajú priečinky. Malý a všade dostupný; nič z neho nebeží ďalej.
@@ -7567,7 +7570,7 @@ async def _run_uat_deploy(
         try:
             rozdiel = _compose_drift(compose.read_text(encoding="utf-8"), text_ciela)
         except OSError as exc:
-            return InstanceDeployResult(False, f"predpis kokpitu sa nedá prečítať: {exc}")
+            return InstanceDeployResult(False, f"predpis NEX Studio Visual sa nedá prečítať: {exc}")
         if rozdiel:
             return InstanceDeployResult(False, rozdiel)
 
@@ -7894,12 +7897,13 @@ async def instance_health(
 
 #: DEV-336 — what a deploy says when the app reports another version than the one the cockpit deployed.
 VERSION_MISMATCH = (
-    "Aplikácia hlási verziu {reported}, nasadená je {deployed} — beží iná verzia, než kokpit nasadil "
+    "Aplikácia hlási verziu {reported}, nasadená je {deployed} — beží iná verzia, než NEX Studio Visual nasadilo "
     "(starý obraz alebo číslo verzie zapísané v kóde). Over to skôr, než verziu akceptuješ alebo nasadíš ďalej."
 )
 #: DEV-336 — what it says when the app's health answers without naming a version.
 VERSION_NOT_REPORTED = (
-    "Aplikácia vo svojej kontrole zdravia verziu nehlási — kokpit nevie overiť, že beží nasadená verzia {deployed}."
+    "Aplikácia vo svojej kontrole zdravia verziu nehlási — NEX Studio Visual nevie overiť, že beží nasadená verzia "
+    "{deployed}."
 )
 
 
@@ -8193,14 +8197,16 @@ VERIFIKACIA_PASS_NEXT_ACTION = "Verifikácia PASS — schváľ na Hotovo (nasade
 #: DEV-201 — what it says while the version waits for the CI of its last commit, and why Hotovo is refused meanwhile.
 CI_PENDING_NEXT_ACTION = (
     "Verifikácia PASS — čaká na kontrolu na GitHube ({runs}); Hotovo pôjde schváliť, keď dobehne. "
-    "Kokpit to dorieši sám."
+    "NEX Studio Visual to dorieši samo."
 )
 CI_PENDING_REFUSAL = (
-    "Hotovo zatiaľ nie: verzia čaká na kontrolu na GitHube — keď dobehne, kokpit ju pustí sám, alebo vráti na opravu."
+    "Hotovo zatiaľ nie: verzia čaká na kontrolu na GitHube — keď dobehne, NEX Studio Visual ju pustí samo, alebo "
+    "vráti na opravu."
 )
 #: DEV-308 — what the board's CI gate says beside the held „Schváliť na Hotovo“ while the version waits for its checks.
 VERIFIKACIA_CI_PENDING_GATE = (
-    f"Verifikácia prešla — {_press('schvalit')} sa ponúkne, keď kontroly na GitHube dobehnú. Kokpit to dorieši sám."
+    f"Verifikácia prešla — {_press('schvalit')} sa ponúkne, keď kontroly na GitHube dobehnú. NEX Studio Visual to "
+    "dorieši samo."
 )
 
 # DEV-261 — the step from Programovanie to Verifikácia waits for the CI of the commit the cockpit pushed after the last
@@ -8209,18 +8215,18 @@ VERIFIKACIA_CI_PENDING_GATE = (
 PROGRAMOVANIE_NEXT_ACTION = f"Manažér: posúdiť výsledok Programovania ({_press('schvalit')} / {_press('uprav')})."
 PROGRAMOVANIE_CI_PENDING_NEXT_ACTION = (
     f"Programovanie je hotové — čaká sa na kontroly na GitHube; {_press('schvalit')} sa ponúkne, keď dobehnú. "
-    "Kokpit to dorieši sám."
+    "NEX Studio Visual to dorieši samo."
 )
 #: DEV-570 — with the agreement the cockpit takes the step to Verifikácia itself once CI is green.
 PROGRAMOVANIE_CI_PENDING_BY_AGREEMENT = (
-    "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, kokpit spustí overenie sám. "
+    "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, NEX Studio Visual spustí overenie samo. "
     "Staviteľ a Poradca pracujú v dohode."
 )
 PROGRAMOVANIE_CI_RED_NEXT_ACTION = (
     f"Kontroly na GitHube po Programovaní zlyhali — vráť prácu na opravu tlačidlom {_press('opravit_podla_ci')}."
 )
 PROGRAMOVANIE_CI_PENDING_REFUSAL = (
-    "Na overenie zatiaľ nie: čaká sa na kontroly na GitHube — keď dobehnú, kokpit ponúkne ďalší krok sám."
+    "Na overenie zatiaľ nie: čaká sa na kontroly na GitHube — keď dobehnú, NEX Studio Visual ponúkne ďalší krok samo."
 )
 PROGRAMOVANIE_CI_RED_REFUSAL = (
     "Na overenie nie: kontroly na GitHube po Programovaní zlyhali — najprv vráť prácu agentovi na opravu."
@@ -8723,10 +8729,10 @@ async def _rerun_project_ci(db: Session, state: PipelineState) -> PipelineState:
         kind="notification",
         content=(
             f"Kontroly projektu sa spustili znova ({named}) — keď prejdú, platí verdikt Audítora pre tento commit; "
-            "kokpit ich výsledok dorieši sám."
+            "NEX Studio Visual ich výsledok dorieši samo."
             if red
-            else "Kontroly projektu už nie sú červené — keď dobehnú, platí verdikt Audítora pre tento commit; kokpit "
-            "ich výsledok dorieši sám."
+            else "Kontroly projektu už nie sú červené — keď dobehnú, platí verdikt Audítora pre tento commit; "
+            "NEX Studio Visual ich výsledok dorieši samo."
         ),
         payload={"phase": "verifikacia", "ci_pending": True, "ci_rerun": [run.get("databaseId") for run in red]},
     )
@@ -9349,7 +9355,7 @@ async def _dead_code_check(db: Session, version_id: uuid.UUID, slug: str) -> tup
         return None, [f"{DEAD_CODE_CHECK} neprebehla — nedobehla do {DEAD_CODE_CAP} s."]
     except Exception:  # noqa: BLE001 — the check of a project's code must never take Verifikácia down with it
         logger.exception("dead code check failed (slug=%s)", slug)
-        return None, [f"{DEAD_CODE_CHECK} neprebehla — v kokpite nastala chyba (je zapísaná v jeho logu)."]
+        return None, [f"{DEAD_CODE_CHECK} neprebehla — v NEX Studio Visual nastala chyba (je zapísaná v jeho logu)."]
     if report is None:
         return None, [f"{DEAD_CODE_CHECK} neprebehla — začiatok verzie sa nedá určiť z gitu."]
     notes = [f"{DEAD_CODE_CHECK}: {sentence.rstrip('.')}." for sentence in report.not_run + report.invalid_waivers]
@@ -9395,7 +9401,9 @@ async def _app_languages_check(
         return None, [f"{app_languages.CHECK_NAME} neprebehla — nedobehla do {APP_LANGUAGES_CAP} s."]
     except Exception:  # noqa: BLE001 — the check of a project's code must never take Verifikácia down with it
         logger.exception("app languages check failed (slug=%s)", slug)
-        return None, [f"{app_languages.CHECK_NAME} neprebehla — v kokpite nastala chyba (je zapísaná v jeho logu)."]
+        return None, [
+            f"{app_languages.CHECK_NAME} neprebehla — v NEX Studio Visual nastala chyba (je zapísaná v jeho logu)."
+        ]
     if not problems:
         return None, not_run
     finding = {
@@ -9496,10 +9504,10 @@ _SMOKE_LOG_TAIL = 2500
 #: the failure led nowhere — 11.10.2026 the Director had to write Career Asistent's fix by hand. The start is
 #: measured again by the cockpit itself after the fix (:func:`_settle_fix_boot_recheck`, or Verifikácia).
 BOOT_FAIL_FIX_BRIEF = (
-    "Aplikácia sa v skúške kokpitu nespustila alebo neodpovedala. Príčinu hľadaj v konkrétnom dôvode zlyhania "
-    "a v zázname kontajnerov pri ňom a v tom, čo spustenie určuje (docker-compose.yml, Dockerfile, nastavenie "
+    "Aplikácia sa v skúške NEX Studio Visual nespustila alebo neodpovedala. Príčinu hľadaj v konkrétnom dôvode "
+    "zlyhania a v zázname kontajnerov pri ňom a v tom, čo spustenie určuje (docker-compose.yml, Dockerfile, nastavenie "
     "servera, vstupné skripty kontajnerov); oprav ju. Aplikáciu spúšťať nemusíš — spustenie po oprave overí "
-    "kokpit sám tou istou skúškou."
+    "NEX Studio Visual samo tou istou skúškou."
 )
 #: DEV-545 — the brief of a failed check of the sources before the start (the template's frame, Sprievodca's catalog):
 #: the app was not started at all, so the start's files are no lead. 29.11.2026 Orthodox Hermenia's card sent the
@@ -9507,7 +9515,7 @@ BOOT_FAIL_FIX_BRIEF = (
 SOURCE_CHECK_FIX_BRIEF = (
     "Kontrola zdrojov pred spustením našla, čo v aplikácii chýba — presne to menuje dôvod zlyhania. Aplikácia sa "
     "pri tom nespúšťala, docker-compose.yml ani Dockerfile s tým nesúvisia. Oprav to, čo dôvod menuje, v súboroch, "
-    "ktoré menuje; kokpit to po oprave overí tou istou kontrolou."
+    "ktoré menuje; NEX Studio Visual to po oprave overí tou istou kontrolou."
 )
 
 
@@ -10938,12 +10946,14 @@ async def _app_starts_after_fix(project_slug: str) -> tuple[bool, str]:
 #: Orthodox Hermenia 2.0.0: for 15 minutes of building and checking the screen said „Agent štartuje…“; the Director:
 #: „už niekoľko minút vypisuje len to že agent sa štartuje, prekontroluj či všetko je v poriadku.“
 SMOKE_STEP_BUILD = (
-    "Kokpit stavia aplikáciu na skúšku spustenia a spúšťa ju — pri prvej stavbe to trvá aj niekoľko minút."
+    "NEX Studio Visual stavia aplikáciu na skúšku spustenia a spúšťa ju — pri prvej stavbe to trvá aj niekoľko minút."
 )
-SMOKE_STEP_BOOT = "Aplikácia beží — kokpit overuje, že sa spustila správne."
-SMOKE_STEP_UPDATES = "Kokpit overuje záložku Aktualizácie aplikácie."
-SMOKE_STEP_ACCEPTANCE = "Kokpit spúšťa skúšku vydania — funkcie a bezpečnostné pravidlá v bežiacej aplikácii."
-SMOKE_STEP_REHEARSAL = "Kokpit skúša nasadenie — inštaláciu, akú by zapísal na UAT."
+SMOKE_STEP_BOOT = "Aplikácia beží — NEX Studio Visual overuje, že sa spustila správne."
+SMOKE_STEP_UPDATES = "NEX Studio Visual overuje záložku Aktualizácie aplikácie."
+SMOKE_STEP_ACCEPTANCE = (
+    "NEX Studio Visual spúšťa skúšku vydania — funkcie a bezpečnostné pravidlá v bežiacej aplikácii."
+)
+SMOKE_STEP_REHEARSAL = "NEX Studio Visual skúša nasadenie — inštaláciu, akú by zapísalo na UAT."
 SMOKE_STEP_AUDITOR = "Skúška spustenia skončila — spúšťa sa Audítor."
 #: The frame type the live activity takes a step of the cockpit by (``pipeline_runner._activity_callback``).
 COCKPIT_STEP = "cockpit_step"
@@ -12981,7 +12991,8 @@ async def _run_navrh_round(
             content=(
                 "Návrh mení štruktúru databázy. "
                 + _schema_change_sentence(schema)  # type: ignore[arg-type]
-                + " Schváliť ju smie len Ri — spolu s Návrhom; kokpit ju potom sám zapíše do Znalostnej bázy."
+                + " Schváliť ju smie len Ri — spolu s Návrhom; NEX Studio Visual ju potom samo zapíše do "
+                "Znalostnej bázy."
             ),
             payload={"phase": "navrh", "database_schema": _schema_payload(project, version, schema)},  # type: ignore[arg-type]
         )
@@ -13447,7 +13458,8 @@ def _build_fix_consultation(db: Session, version_id: uuid.UUID, state: PipelineS
     recommended_count = sum(1 for o in options if o.recommended)
     if recommended_count != 1:  # pragma: no cover - defensive; construction guarantees exactly one
         raise OrchestratorError(
-            f"Vnútorná chyba kokpitu: karta opravy má mať práve jednu odporúčanú voľbu, má ich {recommended_count}."
+            "Vnútorná chyba NEX Studio Visual: karta opravy má mať práve jednu odporúčanú voľbu, má ich "
+            f"{recommended_count}."
         )
 
     if rerun:
@@ -13637,7 +13649,7 @@ async def _settle_verifikacia_verdict(
                 recipient="manazer",
                 kind="notification",
                 content=f"Kontroly projektu ešte bežia ({ci_detail}) — verzia nedostane Hotovo, kým nedobehnú; "
-                "kokpit ich výsledok dorieši sám.",
+                "NEX Studio Visual ich výsledok dorieši samo.",
                 payload={"phase": "verifikacia", "ci": ci_detail, "ci_pending": True},
             )
             if on_message is not None:
@@ -13695,8 +13707,9 @@ async def _settle_verifikacia_verdict(
                         ConsultOption(
                             id="overit_bez_opravy",
                             label="Znova over bez opravy",
-                            detail="Keď bola príčina mimo aplikácie a je odstránená (napríklad chyba kokpitu, ktorú "
-                            "Dedo opravil), overenie sa zopakuje nad aktuálnym stavom — bez opravy a bez kola.",
+                            detail="Keď bola príčina mimo aplikácie a je odstránená (napríklad "
+                            "chyba NEX Studio Visual, ktorú Dedo opravil), overenie sa zopakuje nad aktuálnym stavom — "
+                            "bez opravy a bez kola.",
                         ),
                         ConsultOption(
                             id="hold",
@@ -13937,7 +13950,7 @@ async def _documents_into_git_before_verification(
             kind="notification",
             content=(
                 f"Dokumenty verzie {version_label} sú v gite, ale na GitHub sa nepodarilo odoslať ({push_problem}). "
-                "Kontroly na GitHube ich zatiaľ nevidia; kokpit ich odošle pri ďalšom odosielaní."
+                "Kontroly na GitHube ich zatiaľ nevidia; NEX Studio Visual ich odošle pri ďalšom odosielaní."
             ),
             payload={"phase": "verifikacia", "push_failed": True},
         )
@@ -14538,7 +14551,7 @@ DOWNLOAD_FAILED_NEXT_ACTION = (
 DOWNLOAD_FAILED_NOTICE = (
     "SKÚŠKA SPUSTENIA: posledná skúška po oprave zlyhala pri sťahovaní balíkov (výpadok siete), nie pre chybu "
     "v kóde. Kvôli nej kód nemeň a chybu nehľadaj — dokonči rozrobenú úlohu a to, čo ti nižšie napísal Manažér; "
-    "kokpit skúšku spustenia zopakuje."
+    "NEX Studio Visual skúšku spustenia zopakuje."
 )
 
 
@@ -15427,20 +15440,20 @@ def _task_full_number(db: Session, task: Task) -> str:
 SOURCE_IN_ENGLISH_RULE = (
     "ZDROJOVÝ KÓD JE CELÝ PO ANGLICKY — mená, komentáre, docstringy, hlášky aj mená skúšok; kód raz dostane "
     "zákazník. Po slovensky (v jazyku zákazníka) je LEN text, ktorý aplikácia zobrazí používateľovi. Slovenský "
-    "komentár v riadku, ktorý meníš, prelož. Kokpit to pri Verifikácii kontroluje sám a slovenský text v kóde "
-    "vráti na opravu."
+    "komentár v riadku, ktorý meníš, prelož. NEX Studio Visual to pri Verifikácii kontroluje samo a slovenský text v "
+    "kóde vráti na opravu."
 )
 
 #: DEV-260 — a task never leaves the main branch red for the next one to mend (NEX Knowledge 0.2.0, task #10.1.1).
 GREEN_MAIN_RULE = (
-    "HLAVNÁ VETVA PO ÚLOHE OSTÁVA ZELENÁ. Kokpit ju po tejto úlohe odošle a CI na nej beží — po úlohe musí aplikácia "
-    "v CI štartovať a skúšky, lint aj stavba prejsť. Pred koncom úlohy spusti skúšky a lint, ktoré sa v Programovaní "
-    "dajú (backend podľa zručnosti `backend-tests`, bez Dockera); obraz skúšok (`Dockerfile.test`) a štart aplikácie "
-    "v Dockeri overí CI a Verifikácia, nie ty — súbor, ktorý skúšky či aplikácia potrebujú, preto musí byť aj "
-    "v obraze, nielen v repozitári. Časť, ktorú ešte niečo používa (model, tabuľka, cesta, komponent), neodstraňuj — "
-    "odstráni ju až úloha, ktorá ju nahrádza. Keď predošlá úloha nechala hlavnú vetvu červenú, najprv ju vráť na "
-    "zelenú. Keď sa úloha nedá urobiť bez červeného medzistavu, zastav sa a opýtaj sa Manažéra (`kind=question`), "
-    "ako úlohy rozdeliť."
+    "HLAVNÁ VETVA PO ÚLOHE OSTÁVA ZELENÁ. NEX Studio Visual ju po tejto úlohe odošle a CI na nej beží — po úlohe musí "
+    "aplikácia v CI štartovať a skúšky, lint aj stavba prejsť. Pred koncom úlohy spusti skúšky a lint, ktoré sa v "
+    "Programovaní dajú (backend podľa zručnosti `backend-tests`, bez Dockera); obraz skúšok (`Dockerfile.test`) a "
+    "štart aplikácie v Dockeri overí CI a Verifikácia, nie ty — súbor, ktorý skúšky či aplikácia potrebujú, preto musí "
+    "byť aj v obraze, nielen v repozitári. Časť, ktorú ešte niečo používa (model, tabuľka, cesta, komponent), "
+    "neodstraňuj — odstráni ju až úloha, ktorá ju nahrádza. Keď predošlá úloha nechala hlavnú vetvu červenú, najprv ju "
+    "vráť na zelenú. Keď sa úloha nedá urobiť bez červeného medzistavu, zastav sa a opýtaj sa Manažéra "
+    "(`kind=question`), ako úlohy rozdeliť."
 )
 
 QUALITY_RULES = (
@@ -15477,8 +15490,8 @@ def _build_schema_rule(db: Session, version_id: uuid.UUID) -> Optional[str]:
         "urobiť. Keď potrebuješ niečo, čo v nej nie je (tabuľka, stĺpec, typ, obmedzenie, index), migráciu "
         f"NEPÍŠ: zapíš celú upravenú schému do `{_database_schema_rel(version.version_number)}`, vráť "
         "`kind=question` a do poľa `database_schema_change` napíš ľudskou rečou, čo a prečo sa mení — a ZASTAV. "
-        "Schváli ju Ri a kokpit ju zapíše do Znalostnej bázy; potom v úlohe pokračuješ. Keď zmenu neschváli, "
-        "vráť dokument schémy do schválenej podoby a urob úlohu bez nej."
+        "Schváli ju Ri a NEX Studio Visual ju zapíše do Znalostnej bázy; potom v úlohe pokračuješ. Keď zmenu "
+        "neschváli, vráť dokument schémy do schválenej podoby a urob úlohu bez nej."
     )
 
 
@@ -15524,7 +15537,7 @@ def _directive_for_build_task(
             "čítať ju bude laik na karte Aktualizácie. Píš v prítomnom/minulom čase o hotovej veci, NIE o "
             "našom postupe („Aplikáciu otvoríte jedným kliknutím z NEX Managera“ — NIE „Opravili sme token“, NIE "
             "„Rýchla oprava“). Žiadne interné kódy, názvy súborov ani počty kôl opráv. NEZAPISUJ text do "
-            "RELEASE_NOTES.md — ten súbor vlastní a generuje NEX Studio a tvoju úpravu prepíše; táto veta je "
+            "RELEASE_NOTES.md — ten súbor vlastní a generuje NEX Studio Visual a tvoju úpravu prepíše; táto veta je "
             "jediná cesta, ako sa tvoj text do vydania dostane."
         )
     else:
@@ -15549,8 +15562,8 @@ def _directive_for_build_task(
     # DEV-75: the delivery statement bills each delivered line by the category of the task whose commit wrote it —
     # it knows the task only from the commit's subject.
     parts.append(
-        f"Predmet KAŽDÉHO commitu tejto úlohy končí `(TASK #{task_label or task.number})` — podľa neho kokpit "
-        "pripíše dodaný kód tejto úlohe na súpise dodávky (kategória a zľava úlohy)."
+        f"Predmet KAŽDÉHO commitu tejto úlohy končí `(TASK #{task_label or task.number})` — podľa neho "
+        "NEX Studio Visual pripíše dodaný kód tejto úlohe na súpise dodávky (kategória a zľava úlohy)."
     )
     # DEV-96: the cockpit pushes the main branch after every task, so the CI the manager and the Auditor read runs on
     # the version's real code — an agent's own push to side branches tested copies and reported them as the version.
@@ -16966,8 +16979,9 @@ async def _run_build_round(
                         db,
                         state,
                         dedo_message=(
-                            f"Úloha #{_task_full_number(db, task)} „{task.title}“ sa nezačala — kokpit nevie dať ťahu "
-                            f"Programovania prostredie, ktoré projekt deklaruje: {result.environment_refused}"
+                            f"Úloha #{_task_full_number(db, task)} „{task.title}“ sa nezačala — NEX Studio Visual "
+                            "nevie dať ťahu Programovania prostredie, ktoré projekt deklaruje: "
+                            f"{result.environment_refused}"
                         ),
                         stage="programovanie",
                         on_message=on_message,
@@ -17068,8 +17082,8 @@ async def _run_build_round(
                             kind="notification",
                             content=(
                                 f"Kód úlohy #{_task_full_number(db, task)} sa nepodarilo odoslať na GitHub "
-                                f"({push_problem}). Kontroly na GitHube preň zatiaľ nebežia; kokpit ho odošle "
-                                "spolu s ďalšou úlohou."
+                                f"({push_problem}). Kontroly na GitHube preň zatiaľ nebežia; NEX Studio Visual ho "
+                                "odošle spolu s ďalšou úlohou."
                             ),
                             payload={"phase": "programovanie", "push_failed": True, "task_id": str(task.id)},
                         )
@@ -17143,7 +17157,7 @@ async def _run_build_round(
                     recipient="manazer",
                     kind="notification",
                     content=(
-                        "Narazili sme na technický problém NEX Studia pri overovaní práce AI — nie je to chyba "
+                        "Narazili sme na technický problém NEX Studio Visual pri overovaní práce AI — nie je to chyba "
                         "tvojho projektu. Práca AI je hotová. Automaticky sme upozornili vývojára; skús to o chvíľu "
                         "znova, alebo zatiaľ pokračuj na inom projekte."
                     ),
@@ -17231,7 +17245,7 @@ async def _go_back_to_priprava(db: Session, state: PipelineState) -> PipelineSta
     from_stage = state.current_stage
     version = db.get(Version, version_id)
     if version is None:
-        raise OrchestratorNotFound(f"Verzia {version_id} v kokpite neexistuje.")
+        raise OrchestratorNotFound(f"Verzia {version_id} v NEX Studio Visual neexistuje.")
     project = db.get(Project, version.project_id)
     _record_message(
         db,
@@ -17344,7 +17358,7 @@ async def apply_action(
         flow_type = payload.get("flow_type", "new_version")
         if flow_type not in ("new_version", "fast_fix"):
             raise OrchestratorError(
-                f"Neznámy druh verzie ({flow_type!r}) — kokpit pozná riadnu verziu a rýchlu opravu."
+                f"Neznámy druh verzie ({flow_type!r}) — NEX Studio Visual pozná riadnu verziu a rýchlu opravu."
             )
         # Spine STEP 1 (ADDITIVE mode toggle): an explicit ``mode='conversation'`` selects the non-phase
         # conversation loop (``run_conversation_turn``, routed by ``pipeline_runner._run``); anything else
@@ -18113,7 +18127,9 @@ async def apply_action(
         # re-delivers it best-effort, then records a fresh "re-reported" notification so the manager sees it
         # went out again (a concrete button + a live timestamp instead of a locked, jargon-named dead-end).
         if not (state.status == "blocked" and state.block_reason == "framework_issue"):
-            raise OrchestratorError("Nahlásiť znova je platné len keď je projekt zablokovaný na chybe NEX Studia.")
+            raise OrchestratorError(
+                "Nahlásiť znova je platné len keď je projekt zablokovaný na chybe NEX Studio Visual."
+            )
         fw = db.execute(
             select(PipelineMessage)
             .where(
@@ -18216,7 +18232,7 @@ async def apply_action(
             recipient=state.current_actor,
             kind="answer",
             content=(
-                f"Schvaľujem zmenu štruktúry databázy — kokpit ju zapísal do Znalostnej bázy ({kb_path}). "
+                f"Schvaľujem zmenu štruktúry databázy — NEX Studio Visual ju zapísalo do Znalostnej bázy ({kb_path}). "
                 "Pokračuj v úlohe; migráciu urob presne podľa schválenej schémy."
             ),
             payload={"phase": state.current_stage, "schema_approved": True},

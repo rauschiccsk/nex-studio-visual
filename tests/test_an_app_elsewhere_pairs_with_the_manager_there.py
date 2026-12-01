@@ -187,7 +187,7 @@ def test_a_manager_on_mager_without_an_address_is_said_and_not_guessed(world, mo
     result = _deploy(tmp_path)
 
     assert api.requests == [], "the container name does not lead from ANDROS to MAGER"
-    assert any("kokpit nenašiel adresu, na ktorej Manager odpovedá" in w for w in result.warnings)
+    assert any("NEX Studio Visual nenašlo adresu, na ktorej Manager odpovedá" in w for w in result.warnings)
     assert _written_env(mager)["MANAGER_LAUNCH_SIGNING_KEY"] == "key-on-mager-FAKE"
 
 

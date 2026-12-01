@@ -15,7 +15,7 @@ nastavenia (`SettingDefinition` v `backend/app/kit.py` a kategória v manifeste)
 tabuľky v `backend/app/models.py` (človek = `kit_users.id`), roly agentov v manifeste (`ai.roles`). V náhľade Vizuálu
 doplníš za `...previewHandlers({ manifest })` len odpovede vlastných obrazoviek.
 
-**nex-app-kit ani nex-shared nepovyšuj z vlastnej iniciatívy.** Kokpit pred Overením skontroluje rám (TemplateApp,
+**nex-app-kit ani nex-shared nepovyšuj z vlastnej iniciatívy.** NEX Studio Visual pred Overením skontroluje rám (TemplateApp,
 manifest, server na AppKit, žiadny vlastný ľavý panel, prihlásenie ani Nastavenia) a Audítor overí, že sa rám
 nezmenil mimo manifestu a vyhradených miest — zmena rámu je **FAIL**.
 
@@ -33,6 +33,6 @@ ktorej iná ukazuje starý údaj, kým sa stránka neobnoví, je **FAIL**.
 **„Ciele používateľov“** — čo chce človek v aplikácii urobiť —, a z nej sú kroky: **každá dôležitá akcia má krok, každá
 obrazovka z ľavého panela aspoň jeden**, tlačidlo kroku nesie `{...guideTarget("<id>")}` a kontroly `isDone`
 a `isAvailable` sa pýtajú rozhrania aplikácie (postup a vzor v zručnosti `sablona-aplikacie`). Nová obrazovka či akcia
-prichádza aj s krokom. Kľúč `guide` v manifeste mení len kokpit (vypínač na stránke projektu) — nepíšeš ho. Kokpit pred
+prichádza aj s krokom. Kľúč `guide` v manifeste mení len NEX Studio Visual (vypínač na stránke projektu) — nepíšeš ho. NEX Studio Visual pred
 Overením overí, že katalóg je úplný; Audítor: obrazovka alebo dôležitá akcia bez kroku, či krok, ktorého `isDone`
 nespozná hotovú vec, je **FAIL**.

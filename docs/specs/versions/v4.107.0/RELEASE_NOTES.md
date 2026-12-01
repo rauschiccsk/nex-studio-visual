@@ -4,4 +4,4 @@
 už takýto projekt neodmieta. Verzia, ktorou prejde do rámu šablóny, dostane v Príprave povinnú položku „Prenos dát do
 rámu šablóny“: agent v Špecifikácii popíše, čo sa z vlastných tabuliek projektu prenesie do rámu (používatelia,
 nastavenia) a čo sa vedome zruší (relácie, použité lístky — ľudia sa prihlásia znova otvorením z NEX Managera); údaje
-aplikácie ostanú tie isté a tým istým ľuďom. Pred nasadením na PROD kokpit databázu zálohuje.
+aplikácie ostanú tie isté a tým istým ľuďom. Pred nasadením na PROD zálohuje NEX Studio Visual databázu.

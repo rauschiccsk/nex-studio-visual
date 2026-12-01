@@ -83,7 +83,7 @@ async def _run(argv: list[str], *, cwd: Optional[str] = None, timeout: int = _CM
             *argv, cwd=cwd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
         )
     except FileNotFoundError as exc:
-        raise ToolError(f"Program {argv[0]} nie je v kokpite k dispozícii.") from exc
+        raise ToolError(f"Program {argv[0]} nie je v NEX Studio Visual k dispozícii.") from exc
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError as exc:
@@ -630,7 +630,7 @@ class PoradcaTools:
                     elif s.kind == env_contract.CUSTOMER:
                         have = (c.settings or {}).get(s.key) or "chýba"
                     else:
-                        have = "dopĺňa kokpit pri nasadení"
+                        have = "dopĺňa NEX Studio Visual pri nasadení"
                     must = ", povinné" if s.required else ""
                     lines.append(f"  {s.label} ({s.key}{must}): {have}")
                 values = env_contract.customer_values(
@@ -723,7 +723,7 @@ class PoradcaTools:
             raise ToolError(str(exc)) from exc
         return ticket.document()
 
-    async def kokpit_tikety(self, args: dict) -> str:
+    async def tikety_nsv(self, args: dict) -> str:
         """DEV-374 — the cockpit's own tickets that resemble a title, open and closed, before Poradca proposes or
         reminds one: 13.11.2026 it reminded a ticket on a name in the project template forty minutes after DEV-372
         had been done and closed. The same search the „Založiť tiket“ preview runs (``tickets.similar_tickets``)."""
@@ -739,8 +739,8 @@ class PoradcaTools:
         except PlaneError as exc:
             raise ToolError(f"Plane neodpovedal: {exc}") from exc
         if not found:
-            return "V tiketoch kokpitu nie je podobný tiket — ani otvorený, ani uzavretý."
-        lines = ["Podobné tikety kokpitu (otvorené aj uzavreté), najpodobnejší prvý:"]
+            return "V tiketoch NEX Studio Visual nie je podobný tiket — ani otvorený, ani uzavretý."
+        lines = ["Podobné tikety NEX Studio Visual (otvorené aj uzavreté), najpodobnejší prvý:"]
         lines.extend(f"{ticket.identifier} [{ticket.state}] {ticket.title}" for ticket in found)
         return "\n".join(lines)
 
@@ -1055,7 +1055,7 @@ def build_tools(*, project_id: UUID, version_id: Optional[UUID], user_id: UUID) 
         Tool(
             "nasadenia",
             "Obrazovky UAT a PROD: pri každom zákazníkovi nasadenia a akceptácie (stav, hlásenie, upozornenia) aj "
-            "nasadenia, ktoré kokpit odmietol, s vetou, ktorú dostal Manažér — najnovšie prvé.",
+            "nasadenia, ktoré NEX Studio Visual odmietlo, s vetou, ktorú dostal Manažér — najnovšie prvé.",
             _schema(
                 {
                     "prostredie": {"type": "string", "description": "uat alebo prod; bez neho obe."},
@@ -1079,19 +1079,20 @@ def build_tools(*, project_id: UUID, version_id: Optional[UUID], user_id: UUID) 
         Tool(
             "plane_tiket",
             "Jeden tiket evidencie DEV podľa čísla (napr. DEV-186) — názov, stav, celý popis a komentáre. Vývojová "
-            "práca sa vedie len v DEV; tiket inej evidencie kokpit nečíta a povie to.",
+            "práca sa vedie len v DEV; tiket inej evidencie NEX Studio Visual nečíta a povie to.",
             _schema({"cislo": {"type": "string", "description": "Číslo tiketu, napr. DEV-186."}}, ["cislo"]),
             t.plane_tiket,
             lambda a: str(a.get("cislo") or ""),
         ),
         Tool(
-            "kokpit_tikety",
-            "Tikety kokpitu samého (modul NEX Studio Visual v DEV), ktoré sa podobajú na názov — otvorené aj uzavreté, "
-            "s číslom a stavom. Pozri ich, kým navrhneš alebo pripomenieš tiket kokpitu.",
+            "tikety_nsv",
+            "Tikety samotného NEX Studio Visual (jeho modul v evidencii DEV), ktoré sa podobajú na názov — otvorené aj "
+            "uzavreté, s číslom a stavom. Pozri ich, kým navrhneš alebo pripomenieš tiket NEX Studio Visual.",
             _schema(
-                {"nazov": {"type": "string", "description": "Názov alebo kľúčové slová tiketu kokpitu."}}, ["nazov"]
+                {"nazov": {"type": "string", "description": "Názov alebo kľúčové slová tiketu NEX Studio Visual."}},
+                ["nazov"],
             ),
-            t.kokpit_tikety,
+            t.tikety_nsv,
             lambda a: str(a.get("nazov") or ""),
         ),
         Tool(

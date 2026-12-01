@@ -375,7 +375,7 @@ def test_a_secret_nobody_supplied_is_named_with_the_way_to_supply_it(tmp_path):
         "Tieto tajomstvá nikto nedodal, tak dostali náhodné hodnoty: BACKUP_SSH_KEY, SESSION_SECRET. Aplikácia je "
         "bezpečná (nič nie je otvorené). Ak však niektoré musí sedieť s iným systémom (napríklad kľúč na cieľ "
         "zálohy), náhodná hodnota nikde neplatí — projekt ho má v .env.example označiť „# @customer-secret“; potom "
-        "ho zadáš pri zákazníkovi a kokpit ho nevymyslí."
+        "ho zadáš pri zákazníkovi a NEX Studio Visual ho nevymyslí."
     )
     env = {ln.split("=", 1)[0]: ln.split("=", 1)[1] for ln in res.env_path.read_text().splitlines() if "=" in ln}
     assert "SMTP_PASSWORD" not in env or env["SMTP_PASSWORD"] == ""  # marked: never invented

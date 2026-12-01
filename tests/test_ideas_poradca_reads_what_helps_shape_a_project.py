@@ -92,7 +92,7 @@ def test_every_project_of_the_cockpit_is_listed_whoever_it_belongs_to(world, db_
     for person in (world["me"], nobody):
         listed = _call(person, "projekty")
         assert world["mine"].slug in listed and world["theirs"].slug in listed and "opis Moja matrika" in listed
-    assert listed.startswith("Projekty kokpitu (")
+    assert listed.startswith("Projekty NEX Studio Visual (")
 
 
 def test_each_project_names_its_manager(world):
@@ -131,7 +131,7 @@ def test_another_persons_project_is_read_too(world):
 
 
 def test_a_project_that_is_not_in_the_cockpit_is_said(world):
-    with pytest.raises(ToolError, match="v kokpite nie je"):
+    with pytest.raises(ToolError, match="v NEX Studio Visual nie je"):
         _call(world["me"], "dokumentacia_projektu", projekt="nikde")
 
 

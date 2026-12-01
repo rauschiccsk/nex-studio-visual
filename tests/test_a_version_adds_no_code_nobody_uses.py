@@ -690,7 +690,7 @@ async def test_a_failure_of_the_check_itself_never_takes_verifikacia_down(db_ses
 
     assert await orchestrator._dead_code_check(db_session, version.id, "x") == (
         None,
-        ["Kontrola nepoužívaného kódu neprebehla — v kokpite nastala chyba (je zapísaná v jeho logu)."],
+        ["Kontrola nepoužívaného kódu neprebehla — v NEX Studio Visual nastala chyba (je zapísaná v jeho logu)."],
     )
 
 
@@ -768,7 +768,7 @@ def test_the_project_page_offers_the_cleanup_of_what_earlier_versions_left(clien
         ],
         "not_run": [],
         "brief": (
-            "Uprac kód, ktorý nikto nepoužíva — kontrola kokpitu ho našla v projekte z minulých verzií (1):\n"
+            "Uprac kód, ktorý nikto nepoužíva — kontrola NEX Studio Visual ho našla v projekte z minulých verzií (1):\n"
             "- funkciu forgotten_before (backend/app/money.py:5) nikto nevolá\n"
             "Každú z týchto vecí odstráň. Export, ktorý potrebuje len skúška, označ komentárom /** @internal */. Čo "
             "predsa volá niečo mimo kódu projektu (rámec, plánovač, iný systém), nechaj a zapíš výnimku s dôvodom do "

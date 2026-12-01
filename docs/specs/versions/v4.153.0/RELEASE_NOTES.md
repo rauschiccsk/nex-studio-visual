@@ -10,7 +10,7 @@ vydanú verziu, hoci by sa postavil aktuálny, ešte neoverený kód. Teraz sa s
 pribudla práca na novšej. Obrazovka nasadenia vtedy povie, ktorá verzia sa nasadí, keď bude hotová, a vedie na ňu.
 „Over znova“ sa pri takej verzii neponúka a zákazníkovi, u ktorého beží novšia verzia, sa staršia nepredvolí.
 
-**Viacjazyčné aplikácie majú Aktualizácie aj Ako začať v jazyku človeka.** Poznámky k vydaniu, ktoré kokpit skladá
-sám, vznikajú vo všetkých jazykoch aplikácie: preklad opisu každej časti plánu píše Staviteľ spolu s plánom. Prvé
+**Viacjazyčné aplikácie majú Aktualizácie aj Ako začať v jazyku človeka.** Poznámky k vydaniu, ktoré NEX Studio Visual skladá
+samo, vznikajú vo všetkých jazykoch aplikácie: preklad opisu každej časti plánu píše Staviteľ spolu s plánom. Prvé
 nasadenie na PROD presunie poznámky vo všetkých jazykoch a nová aplikácia má návod Ako začať v každom jazyku aj
 v nasadenej aplikácii (šablóna nex-app-kit 0.16.1).

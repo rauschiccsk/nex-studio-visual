@@ -2,7 +2,7 @@
 
 ## Pred založením verzie ťa upozorníme na neuložené zmeny
 
-Keď zakladáš novú verziu aplikácie, NEX Studio sa teraz **najprv pozrie na projekt**. Ak v ňom ostali **neuložené, rozrobené zmeny** (napríklad sa nedokončila predošlá práca), založenie verzie sa **pozastaví** a dostaneš jasné upozornenie po slovensky — namiesto toho, aby na tie zmeny neskôr narazil AI Agent a spýtal sa ťa otázku, ktorej nerozumieš.
+Keď zakladáš novú verziu aplikácie, NEX Studio Visual sa teraz **najprv pozrie na projekt**. Ak v ňom ostali **neuložené, rozrobené zmeny** (napríklad sa nedokončila predošlá práca), založenie verzie sa **pozastaví** a dostaneš jasné upozornenie po slovensky — namiesto toho, aby na tie zmeny neskôr narazil AI Agent a spýtal sa ťa otázku, ktorej nerozumieš.
 
 Máš **bezpečné možnosti**:
 

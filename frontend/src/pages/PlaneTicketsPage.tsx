@@ -69,7 +69,7 @@ export default function PlaneTicketsPage() {
     void move(
       t,
       () => putTicketIntoVersionApi(slug ?? "", t.issue_id, versionId),
-      `Tiket je zaradený do verzie v${number} — Príprava ho dostane a po nasadení do PROD ho kokpit uzavrie.`,
+      `Tiket je zaradený do verzie v${number} — Príprava ho dostane a po nasadení do PROD ho NEX Studio Visual uzavrie.`,
       "Zaradenie do verzie zlyhalo",
     );
   }
@@ -114,7 +114,7 @@ export default function PlaneTicketsPage() {
             — modul <span className="text-[var(--color-text-secondary)]">{data.module}</span>
           </>
         ) : null}
-        . Tiket zaradený do verzie ukazuje, ktorá verzia ho rieši; po jej nasadení do PROD ho kokpit uzavrie.
+        . Tiket zaradený do verzie ukazuje, ktorá verzia ho rieši; po jej nasadení do PROD ho NEX Studio Visual uzavrie.
       </p>
 
       <div role="tablist" aria-label="Tikety" className="flex items-center border-b border-[var(--color-border-default)] mb-4">

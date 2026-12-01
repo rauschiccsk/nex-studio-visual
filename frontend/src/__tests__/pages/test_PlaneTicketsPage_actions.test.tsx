@@ -102,7 +102,7 @@ describe("PlaneTicketsPage — from a ticket into a version (DEV-455, DEV-492)",
     fireEvent.click(line.getByRole("button", { name: /Zaradiť do verzie/ }));
     expect(
       await screen.findByText(
-        "Tiket je zaradený do verzie v1.9.0 — Príprava ho dostane a po nasadení do PROD ho kokpit uzavrie.",
+        "Tiket je zaradený do verzie v1.9.0 — Príprava ho dostane a po nasadení do PROD ho NEX Studio Visual uzavrie.",
       ),
     ).toBeInTheDocument();
     expect(putInto).toHaveBeenCalledWith("nex-inbox", "i201", "v-190");

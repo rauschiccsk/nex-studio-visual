@@ -125,7 +125,7 @@ def _labels(found: list[NotSlovak]) -> str:
 def refusal(found: list[NotSlovak]) -> str:
     """What the screen says under an answer whose block is not Slovak — and what the click that would use it answers."""
     return (
-        f"Kokpit neponúka, čo nie je po slovensky: {_labels(found)}. "
+        f"NEX Studio Visual neponúka, čo nie je po slovensky: {_labels(found)}. "
         "Požiadaj o prepísanie po slovensky — cesty a mená z kódu ostanú, ako sú."
     )
 
@@ -142,10 +142,10 @@ def rewrite_directive(found: list[NotSlovak]) -> str:
         lines.append(f"- {one.label} (`<{one.block}>`): {shown}")
     listed = "\n".join(lines)
     return (
-        "[Kontrola kokpitu] Tvoja odpoveď nesie text, ktorý človek odovzdá ďalej, a ten nie je po slovensky — "
-        f"kokpit ho neponúkne:\n{listed}\n\n"
+        "[Kontrola NEX Studio Visual] Tvoja odpoveď nesie text, ktorý človek odovzdá ďalej, a ten nie je po slovensky "
+        f"— NEX Studio Visual ho neponúkne:\n{listed}\n\n"
         "Pokyn pre agenta, odpoveď pre agenta, požiadavka do Zásobníka, zadanie aj doplnenie projektu sú vždy po "
-        "slovensky — tak je to pravidlo kokpitu. Cesty, mená súborov, funkcií a kódov "
+        "slovensky — tak je to pravidlo NEX Studio Visual. Cesty, mená súborov, funkcií a kódov "
         "ostávajú presne ako v kóde; daj ich do `…`.\n"
         "Napíš celú odpoveď znova, vecne rovnakú, s týmito blokmi po slovensky. Nič nové nezisťuj a nič iné nemeň."
     )

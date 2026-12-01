@@ -309,5 +309,5 @@ async def test_nahlasit_znova_refused_when_not_a_framework_issue_block(db_sessio
     state.block_reason = "agent_question"  # a plain question, not a NEX-Studio-side bug
     db_session.flush()
 
-    with pytest.raises(orchestrator.OrchestratorError, match="chybe NEX Studia"):
+    with pytest.raises(orchestrator.OrchestratorError, match="chybe NEX Studio Visual"):
         await orchestrator.apply_action(db_session, version_id=version.id, action="nahlasit_znova")

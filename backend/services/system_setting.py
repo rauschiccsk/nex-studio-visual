@@ -79,7 +79,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         label="Poradca — otázky naraz",
         unit="otázok",
         description=(
-            "Koľko otázok Poradcu smie bežať naraz v celom kokpite. Ďalšia počká, kým sa miesto uvoľní. "
+            "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual. Ďalšia počká, kým sa miesto uvoľní. "
             "Poradca čerpá z toho istého predplatného Claude ako stavby."
         ),
     ),
@@ -95,7 +95,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         description=(
             "Koľkokrát si Staviteľ a Poradca smú vrátiť otázku, Špecifikáciu alebo plán, kým sa dohodnú, a koľko "
             "opráv po Verifikácii smú spustiť za sebou. Keď sa nedohodnú ani po tomto počte kôl, alebo nález "
-            "Auditora neodstráni ani posledná oprava, kokpit sa obráti na Manažéra a ukáže mu obe pozície."
+            "Auditora neodstráni ani posledná oprava, NEX Studio Visual sa obráti na Manažéra a ukáže mu obe pozície."
         ),
     ),
     # ── ICC ─────────────────────────────────────────────────────────
@@ -226,7 +226,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         label="Najnižší port pre projekty",
         unit="",
         description=(
-            "Najnižšie číslo portu, ktoré NEX Studio prideľuje projektom. "
+            "Najnižšie číslo portu, ktoré NEX Studio Visual prideľuje projektom. "
             "Zmena za behu je riziková pre existujúce nasadenia."
         ),
     ),
@@ -304,9 +304,9 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         label="Rezervované rozsahy portov",
         unit="",
         description=(
-            "Rozsahy portov vyhradené pre systémy spravované mimo NEX Studia (oddelené čiarkou, "
+            "Rozsahy portov vyhradené pre systémy spravované mimo NEX Studio Visual (oddelené čiarkou, "
             'napr. „10110-10159"). Z týchto rozsahov systém port nepridelí. '
-            "Prázdne = žiadne rezervácie: vtedy sa NEX Studio spolieha len na vlastnú evidenciu "
+            "Prázdne = žiadne rezervácie: vtedy sa NEX Studio Visual spolieha len na vlastnú evidenciu "
             "projektov a na porty, ktoré práve teraz drží Docker na tomto stroji. Službu, ktorá je "
             "dočasne vypnutá alebo nebeží v Dockeri, takto nezistí — pre tie si rozsah dopíš sem."
         ),
@@ -611,7 +611,7 @@ def get_by_key(db: Session, key: str) -> SystemSettingRead:
 
     default = DEFAULT_SETTINGS.get(key)
     if default is None:
-        raise NotFoundError(f"Nastavenie {key!r} kokpit nepozná.")
+        raise NotFoundError(f"Nastavenie {key!r} NEX Studio Visual nepozná.")
     return _to_read_from_default(key, default)
 
 
@@ -688,7 +688,7 @@ def upsert(
     """
     default = DEFAULT_SETTINGS.get(key)
     if default is None:
-        raise NotFoundError(f"Nastavenie {key!r} kokpit nepozná.")
+        raise NotFoundError(f"Nastavenie {key!r} NEX Studio Visual nepozná.")
 
     if value == "" and key not in EMPTY_MEANS_OFF:
         raise ValueError(f"Nastavenie {key!r} nesmie byť prázdne.")

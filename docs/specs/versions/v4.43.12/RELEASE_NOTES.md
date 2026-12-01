@@ -12,13 +12,13 @@ kontrola po zostavení sú pri zakladaní projektu zapnuté samy. „Chrániť h
 napísané prečo: GitHub ochranu pri súkromnom repozitári na našom pláne nedovolí. Keď sa plán zmení, zapne sa
 v Nastavenia → GitHub → „Ochrana vetvy pri súkromnom repozitári“.
 
-**Prvá kontrola nového projektu sa spustí hneď.** Pri zakladaní projektu kokpit najprv spustí vykonávač kontrol,
+**Prvá kontrola nového projektu sa spustí hneď.** Pri zakladaní projektu NEX Studio Visual najprv spustí vykonávač kontrol,
 počká, kým sa prihlási na GitHube, a až potom tam pošle predpis kontroly. Doteraz to bolo naopak a prvá kontrola
-čakala niekoľko minút, raz celý deň. Keď sa vykonávač nespustí alebo neprihlási, kokpit to pri založení povie
+čakala niekoľko minút, raz celý deň. Keď sa vykonávač nespustí alebo neprihlási, NEX Studio Visual to pri založení povie
 a predpis kontroly aj tak pošle.
 
-**Uložené zadanie sa dá upravovať.** Doteraz každé ďalšie uloženie zadania skončilo hláškou „Conflict“ — kokpit
-odmietol akúkoľvek zmenu oproti tomu, čo už bolo na disku. Teraz si kokpit pamätá, z ktorého textu si vychádzal,
+**Uložené zadanie sa dá upravovať.** Doteraz každé ďalšie uloženie zadania skončilo hláškou „Conflict“ — NEX Studio Visual
+odmietlo akúkoľvek zmenu oproti tomu, čo už bolo na disku. Teraz si NEX Studio Visual pamätá, z ktorého textu si vychádzal,
 a tvoju úpravu uloží. Ak sa zadanie na disku medzitým zmenilo (napríklad ho zapísal niekto iný), ukáže ti ho
 a ponúkne „Nahradiť mojím textom“, „Doplniť môj text na koniec“ alebo „Prevziať text z disku do poľa“ — bez tvojho
 kliknutia sa nič neprepíše.
@@ -31,4 +31,4 @@ nezaloží duplikát.
 verzie, nový aj upravovaný dokument Znalostnej bázy, popis požiadavky v Zásobníku, poznámky k zákazníkovi, pokyn
 pre rýchlu opravu a vlastná odpoveď na kartu rozhodnutia si pamätajú, čo si napísal; keď sa vrátiš, text je späť
 s poznámkou, že je to tvoj rozpísaný text. Po uložení sa zabudne. Heslá a nastavenie integrácií sa v prehliadači
-zámerne neukladajú. Každé nové pole na písanie musí odteraz o tomto rozhodnúť, inak kontrola kokpitu nepustí zmenu.
+zámerne neukladajú. Každé nové pole na písanie musí odteraz o tomto rozhodnúť, inak kontrola NEX Studio Visual nepustí zmenu.

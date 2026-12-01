@@ -36,7 +36,7 @@ NO_ADDRESS = (
     "{path}: chýba presná adresa https:// súboru — nájdi ju na internete, alebo položku vynechaj a povedz prečo."
 )
 BAD_PATH = "{path}: cesta musí byť v priečinku docs/reference/ (písmená bez diakritiky, číslice, . _ -)."
-BAD_KIND = "{path}: kokpit sťahuje len dokumenty ({kinds})."
+BAD_KIND = "{path}: NEX Studio Visual sťahuje len dokumenty ({kinds})."
 BAD_PORT = "{path}: adresa musí byť na štandardnom porte https (bez :port)."
 NO_DESCRIPTION = "{path}: chýba opis, čo súbor je."
 BAD_LINE = "riadok „{line}“ nemá tvar „cesta | adresa | opis“."
@@ -47,7 +47,7 @@ TOO_MANY = "zoznam má viac ako {max} položiek."
 STEP_TARGET = "zoznam podkladov z internetu"
 
 REFUSAL = (
-    "Kokpit neponúka odpoveď, ktorej zoznam podkladov z internetu nie je úplný: {problems} "
+    "NEX Studio Visual neponúka odpoveď, ktorej zoznam podkladov z internetu nie je úplný: {problems} "
     "Požiadaj o opravu zoznamu podkladov."
 )
 
@@ -156,9 +156,10 @@ def rewrite_directive(problems: list[str]) -> str:
     """The turn that sends the answer back to the Projektant: what is wrong with the list."""
     listed = "\n".join(f"- {problem}" for problem in problems)
     return (
-        "[Kontrola kokpitu] Zoznam podkladov z internetu (`<podklady>`) nie je úplný — kokpit ho neponúkne:\n"
+        "[Kontrola NEX Studio Visual] Zoznam podkladov z internetu (`<podklady>`) nie je úplný — "
+        "NEX Studio Visual ho neponúkne:\n"
         f"{listed}\n\n"
         "Každý riadok má tvar `cesta | adresa | opis`: cesta v priečinku docs/reference/, presná adresa https:// "
-        "súboru (nie stránky, ktorá naň odkazuje) a opis. Kokpit ich stiahne sám — aj keď ti ich web prečítať "
-        "nedovolí — a Manažérovi sťahovanie neukladaj. Napíš celú odpoveď znova s opraveným zoznamom."
+        "súboru (nie stránky, ktorá naň odkazuje) a opis. NEX Studio Visual ich stiahne samo — aj keď ti ich web "
+        "prečítať nedovolí — a Manažérovi sťahovanie neukladaj. Napíš celú odpoveď znova s opraveným zoznamom."
     )

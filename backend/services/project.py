@@ -71,7 +71,7 @@ PORT_FIELDS = ("backend_port", "frontend_port", "db_port")
 
 #: Why an assigned port cannot be emptied (shown to the person on the settings screen, DEV-324).
 ASSIGNED_PORT_STAYS = (
-    "Pridelený port sa nedá vymazať — kokpit ho drží v evidencii portov, aby ho nedostal iný projekt, "
+    "Pridelený port sa nedá vymazať — NEX Studio Visual ho drží v evidencii portov, aby ho nedostal iný projekt, "
     "kým na ňom beží inštalácia. Zmeniť ho na iné číslo môžeš."
 )
 

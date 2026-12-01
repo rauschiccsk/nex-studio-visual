@@ -57,7 +57,7 @@ export default function DeadCodeCleanupPanel({ slug, canFile }: Props) {
       {count > 0 && (
         <>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-            Kontrola kokpitu našla v projekte {count}{" "}
+            Kontrola NEX Studio Visual našla v projekte {count}{" "}
             {count === 1 ? "vec" : count < 5 ? "veci" : "vecí"}, ktoré nikto
             nepoužíva. Nové verzie ďalší taký kód nepridajú — Verifikácia ich
             zastaví.

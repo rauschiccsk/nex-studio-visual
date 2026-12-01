@@ -25,7 +25,7 @@ from tests.test_orchestrator_v2_vizual import _seed_state
 from tests.test_poradca_api import _client, _project, _user
 
 NSV_ANSWER = (
-    "Toto je chyba kokpitu, nie projektu.\n"
+    "Toto je chyba NEX Studio Visual, nie projektu.\n"
     "<tiket-nsv>\nTlačidlo Nasadiť pri UAT nič nerobí\n\nPo kliknutí sa neobjaví ani hláška, ani priebeh.\n</tiket-nsv>"
 )
 PROJECT_ANSWER = (
@@ -148,7 +148,7 @@ def test_the_preview_of_a_cockpit_ticket_names_dedo_the_context_and_similar_open
         f"Projekt: {project.name}",
         "Verzia: v1.3.0",
         "Stavba: fáza vizual, stav awaiting_manazer",
-        "Čo ďalej podľa kokpitu: Pozri živý náhľad a schváľ vizuál.",
+        "Čo ďalej podľa NEX Studio Visual: Pozri živý náhľad a schváľ vizuál.",
         f"Rozhovor Poradcu: https://studio.test/poradca?c={conversation.id}",
     ]
     assert [t["identifier"] for t in body["similar"]] == ["DEV-40"]
@@ -171,7 +171,7 @@ def test_a_click_founds_the_cockpit_ticket_for_dedo_once_with_the_context(setup,
     assert _modules_of(plane, issue["id"]) == ["NEX Studio Visual"]
     assert _label_names(plane, issue) == {"Typ: Bug", "Zodpovedný: Andros Dedo"}
     text = issue["description_html"]
-    assert text.startswith("<p>Robí: Andros Dedo</p><p>Klik bez odozvy.</p><p>Kontext z kokpitu:<br>")
+    assert text.startswith("<p>Robí: Andros Dedo</p><p>Klik bez odozvy.</p><p>Kontext z NEX Studio Visual:<br>")
     assert f"- Projekt: {project.name}<br>- Verzia: v1.3.0<br>" in text
     assert "(z rozhovoru s Poradcom)" in text
     shown = client.get(f"/api/v1/poradca/conversations/{conversation.id}").json()["messages"][-1]
@@ -311,4 +311,8 @@ def test_the_charter_asks_for_the_blocks_the_cockpit_reads_and_says_when_which()
     assert "„Založiť tiket“" in charter
     for word in (*handoff.TICKET_WORK_KINDS, *handoff.TICKET_WAYS):
         assert f"`{word}`" in charter, f"the charter does not tell Poradca the word {word}"
-    assert "Problém s kokpitom" in charter and "Práca na projekte" in charter and "Práca na budúcu verziu" in charter
+    assert (
+        "Problém s NEX Studio Visual" in charter
+        and "Práca na projekte" in charter
+        and "Práca na budúcu verziu" in charter
+    )

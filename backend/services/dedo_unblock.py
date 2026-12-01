@@ -57,8 +57,8 @@ logger = logging.getLogger(__name__)
 #: What the board tells the Manažér once the build is released. Plain Slovak, no "framework"/"Dedo" jargon
 #: (the cockpit's reader is a non-expert): what happened, and the one thing to do about it.
 UNBLOCK_NEXT_ACTION = (
-    f"Chybu v NEX Studiu sme opravili. Stlač {action_labels.press('pokracovat')} — Staviteľ bude pokračovať tam, "
-    "kde prestal."
+    f"Chybu v NEX Studio Visual sme opravili. Stlač {action_labels.press('pokracovat')} — Staviteľ bude pokračovať "
+    "tam, kde prestal."
 )
 
 
@@ -97,7 +97,7 @@ def unblock_framework_issue(
     # the right actions for.
     if not (state.status == "blocked" and state.block_reason == "framework_issue"):
         raise DedoMessageError(
-            f"Version {version_id} is not blocked on a NEX Studio bug "
+            f"Version {version_id} is not blocked on a NEX Studio Visual bug "
             f"(status={state.status!r}, block_reason={state.block_reason!r}) — nothing to unblock"
         )
 

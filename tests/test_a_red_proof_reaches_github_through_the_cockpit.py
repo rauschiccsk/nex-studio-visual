@@ -134,10 +134,10 @@ async def test_a_proof_that_cannot_be_sent_is_told_to_the_manager(project, monke
 
 def test_the_brief_no_longer_asks_the_agent_to_send_anything():
     assert orchestrator.PUSH_RULE == (
-        "Na GitHub nič neodosielaj — hlavnú vetvu odošle kokpit hneď po tejto úlohe. Červený dôkaz commitni na "
-        "bočnú vetvu s predmetom, ktorý začína `proof(red):`, a vráť sa na hlavnú vetvu; po úlohe ju na GitHub "
-        "odošle a kontroly na nej spustí kokpit. Jej výsledok nie je výsledok verzie a kokpit ho ukáže ako dôkaz, "
-        "nie ako chybu (DEV-105)."
+        "Na GitHub nič neodosielaj — hlavnú vetvu odošle NEX Studio Visual hneď po tejto úlohe. Červený dôkaz commitni "
+        "na bočnú vetvu s predmetom, ktorý začína `proof(red):`, a vráť sa na hlavnú vetvu; po úlohe ju na GitHub "
+        "odošle a kontroly na nej spustí NEX Studio Visual. Jej výsledok nie je výsledok verzie a NEX Studio Visual ho "
+        "ukáže ako dôkaz, nie ako chybu (DEV-105)."
     )
 
 
@@ -147,9 +147,11 @@ def test_the_charter_says_the_same_as_the_brief():
 
     assert "Bočnú vetvu pošli" not in flat
     assert (
-        "Na GitHub nič neodosielaj — hlavnú vetvu po každej hotovej úlohe odošle kokpit a CI na nej beží; tento "
+        "Na GitHub nič neodosielaj — hlavnú vetvu po každej hotovej úlohe odošle NEX Studio Visual a CI na nej "
+        "beží; tento "
         "výsledok vidí Manažér aj Auditor. Červený dôkaz commitni na bočnú vetvu s predmetom, ktorý začína "
-        "`proof(red):`, a vráť sa na hlavnú vetvu — po úlohe ju na GitHub odošle a kontroly na nej spustí kokpit."
+        "`proof(red):`, a vráť sa na hlavnú vetvu — po úlohe ju na GitHub odošle a kontroly na nej spustí "
+        "NEX Studio Visual."
     ) in flat
 
 

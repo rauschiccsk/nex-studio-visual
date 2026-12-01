@@ -150,7 +150,7 @@ def _cloudflare(method: str, path: str, *, token: Optional[str] = None, **kwargs
 def _zone_id(zone: str) -> str:
     zones = _cloudflare("GET", "/zones", params={"name": zone}) or []
     if not zones:
-        raise CloudflareRefused(f"kľúč kokpitu zónu {zone} v Cloudflare nevidí")
+        raise CloudflareRefused(f"kľúč NEX Studio Visual zónu {zone} v Cloudflare nevidí")
     return str(zones[0]["id"])
 
 
@@ -197,8 +197,8 @@ def _ensure_name(name: str, target: ProdMachine, owner: str) -> tuple[bool, str]
     elsewhere = _elsewhere(name, seen, target)
     if not settings.cloudflare_dns_token:
         return False, (
-            f"{_first_up(elsewhere)}. Kokpit by meno v Cloudflare založil sám, ale v jeho nastavení chýba kľúč do "
-            "Cloudflare (CLOUDFLARE_DNS_TOKEN) — nasadenie nezačalo."
+            f"{_first_up(elsewhere)}. NEX Studio Visual by meno v Cloudflare založilo samo, ale v jeho nastavení chýba "
+            "kľúč do Cloudflare (CLOUDFLARE_DNS_TOKEN) — nasadenie nezačalo."
         )
     try:
         records = _zone_records(name, target)
@@ -208,7 +208,7 @@ def _ensure_name(name: str, target: ProdMachine, owner: str) -> tuple[bool, str]
             record = f"{foreign.get('type')} → {foreign.get('content')}{proxy}"
             return False, (
                 f"Meno {name} má v Cloudflare vlastný záznam ({record}), "
-                f"ktorý nevedie na stroj {target.label} v Tailscale ({target.address}). Kokpit cudzí záznam "
+                f"ktorý nevedie na stroj {target.label} v Tailscale ({target.address}). NEX Studio Visual cudzí záznam "
                 "neprepisuje — nasadenie nezačalo; over, komu meno patrí."
             )
         created = not records

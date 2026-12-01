@@ -745,8 +745,8 @@ def _launch_pairing_warning(
 
 #: DEV-271 — the deploy's sentence when the door was not tried because the Manager would not let the operator in.
 DOOR_UNVERIFIED = (
-    "Vstup do aplikácie kokpit neoveril: {reason}, takže vstupenka na jeho meno by neprešla. Vyskúšaj vstup "
-    "z NEX Managera účtom, ktorý má aplikáciu pridelenú."
+    "Vstup do aplikácie NEX Studio Visual neoverilo: {reason}, takže vstupenka na jeho meno by neprešla. Vyskúšaj "
+    "vstup z NEX Managera účtom, ktorý má aplikáciu pridelenú."
 )
 
 
@@ -1335,7 +1335,7 @@ async def deploy(
             deploy without an acceptance (router → 404 / 409 / 422).
     """
     if environment not in ("uat", "prod"):
-        raise ValueError(f"Neznáme prostredie {environment!r} — kokpit pozná „uat“ a „prod“.")
+        raise ValueError(f"Neznáme prostredie {environment!r} — NEX Studio Visual pozná „uat“ a „prod“.")
     if force_fresh and environment == "prod":
         # DEV-238: „nanovo“ takes the installation down with its data — on PROD those are the customer's.
         raise ValueError(FRESH_PROD_REFUSAL)
@@ -1932,7 +1932,7 @@ NO_DEPLOYABLE_COMMIT = {
     deploy_source.NO_PASS: "Nasadenie zastavené: verzia {version} nie je overená — nasadiť sa dá len verzia, ktorej "
     "kontrola prešla.",
     deploy_source.NO_COMMIT: "Nasadenie zastavené: pri verzii {version} nie je zapísaný kód, s ktorým bola overená, "
-    "takže kokpit nevie, čo postaviť. Verziu treba nanovo prekontrolovať.",
+    "takže NEX Studio Visual nevie, čo postaviť. Verziu treba nanovo prekontrolovať.",
     deploy_source.COMMIT_MISSING: "Nasadenie zastavené: kód, s ktorým bola verzia {version} overená, v repozitári "
     "projektu už nie je. Verziu treba nanovo prekontrolovať.",
 }

@@ -387,5 +387,5 @@ def test_poradca_has_no_zasobnik_tool_and_checks_the_tickets_instead():
     names = [t.name for t in tools.build_tools(project_id=uuid.uuid4(), version_id=None, user_id=uuid.uuid4())]
     assert "zasobnik" not in names and "poziadavka" not in names and "plane_tikety" in names
     charter = (Path(__file__).resolve().parents[1] / "templates" / "poradca-charter.md").read_text(encoding="utf-8")
-    assert "Zásobník" not in charter.replace("Zásobník v kokpite už nie je", "")
+    assert "Zásobník" not in charter.replace("Zásobník v NEX Studio Visual už nie je", "")
     assert "Pred tiketom zavolaj `plane_tikety`" in " ".join(charter.split())

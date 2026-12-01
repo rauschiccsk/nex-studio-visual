@@ -1,6 +1,6 @@
 # v4.176.0
 
-**Polia vo formulároch kokpitu majú rozumnú šírku.** Výber je taký široký ako jeho možnosti, dátum a číslo majú šírku
+**Polia vo formulároch NEX Studio Visual majú rozumnú šírku.** Výber je taký široký ako jeho možnosti, dátum a číslo majú šírku
 podľa údaja a nič sa nenaťahuje cez celú obrazovku; na telefóne pole vyplní svoje miesto. V Nastaveniach →
 Používatelia stojí výber „Zodpovedný v Plane“ hneď vedľa mena konta a zaškrtávacie políčko „Otázky Staviteľa najprv s
 Poradcom“ hneď za menom, nie na druhom konci obrazovky.

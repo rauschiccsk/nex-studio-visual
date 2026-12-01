@@ -36,7 +36,7 @@ describe("PipelineActivityFeed", () => {
       <PipelineActivityFeed activity={[line({ stage: "verifikacia", actor: "auditor", kind: "cockpit", line: step })]} />,
     );
 
-    expect(screen.getByText("Pracuje kokpit")).toBeInTheDocument();
+    expect(screen.getByText("Pracuje NEX Studio Visual")).toBeInTheDocument();
     expect(screen.getByText(step)).toBeInTheDocument();
     expect(screen.queryByText(/Agent štartuje/)).toBeNull();
     expect(container.querySelector("svg.lucide-cog")).not.toBeNull();

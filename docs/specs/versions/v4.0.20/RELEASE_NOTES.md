@@ -10,4 +10,4 @@ Od tejto verzie:
 - **Modulový (privátny) session kľúč ostáva náhodný** a zachováva sa medzi nasadeniami (relácie nevypadnú pri redeploy). Ostatné tajomstvá sa správajú ako doteraz.
 - Ak párový Manager ešte nie je nasadený, spúšťací kľúč ostane **prázdny** (token-launch je vypnutý a spúšťač to čisto odmietne) — nikdy sa nenastaví náhodná hodnota, ktorá by tiché rozbila každé spustenie.
 
-Vďaka tomu sa token-spúšťaná aplikácia z dielne NEX Studia dá spustiť z NEX Managera hneď po nasadení cez cockpit — presne to, čo má zvládnuť manažér bez špecialistu.
+Vďaka tomu sa token-spúšťaná aplikácia z dielne NEX Studio Visual dá spustiť z NEX Managera hneď po nasadení cez cockpit — presne to, čo má zvládnuť manažér bez špecialistu.

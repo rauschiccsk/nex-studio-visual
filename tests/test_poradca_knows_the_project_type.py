@@ -51,7 +51,7 @@ def _project(db, project_type: str, auth_mode: str = "password", customer: str |
 
 PORTS_NOTE = (
     " Porty platia pri spustení projektu priamo na ANDROSe (jeho docker-compose.yml); nasadené inštalácie (UAT, "
-    "PROD) porty nepublikujú — kokpit ich sprístupní na adresách nižšie."
+    "PROD) porty nepublikujú — NEX Studio Visual ich sprístupní na adresách nižšie."
 )
 
 
@@ -69,7 +69,7 @@ def test_the_context_names_a_web_projects_type_frontends_and_ports(db_session):
         "Typ projektu: Web (administrácia a verejný web). Frontendy — Administrácia: priečinok frontend/, služba "
         "frontend, prihlásenie menom a heslom, port 10251; Web: priečinok web/, služba web, prihlásenie e-mailom a "
         "heslom, registrácia, port 10255. Backend port 10250, databáza 10252." + PORTS_NOTE + "\n"
-        "Adresy inštalácií (kokpit ich dá pri nasadení):\n"
+        "Adresy inštalácií (NEX Studio Visual ich dá pri nasadení):\n"
         f"- UAT ICC: Administrácia https://uat-icc-{app}-admin.int.isnex.eu, Web https://uat-icc-{app}.int.isnex.eu\n"
         f"- PROD ICC: Administrácia https://icc-{app}-admin.int.isnex.eu, Web https://icc-{app}.int.isnex.eu"
     )
@@ -83,7 +83,7 @@ def test_the_context_names_a_standard_projects_one_frontend(db_session):
     assert line.splitlines()[1:] == [
         "Typ projektu: Štandardný. Frontendy — Aplikácia: priečinok frontend/, služba frontend, spúšťa ho NEX "
         "Manager tokenom, port 10251. Backend port 10250, databáza 10252." + PORTS_NOTE,
-        "Adresy inštalácií (kokpit ich dá pri nasadení):",
+        "Adresy inštalácií (NEX Studio Visual ich dá pri nasadení):",
         f"- UAT ICC: Aplikácia https://uat-icc-{project.slug}.int.isnex.eu",
         f"- PROD ICC: Aplikácia https://icc-{project.slug}.int.isnex.eu",
     ]
@@ -95,7 +95,7 @@ def test_a_project_without_a_customer_says_its_installations_have_no_address_yet
     line = runner.scope_line(db_session, project, None)
 
     assert line.splitlines()[-1] == (
-        "Adresy inštalácií: projekt zatiaľ nemá zákazníka — adresy vzniknú, keď ho kokpitu pridáš."
+        "Adresy inštalácií: projekt zatiaľ nemá zákazníka — adresy vzniknú, keď ho v NEX Studio Visual pridáš."
     )
 
 

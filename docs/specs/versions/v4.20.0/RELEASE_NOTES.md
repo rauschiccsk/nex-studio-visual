@@ -1,7 +1,7 @@
 # v4.20.0 — Zadanie sa už nedá prepísať bez toho, aby si to videl
 
-Keď si pri zakladaní verzie uložil Zadanie, kokpit ho zapísal do súboru so
-špecifikáciou — **a čo tam bolo predtým, zahodil**. Bez otázky, bez varovania.
+Keď si pri zakladaní verzie uložil Zadanie, NEX Studio Visual ho zapísalo do súboru so
+špecifikáciou — **a čo tam bolo predtým, zahodilo**. Bez otázky, bez varovania.
 
 ## Ako to vyzeralo
 
@@ -15,7 +15,7 @@ namiesto nich dostal jednu vetu.
 
 ## Čo sa mení
 
-**Kokpit ti teraz ukáže, čo v tom súbore je**, a nechá rozhodnúť teba. Priamo vo
+**NEX Studio Visual ti teraz ukáže, čo v tom súbore je**, a nechá rozhodnúť teba. Priamo vo
 formulári uvidíš celý existujúci text a tlačidlo, ktorým si ho prevezmeš do poľa —
 môžeš ho doplniť a uložiť, alebo vedome nahradiť.
 

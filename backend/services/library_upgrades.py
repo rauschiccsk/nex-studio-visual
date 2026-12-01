@@ -36,8 +36,9 @@ CHANGES_CAP = 6000
 HEADING = "POVÝŠENIE KNIŽNÍC PRI ZALOŽENÍ VERZIE"
 #: When the reading did not finish in time — the agent is told where to look instead of hearing nothing.
 UNKNOWN = (
-    f"\n\n{HEADING}: či verzia nesie povýšenie šablóny aplikácie či nex-shared, kokpit nezistil. Pozri v gite commity "
-    "„chore(deps): bump“ od poslednej verzie; ak nejaký je, Špecifikácia uvedie, čo z povýšenia verzia dotiahne."
+    f"\n\n{HEADING}: či verzia nesie povýšenie šablóny aplikácie či nex-shared, NEX Studio Visual nezistilo. Pozri v "
+    "gite commity „chore(deps): bump“ od poslednej verzie; ak nejaký je, Špecifikácia uvedie, čo z povýšenia verzia "
+    "dotiahne."
 )
 
 

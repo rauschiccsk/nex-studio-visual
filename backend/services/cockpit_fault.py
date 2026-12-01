@@ -46,29 +46,31 @@ TICKET_TYPE = "Bug"
 TEAM_SIGNATURE = re.compile(r"^\s*\w+ Dedo\s*[—–-]")
 #: What the Staviteľ reads beside Poradca's explanation.
 TO_BUILDER = (
-    "Našli sme chybu kokpitu, nie aplikácie — vývoj sa pozastaví, kým ju náš technický tím neopraví{ticket}. Keď v "
-    "tikete odpovie, prečítam ti jeho odpoveď a pokračuješ podľa nej."
+    "Našli sme chybu NEX Studio Visual, nie aplikácie — vývoj sa pozastaví, kým ju náš technický tím neopraví{ticket}. "
+    "Keď v tikete odpovie, prečítam ti jeho odpoveď a pokračuješ podľa nej."
 )
 #: What the Manažér reads on the block — the button named by its action (DEV-373), the name filled in as drawn.
 TO_MANAZER = (
-    "Poradca našiel chybu kokpitu, nie aplikácie, a založil tiket {identifier}. Vývoj počká na opravu — najprv oprava, "
-    "potom pokračujeme. Keď technický tím v tikete odpovie, stlač " + action_labels.press("precitat_odpoved") + "."
+    "Poradca našiel chybu NEX Studio Visual, nie aplikácie, a založil tiket {identifier}. Vývoj počká na opravu — "
+    "najprv oprava, potom pokračujeme. Keď technický tím v tikete odpovie, stlač "
+    + action_labels.press("precitat_odpoved")
+    + "."
 )
 #: The build's sentence while it waits on the ticket — the board offers only that button then.
 NEXT_ACTION = (
-    "Vývoj čaká na opravu kokpitu (tiket {identifier}). Keď technický tím v tikete odpovie, stlač "
+    "Vývoj čaká na opravu NEX Studio Visual (tiket {identifier}). Keď technický tím v tikete odpovie, stlač "
     + action_labels.press("precitat_odpoved")
     + "."
 )
 NOT_FILED = (
-    "Poradca našiel chybu kokpitu, nie aplikácie; tiket sa založiť nepodarilo ({why}). Náš technický tím je "
+    "Poradca našiel chybu NEX Studio Visual, nie aplikácie; tiket sa založiť nepodarilo ({why}). Náš technický tím je "
     "upozornený a stavbu pustí, keď chybu opraví."
 )
 #: How the round ends in the dialog of the Staviteľ and Poradca.
-REASON = "Chyba kokpitu — tiket {identifier}; vývoj čaká na opravu."
-REASON_NOT_FILED = "Chyba kokpitu — tiket sa založiť nepodarilo ({why}); vývoj čaká na opravu."
+REASON = "Chyba NEX Studio Visual — tiket {identifier}; vývoj čaká na opravu."
+REASON_NOT_FILED = "Chyba NEX Studio Visual — tiket sa založiť nepodarilo ({why}); vývoj čaká na opravu."
 #: „Prečítaj odpoveď v tikete“ before there is one.
-NO_TICKET = "Táto stavba nečaká na tiket kokpitu — odpoveď niet kde prečítať."
+NO_TICKET = "Táto stavba nečaká na tiket NEX Studio Visual — odpoveď niet kde prečítať."
 NO_ANSWER = (
     "Tiket {identifier} ešte nemá odpoveď — stojí v stĺpci „{state}“. Odpoveď bude, keď ho technický tím uzavrie s "
     "komentárom."

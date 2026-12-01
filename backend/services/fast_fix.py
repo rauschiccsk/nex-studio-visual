@@ -112,7 +112,7 @@ NO_FINISHED_VERSION = (
 #: DEV-56 — what a fast fix must be told before it starts (the delivered-token statement bills by it).
 WORK_KIND_REQUIRED = (
     "Pri rýchlej oprave urči, či opraví chybu v dodanom kóde (neúčtuje sa), urobí zmenu (účtuje sa), alebo je dar — "
-    "pozornosť ICC (neúčtuje sa); kokpit to nehádá."
+    "pozornosť ICC (neúčtuje sa); NEX Studio Visual to nehádá."
 )
 WORK_KINDS = get_args(WorkKind)
 

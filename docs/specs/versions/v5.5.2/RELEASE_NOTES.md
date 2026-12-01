@@ -8,9 +8,9 @@ miesto, ktoré pásy nechajú; dlhá stránka sa posúva sama, pásy ostávajú 
 cesta vedie, a v Projektantovi, kým je cesta pri ňom. Keď máš otvorený iný projekt, cesta ostáva ako dlaždica v páse
 Rozpracované — jedným klikom na ňu pokračuješ.
 
-**Pokazený náhľad Vizuálu sa volá chybou.** Keď živý náhľad beží, ale aplikácia v ňom hlási chybu, kokpit to povie
+**Pokazený náhľad Vizuálu sa volá chybou.** Keď živý náhľad beží, ale aplikácia v ňom hlási chybu, NEX Studio Visual to povie
 („Živý náhľad hlási chybu a sám sa z nej nespamätá — spusti ho znova“) aj s vetou, ktorú chyba napísala, a po ťahu
-Staviteľa ho spustí znova sám. Predtým písal „Náhľad sa pripravuje dlhšie než zvyčajne“.
+Staviteľa ho spustí znova samo. Predtým písalo „Náhľad sa pripravuje dlhšie než zvyčajne“.
 
 **Zoznam toho, čo vo vizuáli skontrolovať, príde s hotovým náhľadom.** Odkaz na vizuál a zoznam sa v rozhovore ukážu,
 až keď živý náhľad naozaj beží; dovtedy tam stojí, že prídu.

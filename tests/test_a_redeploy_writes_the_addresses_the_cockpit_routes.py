@@ -83,6 +83,6 @@ def test_an_installation_with_its_own_routing_keeps_its_addresses_and_is_told(ca
         "ADMIN_PUBLIC_URL": "https://career.example.internal:10251",
     }
     assert (
-        "Inštalácia má vlastné smerovanie, preto jej kokpit adresy nezapisuje; tieto premenné majú hodnotu z príkladu "
-        "projektu: ADMIN_PUBLIC_URL — nastav ich v inštalácii ručne."
+        "Inštalácia má vlastné smerovanie, preto jej NEX Studio Visual adresy nezapisuje; tieto premenné majú hodnotu "
+        "z príkladu projektu: ADMIN_PUBLIC_URL — nastav ich v inštalácii ručne."
     ) in result.warnings

@@ -2,7 +2,7 @@
 
 **Nápady — nový nápad s Poradcom, ešte pred projektom.** V ľavom menu je nad Projektmi nová položka **Nápady**,
 dostupná vždy, aj bez pripnutého projektu. Vložíš do nej nápad na aplikáciu — pokojne celý text z poznámok, aj so
-snímkami — a Poradca sa s tebou poradí: pozrie, čo už v kokpite a v Znalostnej báze máme, pýta sa po jednej otázke
+snímkami — a Poradca sa s tebou poradí: pozrie, čo už v NEX Studio Visual a v Znalostnej báze máme, pýta sa po jednej otázke
 a ku každej dá odporúčanie, a nakoniec napíše zadanie prvej verzie po slovensky.
 
 **Dva konce nápadu, klikneš vždy ty.** Pod hotovým zadaním je buď **Založiť projekt** — otvorí formulár Nový projekt

@@ -76,7 +76,9 @@ def test_a_name_that_leads_into_a_private_network_is_refused_before_any_request(
     with pytest.raises(R.Refused) as refused:
         R.download("https://intranet.example.sk/a.pdf")
 
-    assert str(refused.value) == "adresa intranet.example.sk vedie do neverejnej siete — kokpit z nej nesťahuje"
+    assert (
+        str(refused.value) == "adresa intranet.example.sk vedie do neverejnej siete — NEX Studio Visual z nej nesťahuje"
+    )
     assert asked == []
 
 
@@ -87,7 +89,7 @@ def test_one_private_address_among_public_ones_is_enough_to_refuse(web, monkeypa
     with pytest.raises(R.Refused) as refused:
         R.download("https://mixed.example.sk/a.pdf")
 
-    assert str(refused.value) == "adresa mixed.example.sk vedie do neverejnej siete — kokpit z nej nesťahuje"
+    assert str(refused.value) == "adresa mixed.example.sk vedie do neverejnej siete — NEX Studio Visual z nej nesťahuje"
     assert asked == []
 
 

@@ -433,7 +433,7 @@ describe("NewVersionPage — a project built without a template is offered the c
     expect(
       await screen.findByText(
         "Projekt je na šablóne aplikácie (nex-app-kit v0.19.1). Obrazovky do rámu šablóny presunie Staviteľ v tejto " +
-          "verzii — Príprava to dostane ako riadnu položku rozsahu. Kokpit pri prevode zdvihol balíky, ktoré šablóna " +
+          "verzii — Príprava to dostane ako riadnu položku rozsahu. NEX Studio Visual pri prevode zdvihlo balíky, ktoré šablóna " +
           "potrebuje: react-router-dom ^6.28.0 → ^7.1.0 — kód im prispôsobí Staviteľ v tejto verzii.",
       ),
     ).toBeInTheDocument();
@@ -840,7 +840,7 @@ describe("NewVersionPage — a version that only upgrades gets its Zadanie writt
 
     await waitFor(() => expect(document.querySelector("textarea")).toHaveValue(WRITTEN));
     expect(getUpgradeBriefApiMock).toHaveBeenLastCalledWith("p1", "0.2.0");
-    expect(screen.getByText(/Zadanie zostavil kokpit z povýšenia knižníc/)).toBeInTheDocument();
+    expect(screen.getByText(/Zadanie zostavilo NEX Studio Visual z povýšenia knižníc/)).toBeInTheDocument();
   });
 
   it("what the Manažér wrote is never replaced by the cockpit's text", async () => {
@@ -857,7 +857,7 @@ describe("NewVersionPage — a version that only upgrades gets its Zadanie writt
     await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
     await act(async () => {});
     expect(textarea).toHaveValue("Moje vlastné zadanie.");
-    expect(screen.queryByText(/Zadanie zostavil kokpit/)).toBeNull();
+    expect(screen.queryByText(/Zadanie zostavilo NEX Studio Visual/)).toBeNull();
   });
 
   it("without an upgrade the box stays empty, as before", async () => {
@@ -867,7 +867,7 @@ describe("NewVersionPage — a version that only upgrades gets its Zadanie writt
 
     await waitFor(() => expect(getUpgradeBriefApiMock).toHaveBeenCalledWith("p1", "0.2.0"));
     expect(document.querySelector("textarea")).toHaveValue("");
-    expect(screen.queryByText(/Zadanie zostavil kokpit/)).toBeNull();
+    expect(screen.queryByText(/Zadanie zostavilo NEX Studio Visual/)).toBeNull();
   });
 
   it("after the template's upgrade the nex-shared offer is read again — it does not offer what came with it", async () => {

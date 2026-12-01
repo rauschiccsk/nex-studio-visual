@@ -1,7 +1,7 @@
 # v4.165.0
 
 **Rýchla cesta s Poradcom.** Pre konto, ktoré ju má zapnutú, Staviteľ v Príprave položí otázky naraz ako karty, so
-svojím návrhom pri každej. Kokpit všetky karty pošle Poradcovi jednou požiadavkou, bez klikania. V Riadiacom centre
+svojím návrhom pri každej. NEX Studio Visual všetky karty pošle Poradcovi jednou požiadavkou, bez klikania. V Riadiacom centre
 potom čaká súhrn: otázka, návrh Staviteľa, návrh Poradcu a stav (✓ zhoda, ⚠ nezhoda, 👤 rozhoduješ ty). Zhody sú
 predznačené a tlačidlo „Schváliť označené“ ich schváli jedným klikom. Ostatné karty rozhodneš po jednej ako doteraz,
 na karte vidíš aj návrh Poradcu s dôvodom.

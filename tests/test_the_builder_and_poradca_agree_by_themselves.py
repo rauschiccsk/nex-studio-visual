@@ -322,7 +322,7 @@ async def test_an_unfinished_answer_leaves_the_cards_to_the_manazer(db_session, 
 async def test_a_decision_by_the_agreement_cannot_be_claimed_by_a_person(db_session):
     version = _seed_consultation(db_session)
 
-    with pytest.raises(OrchestratorError, match="dohodou zapisuje len kokpit"):
+    with pytest.raises(OrchestratorError, match="dohodou zapisuje len NEX Studio Visual"):
         await orchestrator.apply_action(
             db_session,
             version_id=version.id,

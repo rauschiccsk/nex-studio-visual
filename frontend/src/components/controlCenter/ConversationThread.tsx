@@ -226,7 +226,7 @@ function ConversationThread({ messages, activity, working, versionId, topics, pr
                     <span className="font-semibold text-[var(--color-text-secondary)]">{authorLabel(m.author)}</span>
                     {isFrameworkIssue && (
                       <span className="rounded-full bg-[var(--color-state-error-fg)]/15 px-1.5 py-0.5 font-semibold text-[var(--color-state-error-fg)]">
-                        Chyba NEX Studia
+                        Chyba NEX Studio Visual
                       </span>
                     )}
                   </div>

@@ -1,4 +1,4 @@
-# v4.0.81 — zvyšné nálezy z auditu; kokpit je o 3,5 MB ľahší
+# v4.0.81 — zvyšné nálezy z auditu; NEX Studio Visual je o 3,5 MB ľahšie
 
 Druhá a tretia dávka po hĺbkovej previerke. Týmto je zavretých všetkých 53
 potvrdených nálezov.

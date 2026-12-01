@@ -1,4 +1,4 @@
-# v4.17.0 — Po nasadení sa NEX Studio do aplikácie samo skúsi dostať
+# v4.17.0 — Po nasadení sa NEX Studio Visual do aplikácie samo skúsi dostať
 
 Doteraz sa po nasadení overovalo, že sa **dá podpísať vstupenka**. To je rozdiel
 medzi „mám kľúč" a „odomkol som".
@@ -13,7 +13,7 @@ aplikáciu proti jej **vlastnej predstave** o susedovi.
 
 ## Čo sa mení
 
-Po nasadení do UAT NEX Studio vyrazí skutočnú vstupenku, zaklope na dvere aplikácie
+Po nasadení do UAT NEX Studio Visual vyrazí skutočnú vstupenku, zaklope na dvere aplikácie
 a **prejde až po prihlásené sedenie**.
 
 To dopovedanie je celý zmysel: aplikácia, o ktorú išlo, vstupenku prijala a odpovedala

@@ -116,8 +116,8 @@ def test_a_check_the_source_gave_is_kept(tmp_path, environment):
 # ANDROS and two on MAGER stayed „unhealthy“. Now the deploy switches the inherited check off there too and says so.
 
 SAID = (
-    "Jednorazové kroky alembic-init, migrate už po skončení nebudú hlásiť „unhealthy“ — kokpit im vypol kontrolu "
-    "zdravia zdedenú z obrazu."
+    "Jednorazové kroky alembic-init, migrate už po skončení nebudú hlásiť „unhealthy“ — NEX Studio Visual im vyplo "
+    "kontrolu zdravia zdedenú z obrazu."
 )
 
 

@@ -802,7 +802,7 @@ export default function MetricsPage() {
         </button>
       </div>
       <p className="text-xs text-[var(--color-text-muted)] mb-3">
-        Práca urobená mimo kokpitu (terminál, vývojár priamo). Oceňuje sa najnovším cenníkom zvoleného modelu (vstup a
+        Práca urobená mimo NEX Studio Visual (terminál, vývojár priamo). Oceňuje sa najnovším cenníkom zvoleného modelu (vstup a
         výstup) a rovnakým koeficientom ako meraná práca, ale vždy zostáva samostatný riadok — ručne zadané čísla sa
         nikdy nezlúčia s nameranými.
       </p>

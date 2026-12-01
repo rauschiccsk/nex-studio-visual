@@ -274,7 +274,7 @@ def test_the_agent_of_a_template_project_reads_that_the_cockpit_dates_its_versio
     cps.provision_v2_agent_charters(root, "projekt", "Projekt", adopted=False, template="nsv-standard")
     skill = (root / ".claude" / "skills" / "sablona-aplikacie" / cps.SKILL_FILE).read_text(encoding="utf-8")
 
-    assert "**Dátum vydania v `docs/specs/versions/release-dates.json` zapisuje kokpit**" in skill
+    assert "**Dátum vydania v `docs/specs/versions/release-dates.json` zapisuje NEX Studio Visual**" in skill
     flat = " ".join(skill.split())
     assert "Súbor nepíš ani neopravuj" in flat
     assert "deň každej verzie projektu, ktorú má zaznamenanú ako overenú alebo hotovú" in flat

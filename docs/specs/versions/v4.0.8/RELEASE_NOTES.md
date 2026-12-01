@@ -2,7 +2,7 @@
 
 ## Spoľahlivé záverečné overenie + zrozumiteľné nálezy z previerky
 
-Pri kroku **Verifikácia** NEX Studio spustí hotovú aplikáciu a otestuje, či naozaj robí to, čo sľubuje zadanie. Ukázalo sa, že keď aplikácia neponúka žiadny „domáci" port navonok (bežná a správna konfigurácia), overovanie sa spájalo na nesprávne miesto — a tak fakticky neoverilo nič, no napriek tomu vypísalo blokujúci nález. Manažéra to zbytočne zastavilo, hoci samotná aplikácia bola v poriadku.
+Pri kroku **Verifikácia** NEX Studio Visual spustí hotovú aplikáciu a otestuje, či naozaj robí to, čo sľubuje zadanie. Ukázalo sa, že keď aplikácia neponúka žiadny „domáci" port navonok (bežná a správna konfigurácia), overovanie sa spájalo na nesprávne miesto — a tak fakticky neoverilo nič, no napriek tomu vypísalo blokujúci nález. Manažéra to zbytočne zastavilo, hoci samotná aplikácia bola v poriadku.
 
 A nálezy z nezávislej previerky (Auditora) boli písané technickým žargónom — cesty k súborom, názvy portov a premenných, počty testov. Manažér ani junior operátor z toho ťažko prečítal, čo vlastne treba rozhodnúť.
 

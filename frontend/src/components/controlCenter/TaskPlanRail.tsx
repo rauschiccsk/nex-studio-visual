@@ -916,7 +916,7 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
             // DEV-210: the cockpit's forecast from the agent's measured work — never a human-developer estimate.
             <p
               className="mt-1.5 text-[11px] text-[var(--color-text-secondary)]"
-              title="Odhad kokpitu z času, ktorý Staviteľ naozaj pracoval na úlohách predošlých stavieb; s každou hotovou úlohou sa spresňuje."
+              title="Odhad NEX Studio Visual z času, ktorý Staviteľ naozaj pracoval na úlohách predošlých stavieb; s každou hotovou úlohou sa spresňuje."
             >
               Práca Staviteľa: {plan.forecast.text}
               {plan.forecast.remaining_text && ` · ${plan.forecast.remaining_text}`}

@@ -95,13 +95,13 @@ export default function CustomerSettingsFields({
       </div>
       {publicUrl.length > 0 && (
         <p className="text-[11px] text-[var(--color-text-muted)]">
-          Adresu aplikácie ({publicUrl.map((s) => s.key).join(", ")}) dopĺňa kokpit sám pri nasadení — presne tú, na
+          Adresu aplikácie ({publicUrl.map((s) => s.key).join(", ")}) dopĺňa NEX Studio Visual samo pri nasadení — presne tú, na
           ktorej inštalácia beží.
         </p>
       )}
       {ingress.map((s) => (
         <p key={s.key} className="text-[11px] text-[var(--color-text-muted)]">
-          Úzky verejný vstup: z internetu pôjdu do aplikácie len cesty {s.label} — tunel Cloudflare zriadi kokpit pri
+          Úzky verejný vstup: z internetu pôjdu do aplikácie len cesty {s.label} — tunel Cloudflare zriadi NEX Studio Visual pri
           nasadení a adresu ({s.key}) zapíše sám.
         </p>
       ))}

@@ -70,4 +70,4 @@ def test_the_rules_name_the_follow_up_button_as_the_screen_shows_it():
     assert label in screen
     rules = " ".join(RULES.read_text(encoding="utf-8").split())
     assert f"„{label}“" in rules
-    assert "„Pridať do projektu“ funguje pre **ktorýkoľvek projekt kokpitu**" in rules
+    assert "„Pridať do projektu“ funguje pre **ktorýkoľvek projekt v NEX Studio Visual**" in rules

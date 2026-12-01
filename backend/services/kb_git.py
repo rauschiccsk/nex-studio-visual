@@ -32,19 +32,19 @@ from backend.services import kb_owner
 _LOCAL_TIMEOUT_SECONDS = 30
 
 #: The identity the cockpit commits under (the same one the backend image configures for project repositories).
-AUTHOR = ("NEX Studio", "studio@isnex.eu")
+AUTHOR = ("NEX Studio Visual", "studio@isnex.eu")
 
 _SSH_GITHUB = re.compile(r"^(?:ssh://)?git@github\.com[:/](?P<path>.+?)(?:\.git)?/?$")
 
 #: Said when GitHub holds commits this Knowledge Base lacks — nothing is merged in the shared working tree.
 GITHUB_AHEAD = (
-    "GitHub má v Znalostnej báze commity, ktoré na ANDROSe nie sú — kokpit ich nezlučuje, lebo v priečinku Znalostnej "
-    "bázy môže ležať cudzia rozrobená práca. Zladí ich Andros Dedo; zápis zatiaľ ostáva len na ANDROSe."
+    "GitHub má v Znalostnej báze commity, ktoré na ANDROSe nie sú — NEX Studio Visual ich nezlučuje, lebo v priečinku "
+    "Znalostnej bázy môže ležať cudzia rozrobená práca. Zladí ich Andros Dedo; zápis zatiaľ ostáva len na ANDROSe."
 )
 
 
 #: Said after a failure the loop in ``backend.main`` gets past on its own — not after one only a person can resolve.
-_SENT_AGAIN = " Kokpit to skúsi odoslať znova sám."
+_SENT_AGAIN = " NEX Studio Visual to skúsi odoslať znova samo."
 
 
 class Refused(Exception):
@@ -127,7 +127,7 @@ def commit_files(root: Path, files: Mapping[str, Optional[str]], message: str) -
     staged = git(root, "diff", "--cached", "--name-only", "--", *files).split()
     if staged:
         raise Refused(
-            f"V Znalostnej báze sú pripravené na uloženie cudzie zmeny v {', '.join(staged)} — kokpit ich "
+            f"V Znalostnej báze sú pripravené na uloženie cudzie zmeny v {', '.join(staged)} — NEX Studio Visual ich "
             "nepribalí ani neprepíše. Treba ich najprv uložiť alebo vrátiť."
         )
     branch = git(root, "symbolic-ref", "-q", "HEAD").strip()

@@ -87,7 +87,7 @@ RUN apt-get update \
 # (dirty-tree guard). safe.directory=* so the root-run backend can operate on host-owned project
 # checkouts under /opt/projects without git's "dubious ownership" refusal (v4.0.37).
 RUN git config --global user.email "studio@isnex.eu" \
-    && git config --global user.name "NEX Studio" \
+    && git config --global user.name "NEX Studio Visual" \
     && git config --global init.defaultBranch main \
     && git config --global --add safe.directory '*'
 

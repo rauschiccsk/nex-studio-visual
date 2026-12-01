@@ -43,7 +43,7 @@ export default function UpdatesPage() {
       loading={loading}
       error={error || null}
       onDismissError={() => setError("")}
-      appName="NEX Studio"
+      appName="NEX Studio Visual"
     />
   );
 }

@@ -832,7 +832,8 @@ HOW_TO_RESOLVE = (
 def cleanup_brief(findings: list[Finding]) -> str:
     """The fast fix that cleans up what earlier versions left behind — the text the Manažér reads, edits and starts."""
     lines = [
-        f"Uprac kód, ktorý nikto nepoužíva — kontrola kokpitu ho našla v projekte z minulých verzií ({len(findings)}):",
+        "Uprac kód, ktorý nikto nepoužíva — kontrola NEX Studio Visual ho našla v projekte z minulých verzií "
+        f"({len(findings)}):",
         *(f"- {f.sentence()}" for f in findings),
         f"Každú z týchto vecí odstráň. {HOW_TO_RESOLVE}",
     ]

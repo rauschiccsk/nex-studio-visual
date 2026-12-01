@@ -1,6 +1,6 @@
 # v4.43.23
 
-**Otvorené okno kokpitu ponúkne novú verziu hneď po nasadení.** Doteraz sa okno na novú verziu pýtalo len pri
+**Otvorené okno NEX Studio Visual ponúkne novú verziu hneď po nasadení.** Doteraz sa okno na novú verziu pýtalo len pri
 načítaní, pri návrate zo zmenšenia a raz za 15 minút — okno, ktoré bolo celý čas na obrazovke, ukazovalo po nasadení
 ešte štvrť hodiny starú obrazovku. Teraz sa spýta aj vtedy, keď naň prepneš, hneď ako sa po nasadení znovu spojí so
 serverom, a inak každú minútu. Lišta „Je k dispozícii novšia verzia“ s tlačidlom „Načítať“ sa tak objaví do pár
@@ -17,5 +17,5 @@ nasadení niečo pokazilo.** Keď nová verzia ukladá dáta do priečinka, ktor
 (NEX Inbox 1.7.0 takto presunul zdieľaný priečinok pre NEX Genesis), nasadenie sa zastaví skôr, než čokoľvek
 zmení, a povie, ktorý priečinok chýba — inštalácia beží ďalej na starej verzii. Doteraz nasadenie skončilo
 zeleným „Nasadené“ a aplikácia potom hodiny zapisovala faktúry tam, kde ich nikto nenašiel. Po každom nasadení
-sa kokpit navyše spýta aplikácie na jej zdravie a porovná ho so stavom pred nasadením: keď hlási problém, ktorý
+sa NEX Studio Visual navyše spýta aplikácie na jej zdravie a porovná ho so stavom pred nasadením: keď hlási problém, ktorý
 predtým nemala (napríklad nedostupné zdieľanie), pod zákazníkom sa objaví upozornenie ešte pred akceptáciou.

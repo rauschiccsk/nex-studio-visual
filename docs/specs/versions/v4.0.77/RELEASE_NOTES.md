@@ -10,7 +10,7 @@ Okno teraz vymenuje všetko, čo zmazanie odstráni: testovacie prostredie aj s 
 
 Nasadzovanie zapisovalo na cieľovú cestu bez toho, aby sa pozrelo, čo tam je — a tie cesty sa prekrývajú so **živými zákazníckymi prevádzkami**. Raz sa už stalo, že redeploy prepísal zákazníkovi verejné smerovanie.
 
-Ak na cieli sedí nasadenie, ktoré NEX Studio nevytvorilo, **odmietne sa a nič nezapíše**. Rovnako pri priečinku, ktorého pôvod sa nedá preukázať — vlastníctvo sa musí dokázať, nie predpokladať.
+Ak na cieli sedí nasadenie, ktoré NEX Studio Visual nevytvorilo, **odmietne sa a nič nezapíše**. Rovnako pri priečinku, ktorého pôvod sa nedá preukázať — vlastníctvo sa musí dokázať, nie predpokladať.
 
 ## „Voľný port" konečne znamená voľný
 

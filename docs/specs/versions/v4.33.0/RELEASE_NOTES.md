@@ -1,7 +1,7 @@
-# v4.33.0 — prevzatie inštalácie sa robí v kokpite, nie v termináli
+# v4.33.0 — prevzatie inštalácie sa robí v NEX Studio Visual, nie v termináli
 
-Nasadenie NEX Manager 1.1.0 na UAT pre MÁGERSTAV kokpit odmietol: v cieľovom priečinku ležalo
-nasadenie, ktoré nevytvoril — ručne písané, živé, s vlastnými tajomstvami. Poistka zafungovala
+Nasadenie NEX Manager 1.1.0 na UAT pre MÁGERSTAV NEX Studio Visual odmietlo: v cieľovom priečinku ležalo
+nasadenie, ktoré nevytvorilo — ručne písané, živé, s vlastnými tajomstvami. Poistka zafungovala
 správne a nesiahla na nič.
 
 Zlá bola cesta ďalej: viedla do terminálu. A to je presne to, čo tento ekosystém nemá

@@ -1,8 +1,8 @@
 # v4.150.2
 
 **Adresa databázy v nastaveniach inštalácie vedie na databázu tej inštalácie.** Staršie inštalácie si ponechávajú
-vlastné mená služieb — databáza NEX Inboxu u MÁGERSTAVu sa volá „postgres“, v novších verziách projektu „db“. Kokpit
-dopĺňal adresu databázy podľa projektu, takže skúška nasadenia pri inštalácii MÁGERSTAVu nenašla databázu a nasadenie
+vlastné mená služieb — databáza NEX Inboxu u MÁGERSTAVu sa volá „postgres“, v novších verziách projektu „db“. NEX Studio Visual
+dopĺňalo adresu databázy podľa projektu, takže skúška nasadenia pri inštalácii MÁGERSTAVu nenašla databázu a nasadenie
 novej verzie by do nastavení doplnilo adresu, ktorá v inštalácii neexistuje. Teraz adresa vždy vedie na databázovú
 službu inštalácie, pri skutočnom nasadení aj v skúške.
 

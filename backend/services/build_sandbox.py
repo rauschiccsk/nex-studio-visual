@@ -277,7 +277,7 @@ _KB_DIR = "/home/icc/knowledge"
 #: Git identity for the sandbox, passed BY VALUE (it is not a secret) as the env vars git itself honours.
 #:
 #: WHY NOT MOUNT A ``.gitconfig``. Today's in-process turn takes its identity from ``/root/.gitconfig``
-#: baked into the backend image (``NEX Studio <studio@isnex.eu>``, ``safe.directory=*``); the sandbox sets
+#: baked into the backend image (``NEX Studio Visual <studio@isnex.eu>``, ``safe.directory=*``); the sandbox sets
 #: ``HOME=/home/andros``, where that file does not exist, so ``git config --global --list`` failed with
 #: *"unable to read config file"* and every ``git commit`` the agent made itself died on *"Author identity
 #: unknown"* — while ``GITHUB_TOKEN``/``GH_TOKEN`` were being passed in with the comment "the agent commits
@@ -291,9 +291,9 @@ _KB_DIR = "/home/icc/knowledge"
 #: — it is here so a tree the chown could not reach fails on permissions, honestly, and not on a confusing
 #: "dubious ownership" error).
 _GIT_IDENTITY_ENV: tuple[tuple[str, str], ...] = (
-    ("GIT_AUTHOR_NAME", "NEX Studio"),
+    ("GIT_AUTHOR_NAME", "NEX Studio Visual"),
     ("GIT_AUTHOR_EMAIL", "studio@isnex.eu"),
-    ("GIT_COMMITTER_NAME", "NEX Studio"),
+    ("GIT_COMMITTER_NAME", "NEX Studio Visual"),
     ("GIT_COMMITTER_EMAIL", "studio@isnex.eu"),
     ("GIT_CONFIG_COUNT", "1"),
     ("GIT_CONFIG_KEY_0", "safe.directory"),

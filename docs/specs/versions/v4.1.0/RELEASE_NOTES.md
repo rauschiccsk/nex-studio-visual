@@ -1,4 +1,4 @@
-# v4.1.0 — kokpit prestal zamlčovať odpoveď
+# v4.1.0 — NEX Studio Visual prestalo zamlčovať odpoveď
 
 Pri ukladaní portu z cudzieho bloku prišlo odmietnutie správne — ale na
 obrazovke stálo iba *„zadané údaje nie sú v poriadku"*, hoci aplikácia
@@ -7,7 +7,7 @@ odpovedala presne a menovala, komu blok patrí.
 ## Nebola to jedna zlá hláška
 
 Chyba bola v jednom mieste, cez ktoré prechádza **každá chyba v celom
-kokpite**: vetu od aplikácie vždy zahodilo a nahradilo konzervou podľa druhu
+NEX Studio Visual**: vetu od aplikácie vždy zahodilo a nahradilo konzervou podľa druhu
 chyby, pravdu odložilo pod rozbaľovadlo *Technický detail*. Bola to teda
 aplikácia, ktorá odpoveď pozná a zamlčí ju — všade.
 

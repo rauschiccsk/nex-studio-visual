@@ -110,17 +110,18 @@ async def return_to_previous(
     compose_path: Path = result.compose_path
     previous = dict(getattr(result, "previous_files", None) or {})
     if "docker-compose.yml" not in previous:
-        return False, "Predošlá verzia na cieli nie je (prvé nasadenie), kokpit sa nemá kam vrátiť."
+        return False, "Predošlá verzia na cieli nie je (prvé nasadenie), NEX Studio Visual sa nemá kam vrátiť."
     revision_after = None if revision_before is None else await database_revision(compose_path, deploy_host=deploy_host)
     if revision_before is None or revision_after is None:
         return False, (
-            "Stav databázy pred nasadením alebo po ňom sa nedal zmerať, preto kokpit predošlú verziu nespustil — "
-            "mohla by bežať nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy."
+            "Stav databázy pred nasadením alebo po ňom sa nedal zmerať, preto NEX Studio Visual predošlú verziu "
+            "nespustilo — mohla by bežať nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy."
         )
     if revision_after != revision_before:
         return False, (
-            f"Databáza sa pri nasadení zmenila (revízia migrácií {revision_before} → {revision_after}), preto kokpit "
-            "predošlú verziu nespustil — bežala by nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy."
+            f"Databáza sa pri nasadení zmenila (revízia migrácií {revision_before} → {revision_after}), preto "
+            "NEX Studio Visual predošlú verziu nespustilo — bežala by nad schémou, ktorú nepozná. Návrat znamená "
+            "obnovu zálohy."
         )
 
     deploy_progress.krok(compose_path.parent, deploy_progress.KROK_NAVRAT)
@@ -173,6 +174,6 @@ async def return_to_previous(
     if not serves:
         return True, f"Predošlá verzia{named} sa znova spustila, ale neodpovedá: {why}"
     return True, (
-        f"Kokpit vrátil inštaláciu na predošlú verziu{named}: databáza ostala v pôvodnom stave (revízia migrácií "
-        f"{revision_before}), predošlá verzia znova beží a odpovedá. Dáta sú nedotknuté."
+        f"NEX Studio Visual vrátilo inštaláciu na predošlú verziu{named}: databáza ostala v pôvodnom stave (revízia "
+        f"migrácií {revision_before}), predošlá verzia znova beží a odpovedá. Dáta sú nedotknuté."
     )

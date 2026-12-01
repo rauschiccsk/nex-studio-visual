@@ -24,12 +24,12 @@ logger = logging.getLogger(__name__)
 CHECK_CAP = 45
 
 UNSAVED = (
-    "Projekt má neuložené zmeny ({count}). Ulož ich alebo zahoď — inak by kokpit nevedel, čo do novej verzie patrí. "
-    "Verzia sa nezaložila."
+    "Projekt má neuložené zmeny ({count}). Ulož ich alebo zahoď — inak by NEX Studio Visual nevedelo, čo do novej "
+    "verzie patrí. Verzia sa nezaložila."
 )
 COULD_NOT_CHECK = (
-    "Kokpit nevedel overiť, či projekt nemá neuložené zmeny, a cez neoverené zmeny verziu nezakladá. Verzia sa "
-    "nezaložila — skús to znova o chvíľu."
+    "NEX Studio Visual nevedelo overiť, či projekt nemá neuložené zmeny, a cez neoverené zmeny verziu nezakladá. "
+    "Verzia sa nezaložila — skús to znova o chvíľu."
 )
 
 _CLEAN = {"clean": True, "dirty_count": 0, "files": [], "truncated": False}

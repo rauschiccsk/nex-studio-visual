@@ -526,7 +526,7 @@ def _instruction_target(state: Optional[PipelineState]) -> tuple[bool, Optional[
     if state.current_stage == "done":
         return False, "Verzia je hotová — zmena patrí do novej verzie."
     if state.status == "blocked" and state.block_reason == "framework_issue":
-        return False, "Stavba čaká na opravu kokpitu — pole v Riadiacom centre je zatvorené."
+        return False, "Stavba čaká na opravu NEX Studio Visual — pole v Riadiacom centre je zatvorené."
     return True, None
 
 

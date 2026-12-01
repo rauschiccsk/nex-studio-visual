@@ -7,4 +7,4 @@ niektorý balík frontendu v staršej verzii, než šablóna (nex-app-kit) vie p
 verziu projektu prevod nikdy neznižuje.
 
 **Zlyhaný prevod povie skutočný dôvod.** Keď prevod predsa nepôjde, správa povie, ktorý balík a akú verziu šablóna
-žiada a čo má projekt — nie len „npm install“ — a kokpit ho ohlási ako odmietnutie, nie ako chybu servera.
+žiada a čo má projekt — nie len „npm install“ — a NEX Studio Visual ho ohlási ako odmietnutie, nie ako chybu servera.

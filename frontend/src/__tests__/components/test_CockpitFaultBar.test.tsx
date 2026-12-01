@@ -39,7 +39,7 @@ describe("the bar of a fault of the cockpit", () => {
   it("shows the ticket and where it stands, and the button waits for the team's answer", async () => {
     render(<CockpitFaultBar board={board(["precitat_odpoved"])} versionId="v1" onBoard={vi.fn()} />);
 
-    expect(screen.getByText("Vývoj čaká na opravu kokpitu")).toBeInTheDocument();
+    expect(screen.getByText("Vývoj čaká na opravu NEX Studio Visual")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Tiket DEV-551/ })).toHaveAttribute("href", TICKET.url);
     expect(screen.getByTestId("ticket-state")).toHaveTextContent("stojí v stĺpci „In Progress“");
     expect(screen.getByRole("button", { name: "Prečítaj odpoveď v tikete" })).toBeDisabled();

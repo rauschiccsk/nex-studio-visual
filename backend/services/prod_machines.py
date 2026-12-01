@@ -31,7 +31,7 @@ def check(prod_host: Optional[str]) -> str:
     value = (prod_host or "").strip()
     if value and value not in settings.prod_machines:
         known = ", ".join(lbl for _v, lbl in choices())
-        raise ValueError(f"Ostrý stroj „{value}“ kokpit nepozná — na výber je: {known}.")
+        raise ValueError(f"Ostrý stroj „{value}“ NEX Studio Visual nepozná — na výber je: {known}.")
     return value
 
 

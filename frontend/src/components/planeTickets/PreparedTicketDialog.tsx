@@ -106,7 +106,7 @@ export default function PreparedTicketDialog({ slug, prepared, onClose }: Props)
         ) : (
           <>
             <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-              Kokpit text pripravil — prečítaj ho, uprav podľa potreby a založ z neho tiket projektu. Nič sa
+              NEX Studio Visual text pripravilo — prečítaj ho, uprav podľa potreby a založ z neho tiket projektu. Nič sa
               nespustí: tiket potom zaradíš do verzie alebo do rýchlej opravy.
             </p>
             <label htmlFor="prepared-ticket-name" className="mb-1 block text-xs font-medium text-[var(--color-text-secondary)]">
@@ -129,7 +129,7 @@ export default function PreparedTicketDialog({ slug, prepared, onClose }: Props)
             </label>
             <textarea
               id="prepared-ticket-text"
-              data-no-draft="text pripravil kokpit zo skúšky alebo z kontroly kódu — pri ďalšom otvorení ho pripraví znova"
+              data-no-draft="text pripravilo NEX Studio Visual zo skúšky alebo z kontroly kódu — pri ďalšom otvorení ho pripraví znova"
               lang="sk"
               spellCheck={true}
               rows={8}

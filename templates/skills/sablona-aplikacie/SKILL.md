@@ -64,7 +64,7 @@ z časti „Ciele používateľov“ Špecifikácie.
    a `isAvailable` sa pýtajú rozhrania aplikácie (nie stavu obrazovky) a odpovedajú do 5 s.
    Meno kroku píš doslovne — `id: "area.create"` v objekte kroku, alebo prvým argumentom pomocnej funkcie
    `step("area.create", { … })`; meno skladané za behu (`` step(`${kind}.open`, …) ``) kontrola neprečíta (DEV-545).
-4. Kľúč `guide` v `frontend/app.manifest.json` nepíšeš — Sprievodcu vypína kokpit na stránke projektu.
+4. Kľúč `guide` v `frontend/app.manifest.json` nepíšeš — Sprievodcu vypína NEX Studio Visual na stránke projektu.
 
 **Kontrola katalógu (pred Overením, keď je Sprievodca zapnutý)** — každý problém jednou vetou, oprav všetky naraz:
 `frontend/src/guide.ts` je a vydáva `guide`; `app.ts` ho dáva v `defineApp`; katalóg má aspoň jeden krok a žiadne `id`
@@ -100,12 +100,12 @@ v Nastavenia → Agenti. Server ich číta `kit.agent_choice("assistant")`; mode
 
 ## Aktualizácie
 Poznámky verzie píšeš do `docs/specs/versions/v<číslo>/RELEASE_NOTES.md` a stránka Aktualizácie ich ukáže sama.
-**Dátum vydania v `docs/specs/versions/release-dates.json` zapisuje kokpit** — deň každej verzie projektu, ktorú má
+**Dátum vydania v `docs/specs/versions/release-dates.json` zapisuje NEX Studio Visual** — deň každej verzie projektu, ktorú má
 zaznamenanú ako overenú alebo hotovú (deň, keď to bola prvý raz), aj starších a aj po prevode. Súbor nepíš ani
-neopravuj; čo v ňom kokpit nájde inak, prepíše.
+neopravuj; čo v ňom NEX Studio Visual nájde inak, prepíše.
 
 ## Prevod existujúceho projektu (položka Prípravy „Prechod na šablónu aplikácie“)
-Kokpit pri prevode zapísal manifest a nex-app-kit na obe strany; obrazovky, cesty a tabuľky projektu ostali vo vlastnom
+NEX Studio Visual pri prevode zapísalo manifest a nex-app-kit na obe strany; obrazovky, cesty a tabuľky projektu ostali vo vlastnom
 ráme. Verzia ich presunie — kroky vyššie platia aj tu, navyše:
 1. Frontend: `frontend/src/app.ts` s `defineApp(data)` z manifestu; `App.tsx` vykreslí `<TemplateApp>` (`overview` =
    úvodná obrazovka projektu) a obrazovky projektu ako `<Route>` vnútri; položky jeho menu prejdú do `nav`.
@@ -125,7 +125,7 @@ ráme. Verzia ich presunie — kroky vyššie platia aj tu, navyše:
 Hotové je, keď kontrola rámu pred Overením nič nenájde (nižšie).
 
 ## Kontrola rámu (pred Overením)
-Kokpit ju spustí pred Overením a každý problém povie jednou vetou — oprav všetky naraz. Pýta sa len na toto:
+NEX Studio Visual ju spustí pred Overením a každý problém povie jednou vetou — oprav všetky naraz. Pýta sa len na toto:
 1. `frontend/app.manifest.json` je platný JSON a jeho `template` je šablóna projektu.
 2. Niektorý súbor vo `frontend/src` importuje `TemplateApp` z `nex-app-kit` a vykreslí `<TemplateApp`.
 3. Komponenty rámu z nex-shared: `AgentsPanel`, `AppShell`, `Header`, `LoginForm`, `MyAccountPanel`, `NavItem`,
@@ -140,7 +140,7 @@ Kokpit ju spustí pred Overením a každý problém povie jednou vetou — oprav
    či `include_router` nezačína pod `/api/v1` takým úsekom.
 
 ## Jazyky (aplikácia hovorí inak než len po slovensky)
-Platí, keď pravidlá agenta majú časť „Aplikácia hovorí jazykmi projektu“ — jazyky určil Manažér v kokpite. Rám šablóny
+Platí, keď pravidlá agenta majú časť „Aplikácia hovorí jazykmi projektu“ — jazyky určil Manažér v NEX Studio Visual. Rám šablóny
 ich pozná od nex-app-kit 0.14.1 (staršiu šablónu povýši Manažér v nastaveniach projektu, ty nie).
 1. Manifest `frontend/app.manifest.json`: `"languages": ["hu", "sk"]` — presne jazyky projektu, hlavný prvý.
 2. Katalóg pre každý jazyk vo `frontend/src/locales/`. Hlavný (napr. `hu.ts`) je zdroj kľúčov:
@@ -189,11 +189,11 @@ ich pozná od nex-app-kit 0.14.1 (staršiu šablónu povýši Manažér v nastav
 9. Jazyk človeka mení človek v Moje konto a správca v Používateľoch; jazyk stránky (`lang`) nastavuje rám — od 0.16.0
    na to aplikácia nič vlastné nestavia.
 
-Kokpit pri Overení zmeria: jazyky manifestu = jazyky projektu, katalóg pre každý jazyk, žiadnemu katalógu nechýba kľúč
+NEX Studio Visual pri Overení zmeria: jazyky manifestu = jazyky projektu, katalóg pre každý jazyk, žiadnemu katalógu nechýba kľúč
 hlavného a nemá kľúč navyše, žiadny text v kóde, nex-app-kit aspoň 0.14.1. Každý nález povie vetou — oprav všetky naraz.
 
 ## Komu inštalácia slúži
-Rám (nex-app-kit od v0.13.0) sám ukáže meno zákazníka a prostredie, ktoré kokpit zapíše pri nasadení
+Rám (nex-app-kit od v0.13.0) sám ukáže meno zákazníka a prostredie, ktoré NEX Studio Visual zapíše pri nasadení
 (`NEX_CUSTOMER_NAME`, `NEX_ENVIRONMENT`): názov okna, ľavý panel, kartu prihlásenia a pás UAT. Do aplikácie meno
 zákazníka ani UAT nepíšem a nič z toho nedeklarujem v `docker-compose.yml` ani `.env.example`.
 

@@ -6,4 +6,4 @@ Pri nasadzovaní je vidieť, čo sa práve robí — a ako dlho to už trvá.
 
 **Teraz tlačidlo hovorí, v ktorom kroku nasadenie je** — pripravuje predpis, prenáša kód a stavia obrazy, spúšťa kontajnery, migruje databázu, overuje, upratuje — **a koľko času už uplynulo**. Kým ešte nie je čo hlásiť, ostáva pôvodný text; krok sa nevymýšľa.
 
-**A kým jedno nasadenie beží, druhé sa nedá spustiť.** Kokpit ho odmietne a povie prečo: obe by siahali na tie isté súbory a tie isté kontajnery.
+**A kým jedno nasadenie beží, druhé sa nedá spustiť.** NEX Studio Visual ho odmietne a povie prečo: obe by siahali na tie isté súbory a tie isté kontajnery.

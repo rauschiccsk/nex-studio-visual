@@ -137,7 +137,7 @@ describe("the project's CI runner on the repository tab (DEV-158)", () => {
     panel();
 
     expect(await screen.findByText("broken.yml")).toBeInTheDocument();
-    expect(screen.getByText(/kokpit nevie povedať, kde bežia jeho úlohy/)).toBeInTheDocument();
+    expect(screen.getByText(/NEX Studio Visual nevie povedať, kde bežia jeho úlohy/)).toBeInTheDocument();
   });
 
   it("when the runner cannot be asked about, it says so instead of showing nothing", async () => {

@@ -8,7 +8,7 @@ Pritom zadanie si napísal a uložilo sa správne.
 ## Čo sa dialo
 
 Tvoja smernica sa zapísala ako správa do rozhovoru — do toho vlákna, ktoré vidíš **ty
-v kokpite**. Lenže agent je samostatný program. Do rozhovoru nevidí a nikdy nevidel;
+v NEX Studio Visual**. Lenže agent je samostatný program. Do rozhovoru nevidí a nikdy nevidel;
 dostane jedinú vec — text pokynu pre svoju fázu.
 
 A ten pokyn mu pri rýchlej oprave hovoril doslova: *„smernica je vyššie v tomto vlákne."*

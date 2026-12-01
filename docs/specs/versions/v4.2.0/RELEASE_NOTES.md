@@ -8,7 +8,7 @@ uzavreté už predtým; toto uzatvára **sieť**.
 Pomocník, ktorý stavia projekt, musí vedieť volať von — bez internetu prácu
 neurobí. Lenže tou istou linkou sa dalo dovolať aj **dovnútra**: na ktorúkoľvek
 službu bežiacu na tomto počítači. Zmerané: odpovedalo **prihlásenie na stroj
-(SSH)** aj rozhranie samotného NEX Studia.
+(SSH)** aj rozhranie samotného NEX Studio Visual.
 
 Heslá k ním pomocník nemá. Ale „nemá heslo" nie je zámok, je to nádej — a
 chránime sa pred **omylom**, ktorý žiadne heslo nepotrebuje.
@@ -26,7 +26,7 @@ kontajnery — tá sa zakázať nedala. Teraz má každá stavba svoju.
 ## Dve veci, ktoré sa ukázali až pri meraní
 
 **Pôvodný plán mieril na zlé miesto.** Mali sme zapísané jedno pravidlo; to by
-zablokovalo prihlásenie na stroj, ale rozhranie NEX Studia **nie**. Služby,
+zablokovalo prihlásenie na stroj, ale rozhranie NEX Studio Visual **nie**. Služby,
 ktoré zverejňuje Docker, totiž chodia inou cestou než služby samotného počítača.
 Treba obe pravidlá — s jedným by to vyzeralo ochránené a nebolo by.
 

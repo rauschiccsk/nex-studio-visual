@@ -50,6 +50,6 @@ je to mechanická oprava, **nie rozhodnutie pre Manažéra**.
 ## Keď je príčina mimo projektu
 
 Knižnica tretej strany, databáza, konfigurácia: zreprodukuj ju na hranici (najmenší skript, ktorý zavolá
-knižnicu) a vysvetli — známa chyba, zlá konfigurácia u nás, nesúlad verzií? Príčina vo vnútri NEX Studia
+knižnicu) a vysvetli — známa chyba, zlá konfigurácia u nás, nesúlad verzií? Príčina vo vnútri NEX Studio Visual
 (orchestrátor, overenie, nasadenie) nie je tvoja — nahlás pozorovateľné fakty a zastav (charta, „Mašinéria
-NEX Studia nie je tvoj pruh“).
+NEX Studio Visual nie je tvoj pruh“).

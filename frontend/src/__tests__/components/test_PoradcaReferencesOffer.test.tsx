@@ -96,7 +96,7 @@ describe("PoradcaReferencesOffer (DEV-513, DEV-514)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Stiahnuť do projektu" }));
 
     expect(
-      await screen.findByText("Kokpit práve sťahuje podklady projektu — keď skončí, stlač „Stiahnuť do projektu“ znova."),
+      await screen.findByText("NEX Studio Visual práve sťahuje podklady projektu — keď skončí, stlač „Stiahnuť do projektu“ znova."),
     ).toBeInTheDocument();
   });
 

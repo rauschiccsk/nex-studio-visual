@@ -232,7 +232,7 @@ describe("ContinueAfterFixBar — one button after a restart cut the build off",
   it("says the restart cut the work off — and no old fix note", () => {
     render(<ContinueAfterFixBar board={restarted([unblockMsg(FIX_NOTE, 4)])} versionId="v-1" onBoard={vi.fn()} />);
 
-    expect(screen.getByText(/Kokpit sa počas práce reštartoval/)).toBeInTheDocument();
+    expect(screen.getByText(/NEX Studio Visual sa počas práce reštartovalo/)).toBeInTheDocument();
     expect(screen.queryByText(/sme opravili/)).not.toBeInTheDocument();
     expect(screen.queryByText(new RegExp(FIX_NOTE.slice(0, 30)))).not.toBeInTheDocument();
   });

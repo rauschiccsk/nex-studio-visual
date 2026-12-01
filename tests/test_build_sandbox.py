@@ -617,9 +617,9 @@ async def test_git_identity_travels_with_the_sandbox(monkeypatch) -> None:
     argv = await _turn_argv(monkeypatch, stage="navrh")
     opts, _ = _scan(argv)
     env = dict(e.split("=", 1) for e in _values(opts, "-e") if "=" in e)
-    assert env["GIT_AUTHOR_NAME"] == "NEX Studio"
+    assert env["GIT_AUTHOR_NAME"] == "NEX Studio Visual"
     assert env["GIT_AUTHOR_EMAIL"] == "studio@isnex.eu"
-    assert env["GIT_COMMITTER_NAME"] == "NEX Studio"
+    assert env["GIT_COMMITTER_NAME"] == "NEX Studio Visual"
     assert env["GIT_COMMITTER_EMAIL"] == "studio@isnex.eu"
 
 

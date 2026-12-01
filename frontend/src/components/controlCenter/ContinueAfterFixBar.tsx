@@ -85,9 +85,9 @@ export default function ContinueAfterFixBar({ board, versionId, onBoard }: Props
         <Wrench className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span>
           {poOprave
-            ? "Chybu v NEX Studiu sme opravili — stavba môže pokračovať"
+            ? "Chybu v NEX Studio Visual sme opravili — stavba môže pokračovať"
             : poRestarte
-              ? "Kokpit sa počas práce reštartoval — stavba môže pokračovať"
+              ? "NEX Studio Visual sa počas práce reštartovalo — stavba môže pokračovať"
               : "Stavba čaká na teba — oprava podľa tvojho pokynu je pripravená"}
         </span>
       </div>
@@ -97,7 +97,7 @@ export default function ContinueAfterFixBar({ board, versionId, onBoard }: Props
           {poOprave
             ? "Náš technický tím opravil chybu, na ktorej sa stavba zastavila. Keď stlačíš „Pokračovať“, Staviteľ nadviaže tam, kde prestal — nič sa nezačína odznova."
             : poRestarte
-              ? "Reštart kokpitu prerušil prácu na tejto verzii. Keď stlačíš „Pokračovať“, prerušená fáza sa spustí znova; čo už je v kóde zapísané, ostáva."
+              ? "Reštart NEX Studio Visual prerušil prácu na tejto verzii. Keď stlačíš „Pokračovať“, prerušená fáza sa spustí znova; čo už je v kóde zapísané, ostáva."
               : "Tvoj pokyn je zapísaný a oprava pripravená. Zámerne sa nespustila sama — máš možnosť si pokyn ešte pozrieť. Kým nestlačíš „Pokračovať“, stavba stojí."}
         </p>
         {poOprave && note && (

@@ -1,6 +1,6 @@
 # v4.13.1 — Nový projekt už nedostane pomôcku, ktorá si vyrába prázdne nastavenia
 
-Každý nový projekt dostáva od NEX Studia pomocný skript, ktorý pred kontrolami
+Každý nový projekt dostáva od NEX Studio Visual pomocný skript, ktorý pred kontrolami
 zostaví nastavenia zo vzoru. Ten skript prepisoval riadky doslova — **aj tie,
 ktoré vo vzore zostali nevyplnené.**
 

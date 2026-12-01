@@ -83,7 +83,7 @@ NO_DELIVERED = (
 NO_BASE = "Nedá sa určiť, od ktorého stavu kódu sa verzia ráta (predchádzajúca verzia ani začiatok stavby)."
 KIND_UNDECIDED = (
     "Pri rýchlej oprave treba určiť, či opravovala chybu v dodanom kóde (záručná oprava), robila zmenu (účtuje sa), "
-    "alebo je dar — pozornosť ICC; kokpit to nehádá."
+    "alebo je dar — pozornosť ICC; NEX Studio Visual to nehádá."
 )
 RATES_MISSING = "V Nastaveniach chýbajú sadzby fakturácie (kód a skúšky, dokumentácia) — súpis sa nedá vydať."
 REPLACE_UNCONFIRMED = "Verzia už má platný súpis z {when} za {amount} € — nový ho nahradí, len keď to potvrdíš."

@@ -7,11 +7,11 @@ Tretí pokus o prevzatie NEX Managera skončil takto:
 
 ## Čo sa dialo
 
-NEX Studio pri zakladaní projektu rozbalí do priečinka šablónu. Pri prevzatí to nedáva
+NEX Studio Visual pri zakladaní projektu rozbalí do priečinka šablónu. Pri prevzatí to nedáva
 zmysel — projekt tam už je — a šablóna sa správne odmietla prepísať cudzí súbor.
 
 Príznak „prevzatý projekt" v systéme **bol už predtým** a pravidlá agenta ho rešpektovali.
-Zakladanie ho však ignorovalo a šablónu rozbaľovalo vždy. Prevzatie cez kokpit teda nikdy
+Zakladanie ho však ignorovalo a šablónu rozbaľovalo vždy. Prevzatie cez NEX Studio Visual teda nikdy
 nemohlo prejsť: existovala len jeho polovica.
 
 ## Čo sa pri prevzatí vynecháva

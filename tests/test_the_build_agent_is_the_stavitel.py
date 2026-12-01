@@ -76,7 +76,7 @@ def test_no_rule_an_agent_gets_calls_the_build_agent_ai_agent():
 def test_the_stavitel_introduces_itself_so():
     rules = (TEMPLATES / "ai-agent-charter.md").read_text(encoding="utf-8")
     assert rules.startswith("# Pravidlá agenta — Staviteľ")
-    assert "Som **Staviteľ**" in rules and "V kokpite sa volám **Staviteľ**" in rules
+    assert "Som **Staviteľ**" in rules and "V NEX Studio Visual sa volám **Staviteľ**" in rules
 
 
 def test_the_poradca_knows_every_agents_name():

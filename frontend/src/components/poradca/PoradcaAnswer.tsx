@@ -259,7 +259,7 @@ export default function PoradcaAnswer({
               disabled={!!instructionBlocked || attaching}
               title={
                 instructionBlocked ??
-                "Kokpit vezme tiket priamo z Plane, priloží ho Staviteľovi ako súbor a do odpovede doplní, kde leží — " +
+                "NEX Studio Visual vezme tiket priamo z Plane, priloží ho Staviteľovi ako súbor a do odpovede doplní, kde leží — " +
                   "odpoveď odošleš sám."
               }
               className="flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary-600"
@@ -290,7 +290,7 @@ export default function PoradcaAnswer({
               onClick={() => setTicketOpen((v) => !v)}
               title={
                 message.ticket_proposal.kind === "nsv"
-                  ? "Tiket pre problém kokpitu — rieši ho Andros Dedo. Najprv uvidíš náhľad."
+                  ? "Tiket pre problém NEX Studio Visual — rieši ho Andros Dedo. Najprv uvidíš náhľad."
                   : "Tiket projektu v Plane — návrh, verziu nezakladá. Najprv uvidíš náhľad."
               }
               className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"

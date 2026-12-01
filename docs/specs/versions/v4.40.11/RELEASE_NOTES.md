@@ -1,8 +1,8 @@
 # v4.40.11
 
-Nasadenie na server zákazníka je hotové — kokpit tam teraz zapíše aj popis inštalácie.
+Nasadenie na server zákazníka je hotové — NEX Studio Visual tam teraz zapíše aj popis inštalácie.
 
-**Dovtedy ho písal len u seba.** Poistka, ktorá porovnáva popis kokpitu s tým na cieľovom serveri, preto našla rozdiel pri každom nasadení a zastavila ho — s radou „najprv prevezmi inštaláciu", hoci prevzatie práve prebehlo. Kokpit tak zacyklil sám seba a na server zákazníka sa nedalo nasadiť vôbec.
+**Dovtedy ho písalo len u seba.** Poistka, ktorá porovnáva popis NEX Studio Visual s tým na cieľovom serveri, preto našla rozdiel pri každom nasadení a zastavila ho — s radou „najprv prevezmi inštaláciu", hoci prevzatie práve prebehlo. NEX Studio Visual tak zacyklilo samo seba a na server zákazníka sa nedalo nasadiť vôbec.
 
 **Teraz popis aj nastavenia putujú tam, kde aplikácia beží.** Súbor na serveri zákazníka je totiž to, čo vidí každý, kto sa naň pozrie; keby starol, budúca ručná oprava by vychádzala z nesprávneho popisu — presne ten incident, ktorý sa nám stal.
 

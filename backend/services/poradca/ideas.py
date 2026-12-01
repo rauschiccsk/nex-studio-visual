@@ -263,8 +263,8 @@ def file_project_ticket(
         source="ideas",
         title=f"{project.name} ({project.slug}): zadanie prvej verzie {FIRST_VERSION}",
         description=(
-            f"{brief.brief}\n\nZadanie vzniklo v Projektantovi kokpitu („{conversation.title}“) a je zapísané "
-            f"vo verzii {FIRST_VERSION} projektu."
+            f"{brief.brief}\n\nZadanie vzniklo v Projektantovi NEX Studio Visual („{conversation.title}“) a je "
+            f"zapísané vo verzii {FIRST_VERSION} projektu."
         ),
         labels=(
             f"{plane_responsible.TICKET_TYPE_GROUP}: Task",
@@ -341,7 +341,7 @@ def add(
         user=user,
         source="ideas",
         title=addition.title,
-        description=f"{addition.brief}\n\nZadanie vzniklo v Projektantovi kokpitu („{conversation.title}“).",
+        description=f"{addition.brief}\n\nZadanie vzniklo v Projektantovi NEX Studio Visual („{conversation.title}“).",
         labels=(
             f"{plane_responsible.TICKET_TYPE_GROUP}: Task",
             f"{plane_responsible.RESPONSIBLE_GROUP}: {responsible}",

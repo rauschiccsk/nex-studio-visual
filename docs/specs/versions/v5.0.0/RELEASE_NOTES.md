@@ -1,16 +1,16 @@
 # v5.0.0
 
-**Kokpit vedie a Staviteľ sa dohodne s Poradcom.** Nová verzia mení, ako sa kokpit používa: Sprievodca ťa prevedie od
+**NEX Studio Visual vedie a Staviteľ sa dohodne s Poradcom.** Nová verzia mení, ako sa NEX Studio Visual používa: Sprievodca ťa prevedie od
 nápadu až po PROD, Staviteľ si otázky, Špecifikáciu aj plán vyrieši s Poradcom sám a ty rozhoduješ len to, čo je naozaj
 tvoje. Skúšku v UAT robíš zmenu po zmene s Poradcom po ruke.
 
-## Sprievodca v kokpite
+## Sprievodca v NEX Studio Visual
 
 - Na Prehľade sú tlačidlá **Nová aplikácia** a **Úprava aplikácie** (s výberom aplikácie) — začnú cestu v Nápadoch.
 - Nad každou obrazovkou je lišta Sprievodcu: celá cesta (Nápad › Aplikácia alebo Nová verzia › Príprava › Návrh ›
   Vizuál › Programovanie › Verifikácia › UAT › PROD), krok, na ktorom stojíš, jedna veta, čo urobiť, a **Pokračovať**
   na správnu obrazovku so správnym projektom a verziou. Keď je krok hotový a si na jeho obrazovke, otvorí ďalšiu sama.
-- Kde cesta stojí, kokpit číta zo svojich záznamov — nápad, stavba, nasadenia, akceptácia; cestu drží okno, ako výber
+- Kde cesta stojí, NEX Studio Visual číta zo svojich záznamov — nápad, stavba, nasadenia, akceptácia; cestu drží okno, ako výber
   projektu.
 
 ## Dohoda Staviteľa a Poradcu
@@ -29,7 +29,7 @@ tvoje. Skúšku v UAT robíš zmenu po zmene s Poradcom po ruke.
 
 - Na záložke UAT je **Skúšať so Sprievodcom**: návod verzie po jednej zmene — obrazovka, údaje, kroky, čo sa má stať,
   **Otvoriť v UAT**, **Funguje** a **Nefunguje**.
-- Pri „Nefunguje“ napíšeš, čo sa stalo, a kokpit sa hneď spýta Poradcu, ktorý pozná verziu, zákazníka aj zmenu: povie,
+- Pri „Nefunguje“ napíšeš, čo sa stalo, a NEX Studio Visual sa hneď spýta Poradcu, ktorý pozná verziu, zákazníka aj zmenu: povie,
   či je to chyba, nejasný návod alebo očakávané správanie, a navrhne tiket. Snímku obrazovky môžeš priložiť.
 - Súhrn na konci ťa dovedie k **Akceptovať**, alebo k oprave.
 
@@ -45,7 +45,7 @@ tvoje. Skúšku v UAT robíš zmenu po zmene s Poradcom po ruke.
 - **Nápad presunieš na iné konto** (správca) aj s rozhovorom s Projektantom; presun ostáva zapísaný.
 - **Podklady z internetu** v odpovedi Poradcu: pod odpoveďou vidíš, či sa súbor sťahuje, je stiahnutý (aj s veľkosťou)
   alebo prečo nie — aj po obnovení stránky.
-- **Kľúč NEX Knowledge** si kokpit pri nasadení vypýta sám od NEX Knowledge toho istého zákazníka a prostredia; karta
+- **Kľúč NEX Knowledge** si NEX Studio Visual pri nasadení vypýta samo od NEX Knowledge toho istého zákazníka a prostredia; karta
   zákazníka sa naň už nepýta. Kľúč, ktorý NEX Knowledge prijíma, sa nikdy nemení. (Potrebuje NEX Knowledge 1.2.0.)
 - **Prevzatý projekt** hovorí, čo prevzatie zámerne vynechalo, ako informáciu, vymenuje vlastné kontroly projektu a
   záznam potvrdíš jedným klikom.

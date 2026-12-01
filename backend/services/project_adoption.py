@@ -275,8 +275,8 @@ def discover(root: Path, slug: str) -> Discovered:
 
 WORKFLOWS = Path(".github") / "workflows"
 NOT_ADOPTED = (
-    "Záznam o krokoch, ktoré sa pri založení nedokončili, platí, kým sa nedorobia — pri projekte, ktorý kokpit "
-    "založil, sa nepotvrdzuje."
+    "Záznam o krokoch, ktoré sa pri založení nedokončili, platí, kým sa nedorobia — pri projekte, ktorý "
+    "NEX Studio Visual založilo, sa nepotvrdzuje."
 )
 
 

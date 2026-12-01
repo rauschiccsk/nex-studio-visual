@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None, *, projects: Callable[[], list[tuple[str
     found = (projects or _projects_from_db)()
     unknown = sorted(set(args.slugs) - {slug for slug, _ in found})
     if unknown:
-        print(f"kokpit taký projekt nemá: {', '.join(unknown)}")
+        print(f"NEX Studio Visual taký projekt nemá: {', '.join(unknown)}")
         return 2
     states = {slug: ci_runner.state(slug) for slug, _ in found}
     for slug, _ in found:

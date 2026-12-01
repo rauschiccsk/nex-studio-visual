@@ -8,7 +8,7 @@ spolu, lebo patria k sebe: v každej z nich aplikácia povedala niečo, čo nepl
 
 Previerka našla, že sa aplikácia nespustí. Manažér klikol odporúčané tlačidlo —
 a pomocník odpovedal, že **nález sa k nemu nedostal**. Mal pravdu. Zadanie si
-NEX Studio pripravilo správne, aj s presným dôvodom, ale vzápätí ho iné miesto
+NEX Studio Visual pripravilo správne, aj s presným dôvodom, ale vzápätí ho iné miesto
 prepísalo na holú vetu *„Manažér rozhodol: → Nechaj to opraviť"*.
 
 Horšie: k tomu pribudol pokyn **prepísať schválenú Špecifikáciu**. Ten pomocník
@@ -33,7 +33,7 @@ s vysvetlením**, ktoré si pomocník opraví sám.
 
 ## Oprava po previerke konečne hovorí po ľudsky
 
-Keď previerka niečo nájde, NEX Studio založí do plánu opravu. Osem z deviatich
+Keď previerka niečo nájde, NEX Studio Visual založí do plánu opravu. Osem z deviatich
 skupín úloh malo ľudské vysvetlenie; deviata — práve tá o oprave — nemala
 žiadne. Jediné miesto v pláne bez vysvetlenia bolo to, **kde sa niečo pokazilo**.
 

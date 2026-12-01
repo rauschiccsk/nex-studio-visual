@@ -24,5 +24,5 @@ slovo**. Červené vlnovky tam nenesú žiadnu informáciu — je to šum nad te
 ktorý je v poriadku.
 
 Kontrola pravopisu je odteraz vypnutá na **všetkých** textových plochách
-kokpitu; predtým to bolo na 23 z 55. Dve obrazovky, ktoré sa v tej istej veci
+NEX Studio Visual; predtým to bolo na 23 z 55. Dve obrazovky, ktoré sa v tej istej veci
 správajú inak, sú horšie než ktorákoľvek z tých možností dodržaná dôsledne.

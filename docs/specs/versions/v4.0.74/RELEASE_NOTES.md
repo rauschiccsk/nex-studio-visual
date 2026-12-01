@@ -14,7 +14,7 @@ Poradie je obrátené: najprv sa overí, či sa dá zahodiť všetko, a až poto
 
 ## Povýšenie knižnice konečne mení to, čo sa naozaj zostavuje
 
-Tlačidlo prepisovalo číslo verzie, ale nedotklo sa zámku závislostí — a zostavenie sa riadi zámkom. Kokpit tak hlásil novú verziu, kým sa staval po starom. Rovnako aj **zobrazované číslo verzie** bolo len zapísané želanie, nie skutočnosť.
+Tlačidlo prepisovalo číslo verzie, ale nedotklo sa zámku závislostí — a zostavenie sa riadi zámkom. NEX Studio Visual tak hlásilo novú verziu, kým sa stavalo po starom. Rovnako aj **zobrazované číslo verzie** bolo len zapísané želanie, nie skutočnosť.
 
 Obe sa teraz riadia zámkom. Keď sa povýšenie nepodarí dotiahnuť, **nezmení sa nič** a aplikácia to povie namiesto tichého polovičného stavu.
 

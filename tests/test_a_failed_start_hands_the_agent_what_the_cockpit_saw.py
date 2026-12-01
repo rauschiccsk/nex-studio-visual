@@ -181,7 +181,7 @@ async def test_the_one_click_fix_asks_for_nothing_the_fix_turn_cannot_do(db_sess
 def test_the_brief_asks_for_no_docker_and_says_who_measures_the_start():
     brief = orchestrator.BOOT_FAIL_FIX_BRIEF
     assert "docker compose" not in brief.lower() and "zreprodukuj" not in brief.lower()
-    assert brief.endswith("spustenie po oprave overí kokpit sám tou istou skúškou.")
+    assert brief.endswith("spustenie po oprave overí NEX Studio Visual samo tou istou skúškou.")
 
 
 def test_the_fix_turn_really_has_no_docker_so_the_brief_must_not_ask_for_it():

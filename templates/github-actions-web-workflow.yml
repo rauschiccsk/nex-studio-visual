@@ -5,7 +5,7 @@
 # lint, vitest — plus the production build, on the project's own runner. It is its own file so a Standard project's
 # ci.yml stays exactly as it was, and a project switched to Web gets it without its ci.yml being edited.
 #
-# `{{PROJECT_SLUG}}` is substituted by NEX Studio (_wire_web_workflow / the switch to Web) → `runs-on:
+# `{{PROJECT_SLUG}}` is substituted by NEX Studio Visual (_wire_web_workflow / the switch to Web) → `runs-on:
 # andros-ubuntu-<slug>` (ICC D-009: all CI on self-hosted runners).
 
 name: Web

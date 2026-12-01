@@ -55,7 +55,7 @@ class Boundary extends Component<InnerProps, State> {
           narazila na chybu
         </h2>
         <p className="mt-2 text-sm text-[var(--color-text-primary)]">
-          Túto stránku sa nepodarilo zobraziť. Kokpit chybu zapísal, takže sa dá
+          Túto stránku sa nepodarilo zobraziť. NEX Studio Visual chybu zapísalo, takže sa dá
           dohľadať. Skús stránku obnoviť; ak sa to opakuje, povedz o tom Dedovi.
         </p>
         <p className="mt-1 font-mono text-[11px] text-[var(--color-text-muted)]">

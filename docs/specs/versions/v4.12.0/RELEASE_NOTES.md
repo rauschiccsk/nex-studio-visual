@@ -27,7 +27,7 @@ súbory a čo je v projekte, to kontroly aj vidia.
 
 ## Koho sa to týka
 
-Každého projektu založeného z kokpitu — chyba bola v zakladaní, takže ju zdedil
+Každého projektu založeného z NEX Studio Visual — chyba bola v zakladaní, takže ju zdedil
 každý. Staršie projekty, ktorých kontroly bežia priamo na serveri, sa jej
 nikdy netýkali.
 

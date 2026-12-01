@@ -253,8 +253,8 @@ class KnowledgeBaseSchemaPublisher:
         head_doc = self._committed(schema_rel)
         if (_read(self._root / schema_rel) or None) != head_doc:
             raise SchemaPublishRefused(
-                f"Dokument {schema_rel} má v Znalostnej báze neuložené zmeny — kokpit ho neprepíše. Treba ich "
-                "najprv uložiť alebo vrátiť."
+                f"Dokument {schema_rel} má v Znalostnej báze neuložené zmeny — NEX Studio Visual ho neprepíše. Treba "
+                "ich najprv uložiť alebo vrátiť."
             )
 
         governance_row = f"| {project_name} | `{schema_rel}` |"
@@ -285,7 +285,8 @@ class KnowledgeBaseSchemaPublisher:
             commit = kb_git.commit_files(
                 self._root,
                 committed,
-                f"docs({slug}): schválená štruktúra databázy v{version_number} — schválil {approved_by} v kokpite",
+                f"docs({slug}): schválená štruktúra databázy v{version_number} — schválil {approved_by} "
+                "v NEX Studio Visual",
             )
         for rel, text in on_disk.items():
             self._write(rel, text)

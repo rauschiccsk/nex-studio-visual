@@ -99,7 +99,7 @@ def reminder_text(db: Session, state: PipelineState, now: datetime) -> str:
     days = (now - since).days
     return (
         f"🔔 Pripomienka: {project} {number} čaká na teba od {local_time(since):%d.%m.} ({days_words(days)}) — "
-        f"{what_it_takes(state)}. NEX Studio{_cockpit_link()}"
+        f"{what_it_takes(state)}. NEX Studio Visual{_cockpit_link()}"
     )
 
 

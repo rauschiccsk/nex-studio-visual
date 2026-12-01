@@ -2,7 +2,7 @@
 
 ## Nový vzhľad — schválená paleta z Vizuálu
 
-Kokpit prechádza na paletu, ktorá sa schválila pri návrhu Vizuálu. Značková farba sa mení **z indigovej na fialovú**, tmavý režim dostáva **hlbšie a teplejšie plochy** namiesto studenej sivej, a informačné stavy tyrkysovú. Svetlý režim zostáva svetlý, len s novým akcentom.
+NEX Studio Visual prechádza na paletu, ktorá sa schválila pri návrhu Vizuálu. Značková farba sa mení **z indigovej na fialovú**, tmavý režim dostáva **hlbšie a teplejšie plochy** namiesto studenej sivej, a informačné stavy tyrkysovú. Svetlý režim zostáva svetlý, len s novým akcentom.
 
 Prosím **prezri si obrazovky** — najmä vo svetlom režime. Zmena farieb je jediná vec, ktorú automatické kontroly neoveria: prejdú aj vtedy, keď je niekde bledý text na bledom podklade.
 

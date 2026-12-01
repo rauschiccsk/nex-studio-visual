@@ -48,8 +48,8 @@ except Exception as error:
 READS = "Prepojenie s NEX Knowledge: aplikácia ju číta priamo (sprístupnené oblasti: {areas})."
 #: DEV-508 — the key is the cockpit's to ask for at the deploy; why it did not, the deploy says in its own sentence.
 NO_KEY = (
-    "Prepojenie s NEX Knowledge: aplikácia nemá kľúč aplikácie (nkapp_…) a NEX Knowledge nečíta — prečo si ho kokpit "
-    "nevypýtal, hovorí hlásenie nasadenia."
+    "Prepojenie s NEX Knowledge: aplikácia nemá kľúč aplikácie (nkapp_…) a NEX Knowledge nečíta — prečo si ho "
+    "NEX Studio Visual nevypýtalo, hovorí hlásenie nasadenia."
 )
 KEY_REFUSED = (
     "Prepojenie s NEX Knowledge: kľúč aplikácie NEX Knowledge odmietla (401) — „Nasadiť znova“ si vypýta nový, ak to "

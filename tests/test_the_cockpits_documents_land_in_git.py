@@ -208,7 +208,8 @@ async def test_what_did_not_land_is_said_to_the_manazer(db_session):
     told = [m for m in _msgs(db_session, version.id) if m.recipient == "manazer"]
     assert [m.content for m in told] == [
         "Dokumenty Návrhu sa nezapísali do gitu — kontrola projektu pred zápisom neprešla "
-        f"({FAILED_LINE}). Ostali len na disku kokpitu, takže kontroly na GitHube (CI) ich nevidia. Stavba pokračuje."
+        f"({FAILED_LINE}). Ostali len na disku NEX Studio Visual, takže kontroly na GitHube (CI) ich nevidia. Stavba "
+        "pokračuje."
     ]
     assert heard == told
 
@@ -282,7 +283,9 @@ async def test_documents_github_did_not_take_are_said(db_session, career_asisten
     told = [m.content for m in _msgs(db_session, version.id) if m.recipient == "manazer"]
     assert len(told) == 1
     assert told[0].startswith("Dokumenty verzie 1.1.0 sú v gite, ale na GitHub sa nepodarilo odoslať (")
-    assert told[0].endswith("Kontroly na GitHube ich zatiaľ nevidia; kokpit ich odošle pri ďalšom odosielaní.")
+    assert told[0].endswith(
+        "Kontroly na GitHube ich zatiaľ nevidia; NEX Studio Visual ich odošle pri ďalšom odosielaní."
+    )
 
 
 def test_the_verification_puts_the_documents_into_git_before_it_builds_anything():

@@ -4,17 +4,17 @@ Všetkých šesť vzniklo počas jedinej stavby NEX Managera 1.1.0. Ani jedna od
 každá je vec, na ktorú Manažér klikol a nezachovala sa, ako mala.
 
 Tri z nich patria do rovnakej rodiny — oprava zapojená do jednej cesty z viacerých.
-Je to najčastejší tvar chyby, ktorý v NEX Studiu nachádzame.
+Je to najčastejší tvar chyby, ktorý v NEX Studio Visual nachádzame.
 
 ## Pripravené zadanie vidieť hneď, nie až po zrážke
 
-Keď v priečinku verzie zadanie už leží, kokpit ho ukázal — ale až keď naň manažér
+Keď v priečinku verzie zadanie už leží, NEX Studio Visual ho ukázalo — ale až keď naň manažér
 narazil. Musel najprv napísať vlastné, uložiť, dostať hlášku „zadanie už existuje", a
 až vtedy sa objavilo tlačidlo „Prevziať toto zadanie do poľa".
 
 Dovtedy nemal ako tušiť, že tam niečo je. Napísal vlastné a to pripravené si nevšimol.
 
-Kokpit sa teraz spýta hneď pri zakladaní verzie a pripravené zadanie ukáže rovno. Iba
+NEX Studio Visual sa teraz spýta hneď pri zakladaní verzie a pripravené zadanie ukáže rovno. Iba
 ukáže — do poľa nesiahne, prevziať ho je rozhodnutie manažéra. Poistka proti prepísaniu
 zostáva nedotknutá.
 
@@ -31,7 +31,7 @@ to, čo napísal, platí. Zmenené polia sa teraz uložia.
 
 ## Kolá opráv po Verifikácii sa počítajú
 
-Manažér prešiel šiestimi kolami opráv a v kokpite nikde nestálo, koľké kolo to je.
+Manažér prešiel šiestimi kolami opráv a v NEX Studio Visual nikde nestálo, koľké kolo to je.
 
 Strop päť kôl existuje, ale ohraničuje **samočinnú** slučku medzi agentom a Audítorom —
 teda prípad, keď sa tí dvaja točia dokola bez dozoru. Zakaždým, keď na kartu odpovie
@@ -50,7 +50,7 @@ Pri prevzatí projektu sa vlastný `CLAUDE.md` odložil bokom, ale pravidlá v
 zo 707 riadkov na 211.
 
 Prepisovať ich je správne — staré pravidlá popisujú zrušený trojagentný svet a agent by
-podľa nich pracoval inak, než kokpit riadi. Nekonzistentné bolo len to, že koreňová charta
+podľa nich pracoval inak, než NEX Studio Visual riadi. Nekonzistentné bolo len to, že koreňová charta
 zálohu dostala a rolové pravidlá nie. Nebolo to rozhodnutie: poistka bola napísaná pri
 jednom zápise z troch. Teraz je to jedna poistka pre všetky.
 
@@ -59,7 +59,7 @@ zmizol bez stopy.)*
 
 ## Čo sa pri zakladaní nedorobilo, sa už dá prečítať
 
-Pri prevzatí kokpit zostavil vetu o tom, čo zámerne vynechal — CI, ochranu vetvy, skúšobné
+Pri prevzatí NEX Studio Visual zostavilo vetu o tom, čo zámerne vynechalo — CI, ochranu vetvy, skúšobné
 spustenie — a nikto ju neuvidel. Žila len v odpovedi na založenie, a dialóg po úspechu
 odchádza na stránku projektu, takže zanikla skôr, než sa dala prečítať.
 

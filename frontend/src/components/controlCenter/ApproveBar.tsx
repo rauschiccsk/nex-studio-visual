@@ -135,7 +135,7 @@ export default function ApproveBar({
           <Database className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-accent-primary)]" aria-hidden="true" />
           <span className="flex-1">
             Návrh mení štruktúru databázy. {schemaChangeSentence(schema)} Schválením Návrhu sa schváli aj ona a
-            kokpit ju zapíše do Znalostnej bázy.
+            NEX Studio Visual ju zapíše do Znalostnej bázy.
           </span>
           <button
             type="button"

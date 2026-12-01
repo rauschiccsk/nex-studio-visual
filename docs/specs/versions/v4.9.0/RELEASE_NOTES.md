@@ -1,6 +1,6 @@
 # v4.9.0 — Rýchla oprava sa konečne dá dokončiť
 
-Toto je oprava najzávažnejšej chyby, akú sme v NEX Studiu zatiaľ mali.
+Toto je oprava najzávažnejšej chyby, akú sme v NEX Studio Visual zatiaľ mali.
 
 **Rýchla oprava nemohla prejsť overením. Nikdy. Ani keby bol kód dokonalý.**
 

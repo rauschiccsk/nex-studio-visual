@@ -39,27 +39,30 @@ HINT_LENGTH = len(KEY_PREFIX) + 4
 TIMEOUT_S = 10.0
 
 REGISTERED = (
-    "Prepojenie s NEX Knowledge: kokpit aplikáciu zaregistroval v NEX Knowledge zákazníka a zapísal jej kľúč — "
-    "ktoré oblasti bude čítať, určí správca NEX Knowledge."
+    "Prepojenie s NEX Knowledge: NEX Studio Visual aplikáciu zaregistrovalo v NEX Knowledge zákazníka a zapísalo jej "
+    "kľúč — ktoré oblasti bude čítať, určí správca NEX Knowledge."
 )
-RENEWED = "Prepojenie s NEX Knowledge: {why} — kokpit si od NEX Knowledge vypýtal nový kľúč aplikácie a zapísal ho."
+RENEWED = (
+    "Prepojenie s NEX Knowledge: {why} — NEX Studio Visual si od NEX Knowledge vypýtalo nový kľúč aplikácie a "
+    "zapísalo ho."
+)
 HAD_NONE = "inštalácia kľúč aplikácie nemala"
 NOT_KNOWN = "NEX Knowledge kľúč inštalácie nepozná"
 NO_ADDRESS = (
-    "Prepojenie s NEX Knowledge: kokpit nenašiel adresu, na ktorej NEX Knowledge zákazníka odpovedá — kľúč aplikácie "
-    "si nevypýtal; aplikácia ostáva s kľúčom, ktorý má."
+    "Prepojenie s NEX Knowledge: NEX Studio Visual nenašlo adresu, na ktorej NEX Knowledge zákazníka odpovedá — kľúč "
+    "aplikácie si nevypýtalo; aplikácia ostáva s kľúčom, ktorý má."
 )
 NO_TOKEN = (
-    "Prepojenie s NEX Knowledge: NEX Knowledge zákazníka nemá nastavený strojový kľúč kokpitu (PROVISIONING_TOKEN) — "
-    "kľúč aplikácie si kokpit vypýtať nevie; po jeho nastavení nasaď aplikáciu znova."
+    "Prepojenie s NEX Knowledge: NEX Knowledge zákazníka nemá nastavený strojový kľúč NEX Studio Visual "
+    "(PROVISIONING_TOKEN) — kľúč aplikácie si NEX Studio Visual vypýtať nevie; po jeho nastavení nasaď aplikáciu znova."
 )
 REFUSED = (
-    "Prepojenie s NEX Knowledge: NEX Knowledge strojový kľúč kokpitu neprijala ({code}) — je staršia ako 1.2.0 alebo "
-    "má nastavený iný kľúč; aplikácia ostáva s kľúčom, ktorý má."
+    "Prepojenie s NEX Knowledge: NEX Knowledge strojový kľúč NEX Studio Visual neprijala ({code}) — je staršia ako "
+    "1.2.0 alebo má nastavený iný kľúč; aplikácia ostáva s kľúčom, ktorý má."
 )
 REVOKED = (
-    "Prepojenie s NEX Knowledge: aplikácia '{slug}' je v NEX Knowledge zrušená — nový kľúč jej kokpit nevypýta; "
-    "o ďalšom rozhodne správca NEX Knowledge."
+    "Prepojenie s NEX Knowledge: aplikácia '{slug}' je v NEX Knowledge zrušená — nový kľúč jej NEX Studio Visual "
+    "nevypýta; o ďalšom rozhodne správca NEX Knowledge."
 )
 TAKEN = (
     "Prepojenie s NEX Knowledge: NEX Knowledge aplikáciu '{slug}' nezaregistrovala ({why}) — správca NEX Knowledge "
@@ -71,7 +74,7 @@ FAILED = (
 )
 #: Point 6 — an app that keeps its key under another name; it renames it in its next version.
 OTHER_NAME = (
-    "Prepojenie s NEX Knowledge: aplikácia má kľúč NEX Knowledge pod menom {names} — kokpit ho zapisuje do "
+    "Prepojenie s NEX Knowledge: aplikácia má kľúč NEX Knowledge pod menom {names} — NEX Studio Visual ho zapisuje do "
     "NEX_KNOWLEDGE_APP_KEY; aplikácia ho v najbližšej verzii premenuje, dovtedy kľúč zadáva zákazník."
 )
 

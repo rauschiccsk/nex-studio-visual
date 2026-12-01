@@ -240,7 +240,7 @@ async def test_without_any_answer_there_are_no_runs_only_the_reason(github):
     found = await ci_runs.listing(REPO, timeout=5)
 
     assert (found.runs, found.stale) == ([], False)
-    assert found.error == "repozitár na GitHube nie je, alebo k nemu kokpit nemá prístup"
+    assert found.error == "repozitár na GitHube nie je, alebo k nemu NEX Studio Visual nemá prístup"
 
 
 async def test_a_network_that_fails_is_a_reason_not_a_crash(monkeypatch):

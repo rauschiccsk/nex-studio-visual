@@ -39,7 +39,7 @@ from backend.services import dedo_message as dedo_message_service
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m backend.cli.dedo_message",
-        description="Record a message from Dedo (the NEX Studio technical team) to a build's Staviteľ.",
+        description="Record a message from Dedo (the NEX Studio Visual technical team) to a build's Staviteľ.",
     )
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--version-id", help="UUID of the version whose Staviteľ should receive the message")
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Správa od Deda zapísaná (verzia {version_id}, správa {msg_id}).")
     print(
         "Agent ju dostane pri NAJBLIŽŠOM svojom ťahu. POZOR: samotný zápis build neodblokuje — build "
-        "zablokovaný na chybe NEX Studia nespustí žiadny ťah, takže správa dovtedy čaká v poradí. Keď je "
+        "zablokovaný na chybe NEX Studio Visual nespustí žiadny ťah, takže správa dovtedy čaká v poradí. Keď je "
         "chyba naozaj opravená, odblokuj ho: python -m backend.cli.dedo_unblock --project <slug> "
         '--reason "<čo bolo opravené>".',
         file=sys.stderr,

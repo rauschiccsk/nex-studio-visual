@@ -96,7 +96,7 @@ async def test_a_ticket_in_the_opening_brief_is_not_handed_again(world):
     answered = await _round(world, ANSWER)
 
     assert LINE in opening
-    assert "Po nasadení verzie do PROD ich kokpit uzavrie" in opening
+    assert "Po nasadení verzie do PROD ich NEX Studio Visual uzavrie" in opening
     assert "DEV-404" not in answered and orchestrator.BACKLOG_HEADING not in answered
 
 

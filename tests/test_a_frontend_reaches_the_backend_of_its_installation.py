@@ -314,7 +314,8 @@ def test_an_installation_made_before_gets_the_links_on_its_next_deploy_and_is_to
 
     assert _services(again)["frontend"]["links"] == ["backend"]
     assert (
-        "Kokpit naviazal backend, frontend na ostatné služby tejto inštalácie — mená týchto služieb z nich už nevedú "
+        "NEX Studio Visual naviazalo backend, frontend na ostatné služby tejto inštalácie — mená týchto služieb z nich "
+        "už nevedú "
         "do iných inštalácií v spoločnej sieti." in again.warnings
     )
     third = _deploy(tmp_path, "1.5.2")
@@ -333,7 +334,8 @@ def test_an_installation_the_cockpit_linked_to_its_backend_gets_the_link_back(tm
         f"{_services(again)['frontend']['container_name']}:frontend"
     ]
     assert (
-        "Kokpit naviazal backend na ostatné služby tejto inštalácie — mená týchto služieb z nich už nevedú do iných "
+        "NEX Studio Visual naviazalo backend na ostatné služby tejto inštalácie — mená týchto služieb z nich už nevedú "
+        "do iných "
         "inštalácií v spoločnej sieti." in again.warnings
     )
 
@@ -427,8 +429,8 @@ def test_a_name_nobody_could_ask_is_said(written, monkeypatch):
     _machine(monkeypatch, {})
 
     assert backend_reach.check(written, None) == [
-        "Kokpit nevedel overiť, kam z backend vedie meno „frontend“ — skontroluj to pred akceptáciou.",
-        "Kokpit nevedel overiť, kam z frontend vedie meno „backend“ — skontroluj to pred akceptáciou.",
+        "NEX Studio Visual nevedelo overiť, kam z backend vedie meno „frontend“ — skontroluj to pred akceptáciou.",
+        "NEX Studio Visual nevedelo overiť, kam z frontend vedie meno „backend“ — skontroluj to pred akceptáciou.",
     ]
 
 

@@ -185,7 +185,11 @@ def render_release_note(db: Session, version: Version) -> str:
 
 #: Podpis, ktorým sa generovaná poznámka priznáva (ICCINT-96). Bez neho sa nedá odlíšiť text, ktorý
 #: sme vyrobili my, od textu, ktorý niekto napísal — a práve to rozlíšenie rozhoduje, či sa smie prepísať.
-GENERATED_MARKER = "<!-- Túto poznámku vygenerovalo NEX Studio z evidencie úloh."
+GENERATED_MARKER = "<!-- Túto poznámku vygenerovalo NEX Studio Visual z evidencie úloh."
+
+#: DEV-576: the beginning of the signature before the app was called NEX Studio Visual everywhere. Notes on the
+#: projects' disks still carry it; their body is read past it, so the generator keeps rewriting them (newly signed).
+PREVIOUS_GENERATED_MARKER = "<!-- Túto poznámku vygenerovalo NEX Studio z evidencie úloh."
 
 #: Starý podpis bez odtlačku (do ICCINT-116). Poznámky s ním ležia po diskoch projektov a musia sa
 #: naďalej rozoznať — inak by v nich generátor navždy stíchol.
@@ -201,7 +205,9 @@ _FINGERPRINT_RE = re.compile(r"Odtlačok tela: ([0-9a-f]{12})\.")
 
 def _strip_marker(text: str) -> str:
     """Text bez podpisového riadka — telo, o ktorom odtlačok hovorí."""
-    return "\n".join(line for line in text.splitlines() if GENERATED_MARKER not in line)
+    return "\n".join(
+        line for line in text.splitlines() if GENERATED_MARKER not in line and PREVIOUS_GENERATED_MARKER not in line
+    )
 
 
 def _fingerprint(text: str) -> str:
@@ -218,7 +224,7 @@ def _marker_for(body: str) -> str:
     """
     return (
         f"{GENERATED_MARKER} Odtlačok tela: {_fingerprint(body)}. "
-        "Keď do textu siahneš, odtlačok prestane sedieť a NEX Studio ho už neprepíše — "
+        "Keď do textu siahneš, odtlačok prestane sedieť a NEX Studio Visual ho už neprepíše — "
         "podpis mazať netreba. -->"
     )
 

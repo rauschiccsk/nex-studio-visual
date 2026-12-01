@@ -295,7 +295,7 @@ def _host_probe_unavailable(exc: Exception) -> HTTPException:
     logger.warning("Host port probe unavailable — refusing to suggest a port: %s", exc)
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail=(f"Voľnosť portov sa teraz na tomto stroji nedá overiť, preto kokpit port nenavrhuje. {exc}"),
+        detail=(f"Voľnosť portov sa teraz na tomto stroji nedá overiť, preto NEX Studio Visual port nenavrhuje. {exc}"),
     )
 
 
@@ -673,7 +673,7 @@ def preview_adoption(
     if db.execute(select(Project.id).where(Project.slug == slug)).scalar_one_or_none() is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Projekt '{slug}' už v NEX Studiu je — prevziať sa dá len ten, ktorý v ňom ešte nie je.",
+            detail=f"Projekt '{slug}' už v NEX Studio Visual je — prevziať sa dá len ten, ktorý v ňom ešte nie je.",
         )
     found = project_adoption.discover(root, slug)
     data = vars(found) | _ports_for_adoption(db, found)
@@ -962,7 +962,7 @@ def commit_app_kit(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Povýšenie šablóny na {version} sa do gitu projektu nepodarilo uložiť ani teraz — podrobnosti sú "
-                "v logu kokpitu."
+                "v logu NEX Studio Visual."
             ),
         )
     return AppKitUpgradeResult(upgraded=True, target_version=version, committed=True)
@@ -1776,8 +1776,8 @@ def _github_outcome(db: Session, repo_url: str, delete_github: bool) -> tuple[st
     except (ValueError, RuntimeError) as exc:
         logger.warning("GitHub repo delete failed for %r: %s", repo_url, exc)
         return (
-            f"Repozitár {repo_url} na GitHube ostal — GitHub zmazanie odmietol (kľúč kokpitu na to nemá oprávnenie "
-            "alebo repozitár nemá správny tvar). Zmaž ho na GitHube ručne."
+            f"Repozitár {repo_url} na GitHube ostal — GitHub zmazanie odmietol (kľúč NEX Studio Visual na to nemá "
+            "oprávnenie alebo repozitár nemá správny tvar). Zmaž ho na GitHube ručne."
         ), False
     except httpx.HTTPError as exc:
         logger.warning("GitHub API unreachable during delete of %r: %s", repo_url, exc)

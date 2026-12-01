@@ -98,7 +98,7 @@ describe("CustomersPage — the app's own settings (DEV-72)", () => {
     expect(await screen.findByText("Nastavenia aplikácie pre tohto zákazníka")).toBeInTheDocument();
     expect(screen.getByDisplayValue("spravca@icc.sk")).toBeInTheDocument();
     expect(screen.getByText("Heslo prvého správcu")).toBeInTheDocument();
-    expect(screen.getByText(/APP_PUBLIC_URL\) dopĺňa kokpit sám/)).toBeInTheDocument();
+    expect(screen.getByText(/APP_PUBLIC_URL\) dopĺňa NEX Studio Visual samo/)).toBeInTheDocument();
     expect(screen.queryByText(ADMIN_PASSWORD_LABEL)).not.toBeInTheDocument();
   });
 
@@ -132,7 +132,7 @@ describe("CustomersPage — the app's own settings (DEV-72)", () => {
     render(<CustomersPage />);
     fireEvent.click(await screen.findByTitle("Upraviť zákazníka"));
 
-    expect(await screen.findByText(/\(APP_PUBLIC_URL, ADMIN_PUBLIC_URL\) dopĺňa kokpit sám/)).toBeInTheDocument();
+    expect(await screen.findByText(/\(APP_PUBLIC_URL, ADMIN_PUBLIC_URL\) dopĺňa NEX Studio Visual samo/)).toBeInTheDocument();
     expect(screen.queryByDisplayValue("ADMIN_PUBLIC_URL")).not.toBeInTheDocument();
   });
 

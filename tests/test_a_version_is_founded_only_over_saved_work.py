@@ -31,8 +31,8 @@ from tests.test_dedo_proposal_before_the_work_starts import (  # noqa: F401 — 
 REPO = Path(__file__).resolve().parents[1]
 
 UNSAVED_MESSAGE = (
-    "Projekt má neuložené zmeny (1). Ulož ich alebo zahoď — inak by kokpit nevedel, čo do novej verzie patrí. "
-    "Verzia sa nezaložila."
+    "Projekt má neuložené zmeny (1). Ulož ich alebo zahoď — inak by NEX Studio Visual nevedelo, čo do novej verzie "
+    "patrí. Verzia sa nezaložila."
 )
 ONE_UNSAVED_FILE = {
     "clean": False,

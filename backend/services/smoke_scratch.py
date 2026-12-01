@@ -47,7 +47,7 @@ def new_scratch() -> Path:
     root = scratch_root()
     if not root.is_dir():
         raise ScratchUnavailable(
-            f"Dočasný priečinok previerky {root} neexistuje — v PROD compose kokpitu chýba jeho pripojenie "
+            f"Dočasný priečinok previerky {root} neexistuje — v PROD compose NEX Studio Visual chýba jeho pripojenie "
             "(rovnaká cesta na hostiteľovi aj v backende). Previerka sa bez neho nespustí."
         )
     folder = root / uuid.uuid4().hex

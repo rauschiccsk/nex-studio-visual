@@ -104,8 +104,8 @@ def test_the_previous_version_is_started_again_from_its_own_images(tmp_path, mon
 
     assert returned is True
     assert sentence == (
-        "Kokpit vrátil inštaláciu na predošlú verziu 1.4.2: databáza ostala v pôvodnom stave (revízia migrácií "
-        "026_v190), predošlá verzia znova beží a odpovedá. Dáta sú nedotknuté."
+        "NEX Studio Visual vrátilo inštaláciu na predošlú verziu 1.4.2: databáza ostala v pôvodnom stave (revízia "
+        "migrácií 026_v190), predošlá verzia znova beží a odpovedá. Dáta sú nedotknuté."
     )
     # the files go back on the target and into the copy docker compose reads here
     assert machine.written == [(provisioned.uat_dir, provisioned.previous_files, "mager")]
@@ -183,8 +183,8 @@ def test_a_database_the_new_version_changed_is_not_given_the_previous_code(tmp_p
 
     assert returned is False
     assert sentence == (
-        "Databáza sa pri nasadení zmenila (revízia migrácií 026_v190 → 027_v150), preto kokpit predošlú verziu "
-        "nespustil — bežala by nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy."
+        "Databáza sa pri nasadení zmenila (revízia migrácií 026_v190 → 027_v150), preto NEX Studio Visual predošlú "
+        "verziu nespustilo — bežala by nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy."
     )
     assert (machine.written, machine.compose_cmds, machine.steps) == ([], [], [])
     assert provisioned.compose_path.read_text(encoding="utf-8") == NEW_COMPOSE
@@ -208,7 +208,7 @@ def test_a_first_deploy_has_nothing_to_go_back_to(tmp_path, monkeypatch):
 
     assert (returned, sentence) == (
         False,
-        "Predošlá verzia na cieli nie je (prvé nasadenie), kokpit sa nemá kam vrátiť.",
+        "Predošlá verzia na cieli nie je (prvé nasadenie), NEX Studio Visual sa nemá kam vrátiť.",
     )
     assert machine.revision_asked == 0
 
@@ -379,8 +379,9 @@ def test_a_failed_migration_on_prod_ends_with_the_previous_version_running(tmp_p
 
     assert ok is False, "the new version was not deployed"
     assert detail == (
-        "migrácia zlyhala: počty nesedia Kokpit vrátil inštaláciu na predošlú verziu 1.4.2: databáza ostala v "
-        "pôvodnom stave (revízia migrácií 026_v190), predošlá verzia znova beží a odpovedá. Dáta sú nedotknuté."
+        "migrácia zlyhala: počty nesedia NEX Studio Visual vrátilo inštaláciu na predošlú verziu 1.4.2: databáza "
+        "ostala v pôvodnom stave (revízia migrácií 026_v190), predošlá verzia znova beží a odpovedá. Dáta sú "
+        "nedotknuté."
     )
     assert machine.written == [(provisioned.uat_dir, provisioned.previous_files, "mager")], "written once, not twice"
     assert result.new_version_started is False, "the deploy screen would show the new version as the one that runs"

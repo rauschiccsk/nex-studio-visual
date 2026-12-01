@@ -24,5 +24,5 @@ len vonkajší obal. Bola to zámerná poistka proti tomu, aby sa manažérovi u
 Veta vnútri objektu je stále veta. Odteraz sa vytiahne a ukáže. Poistka proti nezmyslu
 zostáva.
 
-Platí to pre **celý kokpit**, nielen pre prevzatie — cez to isté miesto ide každá chybová
+Platí to pre **celé NEX Studio Visual**, nielen pre prevzatie — cez to isté miesto ide každá chybová
 hláška v aplikácii.

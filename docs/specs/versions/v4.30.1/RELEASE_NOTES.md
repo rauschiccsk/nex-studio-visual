@@ -21,6 +21,6 @@ dokument nenájde.
 Dokument sa teraz volá rovnako, nech ho volajúci pomenuje celou cestou alebo cestou v rámci
 bázy. Čo pod bázou neleží, sa neskracuje.
 
-*(Zmerané naživo: štyri body so zlou kategóriou proti 3 720 správnym. V samotnom kokpite sa
+*(Zmerané naživo: štyri body so zlou kategóriou proti 3 720 správnym. V samotnom NEX Studio Visual sa
 to zatiaľ neprejavovalo — obe strany tam zhodou okolností posielali to isté označenie — ale
 bola to pasca čakajúca na prvého volajúceho, ktorý to spraví inak.)*

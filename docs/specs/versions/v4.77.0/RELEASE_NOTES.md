@@ -1,6 +1,6 @@
 # v4.77.0
 
-**Kokpit kontroluje pri Verifikácii každej verzie, či nepridala kód, ktorý nikto nepoužíva.** Funkcia, ktorú nič nevolá,
+**NEX Studio Visual kontroluje pri Verifikácii každej verzie, či nepridala kód, ktorý nikto nepoužíva.** Funkcia, ktorú nič nevolá,
 súbor, ktorý nič nenačíta, nepoužitý export či balík alebo trasa servera, ktorú nevolá žiadna obrazovka, verziu zastaví
 — rovnako ako slovenský text v kóde. AI Agent dostane presný zoznam a vec odstráni. Zákazník tak neplatí za kód, ktorý
 nič nerobí. Kód, ktorý volajú len skúšky, sa za použitý nepočíta.

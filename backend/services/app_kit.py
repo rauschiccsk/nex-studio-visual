@@ -324,7 +324,10 @@ def upgrade_problem(
     if not on_kit:
         return f"frontend projektu nestojí na šablóne (v {FRONTEND}/package.json chýba {app_template.KIT_PACKAGE})"
     if pins != 1:
-        return f"v {SERVER_PIN_FILE} nie je šablóna servera zapísaná tak, aby ju kokpit vedel prepísať ({pins}×)"
+        return (
+            f"v {SERVER_PIN_FILE} nie je šablóna servera zapísaná tak, aby ju NEX Studio Visual vedelo prepísať "
+            f"({pins}×)"
+        )
     # DEV-353: requirements.txt that names the kit moves with pyproject.toml — or, in a spelling the cockpit cannot
     # rewrite, the upgrade stops here, before any file is touched.
     new_requirements = None
@@ -333,7 +336,7 @@ def upgrade_problem(
             app_template.kit_server_dependency(target_version), originals[requirements]
         )
         if required != 1:
-            return f"{REQUIREMENTS_FILE} uvádza šablónu v zápise, ktorý kokpit nevie prepísať"
+            return f"{REQUIREMENTS_FILE} uvádza šablónu v zápise, ktorý NEX Studio Visual nevie prepísať"
     release = (scaffold_package or fetch_scaffold_package)(template, target_version)
     if release is None:
         return f"verziu šablóny {target_version} sa nepodarilo stiahnuť z GitHubu — skús to o chvíľu znova"

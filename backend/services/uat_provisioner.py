@@ -1181,8 +1181,8 @@ def ensure_module_registered(
     token = manager.env.get(PROVISIONING_TOKEN_ENV) or ""
     if not manager.api_url:
         return None, (
-            f"Modul '{slug}' sa v párovom NEX Manageri nezaregistroval: kokpit nenašiel adresu, na ktorej Manager "
-            "odpovedá. Aplikácia je nasadená, ale nedá sa z Managera otvoriť, kým sa modul nezaregistruje."
+            f"Modul '{slug}' sa v párovom NEX Manageri nezaregistroval: NEX Studio Visual nenašlo adresu, na ktorej "
+            "Manager odpovedá. Aplikácia je nasadená, ale nedá sa z Managera otvoriť, kým sa modul nezaregistruje."
         )
     if not token:
         return None, (
@@ -1685,8 +1685,8 @@ def fill_empty_database_connection(
     if not filled:
         return []
     return [
-        f"Inštalácia mala prázdne {', '.join(filled)} (nechalo ich tak skoršie nasadenie) — kokpit ich doplnil, aby "
-        "viedli na jej databázu; ostatné nastavenia inštalácie sa nezmenili."
+        f"Inštalácia mala prázdne {', '.join(filled)} (nechalo ich tak skoršie nasadenie) — NEX Studio Visual ich "
+        "doplnilo, aby viedli na jej databázu; ostatné nastavenia inštalácie sa nezmenili."
     ]
 
 
@@ -1754,7 +1754,7 @@ def validate_rendered_database_address(env_content: str, services: dict[str, Any
         "Adresa databázy (DATABASE_URL) vyšla v nastaveniach UAT prázdna, hoci ju služby "
         + ", ".join(readers)
         + " čítajú z .env — aplikácia by sa k databáze nepripojila. Nasadenie sa zastavilo pred štartom; je to "
-        "chyba kokpitu, nie projektu."
+        "chyba NEX Studio Visual, nie projektu."
     ]
 
 
@@ -2688,15 +2688,15 @@ def assert_no_installation_here(instance_dir: Path, deploy_host: str) -> None:
     names, error = _containers_here_of(instance_dir)
     if error:
         raise LocalInstallationInTheWayError(
-            f"Kokpit nevie zistiť, či na stroji {here} v priečinku {instance_dir} nestojí inštalácia ({error}). "
-            f"Nasadenie na stroj {there} preto nič nezapísalo — mohlo by prepísať tunajšiu inštaláciu."
+            f"NEX Studio Visual nevie zistiť, či na stroji {here} v priečinku {instance_dir} nestojí inštalácia "
+            f"({error}). Nasadenie na stroj {there} preto nič nezapísalo — mohlo by prepísať tunajšiu inštaláciu."
         )
     if names:
         raise LocalInstallationInTheWayError(
             f"Na stroji {here} stojí v priečinku {instance_dir} inštalácia (kontajnery {', '.join(names)}). Ten istý "
-            f"priečinok kokpit potrebuje ako pracovnú kópiu inštalácie na stroji {there} — nasadenie by tunajšej "
-            f"inštalácii prepísalo predpis aj nastavenia vrátane hesiel. Najprv ju na stroji {here} zastav a odlož; "
-            "nič sa nezapísalo."
+            f"priečinok NEX Studio Visual potrebuje ako pracovnú kópiu inštalácie na stroji {there} — nasadenie by "
+            f"tunajšej inštalácii prepísalo predpis aj nastavenia vrátane hesiel. Najprv ju na stroji {here} zastav a "
+            "odlož; nič sa nezapísalo."
         )
 
 
@@ -2776,15 +2776,15 @@ def hand_authored_refusal(instance_dir: Path, found: str) -> str:
     # A je to zastarané aj inak: prevzatie má od ICCINT-102 vlastné tlačidlo v kokpite, s náhľadom,
     # odložením ručnej práce bokom a záznamom. Terminál po sebe nenechá v evidencii nič.
     return (
-        f"Priečinok „{instance_dir}“ už obsahuje nasadenie, ktoré NEX Studio nevygenerovalo "
+        f"Priečinok „{instance_dir}“ už obsahuje nasadenie, ktoré NEX Studio Visual nevygenerovalo "
         f"(súbor {found} nemá hlavičku generovanú provisionerom) — takto vyzerajú ručne písané, "
         "spravidla živé zákaznícke nasadenia. Nechal som ho nedotknuté: neprepísal som ani "
         "docker-compose.yml, ani .env, a nič som nespustil.\n\n"
         "Skontroluj, či ide o správneho zákazníka a projekt. Ak sa toto nasadenie má naozaj dostať pod "
-        "správu NEX Studia, slúži na to tlačidlo „Prevziať inštaláciu“ na tej istej obrazovke: ukáže "
+        "správu NEX Studio Visual, slúži na to tlačidlo „Prevziať inštaláciu“ na tej istej obrazovke: ukáže "
         "VOPRED, čo sa prenesie a čo by sa stratilo, ručné súbory odloží bokom ako .pre-nex-studio a "
         "zapíše, kto a kedy to urobil.\n\n"
-        "Pozor: prevzatím sa do priečinka zapíše hlavička, a práve tá rozhoduje o tom, či sem NEX Studio "
+        "Pozor: prevzatím sa do priečinka zapíše hlavička, a práve tá rozhoduje o tom, či sem NEX Studio Visual "
         "smie písať. Od tej chvíle je tento priečinok bez tejto ochrany — aj pri budúcich nasadeniach. "
         "Samo sa to nikdy nestane; tlačidlo „Nasadiť“ túto možnosť nemá."
     )
@@ -3247,10 +3247,12 @@ def new_services_into_installation(
     rendered = cockpits_render.get("services") or {}
     own_names = sorted(set(services) - set(rendered))
     if own_names:
-        reason = f"inštalácia má služby, ktoré kokpit do novej inštalácie nezapisuje ({', '.join(own_names)})"
+        reason = (
+            f"inštalácia má služby, ktoré NEX Studio Visual do novej inštalácie nezapisuje ({', '.join(own_names)})"
+        )
         return {}, {name: reason for name in missing}
     pending = [name for name in missing if isinstance(rendered.get(name), dict)]
-    left_out = {name: "kokpit ju do novej inštalácie nezapisuje" for name in missing if name not in pending}
+    left_out = {name: "NEX Studio Visual ju do novej inštalácie nezapisuje" for name in missing if name not in pending}
     added: dict[str, list[str]] = {}
     reasons: dict[str, str] = {}
     progressed = True
@@ -3306,8 +3308,8 @@ def cockpits_addresses_into_env(
     if not from_example:
         return []
     return [
-        "Inštalácia má vlastné smerovanie, preto jej kokpit adresy nezapisuje; tieto premenné majú hodnotu z príkladu "
-        f"projektu: {', '.join(from_example)} — nastav ich v inštalácii ručne."
+        "Inštalácia má vlastné smerovanie, preto jej NEX Studio Visual adresy nezapisuje; tieto premenné majú hodnotu "
+        f"z príkladu projektu: {', '.join(from_example)} — nastav ich v inštalácii ručne."
     ]
 
 
@@ -3392,8 +3394,8 @@ def declared_env_keys(svc: Any) -> set[str]:
 
 #: DEV-506 — what a redeploy says when it put a reader on its backend's networks (ICCINT-104: a change is never silent).
 READERS_JOINED = (
-    "Kokpit pripojil {services} na siete backendu ({networks}) — čítajú NEX Knowledge alebo NEX Manager, ktoré "
-    "odpovedajú len na sieti stroja."
+    "NEX Studio Visual pripojilo {services} na siete backendu ({networks}) — čítajú NEX Knowledge alebo NEX Manager, "
+    "ktoré odpovedajú len na sieti stroja."
 )
 
 
@@ -3576,8 +3578,9 @@ def links_within_installation(compose: dict[str, Any], network: str) -> tuple[di
 
 #: DEV-564 — what a deploy says when it gave a service its own name on the shared network (ICCINT-104: never silent).
 OWN_NAMES_GIVEN = (
-    "Kokpit dal na spoločnej sieti stroja vlastné meno týmto službám: {services} — meno, ktoré nesú aj služby iných "
-    "inštalácií, tam už nenesú; vo vlastnej sieti inštalácie ich ostatné služby nájdu pod starým menom ako doteraz."
+    "NEX Studio Visual dalo na spoločnej sieti stroja vlastné meno týmto službám: {services} — meno, ktoré nesú aj "
+    "služby iných inštalácií, tam už nenesú; vo vlastnej sieti inštalácie ich ostatné služby nájdu pod starým menom "
+    "ako doteraz."
 )
 
 
@@ -4616,7 +4619,7 @@ def provision_uat(
         warnings.append(
             "Inštalácia si ponechala vlastné nastavenia, ktoré vzor projektu predpisuje inak: "
             + ", ".join(sorted(set(kept_identity)))
-            + " — kokpit ich pri vykreslení nanovo neprepísal."
+            + " — NEX Studio Visual ich pri vykreslení nanovo neprepísalo."
         )
     if registration_warning:
         warnings.append(registration_warning)
@@ -4633,7 +4636,7 @@ def provision_uat(
             + ", ".join(sorted(synthesised_secrets))
             + ". Aplikácia je bezpečná (nič nie je otvorené). Ak však niektoré musí sedieť s iným systémom (napríklad "
             "kľúč na cieľ zálohy), náhodná hodnota nikde neplatí — projekt ho má v .env.example označiť "
-            "„# @customer-secret“; potom ho zadáš pri zákazníkovi a kokpit ho nevymyslí."
+            "„# @customer-secret“; potom ho zadáš pri zákazníkovi a NEX Studio Visual ho nevymyslí."
         )
     declared_drivers = detect_sqlalchemy_pg_drivers(project_path)
     fail_msgs, warn_msgs = validate_rendered_db_drivers(env_content, declared_drivers, project_slug=project_slug)
@@ -4806,8 +4809,8 @@ def provision_uat(
         for meno in chyba:
             if priniesla is None:
                 vynechane_sluzby[meno] = (
-                    "kokpit nevie povedať, či ju priniesla nová verzia (inštalácia nehlási svoju verziu alebo projekt "
-                    "nemá jej značku v gite)"
+                    "NEX Studio Visual nevie povedať, či ju priniesla nová verzia (inštalácia nehlási svoju verziu "
+                    "alebo projekt nemá jej značku v gite)"
                 )
             elif meno not in priniesla:
                 vynechane_sluzby[meno] = f"projekt ju mal už vo verzii {verzia_instalacie}, na ktorej inštalácia beží"
@@ -4817,12 +4820,12 @@ def provision_uat(
                 for meno, cakaju in doplnene_sluzby.items()
             }
             warnings.append(
-                "Nová verzia priniesla služby, ktoré inštalácia nemala — doplnené tak, ako ich kokpit zapisuje do "
-                "novej inštalácie: " + "; ".join(meno + kto_caka[meno] for meno in doplnene_sluzby) + "."
+                "Nová verzia priniesla služby, ktoré inštalácia nemala — doplnené tak, ako ich NEX Studio Visual "
+                "zapisuje do novej inštalácie: " + "; ".join(meno + kto_caka[meno] for meno in doplnene_sluzby) + "."
             )
         if vynechane_sluzby:
             warnings.append(
-                "Projekt má služby, ktoré kokpit do inštalácie nedoplnil: "
+                "Projekt má služby, ktoré NEX Studio Visual do inštalácie nedoplnilo: "
                 + "; ".join(f"{meno} — {dovod}" for meno, dovod in vynechane_sluzby.items())
                 + ". Inštalácia beží ďalej bez nich. "
                 + (
@@ -4843,8 +4846,8 @@ def provision_uat(
         vypnute = one_shot_checks_switched_off(povodne, povysene)
         if vypnute:
             warnings.append(
-                f"Jednorazové kroky {', '.join(vypnute)} už po skončení nebudú hlásiť „unhealthy“ — kokpit im vypol "
-                "kontrolu zdravia zdedenú z obrazu."
+                f"Jednorazové kroky {', '.join(vypnute)} už po skončení nebudú hlásiť „unhealthy“ — NEX Studio Visual "
+                "im vyplo kontrolu zdravia zdedenú z obrazu."
             )
         nepostavitelne = unbuildable_images(
             povodne,
@@ -4874,8 +4877,8 @@ def provision_uat(
         if naviazane:
             # DEV-306 — said once, on the deploy that changed the installation (ICCINT-104: a change is never silent).
             warnings.append(
-                f"Kokpit naviazal {', '.join(naviazane)} na ostatné služby tejto inštalácie — mená týchto služieb "
-                "z nich už nevedú do iných inštalácií v spoločnej sieti."
+                f"NEX Studio Visual naviazalo {', '.join(naviazane)} na ostatné služby tejto inštalácie — mená týchto "
+                "služieb z nich už nevedú do iných inštalácií v spoločnej sieti."
             )
         # DEV-377: the installation says whom it serves and where — on every deploy, also a redeploy.
         povysene = with_installation_identity(

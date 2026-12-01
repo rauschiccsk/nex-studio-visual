@@ -8,6 +8,6 @@ nevidí ostrú prevádzku zákazníkov ani heslá a na internet nemá prístup. 
 a pokyn ti vloží do Riadiaceho centra, kde ho odošleš sám, alebo z požiadavky založí koncept novej verzie.
 Nahrádza Konzultáciu na hotovej verzii — tam je teraz tlačidlo „Opýtaj sa Poradcu".
 
-**Model pre každého agenta podľa rodiny.** V Nastaveniach → Agenti volíš Opus, Sonnet alebo Haiku a kokpit
+**Model pre každého agenta podľa rodiny.** V Nastaveniach → Agenti volíš Opus, Sonnet alebo Haiku a NEX Studio Visual
 vždy spustí ich najnovšiu verziu — dnes Opus 5.5. Pri voľbe vidno, ktorá verzia naposledy naozaj bežala.
-Keď vyjde nová verzia modelu, kokpit ju začne používať sám, bez zmeny aplikácie.
+Keď vyjde nová verzia modelu, NEX Studio Visual ju začne používať samo, bez zmeny aplikácie.

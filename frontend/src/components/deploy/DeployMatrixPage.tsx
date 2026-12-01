@@ -651,7 +651,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                             po tom, čo si človek vyrobil červený záznam. 25.09.2026 to tak Director aj
                             zažil: „Nasadil som, zlyhalo — tlačidlo na prevzatie sa objavilo." Keby to
                             robil Tibor, musel by najprv pokaziť nasadenie, aby zistil, ako sa to robí
-                            správne. Ručne písaná inštalácia je PRÁVE TÁ, o ktorej kokpit nevie, čo v nej
+                            správne. Ručne písaná inštalácia je PRÁVE TÁ, o ktorej NEX Studio Visual nevie, čo v nej
                             beží — a to je `!current`. Na riadku, ktorý už spravuje, tlačidlo nie je:
                             tam niet čo preberať a bola by to pozvánka prepísať bežiacu inštaláciu. */}
                         {(lastAttemptFailed || !current) && (
@@ -664,7 +664,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                             title={
                               progress
                                 ? RUNNING_REASON
-                                : "Ak v cieľovom priečinku leží ručne písané nasadenie, tu ho prevezmeš pod správu NEX Studia — s náhľadom, čo sa odloží. Netreba na to čakať, kým niečo zlyhá."
+                                : "Ak v cieľovom priečinku leží ručne písané nasadenie, tu ho prevezmeš pod správu NEX Studio Visual — s náhľadom, čo sa odloží. Netreba na to čakať, kým niečo zlyhá."
                             }
                           >
                             Prevziať inštaláciu…

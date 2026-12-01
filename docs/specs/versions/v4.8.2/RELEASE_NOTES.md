@@ -23,12 +23,12 @@ skutočné zakladanie epiky a porovnávajú celý zoznam bodov, nie jeden reťaz
 veta — a text pre zákazníka vyšiel ako *„Rýchla oprava — Rýchla oprava"*.
 
 AI Agent pritom poriadnu vetu vedel napísať a písal ju: priamo do súboru s poznámkami.
-Ten súbor však vlastní a generuje NEX Studio, takže mu ho po každom kole prepísalo späť.
+Ten súbor však vlastní a generuje NEX Studio Visual, takže mu ho po každom kole prepísalo späť.
 Agent nemal ako vyhrať.
 
 ## Čo sa mení
 
-Pri rýchlej oprave teraz agent odovzdá **jednu vetu o tom, čo zákazník má** — a NEX Studio
+Pri rýchlej oprave teraz agent odovzdá **jednu vetu o tom, čo zákazník má** — a NEX Studio Visual
 si ju uloží k práci, nie do súboru. Vďaka tomu ju **žiadne ďalšie generovanie neprepíše**:
 text býva v údajoch, odkiaľ sa poznámky skladajú.
 
@@ -37,5 +37,5 @@ názvy súborov, počty kôl opráv. A výslovne, že do súboru s poznámkami p
 
 ## Čo sa nemení
 
-Poznámky k vydaniu naďalej vlastní NEX Studio a skladá si ich samo. To bol vždy správny
+Poznámky k vydaniu naďalej vlastní NEX Studio Visual a skladá si ich samo. To bol vždy správny
 princíp — chýbalo len miesto, kam agent tú jednu ľudskú vetu odloží.

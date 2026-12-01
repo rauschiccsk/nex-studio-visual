@@ -58,8 +58,9 @@ def test_the_agent_is_told_the_cockpit_adds_the_choice_and_writes_no_other_of_it
         db_session, None, source="auditor_upfront", findings=["nález"], proposed_fix=None
     )
 
-    assert "možnosť typu „iné“ či „vlastná odpoveď“ NEPÍŠ — kokpit ku každej karte pridá „Vlastné rozhodnutie“" in (
-        " ".join(prompt.split())
+    assert (
+        "možnosť typu „iné“ či „vlastná odpoveď“ NEPÍŠ — NEX Studio Visual ku každej karte pridá „Vlastné rozhodnutie“"
+        in (" ".join(prompt.split()))
     )
     assert "allow_free_text" not in prompt
 

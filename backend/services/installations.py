@@ -62,7 +62,7 @@ OPENS = (LINK, UAT_LAUNCH, MANAGER)
 #: What the page says of an installation — the three answers a person can act on.
 UP, ANSWERS, DOWN = "up", "answers", "down"
 #: The private gate refused the cockpit at the address — not an answer about the installation behind it.
-GATE_REFUSED = "súkromná brána odmietla kokpit"
+GATE_REFUSED = "súkromná brána odmietla NEX Studio Visual"
 #: Asked inside the backend's container: the HTTP status of its own health path, the last line printed.
 _INSIDE_PROBE = (
     "import urllib.request\n"
@@ -245,7 +245,7 @@ async def _ask_inside(customer: Customer, project: Project, environment: str, ma
 
 
 #: DEV-404 — what the page says of an installation its machine does not have (set aside or removed outside the cockpit).
-NOT_THERE = "inštalácia na stroji {machine} nie je — odložená alebo zrušená mimo kokpitu"
+NOT_THERE = "inštalácia na stroji {machine} nie je — odložená alebo zrušená mimo NEX Studio Visual"
 
 
 def _present(customer: Customer, project: Project, environment: str, machine: str) -> Optional[bool]:

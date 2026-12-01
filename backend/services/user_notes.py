@@ -116,7 +116,7 @@ def to_ticket(
         plane,
         project=project,
         user=user,
-        source="kokpit",
+        source="poznamka",
         title=name[:TITLE_MAX],
         description=rest or name,
         labels=(

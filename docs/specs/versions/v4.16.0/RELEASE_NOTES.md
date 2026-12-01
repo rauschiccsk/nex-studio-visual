@@ -23,11 +23,11 @@ vyzeralo funkčne a nebolo.
 
 ## Čo sa mení
 
-Vstupenka znie na **teba** — na prihlasovacie meno, pod ktorým si v NEX Studiu.
+Vstupenka znie na **teba** — na prihlasovacie meno, pod ktorým si v NEX Studio Visual.
 Ostáva krátkodobá a jednorazová ako doteraz.
 
 A keď NEX Manager tej aplikácie tvoje meno nepozná, dozvieš sa to **skôr, než sa
-niečo pokazí**: NEX Studio sa ho spýta vopred a napíše ti to po slovensky, aj čo
+niečo pokazí**: NEX Studio Visual sa ho spýta vopred a napíše ti to po slovensky, aj čo
 s tým. Doteraz si videl „Prihlásenie skončilo" — hlášku z aplikácie, ktorá
 ukazovala nesprávnym smerom.
 

@@ -265,7 +265,7 @@ def tool_problems(root: Path, languages: Sequence[str], version: str) -> list[st
             raise CheckNotRun("nástroj kontroly sa nepodarilo spustiť") from exc
     if proc.returncode != 0:
         logger.warning("app texts check failed to run: %s", proc.stderr[-2000:])
-        raise CheckNotRun("nástroj kontroly skončil chybou (je zapísaná v logu kokpitu)")
+        raise CheckNotRun("nástroj kontroly skončil chybou (je zapísaná v logu NEX Studio Visual)")
     try:
         report = json.loads(proc.stdout)
     except ValueError as exc:

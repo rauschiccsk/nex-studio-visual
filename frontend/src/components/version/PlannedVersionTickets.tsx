@@ -19,7 +19,7 @@ export default function PlannedVersionTickets({ slug, versionId }: Props) {
     <section aria-label="Tikety verzie" className="mt-4 border-t border-[var(--color-border-default)] pt-3">
       <div className="mb-1 text-xs font-semibold text-[var(--color-text-primary)]">Tikety verzie</div>
       <p className="mb-2 text-xs text-[var(--color-text-muted)]">
-        Staviteľ ich dostane v Príprave spolu so Zadaním; po nasadení do PROD ich kokpit uzavrie.
+        Staviteľ ich dostane v Príprave spolu so Zadaním; po nasadení do PROD ich NEX Studio Visual uzavrie.
       </p>
       <VersionTicketList slug={slug} tickets={tickets} error={error} empty={NONE} emptyTone="muted" />
     </section>

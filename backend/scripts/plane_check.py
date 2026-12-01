@@ -22,7 +22,7 @@ from backend.services.plane_gateway import PlaneError, PlaneGateway
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", help="slug projektu kokpitu, ktorého modul sa má ukázať")
+    parser.add_argument("--project", help="slug projektu NEX Studio Visual, ktorého modul sa má ukázať")
     parser.add_argument("--create-test-ticket", action="store_true", help="založ v module projektu skúšobný tiket")
     args = parser.parse_args(argv)
 
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         with SessionLocal() as db:
             cockpit_project = db.execute(select(Project).where(Project.slug == args.project)).scalar_one_or_none()
             if cockpit_project is None:
-                print(f"projekt {args.project} v kokpite nie je", file=sys.stderr)
+                print(f"projekt {args.project} v NEX Studio Visual nie je", file=sys.stderr)
                 return 1
             module = plane_tickets.module_for(db, cockpit_project, gateway)
             print(f"modul projektu: {module['name']} ({module['id']})")
@@ -48,10 +48,10 @@ def main(argv: list[str] | None = None) -> int:
                     gateway,
                     project=cockpit_project,
                     user=None,
-                    source="kokpit",
-                    title="Kokpit: skúšobný tiket — overenie prepojenia s Plane (DEV-117)",
-                    description="Skúšobný tiket, ktorým kokpit overil, že zapisuje do Plane pod vlastnou identitou "
-                    "a zápis číta späť. Po overení sa zruší.",
+                    source="plane_check",
+                    title="NEX Studio Visual: skúšobný tiket — overenie prepojenia s Plane (DEV-117)",
+                    description="Skúšobný tiket, ktorým NEX Studio Visual overilo, že zapisuje do Plane pod vlastnou "
+                    "identitou a zápis číta späť. Po overení sa zruší.",
                     labels=("Typ: Task",),
                     doer="Andros Dedo",
                     work_kind="change",

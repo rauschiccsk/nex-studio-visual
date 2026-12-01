@@ -9,7 +9,7 @@ const BLOCKS: { tag: string; heading: string }[] = [
   { tag: "poziadavka-do-zasobnika", heading: "Požiadavka" },
   { tag: "poziadavka-na-novu-verziu", heading: "Požiadavka" },
   // DEV-119: a proposed ticket in Plane — the project's one carries its work kind and way as attributes.
-  { tag: "tiket-nsv", heading: "Návrh tiketu pre kokpit (NEX Studio Visual)" },
+  { tag: "tiket-nsv", heading: "Návrh tiketu pre NEX Studio Visual" },
   { tag: "tiket-projektu", heading: "Návrh tiketu projektu" },
   // DEV-218: the tickets the agent asked for — the cockpit attaches their content from Plane.
   { tag: "tiket-pre-agenta", heading: "Tiket pre Staviteľa" },

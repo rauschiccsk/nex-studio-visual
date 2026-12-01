@@ -4,7 +4,7 @@
 
 export const PURPOSE = {
   overview: "Čo sa deje vo všetkých projektoch a čo čaká na teba.",
-  gettingStarted: "Krátky návod, ako s kokpitom pracovať od prvého kroku.",
+  gettingStarted: "Krátky návod, ako s NEX Studio Visual pracovať od prvého kroku.",
   notes: "Tvoje rýchle poznámky, kým ich neroztriedíš.",
   installations: "Všetky inštalácie aplikácií u zákazníkov — skúšobné aj ostré na jednom mieste.",
   guide: "Prevedie ťa krok za krokom od prvého nápadu až po ostrú prevádzku — nový projekt alebo úprava existujúceho.",
@@ -25,8 +25,8 @@ export const PURPOSE = {
   billing: "Fakturácia vybraného projektu podľa dodaného kódu.",
   knowledge: "Znalostná báza ICC — štandardy, postupy a dokumentácia projektov.",
   credentials: "Prístupové údaje projektov, bezpečne uložené.",
-  updates: "Čo je nové v kokpite.",
-  settings: "Nastavenia kokpitu, agentov a kont.",
+  updates: "Čo je nové v NEX Studio Visual.",
+  settings: "Nastavenia NEX Studio Visual, agentov a kont.",
 } as const;
 
 type PurposeKey = keyof typeof PURPOSE;

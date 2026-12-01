@@ -1,12 +1,12 @@
 # v4.38.0 — staršie projekty sa konečne dajú prevziať
 
-Tlačidlo **Prevziať existujúci projekt** doteraz fungovalo len na projektoch, ktoré si NEX Studio samo
+Tlačidlo **Prevziať existujúci projekt** doteraz fungovalo len na projektoch, ktoré si NEX Studio Visual samo
 založilo. Pri každom staršom skončilo hláškou o porte mimo povoleného rozsahu — a to sú práve tie
 projekty, kvôli ktorým to tlačidlo existuje.
 
 ## Prečo
 
-NEX Studio prideľuje projektom porty podľa nášho štandardu — v blokoch po desiatich. Staršie aplikácie
+NEX Studio Visual prideľuje projektom porty podľa nášho štandardu — v blokoch po desiatich. Staršie aplikácie
 vznikli skôr, než tento systém zaviedol, takže bežia na číslach mimo neho. Prevzatie sa ich pokúšalo
 zapísať tak, ako ich našlo na disku, a vlastné pravidlo ich odmietlo.
 

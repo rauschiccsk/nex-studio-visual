@@ -31,7 +31,7 @@ const STATUS_WORDS: Record<Status, string> = {
   agreed: "dohodnuté",
   manazer: "rozhoduje Manažér",
   disagreed: "nedohodli sa",
-  cockpit: "chyba kokpitu — čaká na opravu",
+  cockpit: "chyba NEX Studio Visual — čaká na opravu",
 };
 /** Topics named by what they are; a question or the cards are said by the Staviteľ's own first step. */
 const NAMED: Partial<Record<AgreementTopic["kind"], true>> = { spec: true, plan: true };

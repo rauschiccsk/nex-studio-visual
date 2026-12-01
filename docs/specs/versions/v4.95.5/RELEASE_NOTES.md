@@ -8,4 +8,4 @@ a zastavila až vo Verifikácii aplikáciu, ktorá mala Aktualizácie podľa sch
 **„Znova overiť bez opravy“ už nemíňa kolo opráv.** Opakované overenie bez opravy počítadlo kôl nezvýši — tak, ako
 sľubuje karta. Keď stavba stojí na strope kôl („Auditor po 5 kolách stále FAIL“), Riadiace centrum aj tam ponúkne
 „Znova overiť bez opravy“ pre prípad, že príčina bola mimo projektu a medzitým sa odstránila. Doteraz tri takéto
-overenia (kvôli chybám kokpitu) priviedli Author Asistenta na strop bez jedinej opravy agenta.
+overenia (kvôli chybám NEX Studio Visual) priviedli Author Asistenta na strop bez jedinej opravy agenta.

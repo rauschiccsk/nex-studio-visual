@@ -196,7 +196,7 @@ def _load_charter(charter_path: Path) -> str:
     if not charter_path.is_file():
         raise ClaudeAgentError(
             f"Charter (Pravidlá agenta) missing at {charter_path} — this project was not provisioned "
-            f"with this role's v2 charter. Re-create the project through NEX Studio v2."
+            f"with this role's v2 charter. Re-create the project through NEX Studio Visual."
         )
     return charter_path.read_text(encoding="utf-8")
 

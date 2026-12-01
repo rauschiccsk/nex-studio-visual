@@ -2,7 +2,7 @@
 #
 # release_smoke_test.sh — behavioural release acceptance (gate-g-hardening GAP 1; CR-V2-051 risk floor).
 #
-# Black-box acceptance, run by NEX Studio's engine at the Verification release gate against the project's OWN
+# Black-box acceptance, run by NEX Studio Visual's engine at the Verification release gate against the project's OWN
 # compose brought up under an ISOLATED `-p <slug>-smoke` project. Host ports are stripped for isolation, so
 # this script reaches the app via `docker compose exec` (NOT host curl). The engine passes the stack
 # addressing through the environment:

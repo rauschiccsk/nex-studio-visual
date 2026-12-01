@@ -360,7 +360,7 @@ async def test_once_the_version_with_the_ticket_is_done_the_build_goes_on_by_its
     )
     resumed = _messages(db_session, version, kind="answer")[-1]
     assert (resumed.author, resumed.content) == ("system", answer)
-    assert dispatched == [f"Na tvoju otázku odpovedá kokpit: {answer}"]
+    assert dispatched == [f"Na tvoju otázku odpovedá NEX Studio Visual: {answer}"]
     assert _state(db_session, version).status == "agent_working"
     assert _wait(db_session, version).status == RESUMED
 
@@ -427,7 +427,7 @@ async def test_without_the_agreement_the_manazer_continues_with_one_click(
     resumed = _messages(db_session, version, kind="answer")[-1]
     assert resumed.author == "manazer" and resumed.content.startswith("Projekt NEX DualBook doplnil, na čo si čakal")
     assert orchestrator.dispatch_directive(db_session, version.id, "pokracovat", {}, "programovanie") == (
-        f"Na tvoju otázku odpovedá kokpit: {resumed.content}"
+        f"Na tvoju otázku odpovedá NEX Studio Visual: {resumed.content}"
     )
     assert _state(db_session, version).status == "agent_working"
 
@@ -563,7 +563,7 @@ def test_a_ticket_for_a_project_the_cockpit_does_not_lead_is_refused(db_session,
     version, owner, _target = _setup(db_session, agreed=False)
     answer = _side_answer(db_session, version, Project(slug="nikde"))
 
-    with pytest.raises(handoff.HandoffRefused, match="Projekt „nikde“ kokpit nevedie"):
+    with pytest.raises(handoff.HandoffRefused, match="Projekt „nikde“ NEX Studio Visual nevedie"):
         tickets.draft(db_session, gateway_for(plane), answer, owner)
 
 
@@ -583,7 +583,7 @@ async def test_a_build_waiting_on_another_project_is_not_reminded_but_a_ticket_t
     assert telegram.sent == [
         (
             "🔔 Pripomienka: NEX Finance proposed 1.3.0 čaká na teba od 19.10. (3 dni) — stavba stojí na inom "
-            f"projekte — treba založiť tiket alebo pokračovať. NEX Studio{LINK}",
+            f"projekte — treba založiť tiket alebo pokračovať. NEX Studio Visual{LINK}",
             "chat-zoltan",
         )
     ]

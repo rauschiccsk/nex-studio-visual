@@ -1,6 +1,6 @@
 # v4.34.0 — zaseknutú Verifikáciu sa dá zopakovať
 
-Stavba NEX Managera 1.2.0 uviazla dvakrát po sebe. Obe príčiny sedeli v kokpite, nie v aplikácii —
+Stavba NEX Managera 1.2.0 uviazla dvakrát po sebe. Obe príčiny sedeli v NEX Studio Visual, nie v aplikácii —
 tá bola po celý čas zelená.
 
 ## Stratená niť rozhovoru už nezablokuje vydanie
@@ -20,12 +20,12 @@ volanie by nepomohlo, sedenie sa už neobjaví.
 
 ## Chýbajúce tlačidlo, ktoré bolo celý čas hotové
 
-Keď Audítor nevrátil verdikt, kokpit napísal „usmerni alebo over znova" — ale **tlačidlo „over znova"
+Keď Audítor nevrátil verdikt, NEX Studio Visual napísalo „usmerni alebo over znova" — ale **tlačidlo „over znova"
 na obrazovke nebolo**. Manažérovi zostalo jediné: *Uprav*. To pošle opravného agenta hľadať chybu,
 ktorá neexistuje. Agent spustil celú previerku, našiel ju zelenú a musel sa spýtať, čo má opravovať.
 
 Pritom bolo hotové všetko: engine mal pre tento prípad vlastnú vetvu a rozhranie hotový pruh
-s tlačidlom **Znova spustiť overenie**. Chýbal jediný krok — kokpit tú akciu nikdy neponúkol, takže
+s tlačidlom **Znova spustiť overenie**. Chýbal jediný krok — NEX Studio Visual tú akciu nikdy neponúklo, takže
 sa k nej nedalo dostať.
 
 To je horší druh chyby než chýbajúca funkcia: postavená od začiatku do konca a nedosiahnuteľná.

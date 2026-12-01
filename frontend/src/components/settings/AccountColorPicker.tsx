@@ -43,7 +43,7 @@ export default function AccountColorPicker() {
         Farba konta
       </h3>
       <p className="text-xs text-[var(--color-text-muted)]">
-        Každé okno kokpitu tohto konta ju ukáže v pruhu hore a pri mene — okná viacerých kont vedľa seba si tak
+        Každé okno NEX Studio Visual tohto konta ju ukáže v pruhu hore a pri mene — okná viacerých kont vedľa seba si tak
         nepomýliš.
       </p>
       <div className="flex flex-wrap gap-2">

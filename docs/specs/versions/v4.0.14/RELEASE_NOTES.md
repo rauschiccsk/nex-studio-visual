@@ -2,7 +2,7 @@
 
 ## Nezávislý overovateľ dostáva istú informáciu, ktorú verziu testoval
 
-Pri záverečnej Verifikácii sa stalo, že nezávislý overovateľ (Auditor) **nesprávne obvinil samotný nástroj** — usúdil, že skúška beží na starej verzii aplikácie spred opravy, hoci v skutočnosti bežala na aktuálnej. Chyba tak putovala k nám (do NEX Studia) namiesto tam, kde patrí.
+Pri záverečnej Verifikácii sa stalo, že nezávislý overovateľ (Auditor) **nesprávne obvinil samotný nástroj** — usúdil, že skúška beží na starej verzii aplikácie spred opravy, hoci v skutočnosti bežala na aktuálnej. Chyba tak putovala k nám (do NEX Studio Visual) namiesto tam, kde patrí.
 
 Od tejto verzie:
 

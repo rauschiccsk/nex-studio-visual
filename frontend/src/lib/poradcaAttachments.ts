@@ -30,7 +30,7 @@ const ACCEPTED_WORDS = "obrázok (PNG, JPEG, WebP, GIF) ani dokument (Markdown, 
  * computer than the one the cockpit runs on (a remote desktop does not always carry images over). Said, not silent.
  */
 export const EMPTY_CLIPBOARD =
-  "Ctrl+V nedonieslo obrázok ani text — schránka je prázdna. Snímku urob na počítači, kde beží kokpit (vo " +
+  "Ctrl+V nedonieslo obrázok ani text — schránka je prázdna. Snímku urob na počítači, kde beží NEX Studio Visual (vo " +
   "vzdialenej ploche priamo v nej, napríklad klávesom PrtScn), alebo ju vyber tlačidlom s kancelárskou sponkou.";
 
 /** Whether a paste carried text — a text paste is the field's own business, never a reason to say anything. */

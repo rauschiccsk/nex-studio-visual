@@ -331,7 +331,7 @@ def prepare(conversation_id: UUID, token: str, idea_id: Optional[UUID] = None) -
         )
     if not base.is_dir():
         raise PoradcaUnavailable(
-            f"{_LABEL}: priečinok {base} neexistuje — v PROD compose kokpitu chýba jeho pripojenie "
+            f"{_LABEL}: priečinok {base} neexistuje — v PROD compose NEX Studio Visual chýba jeho pripojenie "
             "(rovnaká cesta na hostiteľovi aj v backende)"
         )
     try:

@@ -204,7 +204,7 @@ async def telegram_test(
     found" because the bot was never started / the id is wrong) was the onboarding gap. No body; uses the
     stored ``telegram_chat_id``. Returns ``{ok, detail}`` (plain-Slovak detail)."""
     ok, detail = await notify.send_telegram_checked(
-        "✅ NEX Studio — testovacie upozornenie. Doručovanie na tvoj Telegram funguje.",
+        "✅ NEX Studio Visual — testovacie upozornenie. Doručovanie na tvoj Telegram funguje.",
         current_user.telegram_chat_id or "",
     )
     return {"ok": ok, "detail": detail}

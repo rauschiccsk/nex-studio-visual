@@ -10,4 +10,4 @@ Od tejto verzie:
 - **Aplikácie s vlastnou migračnou službou** ostávajú bez zmeny — migráciu si spustia samy pri štarte, nasadzovač ju už druhýkrát nespúšťa.
 - **Neúspešná migrácia = neúspešné nasadenie** — ak sa migrácia nepodarí, nasadenie skončí chybou (rozbitá schéma databázy nie je „úspech"), namiesto tichého spustenia proti chybnej databáze.
 
-Platí rovnako pre UAT aj PROD. Vďaka tomu sa každá databázová aplikácia z NEX Studia nasadí s pripravenou databázou už na prvý pokus — bez ručného zásahu.
+Platí rovnako pre UAT aj PROD. Vďaka tomu sa každá databázová aplikácia z NEX Studio Visual nasadí s pripravenou databázou už na prvý pokus — bez ručného zásahu.

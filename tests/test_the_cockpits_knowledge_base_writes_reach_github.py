@@ -341,7 +341,7 @@ def test_a_page_write_that_cannot_reach_github_says_why_and_keeps_the_commit(kb,
     assert saved.status_code == 200, saved.text
     unpublished = saved.json()["unpublished"]
     assert unpublished.startswith("Odoslanie Znalostnej bázy na GitHub zlyhalo")
-    assert unpublished.endswith("Kokpit to skúsi odoslať znova sám.")
+    assert unpublished.endswith("NEX Studio Visual to skúsi odoslať znova samo.")
     assert _git(kb, "show", "HEAD:projects/demo/PROJECT.md") == "# Demo 2\n"
 
 

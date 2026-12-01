@@ -181,7 +181,7 @@ class KnowledgeBaseWriter:
         if not tracked:
             return
         unpublished = kb_git.record(
-            self._base_path, dict.fromkeys(tracked), f"chore({project_slug}): projekt zmazaný v kokpite"
+            self._base_path, dict.fromkeys(tracked), f"chore({project_slug}): projekt zmazaný v NEX Studio Visual"
         )
         if unpublished:
             logger.warning("Removal of projects/%s did not reach GitHub: %s", project_slug, unpublished)

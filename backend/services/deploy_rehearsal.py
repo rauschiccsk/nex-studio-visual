@@ -87,11 +87,11 @@ def _left_out(uat_root: Path, project_slug: str) -> str:
     whose = ", ".join(customers)
     if len(customers) == 1:
         return (
-            f" Inštaláciu zákazníka {whose} kokpit nespravuje (je ručne písaná) — nasadenie do nej nezapíše, "
-            "preto sa neskúšala."
+            f" Inštaláciu zákazníka {whose} NEX Studio Visual nespravuje (je ručne písaná) — nasadenie do nej "
+            "nezapíše, preto sa neskúšala."
         )
     return (
-        f" Inštalácie zákazníkov {whose} kokpit nespravuje (sú ručne písané) — nasadenie do nich nezapíše, "
+        f" Inštalácie zákazníkov {whose} NEX Studio Visual nespravuje (sú ručne písané) — nasadenie do nich nezapíše, "
         "preto sa neskúšali."
     )
 
@@ -347,7 +347,7 @@ async def rehearse(
                 work=work,
             )
         except Exception as exc:  # noqa: BLE001 — the deploy would stop here too; say it, never raise
-            return False, f"Skúška nasadenia: kokpit nevedel zapísať predpis inštalácie ({exc})."
+            return False, f"Skúška nasadenia: NEX Studio Visual nevedelo zapísať predpis inštalácie ({exc})."
         done = []
         for number, target in enumerate(targets):
             name = f"{project_slug}-{REHEARSAL_NAME}-{number}"
@@ -356,8 +356,8 @@ async def rehearse(
                 return False, f"Skúška nasadenia ({target.label}) zlyhala — {why}"
             done.append(target.label)
         return True, (
-            f"Skúška nasadenia prešla ({', '.join(done)}): postavené a spustené tak, ako ich nasadí kokpit. Neoverené "
-            "sú dáta zákazníka, stroj MAGER a prepojenie s NEX Managerom zákazníka."
+            f"Skúška nasadenia prešla ({', '.join(done)}): postavené a spustené tak, ako ich nasadí NEX Studio Visual. "
+            "Neoverené sú dáta zákazníka, stroj MAGER a prepojenie s NEX Managerom zákazníka."
             + _left_out(uat_root or P.UAT_ROOT, project_slug)
         )
     finally:

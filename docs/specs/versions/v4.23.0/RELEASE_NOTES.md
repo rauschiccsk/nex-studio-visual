@@ -5,20 +5,20 @@
 Zverenie projektu dovtedy presunulo **zodpovednosť**, ale nie **upozornenia**. Sú to
 v systéme dva rôzne údaje. Prakticky to znamenalo, že projekt patril novému
 manažérovi, ale keď sa stavba na niečo spýtala, cinklo to starému — a nový o svojom
-vlastnom projekte nevedel, kým sa nepozrel do kokpitu.
+vlastnom projekte nevedel, kým sa nepozrel do NEX Studio Visual.
 
 Zmerané naživo hneď po prvom zverení: zodpovedný `tibi`, adresát upozornení `admin`.
 
 Odteraz idú upozornenia s manažérom. Adresát pritom žije na **dvoch** miestach — v
-databáze (odtiaľ šťuchá kokpit) a v `.env` projektu (odtiaľ hlási sám agent) — a
-presúvajú sa obe. Presunúť len jedno by bola oprava polovice: kokpit by šťuchal
+databáze (odtiaľ šťuchá NEX Studio Visual) a v `.env` projektu (odtiaľ hlási sám agent) — a
+presúvajú sa obe. Presunúť len jedno by bola oprava polovice: NEX Studio Visual by šťuchalo
 správne, agent by hlásil ďalej starému.
 
 ### Keď nový manažér nemá kam
 
 Upozornenia sa presunú len tomu, kto má zapísaný Telegram. Bez neho by neprišli
 **nikomu** — z „chodia nesprávnemu človeku“ by sa stalo „nechodia vôbec“, čo je
-horšie, lebo je to tichšie. V takom prípade zostanú pôvodnému a kokpit to povie
+horšie, lebo je to tichšie. V takom prípade zostanú pôvodnému a NEX Studio Visual to povie
 priamo pri zverení, spolu s tým, čo s tým robiť.
 
 Rada „doplň mu Telegram a zver projekt znova“ aj naozaj funguje: opakované zverenie

@@ -8,7 +8,7 @@ jednom projekte nemohla omylom dotknúť súborov druhého.
 Vizuál zostával vonku s odôvodnením, že stavia a spúšťa celú aplikáciu, a teda
 potrebuje prístup k správe kontajnerov. **To odôvodnenie bolo nesprávne.**
 
-Náhľad naozaj beží — ale spúšťa ho a drží pri živote **NEX Studio samo**, nie
+Náhľad naozaj beží — ale spúšťa ho a drží pri živote **NEX Studio Visual samo**, nie
 pomocník. Ten vo Vizuáli iba upravuje zdroje obrazoviek a náhľad si zmenu
 prevezme sám, do sekundy. Jeho zadanie mu pritom trikrát opakuje, že backend ani
 dátové modely v tejto fáze robiť nemá.

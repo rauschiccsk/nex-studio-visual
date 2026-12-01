@@ -50,7 +50,7 @@ _STALE_SECONDS = 24 * 3600
 #: The sentence a sandboxed turn's brief carries when the copy is mounted — a running build reads its charter only at
 #: the first call of its session, so the rule reaches it here too.
 TURN_NOTE = (
-    f"Dokumentácia ostatných projektov kokpitu (README.md a súbory .md z docs/) je len na čítanie v "
+    f"Dokumentácia ostatných projektov NEX Studio Visual (README.md a súbory .md z docs/) je len na čítanie v "
     f"`{CONTAINER_DIR}/<slug projektu>/`. Keď zadanie stojí na inom projekte, prečítaj si jeho dokumentáciu tam a "
     "Manažéra o ňu nežiadaj."
 )

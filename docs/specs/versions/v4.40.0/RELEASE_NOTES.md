@@ -19,7 +19,7 @@ vývojového projektu, sa nedá uzavrieť.
 **Nasadenie verzie mení verziu.** Mená služieb, sieť, priečinky, databáza, označenie zákazníka
 aj prihlasovacie údaje zostávajú také, aké sú.
 
-Je to to isté pravidlo, podľa ktorého nasadzujeme vlastné vydania NEX Studia — teraz platí aj pre
+Je to to isté pravidlo, podľa ktorého nasadzujeme vlastné vydania NEX Studio Visual — teraz platí aj pre
 nasadenie k zákazníkovi.
 
 **Prvé** nasadenie do prázdneho priečinka sa naďalej postaví podľa projektu, ako doteraz.

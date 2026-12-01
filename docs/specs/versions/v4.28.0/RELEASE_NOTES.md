@@ -12,7 +12,7 @@ A všetko to na disku už bolo. Formulár sa pýtal na odpovede, ktoré si vie s
 ## Ako to funguje teraz
 
 V zozname projektov pribudlo tlačidlo **Prevziať existujúci**. Vyberieš priečinok — nič
-nepíšeš naspamäť, ponúkajú sa len tie, ktoré na disku naozaj sú a kokpit ich ešte nepozná.
+nepíšeš naspamäť, ponúkajú sa len tie, ktoré na disku naozaj sú a NEX Studio Visual ich ešte nepozná.
 
 Systém si prečíta:
 

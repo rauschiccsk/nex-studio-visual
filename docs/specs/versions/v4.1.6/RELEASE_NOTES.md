@@ -6,7 +6,7 @@ Nezávislá previerka našla v dokumentoch tri veci. Pomocník si ich overil, pr
 dve vlastné a pripravil **päť rozhodnutí** — otázky, možnosti, odporúčania,
 všetko hotové. Manažér ich nikdy nevidel.
 
-Odpoveď totiž prišla označená ako *otázka*, nie ako *rozhodnutia*. NEX Studio sa
+Odpoveď totiž prišla označená ako *otázka*, nie ako *rozhodnutia*. NEX Studio Visual sa
 riadilo tým označením, hotové rozhodnutia zahodilo a na obrazovku napísalo:
 
 > *„Nezávislá previerka označila 3 body, ale agent ich rozporuje — neurobil

@@ -48,7 +48,7 @@ export default function ReverifyNoFixBar({ board, versionId, onBoard }: Props) {
     : "Chyba bola mimo projektu? Znova over bez opravy";
   const explanation = isVerifStall
     ? "Predchádzajúci overovací beh sa zasekol (časový limit) — nie je to chyba aplikácie, tá prešla skúškou po spustení. „Znova spustiť overenie“ zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo)."
-    : "Ak sa blokujúca chyba vyriešila mimo tohto projektu (v samotnom NEX Studiu), v projekte niet čo opravovať. „Znova overiť“ preskočí opravnú úlohu a rovno zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo).";
+    : "Ak sa blokujúca chyba vyriešila mimo tohto projektu (v samotnom NEX Studio Visual), v projekte niet čo opravovať. „Znova overiť“ preskočí opravnú úlohu a rovno zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo).";
   // DEV-373: named by the cockpit for this state (a stalled Verifikácia reruns, a fix loop skips the fix).
   const buttonLabel = actionLabel(board, "overit_bez_opravy");
 

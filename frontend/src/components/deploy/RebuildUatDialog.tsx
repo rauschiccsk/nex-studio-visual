@@ -29,7 +29,7 @@ export default function RebuildUatDialog({ customerName, versionLabel, onCancel,
         </h2>
         <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
           Inštalácia UAT sa zruší aj s databázou a uloženými dátami a postaví sa nanovo z verzie {versionLabel}.
-          Čo si v nej doteraz zadal na skúšanie, sa nevráti. Zaznačené body skúšky v kokpite ostávajú.
+          Čo si v nej doteraz zadal na skúšanie, sa nevráti. Zaznačené body skúšky v NEX Studio Visual ostávajú.
         </p>
         <p className="mt-2 text-xs text-[var(--color-text-muted)]">
           Použi to, keď je inštalácia pokazená a bežné „Nasadiť“ ju neopraví. Ostrých inštalácií sa to netýka.

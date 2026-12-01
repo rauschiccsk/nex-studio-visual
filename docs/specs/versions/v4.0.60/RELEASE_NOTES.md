@@ -8,7 +8,7 @@ Náklady vidíš v troch úrovniach — **po fázach, po verziách a za celý pr
 
 ## Externé náklady — čo aplikácia nevidí, teraz zadáš ručne
 
-Kokpit meria len prácu, ktorá prejde cez neho. Čokoľvek spravené mimo — v termináli, priamo v editore — v nákladoch projektu chýbalo, akoby to nič nestálo.
+NEX Studio Visual meria len prácu, ktorá prejde cez neho. Čokoľvek spravené mimo — v termináli, priamo v editore — v nákladoch projektu chýbalo, akoby to nič nestálo.
 
 Pribudla časť **Externé náklady**, kam taký výdaj zapíšeš: dátum, popis, model a počet tokenov. Ocení sa rovnakým cenníkom a rovnakým koeficientom ako všetko ostatné. Voliteľne ho priradíš ku konkrétnej verzii, inak sa počíta projektu ako celku.
 
@@ -16,7 +16,7 @@ Pribudla časť **Externé náklady**, kam taký výdaj zapíšeš: dátum, popi
 
 ## Jeden koeficient namiesto piatich
 
-Prepočet tokenov na ľudský čas bol nastavený zvlášť pre každú fázu — päť políčok, do ktorých patrí to isté číslo. Stačilo vyplniť jedno a druhé nie, a výsledky sa rozišli: dva kokpity tak tvrdili presný opak o tej istej práci.
+Prepočet tokenov na ľudský čas bol nastavený zvlášť pre každú fázu — päť políčok, do ktorých patrí to isté číslo. Stačilo vyplniť jedno a druhé nie, a výsledky sa rozišli: dve inštalácie NEX Studio Visual tak tvrdili presný opak o tej istej práci.
 
 Teraz je to **jedno políčko pre všetko**, a je napísané priamo v hlavičke stĺpca, aby bolo vidieť, na čom výsledok stojí. Hodinové sadzby zostávajú po fázach — tie sa naozaj líšia.
 

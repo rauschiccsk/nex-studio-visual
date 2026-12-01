@@ -91,7 +91,9 @@ async def test_poradca_finding_a_fault_of_the_cockpit_files_the_ticket_and_the_b
 
     issue = next(iter(plane.issues.values()))
     assert issue["name"] == "Kontrola katalógu Sprievodcu nečíta adresu s otáznikom"
-    assert "Robí: Andros Dedo" in issue["description_html"] and "Kontext z kokpitu" in issue["description_html"]
+    assert (
+        "Robí: Andros Dedo" in issue["description_html"] and "Kontext z NEX Studio Visual" in issue["description_html"]
+    )
     assert sorted(issue["labels"]) == ["l-andros", "l-bug"]
     identifier = f"DEV-{issue['sequence_id']}"
     state = _state(db_session, version)
@@ -103,8 +105,8 @@ async def test_poradca_finding_a_fault_of_the_cockpit_files_the_ticket_and_the_b
     assert notice.content == action_labels.name_buttons(cockpit_fault.TO_MANAZER.format(identifier=identifier), {})
     assert notice.content.endswith("stlač „Prečítaj odpoveď v tikete“.")
     assert action_labels.state_sentence(db_session, state) == (
-        f"Vývoj čaká na opravu kokpitu (tiket {identifier}). Keď technický tím v tikete odpovie, stlač „Prečítaj "
-        "odpoveď v tikete“."
+        f"Vývoj čaká na opravu NEX Studio Visual (tiket {identifier}). Keď technický tím v tikete odpovie, stlač "
+        "„Prečítaj odpoveď v tikete“."
     )
     assert notice.payload["ticket"]["identifier"] == identifier
     assert cockpit_fault.ticket_of(db_session, version.id)["identifier"] == identifier
@@ -130,9 +132,9 @@ async def test_a_ticket_plane_refuses_still_stops_the_build_and_says_why(db_sess
 
     state = _state(db_session, version)
     assert (state.status, state.block_reason, record.outcome) == ("blocked", "framework_issue", rows.COCKPIT)
-    assert record.reason.startswith("Chyba kokpitu — tiket sa založiť nepodarilo (")
+    assert record.reason.startswith("Chyba NEX Studio Visual — tiket sa založiť nepodarilo (")
     assert _messages(db_session, version, author="system", recipient="manazer")[-1].content.startswith(
-        "Poradca našiel chybu kokpitu, nie aplikácie; tiket sa založiť nepodarilo ("
+        "Poradca našiel chybu NEX Studio Visual, nie aplikácie; tiket sa založiť nepodarilo ("
     )
     assert cockpit_fault.ticket_of(db_session, version.id) is None and len(quiet) == 1
 
@@ -169,7 +171,9 @@ async def test_the_dialog_shows_the_round_as_a_fault_of_the_cockpit(db_session, 
     await _stopped(db_session, version)
 
     topic = agreement.dialog(db_session, version.id)[-1]
-    assert topic["status"] == "cockpit" and topic["rounds"][-1]["reason"].startswith("Chyba kokpitu — tiket DEV-")
+    assert topic["status"] == "cockpit" and topic["rounds"][-1]["reason"].startswith(
+        "Chyba NEX Studio Visual — tiket DEV-"
+    )
 
 
 # ── the board ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -266,7 +270,7 @@ async def test_the_answer_read_releases_the_build_and_it_goes_on_with_it(
 async def test_a_build_that_waits_on_no_ticket_has_nothing_to_read(db_session):
     version = _seed_consultation(db_session)
 
-    with pytest.raises(OrchestratorError, match="nečaká na tiket kokpitu"):
+    with pytest.raises(OrchestratorError, match="nečaká na tiket NEX Studio Visual"):
         await orchestrator.apply_action(db_session, version_id=version.id, action="precitat_odpoved", payload={})
 
 
@@ -276,7 +280,7 @@ async def test_a_stop_without_a_ticket_keeps_only_the_teams_own_release(db_sessi
     await _stopped(db_session, version)
 
     assert orchestrator.determine_available_actions(_state(db_session, version)) == {"nahlasit_znova"}
-    with pytest.raises(OrchestratorError, match="nečaká na tiket kokpitu"):
+    with pytest.raises(OrchestratorError, match="nečaká na tiket NEX Studio Visual"):
         await orchestrator.apply_action(db_session, version_id=version.id, action="precitat_odpoved", payload={})
 
 

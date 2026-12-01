@@ -415,7 +415,7 @@ export default function CustomersPage() {
                   ))}
                 </select>
                 <span className="mt-1 block text-[11px] text-[var(--color-text-muted)]">
-                  Kam kokpit nasadí PROD tohto zákazníka. Zmena nič nepresunie — inštalácia na pôvodnom stroji ostáva,
+                  Kam NEX Studio Visual nasadí PROD tohto zákazníka. Zmena nič nepresunie — inštalácia na pôvodnom stroji ostáva,
                   kým ju niekto neodstráni.
                 </span>
               </label>
@@ -465,7 +465,7 @@ export default function CustomersPage() {
             <p role="alert" className="text-[11px] text-[var(--color-state-error-fg)]">
               Nastavenia, ktoré aplikácia pýta od zákazníka, sa nepodarilo načítať ({contractError}). Kým sa nenačítajú,
               nedajú sa tu vyplniť a nasadenie, ktoré ich potrebuje, sa nespustí. Obnov stránku; keď chyba trvá, je v
-              kokpite.
+              NEX Studio Visual.
             </p>
           )}
           <CustomerSettingsFields

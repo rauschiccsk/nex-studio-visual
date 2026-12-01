@@ -4507,7 +4507,7 @@ export interface components {
             current_password?: string | null;
             /**
              * New Password
-             * @description New plaintext password (min 5, max 128 characters). Min 5 — decided 2026-05-13, NEX Studio is internal.
+             * @description New plaintext password (min 5, max 128 characters). Min 5 — decided 2026-05-13, NEX Studio Visual is internal.
              */
             new_password: string;
         };
@@ -9296,7 +9296,7 @@ export interface components {
             last_name?: string | null;
             /**
              * Password
-             * @description Plaintext password (hashed with bcrypt before storage). Min 5 — decided 2026-05-13, NEX Studio is internal.
+             * @description Plaintext password (hashed with bcrypt before storage). Min 5 — decided 2026-05-13, NEX Studio Visual is internal.
              */
             password: string;
             /**

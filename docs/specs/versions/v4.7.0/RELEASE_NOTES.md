@@ -40,7 +40,7 @@ Keď už charta sedí, nezapisuje sa nič.
 
 ## Prevzatých projektov sa to netýka
 
-Projekt, ktorý si do NEX Studia priviedol už hotový, si drží **vlastné pravidlá** — tie si písal
+Projekt, ktorý si do NEX Studio Visual priviedol už hotový, si drží **vlastné pravidlá** — tie si písal
 ty a nie sú naše, aby sme ich prepisovali.
 
 Doteraz sa to nedalo spoľahlivo rozlíšiť: či bol projekt prevzatý, sa vypočítalo pri jeho založení,
@@ -50,10 +50,10 @@ raz použilo a zabudlo. Engine to pri spúšťaní agenta nemal odkiaľ vedieť.
 
 ## Čo sa nezmení samo
 
-Tri projekty v kokpite dostanú nové pravidlá **pri najbližšej stavbe**, nie hneď pri nasadení.
+Tri projekty v NEX Studio Visual dostanú nové pravidlá **pri najbližšej stavbe**, nie hneď pri nasadení.
 Dovtedy bežia podľa tých svojich.
 
-A `nex-payables` patrí staršiemu kokpitu, ktorý je iný program — tam táto oprava nedosiahne.
+A `nex-payables` patrí predchodcovi NEX Studio Visual, ktorý je iný program — tam táto oprava nedosiahne.
 
 ---
 

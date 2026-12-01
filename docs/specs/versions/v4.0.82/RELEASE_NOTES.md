@@ -1,7 +1,7 @@
 # v4.0.82 — prevzatie ručne postavenej inštalácie sa dá vyžiadať
 
-Kokpit vie sám postaviť inštaláciu aplikácie. Odkedy má poistku proti prepísaniu
-cudzieho nasadenia, odmieta siahnuť na priečinok, ktorý sám nevytvoril — a tým je
+NEX Studio Visual vie samo postaviť inštaláciu aplikácie. Odkedy má poistku proti prepísaniu
+cudzieho nasadenia, odmieta siahnuť na priečinok, ktorý samo nevytvorilo — a tým je
 **trinásť inštalácií, ktoré na tomto stroji bežia**, vrátane ostrého MÁGERSTAV-u a
 spoločného smerovača, cez ktorý ide 29 kontajnerov.
 
@@ -20,11 +20,11 @@ python scripts/uat-deploy.py <skratka> --adopt --dry-run   # najprv ukáž, čo 
 python scripts/uat-deploy.py <skratka> --adopt
 ```
 
-Prepísaním sa do priečinka zapíše hlavička, a **práve tá rozhoduje**, či tam kokpit
+Prepísaním sa do priečinka zapíše hlavička, a **práve tá rozhoduje**, či tam NEX Studio Visual
 smie písať. Od tej chvíle je ten priečinok bez tejto ochrany aj pri budúcich
 nasadeniach — preto to odmietnutie hovorí nahlas.
 
-**Tlačidlo „Nasadiť" v kokpite túto možnosť zámerne nemá.** Stráži to test, ktorý
+**Tlačidlo „Nasadiť" v NEX Studio Visual túto možnosť zámerne nemá.** Stráži to test, ktorý
 číta priamo zdrojový kód, takže sa to nedá omylom pridať.
 
 ## Prečo nie hromadné prevzatie

@@ -69,12 +69,12 @@ export default function ReportAgainBar({ board, versionId, onBoard }: Props) {
       {/* Plain-Slovak headline — no "Dedo"/"framework" jargon. */}
       <div className="flex items-center gap-2 border-l-4 border-l-[var(--color-status-error)] bg-[var(--color-state-error-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--color-state-error-fg)]">
         <CircleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-        <span>NEX Studio má chybu — rieši ju náš technický tím</span>
+        <span>NEX Studio Visual má chybu — rieši ju náš technický tím</span>
       </div>
 
       <div className="flex flex-col gap-2 px-4 py-3">
         <p className="text-xs text-[var(--color-text-muted)]">
-          Toto nie je chyba tvojho projektu — ide o chybu v samotnom NEX Studiu. Náš technický tím ju už dostal a
+          Toto nie je chyba tvojho projektu — ide o chybu v samotnom NEX Studio Visual. Náš technický tím ju už dostal a
           rieši ju, ty nemusíš robiť nič. Ak sa dlho nič nedeje, môžeš ju nahlásiť znova.
         </p>
         {guidance && <p className="text-xs text-[var(--color-text-muted)]">{guidance}</p>}

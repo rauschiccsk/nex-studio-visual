@@ -12,8 +12,8 @@ naozaj sú samostatné chyby.
 
 ## Poznámku k vydaniu, ktorú si napísal sám, ti už nikto neprepíše
 
-Keď si poznámku prepísal vlastným textom, NEX Studio ju o pár minút vrátilo na svoj strojový
-polotovar. Dôvod bol nemilý: v poznámke ostával neviditeľný podpis „toto vygenerovalo NEX Studio",
+Keď si poznámku prepísal vlastným textom, NEX Studio Visual ju o pár minút vrátilo na svoj strojový
+polotovar. Dôvod bol nemilý: v poznámke ostával neviditeľný podpis „toto vygenerovalo NEX Studio Visual",
 a stačilo, aby tam bol — obsah sa už nikto nepýtal. Pritom ten podpis sľuboval presne opak.
 
 Teraz si podpis pamätá, ako text vyzeral, keď ho zapisoval. **Stačí do textu siahnuť a je tvoj** —

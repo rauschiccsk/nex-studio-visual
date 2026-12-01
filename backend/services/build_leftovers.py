@@ -81,7 +81,7 @@ def _is_the_cockpits_rule(root: Path, path: str) -> bool:
         return rest.name in create_project_postscaffold._LOOSE_TEMPLATE_SKILLS
     skill = root / _SKILLS / rest.parts[0] / create_project_postscaffold.SKILL_FILE
     try:
-        return create_project_postscaffold.COCKPIT_SKILL_MARKER in skill.read_text(encoding="utf-8")
+        return create_project_postscaffold.is_cockpit_skill(skill.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
         return False
 
@@ -95,7 +95,7 @@ TYPESCRIPT_CACHE = Leftover(
 )
 AGENT_RULES = Leftover(
     what="the agent's rules (.claude)",
-    comment="# The agent's rules and skills — the NEX Studio cockpit writes them before every session (DEV-196)",
+    comment="# The agent's rules and skills — the NEX Studio Visual cockpit writes them before every session (DEV-196)",
     ignore=(f"/{_AGENTS}", f"/{_SKILLS}", f"/{_ACTION_LOG}"),
     owns=_is_the_cockpits_rule,
     candidates=(_AGENTS, _SKILLS, _ACTION_LOG),

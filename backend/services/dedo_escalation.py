@@ -74,14 +74,14 @@ def build_channel_file(
         "---\n\n"
         "## Téma\n\n"
         f"Staviteľ projektu **{project_slug}** (v{version_number}) narazil na problém, ktorý NEVIE opraviť, "
-        "lebo si vyžaduje zmenu NEX Studia samotného (framework/tooling, §15). Build je zablokovaný "
+        "lebo si vyžaduje zmenu NEX Studio Visual samotného (framework/tooling, §15). Build je zablokovaný "
         "(`block_reason=framework_issue`), Manažér s tým nevie nič urobiť — čaká sa na Deda.\n\n"
         "## Správa od agenta\n\n"
         f"{dedo_message.strip()}\n\n"
         "## Kontext\n\n"
         f"{context.strip()}\n\n"
         "## Akcia očakávaná od Deda\n\n"
-        "Posúď potrebnú zmenu NEX Studia, oprav framework a odblokuj build "
+        "Posúď potrebnú zmenu NEX Studio Visual, oprav framework a odblokuj build "
         "(reset → `awaiting_manazer`), aby Manažér mohol pokračovať.\n"
     )
     return filename, body
@@ -124,8 +124,8 @@ def _telegram_summary(*, project_slug: str, version_number: str, dedo_message: s
     if len(preview) > 400:
         preview = preview[:397] + "…"
     return (
-        f"🛠️ NEX Studio potrebuje opravu (Dedo) — projekt {project_slug} v{version_number}.\n"
-        f"Staviteľ narazil na problém, ktorý si vyžaduje zmenu NEX Studia (framework). Build je "
+        f"🛠️ NEX Studio Visual potrebuje opravu (Dedo) — projekt {project_slug} v{version_number}.\n"
+        f"Staviteľ narazil na problém, ktorý si vyžaduje zmenu NEX Studio Visual (framework). Build je "
         f"zablokovaný, Manažér to nevie opraviť.\n\n{preview}"
     )
 

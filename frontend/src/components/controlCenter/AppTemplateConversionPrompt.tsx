@@ -90,8 +90,8 @@ export function AppTemplateConversionPrompt({
           </span>
         </label>
         <p className="text-[12px] text-[var(--color-text-muted)] border-l-2 border-[var(--color-status-success)] pl-2.5">
-          Kokpit pridá šablónu jedným zápisom a obrazovky projektu nechá. Do rámu ich presunie Staviteľ vo verzii, ktorú
-          teraz zakladáš — kokpit pred Overením skontroluje, že je rám celý.
+          NEX Studio Visual pridá šablónu jedným zápisom a obrazovky projektu nechá. Do rámu ich presunie Staviteľ vo verzii, ktorú
+          teraz zakladáš — NEX Studio Visual pred Overením skontroluje, že je rám celý.
         </p>
         {!offer.available && offer.reason && (
           <p className="text-[12px] text-[var(--color-text-secondary)]">Teraz sa nedá: {offer.reason}</p>

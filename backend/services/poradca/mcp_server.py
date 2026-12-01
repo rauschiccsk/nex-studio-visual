@@ -168,7 +168,7 @@ class McpServer:
             output, is_error = str(exc), True
         except Exception:  # noqa: BLE001 — a tool error is a result for the agent, not a crash of the question
             logger.exception("poradca: tool %s failed", tool.name)
-            output, is_error = f"Nástroj {tool.name} zlyhal na strane kokpitu.", True
+            output, is_error = f"Nástroj {tool.name} zlyhal na strane NEX Studio Visual.", True
         output = self._filter(output or "")
         if len(output) > MAX_OUTPUT_CHARS:
             output = output[:MAX_OUTPUT_CHARS] + f"\n… (skrátené na {MAX_OUTPUT_CHARS} znakov)"

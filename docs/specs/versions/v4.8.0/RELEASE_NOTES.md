@@ -14,7 +14,7 @@ Znamenalo to jediné: text si musel skopírovať. Nie raz — **pri každej rýc
 Pribudlo štvrté sloveso: **rýchla oprava**.
 
 1. Dedo podá návrh — celé zadanie, presne ako doteraz
-2. V kokpite sa objaví lišta **„Spustiť rýchlu opravu"** aj s textom
+2. V NEX Studio Visual sa objaví lišta **„Spustiť rýchlu opravu"** aj s textom
 3. Klikneš — a **tvojím kliknutím** vznikne nová záplatová verzia a rovno sa na nej
    rozbehne oprava s tým zadaním
 
@@ -36,7 +36,7 @@ samostatný krok pre každého zákazníka zvlášť.
 
 ## Prečo to bolo treba
 
-Máme pravidlo, že sa všetko dá vyriešiť z kokpitu a že blok na skopírovanie je diera.
+Máme pravidlo, že sa všetko dá vyriešiť z NEX Studio Visual a že blok na skopírovanie je diera.
 Toto bola posledná taká diera, ktorú sme v spolupráci s technickým tímom vedeli
 pomenovať.
 

@@ -25,7 +25,7 @@ interface Props {
 
 /** How often the answer asks again while the project's download runs. @internal — exported for its test. */
 export const POLL_MS = 3000;
-const BUSY = "Kokpit práve sťahuje podklady projektu — keď skončí, stlač „Stiahnuť do projektu“ znova.";
+const BUSY = "NEX Studio Visual práve sťahuje podklady projektu — keď skončí, stlač „Stiahnuť do projektu“ znova.";
 
 function size(bytes: number | null | undefined): string {
   if (bytes == null) return "";

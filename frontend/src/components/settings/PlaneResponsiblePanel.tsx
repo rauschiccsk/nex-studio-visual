@@ -63,7 +63,7 @@ export default function PlaneResponsiblePanel() {
       </h3>
       <p className="text-xs text-[var(--color-text-muted)]">
         Kto za tikety konta zodpovedá v evidencii DEV — pri tikete z Projektanta, z Poradcu a z poznámky. Konto bez
-        nastavenia kokpit páruje podľa jeho mena.
+        nastavenia NEX Studio Visual páruje podľa jeho mena.
       </p>
       {error && (
         <p role="alert" className="text-xs text-[var(--color-state-error-fg)]">

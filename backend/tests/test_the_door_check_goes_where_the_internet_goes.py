@@ -145,8 +145,8 @@ def test_an_operator_the_manager_does_not_know_is_named_not_the_app_blamed(tmp_p
 
     assert asked == ["http://uat-icc-manager-backend:8000/api/v1/identity/rausch"]
     assert warning == (
-        "Vstup do aplikácie kokpit neoveril: NEX Manager zákazníka nepozná používateľa „rausch“, takže vstupenka "
-        "na jeho meno by neprešla. Vyskúšaj vstup z NEX Managera účtom, ktorý má aplikáciu pridelenú."
+        "Vstup do aplikácie NEX Studio Visual neoverilo: NEX Manager zákazníka nepozná používateľa „rausch“, takže "
+        "vstupenka na jeho meno by neprešla. Vyskúšaj vstup z NEX Managera účtom, ktorý má aplikáciu pridelenú."
     )
 
 
@@ -177,8 +177,9 @@ def test_an_operator_who_must_change_the_password_first_is_named(tmp_path, monke
     warning = _warning(monkeypatch, _door_must_not_be_tried)
 
     assert warning == (
-        "Vstup do aplikácie kokpit neoveril: používateľ „rausch“ si má v NEX Manageri zákazníka najprv zmeniť heslo, "
-        "takže vstupenka na jeho meno by neprešla. Vyskúšaj vstup z NEX Managera účtom, ktorý má aplikáciu pridelenú."
+        "Vstup do aplikácie NEX Studio Visual neoverilo: používateľ „rausch“ si má v NEX Manageri zákazníka najprv "
+        "zmeniť heslo, takže vstupenka na jeho meno by neprešla. Vyskúšaj vstup z NEX Managera účtom, ktorý má "
+        "aplikáciu pridelenú."
     )
 
 

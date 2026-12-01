@@ -96,7 +96,7 @@ def link(slug: str) -> str:
     """The repository tab of the project in the cockpit, or why there is no link."""
     base = settings.app_public_url.strip()
     if not base:
-        return "(odkaz do kokpitu chýba — na serveri nie je nastavené APP_PUBLIC_URL)"
+        return "(odkaz do NEX Studio Visual chýba — na serveri nie je nastavené APP_PUBLIC_URL)"
     return f"{base.rstrip('/')}/repozitar?projekt={slug}"
 
 

@@ -165,7 +165,7 @@ def test_a_name_somebody_else_made_is_never_rewritten(cloudflare) -> None:
 
     assert entry is None
     assert said == public_ingress.NOT_SET_UP.format(
-        why="meno uat-icc-helpdesk-ingress.icc.sk už v zóne má záznam, ktorý nezaložil kokpit — nemením ho"
+        why="meno uat-icc-helpdesk-ingress.icc.sk už v zóne má záznam, ktorý nezaložilo NEX Studio Visual — nemením ho"
     )
     assert [m for m, *_ in cloudflare.calls if m in ("PATCH",)] == []
 

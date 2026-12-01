@@ -59,7 +59,9 @@ def _cleanup(slug: str, head: str) -> DeadCodeRead:
         return DeadCodeRead(findings=[], not_run=[str(exc)], brief=None)
     except Exception:  # noqa: BLE001 — the page of a project must stand when the check of its code fails
         logger.exception("dead code cleanup check failed (slug=%s)", slug)
-        return DeadCodeRead(findings=[], not_run=["v kokpite nastala chyba (je zapísaná v jeho logu)"], brief=None)
+        return DeadCodeRead(
+            findings=[], not_run=["v NEX Studio Visual nastala chyba (je zapísaná v jeho logu)"], brief=None
+        )
     return DeadCodeRead(
         findings=[
             DeadCodeFindingRead(kind=f.kind, path=f.path, name=f.name, line=f.line, sentence=f.sentence())

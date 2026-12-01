@@ -158,10 +158,11 @@ _V1_AGENT_DIRS = ("designer", "implementer", "customer")
 RETIRED_ROLES_DIR = ".claude/agents-v1-archiv"
 RETIRED_ROLES_NOTE = "README.md"
 _RETIRED_ROLES_HEADER = (
-    "# Pravidlá rolí z prvej verzie kokpitu\n\n"
-    "Kokpit NEX Studio Visual spočiatku pracoval s viacerými agentmi (designer, implementer, coordinator, customer). "
-    "Dnes pracuje len s rolami ai-agent a auditor v `.claude/agents/`. Pravidlá rolí, ktoré kokpit už nemá, sa sem "
-    "presunuli pri obnove pravidiel agenta (DEV-217), aby ich nikto nepovažoval za platné pokyny. Nič sa nezmazalo.\n\n"
+    "# Pravidlá rolí z prvej verzie NEX Studio Visual\n\n"
+    "NEX Studio Visual spočiatku pracovalo s viacerými agentmi (designer, implementer, coordinator, customer). "
+    "Dnes pracuje len s rolami ai-agent a auditor v `.claude/agents/`. Pravidlá rolí, ktoré NEX Studio Visual už nemá, "
+    "sa sem presunuli pri obnove pravidiel agenta (DEV-217), aby ich nikto nepovažoval za platné pokyny. Nič sa "
+    "nezmazalo.\n\n"
 )
 
 #: DEV-46: the skills the cockpit ships to every build agent — ``templates/skills/<name>/SKILL.md``, written into the
@@ -176,8 +177,19 @@ SKILL_FILE = "SKILL.md"
 #: edit the copy, and it is how a refresh knows which skills are the cockpit's: a retired one carrying it is
 #: removed, a skill without it is left alone — it is not ours to delete.
 COCKPIT_SKILL_MARKER = (
-    "<!-- NEX Studio: túto zručnosť zapisuje a obnovuje kokpit zo šablóny; v projekte ju neupravuj. -->"
+    "<!-- NEX Studio Visual zapisuje a obnovuje túto zručnosť zo šablóny; v projekte ju neupravuj. -->"
 )
+#: DEV-576: the marker older versions wrote — skills on the projects' disks still carry it until their next refresh.
+PREVIOUS_SKILL_MARKERS = (
+    "<!-- NEX Studio: túto zručnosť zapisuje a obnovuje kokpit zo šablóny; v projekte ju neupravuj. -->",
+)
+
+
+def is_cockpit_skill(text: str) -> bool:
+    """Whether a skill's text carries the marker of the cockpit — the one it writes now or one it wrote before."""
+    return any(marker in text for marker in (COCKPIT_SKILL_MARKER, *PREVIOUS_SKILL_MARKERS))
+
+
 #: What the old project template (Knowledge Base ``templates/claude-project/init.sh``) copied as loose files. Claude
 #: Code never loaded them; the same skills now come from ``templates/skills/``, so the loose copies are removed.
 _LOOSE_TEMPLATE_SKILLS = ("tdd.md", "systematic-debugging.md")
@@ -227,7 +239,7 @@ def _sync_skills(claude_dir: Path, app_template: str | None = None) -> int:
             entry.is_dir()
             and entry.name not in wanted
             and skill.is_file()
-            and COCKPIT_SKILL_MARKER in skill.read_text(encoding="utf-8")
+            and is_cockpit_skill(skill.read_text(encoding="utf-8"))
         ):
             shutil.rmtree(entry)
             changed += 1
@@ -353,7 +365,9 @@ def archive_retired_roles(project_root: Path, slug: str) -> list[str]:
     archive = project_root / RETIRED_ROLES_DIR
     if (project_root / ".git").exists():
         project_files.exclude_locally(
-            project_root, f"/{RETIRED_ROLES_DIR}/", "NEX Studio (DEV-217): rules of roles the cockpit no longer has."
+            project_root,
+            f"/{RETIRED_ROLES_DIR}/",
+            "NEX Studio Visual (DEV-217): rules of roles the cockpit no longer has.",
         )
         if not project_files.git_ignores(project_root, f"{RETIRED_ROLES_DIR}/{RETIRED_ROLES_NOTE}"):
             logger.warning("retired roles of slug=%s left in place — git would see %s", slug, RETIRED_ROLES_DIR)
@@ -932,7 +946,9 @@ def _wire_web_workflow(target: Path, slug: str) -> str | None:
     """DEV-161: the founding step of a Web project's web CI — render ``web.yml``, commit + push."""
     if not write_web_workflow(target, slug):
         return None
-    return commit_and_push(target, [str(WEB_WORKFLOW)], "feat(ci): CI of the public web (web/) from NEX Studio", slug)
+    return commit_and_push(
+        target, [str(WEB_WORKFLOW)], "feat(ci): CI of the public web (web/) from NEX Studio Visual", slug
+    )
 
 
 def _wire_precommit_hook(target: Path) -> None:
@@ -1015,7 +1031,7 @@ def _wire_cicd_workflow(target: Path, slug: str) -> None:
         return
 
     commit_result = subprocess.run(
-        ["git", "-C", str(target), "commit", "-m", "feat(ci): initial CI workflow from NEX Studio template"],
+        ["git", "-C", str(target), "commit", "-m", "feat(ci): initial CI workflow from NEX Studio Visual template"],
         capture_output=True,
         text=True,
         timeout=CICD_TIMEOUT,

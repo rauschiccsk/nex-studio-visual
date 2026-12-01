@@ -14,7 +14,7 @@ import "@testing-library/jest-dom/vitest";
 import HonestStatusStrip from "@/components/controlCenter/HonestStatusStrip";
 import type { CiGate, PipelineState } from "@/services/api/pipeline";
 
-const WAITING = "Čaká na kontroly na GitHube — kokpit pokračuje sám";
+const WAITING = "Čaká na kontroly na GitHube — NEX Studio Visual pokračuje samo";
 const FAILED = "Kontroly na GitHube zlyhali — vráť verziu Staviteľovi na opravu";
 
 function strip(stage: string, ciGate: CiGate | null) {

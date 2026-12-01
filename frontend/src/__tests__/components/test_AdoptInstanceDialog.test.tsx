@@ -130,7 +130,7 @@ describe("Prevzatie inštalácie — keď niet čo preberať", () => {
     getAdoptionPreviewMock.mockResolvedValue({ ...RUCNA, already_ours: true });
     await otvor();
 
-    expect(await screen.findByText(/už NEX Studio spravuje/i)).toBeInTheDocument();
+    expect(await screen.findByText(/už NEX Studio Visual spravuje/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /prevziať a nasadiť/i })).not.toBeInTheDocument();
   });
 

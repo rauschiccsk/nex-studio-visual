@@ -21,7 +21,7 @@ skončil bez chyby. Lenže ten príkaz **ohlási chybu aj vtedy, keď všetko do
 správne** — stačí, že sa dokončí jednorazová služba, napríklad príprava
 databázy. Aj keď skončí úspešne.
 
-Každý projekt, ktorý NEX Studio postaví, takú jednorazovú službu má. Kontrola
+Každý projekt, ktorý NEX Studio Visual postaví, takú jednorazovú službu má. Kontrola
 teda hlásila neúspech aj nad úplne zdravou aplikáciou. Doteraz to nebolo vidieť
 len preto, že sa to trafilo do dní, keď boli chyby aj skutočné.
 

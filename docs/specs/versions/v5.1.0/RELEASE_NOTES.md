@@ -1,6 +1,6 @@
 # v5.1.0
 
-**Dialóg Staviteľa a Poradcu vidno a chyba kokpitu zastaví vývoj, kým ju neopravíme.** Rozhovor Staviteľa s Poradcom je
+**Dialóg Staviteľa a Poradcu vidno a chyba NEX Studio Visual zastaví vývoj, kým ju neopravíme.** Rozhovor Staviteľa s Poradcom je
 v Riadiacom centre farebne, téma po téme; Poradca dostane každú otázku a ty schvaľuješ len to, čo je naozaj tvoje.
 Prehľadnosť a intuitívnosť aplikácií pre zákazníka je odteraz jedno z hlavných kritérií práce.
 
@@ -21,11 +21,11 @@ Prehľadnosť a intuitívnosť aplikácií pre zákazníka je odteraz jedno z hl
 - Karta pre teba je **fialová** s dôvodom, prečo je rozhodnutie tvoje. Keď sa Staviteľ s Poradcom zhodnú, stačí jedno
   **Schváliť**; keď nie, schváliš návrh Staviteľa alebo návrh Poradcu. Inak rozhodneš ako doteraz.
 
-## Chyba kokpitu: najprv oprava, potom pokračujeme
+## Chyba NEX Studio Visual: najprv oprava, potom pokračujeme
 
-- Keď Poradca zistí, že Staviteľ stojí na chybe kokpitu, nie aplikácie, vysvetlí mu to, kokpit sám založí tiket nášmu
+- Keď Poradca zistí, že Staviteľ stojí na chybe NEX Studio Visual, nie aplikácie, vysvetlí mu to, NEX Studio Visual samo založí tiket nášmu
   technickému tímu a vývoj sa pozastaví.
-- V Riadiacom centre vidíš pás **Vývoj čaká na opravu kokpitu** s tiketom a stĺpcom, v ktorom stojí. Keď tím tiket
+- V Riadiacom centre vidíš pás **Vývoj čaká na opravu NEX Studio Visual** s tiketom a stĺpcom, v ktorom stojí. Keď tím tiket
   uzavrie s odpoveďou, zapne sa tlačidlo **Prečítaj odpoveď v tikete** — Poradca odpoveď prečíta a Staviteľ pokračuje
   podľa nej. Vo Verifikácii sa po oprave spustí kontrola znova od začiatku.
 

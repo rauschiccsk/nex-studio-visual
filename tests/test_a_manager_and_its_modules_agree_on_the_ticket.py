@@ -248,6 +248,6 @@ def test_a_secrets_rotation_says_which_values_it_kept(tmp_path, monkeypatch):
 
     assert "DEPLOY_SLUG=uat-mager" in (installation / ".env").read_text(encoding="utf-8").splitlines()
     assert (
-        "Inštalácia si ponechala vlastné nastavenia, ktoré vzor projektu predpisuje inak: DEPLOY_SLUG — kokpit ich "
-        "pri vykreslení nanovo neprepísal."
+        "Inštalácia si ponechala vlastné nastavenia, ktoré vzor projektu predpisuje inak: DEPLOY_SLUG — NEX Studio "
+        "Visual ich pri vykreslení nanovo neprepísalo."
     ) in result.warnings

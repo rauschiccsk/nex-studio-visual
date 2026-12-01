@@ -10,7 +10,7 @@ Zmizli aj pokyny na postup, ktorý si zrušil, a charta roly, ktorá už neexist
 
 ## Kontroly, ktoré nikto nespúšťal
 
-Kontrola štýlu kódu bola nastavená a **nespúšťal ju nikto** — hoci ju kokpit vnucuje každému projektu, ktorý založí. Teraz beží pri každej zmene. Zdravotná kontrola po nasadení zahadzovala vlastný výsledok, takže nemohla nikdy zlyhať.
+Kontrola štýlu kódu bola nastavená a **nespúšťal ju nikto** — hoci ju NEX Studio Visual vnucuje každému projektu, ktorý založí. Teraz beží pri každej zmene. Zdravotná kontrola po nasadení zahadzovala vlastný výsledok, takže nemohla nikdy zlyhať.
 
 Predcommitové poistky boli v repozitári, ale v pracovnej kópii vypnuté — zapnuté a overené skutočnou chybou.
 

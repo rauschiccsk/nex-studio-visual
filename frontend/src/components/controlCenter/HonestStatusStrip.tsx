@@ -45,7 +45,7 @@ function statusText(
   // Slovak, no internal "Dedo"/"framework" jargon. The Manažér's one concrete move is "Nahlásiť znova"
   // (ReportAgainBar). MUST precede the generic blocked branch below.
   if (state.status === "blocked" && state.block_reason === "framework_issue") {
-    return "NEX Studio má chybu — rieši ju náš technický tím";
+    return "NEX Studio Visual má chybu — rieši ju náš technický tím";
   }
   // A blocked state names its PRECISE reason (audit Theme 1) — "Systémová chyba" / "Agent sa pýta" / "Treba
   // tvoje rozhodnutie" — never the generic "Čaká na súhlas" that collapsed five distinct situations into one.
@@ -58,13 +58,13 @@ function statusText(
   // staring at "NEX Studio má chybu" until a moment ago. Say what changed. MUST precede the generic
   // awaiting_manazer branch below.
   if (state.status === "awaiting_manazer" && state.resume_after_framework_fix) {
-    return "Chyba NEX Studia opravená — čaká na tvoje „Pokračovať“";
+    return "Chyba NEX Studio Visual opravená — čaká na tvoje „Pokračovať“";
   }
   // DEV-308: a version held by its checks on GitHub (after Programovanie DEV-261, after Verifikácia DEV-201) waits for
   // nobody's approval — nothing can be approved until they finish, and the cockpit goes on by itself. NEX Knowledge
   // 1.0.1, 05.11.2026: „Čaká na súhlas“ here, „… Kokpit to dorieši sám.“ below it. MUST precede the generic branch.
   if (state.status === "awaiting_manazer" && ciGate?.state === "pending") {
-    return "Čaká na kontroly na GitHube — kokpit pokračuje sám";
+    return "Čaká na kontroly na GitHube — NEX Studio Visual pokračuje samo";
   }
   if (state.status === "awaiting_manazer" && ciGate?.state === "red") {
     return "Kontroly na GitHube zlyhali — vráť verziu Staviteľovi na opravu";

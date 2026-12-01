@@ -2,7 +2,7 @@
 
 ## Nové aplikácie testujú databázu na skutočnom PostgreSQL
 
-Doteraz NEX Studio generoval aplikáciám testy, ktoré bežali na odľahčenej databáze (SQLite v pamäti), kým samotná aplikácia v prevádzke používa PostgreSQL. Ten rozdiel spôsobil, že automatické testy na buildovacom serveri zlyhali hneď pri prvej zmene v backende (napríklad pri zázname spustenia webu — taký zápis vie iba PostgreSQL).
+Doteraz NEX Studio Visual generovalo aplikáciám testy, ktoré bežali na odľahčenej databáze (SQLite v pamäti), kým samotná aplikácia v prevádzke používa PostgreSQL. Ten rozdiel spôsobil, že automatické testy na buildovacom serveri zlyhali hneď pri prvej zmene v backende (napríklad pri zázname spustenia webu — taký zápis vie iba PostgreSQL).
 
 Odteraz každá generovaná aplikácia testuje svoju backendovú logiku proti **skutočnému PostgreSQL** — rovnakému, na akom beží naostro. Chyby sa tak chytia verne a build nezlyhá na rozdiele medzi testovacou a ostrou databázou.
 

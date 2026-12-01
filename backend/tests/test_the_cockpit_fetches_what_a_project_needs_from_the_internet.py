@@ -99,8 +99,8 @@ def test_every_kind_of_wrong_line_is_named() -> None:
         "a povedz prečo.",
         "docs/other/b.pdf: cesta musí byť v priečinku docs/reference/ (písmená bez diakritiky, číslice, . _ -).",
         "docs/reference/../c.pdf: cesta musí byť v priečinku docs/reference/ (písmená bez diakritiky, číslice, . _ -).",
-        "docs/reference/d.exe: kokpit sťahuje len dokumenty (pdf, doc, docx, xls, xlsx, odt, ods, zip, xsd, xml, "
-        "txt, md, csv, json, html).",
+        "docs/reference/d.exe: NEX Studio Visual sťahuje len dokumenty (pdf, doc, docx, xls, xlsx, odt, ods, zip, xsd, "
+        "xml, txt, md, csv, json, html).",
         "docs/reference/e.pdf: adresa musí byť na štandardnom porte https (bez :port).",
         "docs/reference/f.pdf: chýba opis, čo súbor je.",
         "riadok „docs/reference/g.pdf https://example.sk/g.pdf“ nemá tvar „cesta | adresa | opis“.",
@@ -114,8 +114,8 @@ def test_the_answer_with_a_wrong_list_offers_nothing_and_says_why() -> None:
     said = handoff.withheld(_brief(listing))
 
     assert said == (
-        "Kokpit neponúka odpoveď, ktorej zoznam podkladov z internetu nie je úplný: docs/reference/kv.pdf: chýba "
-        "presná adresa https:// súboru — nájdi ju na internete, alebo položku vynechaj a povedz prečo. "
+        "NEX Studio Visual neponúka odpoveď, ktorej zoznam podkladov z internetu nie je úplný: docs/reference/kv.pdf: "
+        "chýba presná adresa https:// súboru — nájdi ju na internete, alebo položku vynechaj a povedz prečo. "
         "Požiadaj o opravu zoznamu podkladov."
     )
     assert handoff.withheld(_brief(GOOD)) is None
@@ -126,9 +126,9 @@ def test_the_agent_is_told_what_to_correct() -> None:
 
     directive = references.rewrite_directive(references.problems_in_answer(_brief(listing)))
 
-    assert directive.startswith("[Kontrola kokpitu] Zoznam podkladov z internetu (`<podklady>`) nie je úplný")
+    assert directive.startswith("[Kontrola NEX Studio Visual] Zoznam podkladov z internetu (`<podklady>`) nie je úplný")
     assert "docs/reference/kv.pdf: chýba presná adresa https:// súboru" in directive
-    assert "Kokpit ich stiahne sám — aj keď ti ich web prečítať nedovolí" in directive
+    assert "NEX Studio Visual ich stiahne samo — aj keď ti ich web prečítať nedovolí" in directive
 
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
@@ -171,4 +171,6 @@ def test_a_wrong_list_offered_on_its_own_is_withheld_too() -> None:
     offered = "Príručku pridám.\n\n<podklady>\ndocs/reference/banka/p.pdf | od banky | Príručka\n</podklady>\n"
 
     assert references.problems_in_answer(offered) == [references.NO_ADDRESS.format(path="docs/reference/banka/p.pdf")]
-    assert handoff.withheld(offered).startswith("Kokpit neponúka odpoveď, ktorej zoznam podkladov z internetu")
+    assert handoff.withheld(offered).startswith(
+        "NEX Studio Visual neponúka odpoveď, ktorej zoznam podkladov z internetu"
+    )

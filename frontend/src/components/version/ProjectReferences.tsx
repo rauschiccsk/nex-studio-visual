@@ -68,7 +68,7 @@ export default function ProjectReferences({ projectId, canRetry }: Props) {
     <section aria-label="Podklady z internetu" className="mt-4 border-t border-[var(--color-border-default)] pt-3">
       <div className="mb-1 text-xs font-semibold text-[var(--color-text-primary)]">Podklady z internetu</div>
       <p className="mb-2 text-xs text-[var(--color-text-muted)]">
-        Kokpit ich stiahol podľa zoznamu v zadaní do priečinka docs/reference/ projektu — Staviteľ ich tam číta bez
+        NEX Studio Visual ich stiahlo podľa zoznamu v zadaní do priečinka docs/reference/ projektu — Staviteľ ich tam číta bez
         internetu.
       </p>
       {running && <p className="mb-2 text-xs text-[var(--color-text-secondary)]">Sťahujem podklady…</p>}

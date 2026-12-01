@@ -463,7 +463,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="NEX Studio",
+    title="NEX Studio Visual",
     version=settings.app_version,
     description="Project management and AI delegation platform",
     lifespan=lifespan,

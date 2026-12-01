@@ -122,7 +122,8 @@ def ensure_ignored(project_root: Path, rel: str) -> None:
 
 #: DEV-573 — why the line is there, whoever wrote it first.
 EXCLUDE_COMMENT = (
-    "NEX Studio (DEV-44, DEV-573): the project's private files and the Staviteľ's working copies — never committed."
+    "NEX Studio Visual (DEV-44, DEV-573): the project's private files and the Staviteľ's working copies — never "
+    "committed."
 )
 
 

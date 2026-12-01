@@ -1,6 +1,6 @@
 # v4.1.5 — keď sa rozhodnutia nepodarí pripraviť, dajú sa vypýtať znova
 
-Keď nezávislá previerka nájde v dokumentoch diery, NEX Studio z nich nechá
+Keď nezávislá previerka nájde v dokumentoch diery, NEX Studio Visual z nich nechá
 pripraviť **rozhodnutia** — jednu otázku po druhej, s možnosťami a odporúčaním.
 Je to rozdiel medzi „tu máš jedenásť nálezov, poraď si" a rozhovorom, ktorý sa
 dá odklikať.

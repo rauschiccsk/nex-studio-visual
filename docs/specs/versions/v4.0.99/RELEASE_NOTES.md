@@ -1,6 +1,6 @@
 # v4.0.99 — podčiarkne sa to, čo je naozaj preklep
 
-Kontrola pravopisu bola v kokpite **vypnutá všade**. Preklep sa nepodčiarkol
+Kontrola pravopisu bola v NEX Studio Visual **vypnutá všade**. Preklep sa nepodčiarkol
 tiež — funkcia sa tým neopravila, len zahodila.
 
 ## Príčina bola inde, než sme si mysleli

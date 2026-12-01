@@ -471,7 +471,7 @@ describe("PoradcaPage — snímka obrazovky v otázke (DEV-52)", () => {
 
     expect(
       await screen.findByText(
-        "Ctrl+V nedonieslo obrázok ani text — schránka je prázdna. Snímku urob na počítači, kde beží kokpit (vo " +
+        "Ctrl+V nedonieslo obrázok ani text — schránka je prázdna. Snímku urob na počítači, kde beží NEX Studio Visual (vo " +
           "vzdialenej ploche priamo v nej, napríklad klávesom PrtScn), alebo ju vyber tlačidlom s kancelárskou sponkou.",
       ),
     ).toBeInTheDocument();

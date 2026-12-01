@@ -83,7 +83,8 @@ def check(compose_path: Path, deploy_host: Optional[str]) -> list[str]:
             reached = _resolved(caller, name, deploy_host)
             if own[target] is None or reached is None:
                 said.append(
-                    f"Kokpit nevedel overiť, kam z {link.caller} vedie meno „{name}“ — skontroluj to pred akceptáciou."
+                    f"NEX Studio Visual nevedelo overiť, kam z {link.caller} vedie meno „{name}“ — skontroluj to pred "
+                    "akceptáciou."
                 )
             elif not reached <= own[target]:
                 elsewhere = ", ".join(sorted(reached - own[target]))

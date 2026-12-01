@@ -60,8 +60,8 @@ def ticket_identifier(identifier: str, register: str) -> str:
     prefix, number = match.group(1).upper(), int(match.group(2))
     if prefix != own:
         raise PlaneError(
-            f"Vývojová práca sa vedie v tiketoch {own} — tiket {prefix}-{number} kokpit nečíta, jeho obsah treba "
-            f"prevziať do tiketu {own}."
+            f"Vývojová práca sa vedie v tiketoch {own} — tiket {prefix}-{number} NEX Studio Visual nečíta, jeho obsah "
+            f"treba prevziať do tiketu {own}."
         )
     return f"{own}-{number}"
 
@@ -131,8 +131,8 @@ class PlaneGateway:
     def _request(self, method: str, path: str, payload: Optional[dict] = None) -> Any:
         if not self.base_url or not self._token:
             raise PlaneError(
-                "Kokpit nemá prístup do Plane — chýba adresa alebo kľúč "
-                "(PLANE_URL, PLANE_API_TOKEN v nastavení kokpitu)."
+                "NEX Studio Visual nemá prístup do Plane — chýba adresa alebo kľúč "
+                "(PLANE_URL, PLANE_API_TOKEN v nastavení NEX Studio Visual)."
             )
         url = f"{self.base_url}/api/v1/workspaces/{self.workspace}/{path.lstrip('/')}"
         client = self._client or httpx.Client(timeout=30)
@@ -149,8 +149,8 @@ class PlaneGateway:
             raise PlaneError("Plane je práve preťažený (príliš veľa požiadaviek) — skús to o chvíľu znova.")
         if response.status_code in (401, 403):
             raise PlaneError(
-                "Plane prístup kokpitu odmietol — kľúč je neplatný, alebo účet kokpitu nie je členom evidencie "
-                f"{self.project_identifier} ({response.status_code})."
+                "Plane prístup NEX Studio Visual odmietol — kľúč je neplatný, alebo účet NEX Studio Visual nie je "
+                f"členom evidencie {self.project_identifier} ({response.status_code})."
             )
         if response.status_code >= 400:
             detail = ""
@@ -184,7 +184,9 @@ class PlaneGateway:
                 if (p.get("identifier") or "").upper() == self.project_identifier.upper()
             ]
             if not found:
-                raise PlaneError(f"Evidencia {self.project_identifier} v Plane nie je alebo ju účet kokpitu nevidí.")
+                raise PlaneError(
+                    f"Evidencia {self.project_identifier} v Plane nie je alebo ju účet NEX Studio Visual nevidí."
+                )
             self._cache.project = found[0]
         return self._cache.project
 
@@ -389,5 +391,5 @@ class PlaneGateway:
             if self._client is None:
                 client.close()
         if response.status_code != 200:
-            raise PlaneError(f"Plane kľúč kokpitu neuznal ({response.status_code}).")
+            raise PlaneError(f"Plane kľúč NEX Studio Visual neuznal ({response.status_code}).")
         return str(response.json().get("email") or "bez mena")

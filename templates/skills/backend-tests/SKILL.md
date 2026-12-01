@@ -29,7 +29,7 @@ rozíde a CI sčervenie pri prvej zmene backendu (SQLite < 3.35 nevie `RETURNING
   do premennej **`DATABASE_URL`**. Databáza je **prázdna** a po ťahu **zaniká** — schému si postav sám
   (`alembic upgrade head`, presne ako `conftest.py`) a na dáta z minulého ťahu sa nespoliehaj.
 - **Prostredie skúšok si postav do `.venv` — `pip install --user` v izolovanom priestore ZLYHÁ.** Obraz
-  izolovaného priestoru nesie závislosti NEX Studia, **nie tvojho projektu**: `pytest` nie je na `PATH` a
+  izolovaného priestoru nesie závislosti NEX Studio Visual, **nie tvojho projektu**: `pytest` nie je na `PATH` a
   `asyncpg` ani `pyjwt` (`import jwt` v `conftest.py`) v ňom nie sú. `pip install --user` skončí na
   `Read-only file system`, lebo `$HOME/.local` je pripojený len na čítanie — **nie je to porucha a nie je to
   `framework_issue`**, len tam tá cesta nevedie. Overený postup (raz za ťah; `.venv/` je v `.gitignore`, takže

@@ -67,7 +67,7 @@ def test_the_archive_says_why_it_is_there(tmp_path):
     _refresh(root)
 
     note = (root / ARCHIVE / "README.md").read_text(encoding="utf-8")
-    assert note.startswith("# Pravidlá rolí z prvej verzie kokpitu\n")
+    assert note.startswith("# Pravidlá rolí z prvej verzie NEX Studio Visual\n")
     assert "Nič sa nezmazalo." in note
     assert "presunuté: designer, implementer" in note
 

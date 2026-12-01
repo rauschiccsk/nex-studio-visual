@@ -115,8 +115,8 @@ def test_two_modules_of_one_application_stop_the_write():
     "status, sentence",
     [
         (429, "Plane je práve preťažený (príliš veľa požiadaviek) — skús to o chvíľu znova."),
-        (401, "kľúč je neplatný, alebo účet kokpitu nie je členom evidencie DEV (401)"),
-        (403, "kľúč je neplatný, alebo účet kokpitu nie je členom evidencie DEV (403)"),
+        (401, "kľúč je neplatný, alebo účet NEX Studio Visual nie je členom evidencie DEV (401)"),
+        (403, "kľúč je neplatný, alebo účet NEX Studio Visual nie je členom evidencie DEV (403)"),
     ],
 )
 def test_a_refusal_is_said_once_and_not_retried(status, sentence):
@@ -132,7 +132,7 @@ def test_a_refusal_is_said_once_and_not_retried(status, sentence):
 def test_without_a_key_the_cockpit_says_it_has_no_access_and_asks_nothing():
     plane = FakePlane()
 
-    with pytest.raises(PlaneError, match="Kokpit nemá prístup do Plane"):
+    with pytest.raises(PlaneError, match="NEX Studio Visual nemá prístup do Plane"):
         _gateway(plane, token="").project()
     assert plane.requests == []
 
@@ -197,7 +197,7 @@ def test_the_check_says_a_refusal_as_a_sentence(monkeypatch, capsys):
     monkeypatch.setattr(plane_check, "PlaneGateway", lambda: _gateway(FakePlane(status=401)))
 
     assert plane_check.main([]) == 1
-    assert capsys.readouterr().err.strip() == "Plane kľúč kokpitu neuznal (401)."
+    assert capsys.readouterr().err.strip() == "Plane kľúč NEX Studio Visual neuznal (401)."
 
 
 # ── DEV-118: who pays — the „Druh práce" label ──────────────────────────────────────────────────────────────────

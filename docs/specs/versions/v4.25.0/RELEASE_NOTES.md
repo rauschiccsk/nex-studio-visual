@@ -1,4 +1,4 @@
-# v4.25.0 — kokpit už počas práce nemlčí
+# v4.25.0 — NEX Studio Visual už počas práce nemlčí
 
 ## Čo sa dialo
 

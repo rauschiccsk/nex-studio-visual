@@ -326,8 +326,8 @@ def add_web_skeleton(db: Session, project: Project) -> None:
     init_script_path = system_setting_service.get_str(db, "template_init_script_path")
     if not init_script_path or not Path(init_script_path).is_file():
         raise TemplateBootstrapError(
-            "Kokpit nemá šablónu projektu (v Nastaveniach → Systém chýba cesta k inicializačnému skriptu), "
-            "z ktorej by postavil web."
+            "NEX Studio Visual nemá šablónu projektu (v Nastaveniach → Systém chýba cesta k inicializačnému skriptu), "
+            "z ktorej by postavilo web."
         )
     if not project.source_path or not (Path(project.source_path) / "CLAUDE.md").is_file():
         raise TemplateBootstrapError("Projekt nemá na disku svoj priečinok, do ktorého by sa web pridal.")

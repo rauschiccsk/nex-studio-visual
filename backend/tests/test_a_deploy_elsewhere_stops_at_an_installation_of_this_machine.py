@@ -100,9 +100,9 @@ def test_a_running_installation_here_stops_the_deploy_and_nothing_is_written(tmp
 
     assert str(refused.value) == (
         f"Na stroji ANDROS stojí v priečinku {here} inštalácia (kontajnery icc-websites-backend, icc-websites-db). "
-        "Ten istý priečinok kokpit potrebuje ako pracovnú kópiu inštalácie na stroji MAGER — nasadenie by tunajšej "
-        "inštalácii prepísalo predpis aj nastavenia vrátane hesiel. Najprv ju na stroji ANDROS zastav a odlož; "
-        "nič sa nezapísalo."
+        "Ten istý priečinok NEX Studio Visual potrebuje ako pracovnú kópiu inštalácie na stroji MAGER — nasadenie by "
+        "tunajšej inštalácii prepísalo predpis aj nastavenia vrátane hesiel. Najprv ju na stroji ANDROS zastav a "
+        "odlož; nič sa nezapísalo."
     )
     assert asked == [here]
     assert target.touched == [], "nothing is read from or written to the other machine"
@@ -131,7 +131,7 @@ def test_a_docker_that_cannot_be_asked_stops_the_deploy_too(tmp_path, monkeypatc
         _deploy(tmp_path)
 
     assert str(refused.value) == (
-        f"Kokpit nevie zistiť, či na stroji ANDROS v priečinku {here} nestojí inštalácia "
+        f"NEX Studio Visual nevie zistiť, či na stroji ANDROS v priečinku {here} nestojí inštalácia "
         "(Cannot connect to the Docker daemon). Nasadenie na stroj MAGER preto nič nezapísalo — mohlo by prepísať "
         "tunajšiu inštaláciu."
     )

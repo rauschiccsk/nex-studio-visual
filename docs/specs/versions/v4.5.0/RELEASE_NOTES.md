@@ -59,7 +59,7 @@ a nechať rozhodnutie na tebe. Ticho to prejsť nesmie.
 
 Nedostupný agent stavbu **nezastaví**. Schválenie prejde a dostaneš správu, že
 sa dopísanie nepodarilo. Chýbajúci odstavec, o ktorom vieš, je menšie zlo než
-kokpit, cez ktorý sa nedá prejsť.
+NEX Studio Visual, cez ktoré sa nedá prejsť.
 
 ---
 

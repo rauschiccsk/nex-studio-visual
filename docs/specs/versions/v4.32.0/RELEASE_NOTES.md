@@ -15,7 +15,7 @@ nikdy neurobilo. Teraz má stránka verzie rovnaký panel.
 ## Číslo verzie sa zamyká — ale povie prečo
 
 Číslo nie je iba popiska: podľa neho sa volá priečinok s dokumentmi. Premenovať verziu,
-ktorá už svoje dokumenty má, by kokpit odviedlo na prázdny priečinok a hotová práca by
+ktorá už svoje dokumenty má, by NEX Studio Visual odviedlo na prázdny priečinok a hotová práca by
 ostala ležať pod starým číslom.
 
 Číslo sa preto dá meniť len dovtedy, kým podľa neho nič nevzniklo. Potom je pole

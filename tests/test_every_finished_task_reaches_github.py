@@ -178,7 +178,7 @@ async def test_a_push_that_fails_is_told_to_the_manager_and_the_task_stays_done(
     assert told[0].recipient == "manazer" and told[0].payload["task_id"] == str(task.id)
     assert told[0].content.startswith("Kód úlohy #1.1.1 sa nepodarilo odoslať na GitHub ("), told[0].content
     assert told[0].content.endswith(
-        "). Kontroly na GitHube preň zatiaľ nebežia; kokpit ho odošle spolu s ďalšou úlohou."
+        "). Kontroly na GitHube preň zatiaľ nebežia; NEX Studio Visual ho odošle spolu s ďalšou úlohou."
     ), told[0].content
     assert "nowhere.git" in told[0].content, "the reason git gave is not in the sentence"
 
@@ -255,7 +255,7 @@ def test_the_charter_says_the_cockpit_pushes():
     charter = (Path(__file__).resolve().parents[1] / "templates" / "ai-agent-charter.md").read_text(encoding="utf-8")
 
     # DEV-173 (Director 21.10.2026: „Súhlasím“): the agent sends nothing — neither the main branch nor a red proof.
-    assert "Na GitHub odosiela kokpit (DEV-96, DEV-173)." in charter
+    assert "Na GitHub odosiela NEX Studio Visual (DEV-96, DEV-173)." in charter
     assert "Na GitHub nič neodosielaj" in charter
 
 

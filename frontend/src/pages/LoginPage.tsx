@@ -45,7 +45,7 @@ export default function LoginPage() {
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary-600 text-white font-bold text-xl mb-4 shadow-lg shadow-primary-600/30">
             N
           </div>
-          <h1 className="text-2xl font-bold text-primary-400 tracking-tight">NEX Studio</h1>
+          <h1 className="text-2xl font-bold text-primary-400 tracking-tight">NEX Studio Visual</h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">Prihláste sa na svoj účet</p>
         </div>
 
@@ -67,7 +67,7 @@ export default function LoginPage() {
             číslo vpečené do frontendu ako verziu celej aplikácie — a práve na nej ho vidí každý,
             kto ešte nie je vnútri. */}
         <p className="mt-4 text-center text-[11px] text-[var(--color-text-muted)]">
-          NEX Studio {versionToPanel(verziaBackendu, import.meta.env.VITE_APP_VERSION)} · ICC
+          NEX Studio Visual {versionToPanel(verziaBackendu, import.meta.env.VITE_APP_VERSION)} · ICC
         </p>
       </div>
     </div>

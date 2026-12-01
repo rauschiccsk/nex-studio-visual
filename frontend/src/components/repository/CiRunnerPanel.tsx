@@ -157,7 +157,7 @@ export default function CiRunnerPanel({ slug, refreshKey }: { slug: string; refr
       )}
       {runner.unreadable_workflows.length > 0 && (
         <p className="mt-2 text-[var(--color-state-warning-fg)]">
-          Nedá sa prečítať: <span className="font-mono">{runner.unreadable_workflows.join(", ")}</span> — kokpit nevie
+          Nedá sa prečítať: <span className="font-mono">{runner.unreadable_workflows.join(", ")}</span> — NEX Studio Visual nevie
           povedať, kde bežia jeho úlohy.
         </p>
       )}

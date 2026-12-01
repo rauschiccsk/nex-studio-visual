@@ -19,7 +19,10 @@ def test_the_charter_has_the_choice_said_in_the_first_sentence():
 
     # DEV-401 (Director 16.11.2026: „aby zelený text nebol na začiatku, ale na konci pred tlačidlom“): the choice is
     # still said first, and the cockpit draws it once — green at the end of the answer, right above the button.
-    said = "povedz ju **hneď v prvej vete** odpovede — kokpit ju ukáže zelenou na konci odpovede, tesne nad tlačidlom"
+    said = (
+        "povedz ju **hneď v prvej vete** odpovede — NEX Studio Visual ju ukáže zelenou na konci odpovede, "
+        "tesne nad tlačidlom"
+    )
     assert said in charter
     assert "čísla karty, tiež hneď v prvej vete" in charter
 

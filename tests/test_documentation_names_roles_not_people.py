@@ -86,6 +86,6 @@ def test_the_auditor_takes_a_name_in_the_documentation_for_a_gap(db_session, ver
 
     assert "MENÁ ĽUDÍ:" in flat
     assert "Výskyt mena v dokumentácii tejto verzie je MEDZERA (FAIL)" in flat
-    listed = flat.split("Mená ľudí z kont kokpitu (aj skloňované): ", 1)[1].split(".", 1)[0]
+    listed = flat.split("Mená ľudí z kont NEX Studio Visual (aj skloňované): ", 1)[1].split(".", 1)[0]
     assert {"Eva", "Testová", "Rausch"} <= {n.strip() for n in listed.split(",")}
     assert "Administrátor" not in listed and "Develop" not in listed

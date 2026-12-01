@@ -1,6 +1,6 @@
 # v4.140.0
 
-**Vety kokpitu menujú tlačidlá presne tak, ako ich vidíš na obrazovke.** Keď ti kokpit napíše, čo ďalej, oznámi
+**Vety NEX Studio Visual menujú tlačidlá presne tak, ako ich vidíš na obrazovke.** Keď ti NEX Studio Visual napíše, čo ďalej, oznámi
 zastavenie v rozhovore, alebo odmietne akciu, pomenuje tlačidlo tým istým menom, aké je práve na obrazovke — mená
 berie z jedného miesta spolu s obrazovkou aj Poradcom. Doteraz mali vety vlastné, ručne písané mená a niektoré už
 nesedeli: po Programovaní stálo „Schváliť / Uprav“, hoci na obrazovke bolo „Prejsť na overenie“ a „Upraviť“; po

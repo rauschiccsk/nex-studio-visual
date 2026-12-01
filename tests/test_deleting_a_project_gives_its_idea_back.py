@@ -237,7 +237,7 @@ def test_a_deleted_projects_block_leaves_the_registry_and_github(kb):  # noqa: F
         assert "vlastník: orthodox-register" in text, "another project's block stays"
     assert (
         _git(kb, "log", "-1", "--format=%s")
-        == "chore(porty): blok projektu liturgikon uvoľnený — projekt zmazaný v kokpite\n"
+        == "chore(porty): blok projektu liturgikon uvoľnený — projekt zmazaný v NEX Studio Visual\n"
     )
     assert _github_head(kb) == _head(kb)
 

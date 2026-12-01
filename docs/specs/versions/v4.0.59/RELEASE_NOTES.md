@@ -2,7 +2,7 @@
 
 ## Agenti bežia na novom modeli Opus 5
 
-Kokpit doteraz spúšťal AI Agenta aj Audítora na modeli Opus 4.8 — bolo to zapísané priamo v kóde, takže sa to nedalo prepnúť z obrazovky. Odteraz je predvoleným modelom **Opus 5** a v Nastaveniach si ho môžeš pre každú rolu vybrať zo zoznamu (Opus 4.8 v ňom zostáva, keby si sa chcel vrátiť).
+NEX Studio Visual doteraz spúšťalo AI Agenta aj Audítora na modeli Opus 4.8 — bolo to zapísané priamo v kóde, takže sa to nedalo prepnúť z obrazovky. Odteraz je predvoleným modelom **Opus 5** a v Nastaveniach si ho môžeš pre každú rolu vybrať zo zoznamu (Opus 4.8 v ňom zostáva, keby si sa chcel vrátiť).
 
 Výpočet nákladov na to reaguje sám — nový model spadá do rovnakej cenovej rodiny ako predošlý, takže prehľady zostávajú správne bez ďalšieho nastavovania.
 

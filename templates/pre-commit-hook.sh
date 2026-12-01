@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Pre-commit hook — bootstrapped by NEX Studio Create Project (K-005).
+# Pre-commit hook — bootstrapped by NEX Studio Visual Create Project (K-005).
 # Blocks the commit if the local Lint checks fail, so a build we already know CI will
 # reject never gets pushed (mirrors the CI `lint` stage: ruff format --check + ruff check
 # on the backend, type-check + eslint on every frontend).

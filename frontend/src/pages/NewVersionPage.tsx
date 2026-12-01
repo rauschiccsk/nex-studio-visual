@@ -123,7 +123,7 @@ export default function NewVersionPage() {
     setProject({ ...project, template });
     // DEV-504 — packages the kit cannot take were raised; the version adapts the code to them.
     const raisedNote = raised.length
-      ? ` Kokpit pri prevode zdvihol balíky, ktoré šablóna potrebuje: ${raised.join(", ")} — kód im prispôsobí ` +
+      ? ` NEX Studio Visual pri prevode zdvihlo balíky, ktoré šablóna potrebuje: ${raised.join(", ")} — kód im prispôsobí ` +
         "Staviteľ v tejto verzii."
       : "";
     setConverted(
@@ -666,7 +666,7 @@ export default function NewVersionPage() {
                 <p className="mt-1 text-xs text-[var(--color-status-error)]">{errors.zadanie}</p>
               ) : writtenBrief !== null && zadanie === writtenBrief ? (
                 <p className="text-[11px] text-[var(--color-text-secondary)] mt-1.5">
-                  Zadanie zostavil kokpit z povýšenia knižníc a ich zápisov zmien; tikety, ktoré do verzie zaradíš, sú
+                  Zadanie zostavilo NEX Studio Visual z povýšenia knižníc a ich zápisov zmien; tikety, ktoré do verzie zaradíš, sú
                   tiež jej súčasťou. Stačí ho uložiť; doplniť ho môžeš, nemusíš.
                 </p>
               ) : (

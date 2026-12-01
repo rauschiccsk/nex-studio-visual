@@ -87,7 +87,7 @@ def test_a_machine_the_cockpit_does_not_know_is_refused_and_nothing_changes(clie
     refused = client.patch(f"/api/v1/customers/{icc.id}", json={"prod_host": "mager2", "notes": "x"})
 
     assert refused.status_code == 422
-    assert refused.json()["detail"] == "Ostrý stroj „mager2“ kokpit nepozná — na výber je: ANDROS, MAGER."
+    assert refused.json()["detail"] == "Ostrý stroj „mager2“ NEX Studio Visual nepozná — na výber je: ANDROS, MAGER."
 
 
 def test_a_new_customer_may_be_placed_on_mager_at_once(client, db_session):

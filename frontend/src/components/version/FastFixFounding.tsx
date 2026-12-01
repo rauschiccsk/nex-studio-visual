@@ -46,7 +46,7 @@ export default function FastFixFounding({ projectId, blocked, onFounded, onUnsav
   return (
     <div className="space-y-4">
       <p className="text-sm text-[var(--color-text-secondary)]">
-        Rýchla oprava dostane číslo ďalšej opravnej verzie — určí ho kokpit. Po založení do nej zaradíš tikety na karte
+        Rýchla oprava dostane číslo ďalšej opravnej verzie — určí ho NEX Studio Visual. Po založení do nej zaradíš tikety na karte
         „Plane tikety“ tlačidlom „Zaradiť do verzie“ a spustíš ju na jej stránke. Zadaním rýchlej opravy sú zaradené
         tikety; bez tiketu sa nespustí.
       </p>

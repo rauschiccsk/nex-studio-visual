@@ -130,7 +130,10 @@ DEV_186 = (
     "Máger Dedo — doplnil som bod 20.\n"
 )
 
-NOT_DEV = "Vývojová práca sa vedie v tiketoch DEV — tiket {} kokpit nečíta, jeho obsah treba prevziať do tiketu DEV."
+NOT_DEV = (
+    "Vývojová práca sa vedie v tiketoch DEV — tiket {} NEX Studio Visual nečíta, jeho obsah treba prevziať do tiketu "
+    "DEV."
+)
 
 
 def _tool(world, name: str):  # noqa: F811
@@ -432,5 +435,5 @@ def test_poradca_reads_the_ticket_and_offers_the_block_instead_of_retyping_it():
     assert "<tiket-pre-agenta>DEV-186, DEV-187</tiket-pre-agenta>" in charter
     assert "obsah tiketu do odpovede neprepisuj" in charter
     assert "„Priložiť k odpovedi agentovi“" in charter
-    assert "Tiket inej evidencie (napríklad MAGER-66) kokpit nečíta" in charter
+    assert "Tiket inej evidencie (napríklad MAGER-66) NEX Studio Visual nečíta" in charter
     assert "prevziať do tiketu DEV" in charter

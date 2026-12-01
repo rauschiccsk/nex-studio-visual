@@ -791,7 +791,7 @@ def test_the_fast_fix_priprava_brief_asks_for_the_declaration(db_session) -> Non
     brief = orchestrator._priprava_directive(db_session, patch.id, flow_type="fast_fix")
 
     assert "flagship_features" in brief
-    assert "NEX Studiu" in brief  # says explicitly not to declare our own tooling
+    assert "ani o NEX Studio Visual" in brief  # says explicitly not to declare our own tooling
 
 
 # ---------------------------------------------------------------------------

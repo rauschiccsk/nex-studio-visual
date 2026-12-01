@@ -71,7 +71,7 @@ MANAZER_CATEGORIES = {
 #: How the Staviteľ starts a question he asks again because he does not agree with Poradca's answer.
 QUESTION_OBJECTION = "NÁMIETKA:"
 
-NOT_A_PERSON = "Rozhodnutie dohodou zapisuje len kokpit sám — z obrazovky sa takto rozhodnúť nedá."
+NOT_A_PERSON = "Rozhodnutie dohodou zapisuje len NEX Studio Visual samo — z obrazovky sa takto rozhodnúť nedá."
 DECIDED_SUFFIX = " — návrh Poradcu v dohode so Staviteľom"
 CARDS_DIRECTIVE_HEAD = (
     "Poradca v dohode s tebou navrhol tieto rozhodnutia konzultácie. Neprijímaj ich slepo — posúď každé: keď "
@@ -106,12 +106,13 @@ FIX_ESCALATED = (
 #: DEV-570 — the cockpit's own step to Verifikácia is said as the cockpit's: neither Poradca nor the Manažér took it.
 BY_COCKPIT = "cockpit"
 STEP = (
-    "Kontroly na GitHube prešli a kokpit spúšťa overenie sám — Staviteľ a Poradca pracujú v dohode. Keď Auditor nájde "
-    "chybu, opravia ju v dohode; na teba sa kokpit obráti, až keď nález neodstráni ani {rounds}. oprava."
+    "Kontroly na GitHube prešli a NEX Studio Visual spúšťa overenie samo — Staviteľ a Poradca pracujú v dohode. Keď "
+    "Auditor nájde chybu, opravia ju v dohode; na teba sa NEX Studio Visual obráti, až keď nález neodstráni ani "
+    "{rounds}. oprava."
 )
 STEP_AFTER_FIX = (
-    "Kontroly na GitHube po {fix}. oprave z {rounds} prešli a kokpit spúšťa overenie sám. Keď nález Auditora "
-    "neodstráni ani {rounds}. oprava, rozhodneš ty."
+    "Kontroly na GitHube po {fix}. oprave z {rounds} prešli a NEX Studio Visual spúšťa overenie samo. Keď nález "
+    "Auditora neodstráni ani {rounds}. oprava, rozhodneš ty."
 )
 STEP_REFUSED = "Overenie sa nedalo spustiť samo ({why}) — stlač {button}."
 MANAZER_ONLY = "Toto rozhoduje len Manažér: {why}"
@@ -127,7 +128,7 @@ NOT_APPLIED = "Odpoveď Poradcu sa nedala použiť ({why}) — rozhodni sám ako
 #: DEV-559 — Poradca agrees with a plan that changes the database: the approval is Ri's, never the agreement's.
 SCHEMA_IS_THE_MANAZERS = (
     "Poradca s Návrhom súhlasí. Návrh mení štruktúru databázy a tú schvaľuješ ty — schváľ Návrh tlačidlom nižšie; "
-    "kokpit štruktúru potom zapíše do Znalostnej bázy."
+    "NEX Studio Visual štruktúru potom zapíše do Znalostnej bázy."
 )
 POSITION_ROUND = "Poradca v dohode so Staviteľom (kolo {round} z {rounds}):\n\n{answer}"
 
@@ -183,17 +184,19 @@ HUMAN_HINT = (
 )
 #: DEV-549 — a fault of the cockpit, not of the application: Poradca says so and the cockpit files the ticket.
 COCKPIT_FAULT_HINT = (
-    "\n\nKeď je príčinou chyba kokpitu (vývojového prostredia), nie aplikácie — kontrola kokpitu hlási chybu, ktorá "
-    "v aplikácii nie je, nástroj kokpitu zlyhá, karta radí opravovať aplikáciu, hoci je v poriadku —, vysvetli to "
-    "Staviteľovi a namiesto posudku pridaj blok <tiket-nsv>názov chyby na prvom riadku; pod ním čo kokpit robí zle, "
-    "kde a čím je to dokázané</tiket-nsv>. Kokpit založí tiket nášmu technickému tímu a vývoj sa pozastaví, kým "
-    "neodpovie — najprv oprava, potom pokračujeme. Chybu aplikácie takto neoznačuj; tú opraví Staviteľ."
+    "\n\nKeď je príčinou chyba NEX Studio Visual (vývojového prostredia), nie aplikácie — kontrola NEX Studio Visual "
+    "hlási chybu, ktorá v aplikácii nie je, nástroj NEX Studio Visual zlyhá, karta radí opravovať aplikáciu, hoci je v "
+    "poriadku —, vysvetli to Staviteľovi a namiesto posudku pridaj blok <tiket-nsv>názov chyby na prvom riadku; pod "
+    "ním čo NEX Studio Visual robí zle, kde a čím je to dokázané</tiket-nsv>. NEX Studio Visual založí tiket nášmu "
+    "technickému tímu a vývoj sa pozastaví, kým neodpovie — najprv oprava, potom pokračujeme. Chybu aplikácie takto "
+    "neoznačuj; tú opraví Staviteľ."
 )
 #: DEV-571 — the question stands on ANOTHER project of the cockpit: Poradca prepares its ticket, the Manažér founds it
 #: with one click and the build waits until that project's version with the ticket is done.
 OTHER_PROJECT_HINT = (
-    "\n\nKeď Staviteľ stojí na tom, že iný projekt kokpitu musí niečo doplniť — popis rozhrania, koncový bod, údaj, "
-    "ktorý jeho dokumentácia nemá — a zadanie nedovoľuje to obísť ani odhadnúť, vysvetli to Staviteľovi a pridaj blok "
+    "\n\nKeď Staviteľ stojí na tom, že iný projekt NEX Studio Visual musí niečo doplniť — popis rozhrania, koncový "
+    "bod, údaj, ktorý jeho dokumentácia nemá — a zadanie nedovoľuje to obísť ani odhadnúť, vysvetli to Staviteľovi a "
+    "pridaj blok "
     '<tiket-projektu projekt="slug toho projektu" druh="poziadavka" cesta="verzia">názov na prvom riadku; pod ním '
     "presne, čo má ten projekt doplniť, a podľa čoho sa pozná hotové</tiket-projektu> (cesta „rychla-oprava“, keď ide "
     "len o doplnenie dokumentácie). Slug je meno priečinka v /opt/project-docs. Manažér tiket založí jedným klikom a "
@@ -1160,7 +1163,7 @@ def _poradca_words(content: str, kind: str) -> str:
     if cockpit_fault.proposed(content):
         from backend.services.poradca.handoff import ticket_proposal
 
-        return f"Našiel som chybu kokpitu, nie aplikácie: {ticket_proposal(content).title}"
+        return f"Našiel som chybu NEX Studio Visual, nie aplikácie: {ticket_proposal(content).title}"
     if kind == rows.KIND_CARDS:
         cards = parse_cards(content)
         return _short(

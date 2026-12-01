@@ -97,7 +97,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
     id: "poradca",
     label: "Poradca",
     description:
-      "Koľko otázok Poradcu smie bežať naraz v celom kokpite — všetky čerpajú z jedného predplatného ako stavby.",
+      "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual — všetky čerpajú z jedného predplatného ako stavby.",
     prefixes: ["poradca_"],
   },
   {
@@ -125,7 +125,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
     label: "Rozsah portov",
     description:
       "Rozsah portov prideľovaných projektom, veľkosť per-project bloku a rozsahy vyhradené pre systémy " +
-      "spravované mimo NEX Studia. Zmena má dosah len na nové projekty.",
+      "spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty.",
     prefixes: ["port_", "reserved_port_"],
   },
   {
@@ -140,7 +140,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
     label: "Náklady (koeficient, mzdy)",
     description:
       "Jeden koeficient tokeny→minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a " +
-      "hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — kokpit ich zistí z ťahov, " +
+      "hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, " +
       "ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. " +
       "0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
     prefixes: ["metrics_"],
@@ -327,7 +327,7 @@ function AgentsTab({
           úroveň; je to len schopnosť spúšťať dynamických pomocníkov — a tú má Staviteľ zabudovanú.
         </p>
         <p>
-          Model sa volí podľa <strong>rodiny</strong> — kokpit vždy spustí jej najnovšiu verziu, takže nová
+          Model sa volí podľa <strong>rodiny</strong> — NEX Studio Visual vždy spustí jej najnovšiu verziu, takže nová
           verzia modelu nepotrebuje zmenu aplikácie. Pri voľbe je vidno, ktorá verzia naposledy naozaj bežala.
         </p>
         <p>

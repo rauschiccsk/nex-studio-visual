@@ -41,8 +41,8 @@ TOKEN = "token"
 #: switch stays so a phase found wanting can close Web again with its reason, without a release of every gate.
 WEB_PROJECTS_AVAILABLE = True
 WEB_NOT_YET = (
-    "Projekt s webom a administráciou kokpit ešte nevie postaviť ani nasadiť — učí sa to po krokoch a voľba Web "
-    "sa sprístupní, keď bude hotový posledný z nich."
+    "Projekt s webom a administráciou NEX Studio Visual ešte nevie postaviť ani nasadiť — učí sa to po krokoch a voľba "
+    "Web sa sprístupní, keď bude hotový posledný z nich."
 )
 
 #: DEV-522 — what the Manažér sets when founding a project binds it: the type, the sign-in and the frontends do not
@@ -108,7 +108,7 @@ LOGIN_WORDS = {
 #: ports serve a run of the project's own compose on ANDROS; UAT and PROD publish none and are reached by address.
 PORTS_ARE_LOCAL = (
     "Porty platia pri spustení projektu priamo na ANDROSe (jeho docker-compose.yml); nasadené inštalácie (UAT, PROD) "
-    "porty nepublikujú — kokpit ich sprístupní na adresách nižšie."
+    "porty nepublikujú — NEX Studio Visual ich sprístupní na adresách nižšie."
 )
 
 

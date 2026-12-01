@@ -46,8 +46,8 @@ PROBE = "nex-ingress-probe"
 OWNER = "NEX Studio Visual — úzky vstup"
 
 NO_KEY = (
-    "Úzky verejný vstup: kokpit nemá kľúč Cloudflare na tunely (CLOUDFLARE_TUNNEL_TOKEN, CLOUDFLARE_ACCOUNT_ID) — "
-    "inštalácia je bez vstupu, kým ho správca kokpitu nezadá."
+    "Úzky verejný vstup: NEX Studio Visual nemá kľúč Cloudflare na tunely (CLOUDFLARE_TUNNEL_TOKEN, "
+    "CLOUDFLARE_ACCOUNT_ID) — inštalácia je bez vstupu, kým ho správca NEX Studio Visual nezadá."
 )
 NOT_SET_UP = "Úzky verejný vstup sa nepodarilo zriadiť ({why}) — inštalácia je bez vstupu."
 OPEN = "Úzky verejný vstup {url}: z internetu len cesty {prefix} — overené zvonku."
@@ -111,7 +111,7 @@ def _name_to_tunnel(name: str, tunnel_id: str) -> None:
     if ours.get("type") == "CNAME" and ours.get("content") == target:
         return
     if not str(ours.get("comment") or "").startswith(OWNER):
-        raise CloudflareRefused(f"meno {name} už v zóne má záznam, ktorý nezaložil kokpit — nemením ho")
+        raise CloudflareRefused(f"meno {name} už v zóne má záznam, ktorý nezaložilo NEX Studio Visual — nemením ho")
     installation_names._cloudflare("PATCH", f"/zones/{zone}/dns_records/{ours['id']}", json=record)
 
 

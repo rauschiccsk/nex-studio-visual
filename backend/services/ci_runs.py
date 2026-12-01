@@ -78,8 +78,8 @@ EVENT_LABELS = {
 #: The number the AI Agent writes into every commit of a task (DEV-75): ``(TASK #20.1.1)``.
 _TASK_LABEL = re.compile(r"TASK #(\d+\.\d+\.\d+)")
 
-NO_REPOSITORY = "Projekt nemá repozitár na GitHube — kokpit nemá odkiaľ behy CI čítať."
-NO_TOKEN = "Kokpit nemá prístup ku GitHubu (chýba prístupový token na serveri)."
+NO_REPOSITORY = "Projekt nemá repozitár na GitHube — NEX Studio Visual nemá odkiaľ behy CI čítať."
+NO_TOKEN = "NEX Studio Visual nemá prístup ku GitHubu (chýba prístupový token na serveri)."
 NOT_REACHED = "GitHub neodpovedal"
 
 
@@ -236,7 +236,7 @@ def forget_all() -> None:
 async def _get(client: httpx.AsyncClient, path: str, params: Optional[dict] = None) -> dict:
     response = await client.get(f"{GITHUB_API_BASE}/{path}", params=params, headers=github_headers())
     if response.status_code == 404:
-        raise _GitHubRefused("repozitár na GitHube nie je, alebo k nemu kokpit nemá prístup")
+        raise _GitHubRefused("repozitár na GitHube nie je, alebo k nemu NEX Studio Visual nemá prístup")
     if response.status_code in (401, 403):
         raise _GitHubRefused(f"GitHub odmietol prístup (kód {response.status_code})")
     if response.status_code != 200:

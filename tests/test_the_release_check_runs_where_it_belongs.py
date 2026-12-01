@@ -70,7 +70,7 @@ def test_without_the_folder_docker_sees_the_check_does_not_run_blind(tmp_path, m
 
     rc, out = _run(script)
 
-    assert rc == 126 and "v PROD compose kokpitu chýba jeho pripojenie" in out
+    assert rc == 126 and "v PROD compose NEX Studio Visual chýba jeho pripojenie" in out
     assert not marker.exists(), "the script ran without a folder Docker can see"
 
 

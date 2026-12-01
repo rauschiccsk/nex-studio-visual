@@ -42,7 +42,7 @@ export default function JourneyStart({ projects }: { projects: ProjectRead[] }) 
           <Plus className="h-4 w-4 text-primary-600" aria-hidden="true" /> Nový projekt
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          S Projektantom navrhneš projekt, kokpit ho založí a Sprievodca ťa prevedie stavbou, skúškou v UAT až po
+          S Projektantom navrhneš projekt, NEX Studio Visual ho založí a Sprievodca ťa prevedie stavbou, skúškou v UAT až po
           nasadenie do PROD.
         </p>
         <p className="text-xs text-[var(--color-text-muted)]">{WAY_NEW}</p>

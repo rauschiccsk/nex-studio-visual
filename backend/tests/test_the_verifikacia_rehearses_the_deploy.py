@@ -138,7 +138,7 @@ async def test_a_rehearsal_says_which_hand_written_installation_it_left_out(worl
 
     assert ok and sentence.startswith("Skúška nasadenia prešla (nová inštalácia, inštalácia zákazníka icc)")
     assert (
-        "Inštaláciu zákazníka andros kokpit nespravuje (je ručne písaná) — nasadenie do nej nezapíše, "
+        "Inštaláciu zákazníka andros NEX Studio Visual nespravuje (je ručne písaná) — nasadenie do nej nezapíše, "
         "preto sa neskúšala." in sentence
     )
 
@@ -315,7 +315,7 @@ async def test_an_installation_the_cockpit_cannot_write_is_the_finding_never_an_
 
     assert (ok, sentence) == (
         False,
-        "Skúška nasadenia: kokpit nevedel zapísať predpis inštalácie (projekt nemá docker-compose.yml).",
+        "Skúška nasadenia: NEX Studio Visual nevedelo zapísať predpis inštalácie (projekt nemá docker-compose.yml).",
     )
 
 

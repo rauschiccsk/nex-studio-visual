@@ -160,8 +160,8 @@ def test_a_record_somebody_else_made_is_never_rewritten(zone, tmp_path):
     assert _ensure(tmp_path, NAME) == (
         False,
         f"Meno {NAME} má v Cloudflare vlastný záznam (CNAME → skit.example.org, cez proxy Cloudflare), ktorý nevedie "
-        f"na stroj MAGER v Tailscale ({MAGER}). Kokpit cudzí záznam neprepisuje — nasadenie nezačalo; over, komu meno "
-        "patrí.",
+        f"na stroj MAGER v Tailscale ({MAGER}). NEX Studio Visual cudzí záznam neprepisuje — nasadenie nezačalo; over, "
+        "komu meno patrí.",
     )
     assert zone.writes() == []
 
@@ -201,9 +201,9 @@ def test_without_the_cockpits_key_the_deploy_says_what_is_missing(zone, tmp_path
 
     assert _ensure(tmp_path, NAME) == (
         False,
-        f"Meno {NAME} vedie na {', '.join(CATCH_ALL)}, nie na stroj MAGER v Tailscale ({MAGER}). Kokpit by meno "
-        "v Cloudflare založil sám, ale v jeho nastavení chýba kľúč do Cloudflare (CLOUDFLARE_DNS_TOKEN) — nasadenie "
-        "nezačalo.",
+        f"Meno {NAME} vedie na {', '.join(CATCH_ALL)}, nie na stroj MAGER v Tailscale ({MAGER}). NEX Studio Visual by "
+        "meno v Cloudflare založilo samo, ale v jeho nastavení chýba kľúč do Cloudflare (CLOUDFLARE_DNS_TOKEN) — "
+        "nasadenie nezačalo.",
     )
     assert zone.calls == []
 

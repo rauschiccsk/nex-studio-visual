@@ -22,7 +22,7 @@ const STEPS: Step[] = [
     title: "Prihlás sa",
     body: (
       <>
-        Otvor NEX Studio a prihlás sa svojím <strong>menom a heslom</strong>. Ak heslo nemáš, vyžiadaj si ho od
+        Otvor NEX Studio Visual a prihlás sa svojím <strong>menom a heslom</strong>. Ak heslo nemáš, vyžiadaj si ho od
         správcu. Po prihlásení uvidíš vľavo menu so všetkými časťami.
       </>
     ),

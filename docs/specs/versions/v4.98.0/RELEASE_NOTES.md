@@ -8,5 +8,5 @@ rozloženia, ktorý platí pre všetky projekty:
 - šírku ľavého panela si každý používateľ nastaví ťahadlom a aplikácia si ju pre neho zapamätá.
 
 Projekt na spoločnej knižnici nex-shared v0.25.0 alebo novšej to dostane priamo z knižnice. Projekt na staršej knižnici
-dostane tie isté pravidlá a knižnicu si agent sám nepovýši — povýšenie ti kokpit ponúkne pri založení novej verzie.
+dostane tie isté pravidlá a knižnicu si agent sám nepovýši — povýšenie ti NEX Studio Visual ponúkne pri založení novej verzie.
 Nové projekty začínajú rovno na v0.25.0.

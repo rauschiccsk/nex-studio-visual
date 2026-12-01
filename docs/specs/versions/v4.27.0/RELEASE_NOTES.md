@@ -1,6 +1,6 @@
-# v4.27.0 — čakanie na cudzí stroj už kokpit nezhasne
+# v4.27.0 — čakanie na cudzí stroj už NEX Studio Visual nezhasne
 
-Pokračovanie opravy zo 7. septembra, keď jeden ťah agenta na minúty zhasol celý kokpit.
+Pokračovanie opravy zo 7. septembra, keď jeden ťah agenta na minúty zhasol celé NEX Studio Visual.
 Vtedy sa opravilo rozbehnutie živého náhľadu; otvorené zostali gitové príkazy v samotnom
 engine.
 
@@ -21,7 +21,7 @@ a ohraničené**.
 
 Jediné, ktoré siaha za hranicu tohto stroja, je **odosielanie vydania do vzdialeného
 repozitára**: strop 60 sekúnd a závislosť od cudzej siete. To je presne ten druh čakania,
-ktorý kokpit vie zhasnúť.
+ktorý NEX Studio Visual vie zhasnúť.
 
 ## Čo je opravené
 

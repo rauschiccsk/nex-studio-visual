@@ -192,8 +192,9 @@ async def test_with_the_agreement_a_green_ci_steps_to_verification_said_as_the_c
     [step] = _messages(db_session, version, kind="approval")
     assert (step.stage, step.author) == ("programovanie", "system")
     assert step.content == (
-        "Kontroly na GitHube prešli a kokpit spúšťa overenie sám — Staviteľ a Poradca pracujú v dohode. Keď Auditor "
-        "nájde chybu, opravia ju v dohode; na teba sa kokpit obráti, až keď nález neodstráni ani 5. oprava."
+        "Kontroly na GitHube prešli a NEX Studio Visual spúšťa overenie samo — Staviteľ a Poradca pracujú v dohode. "
+        "Keď Auditor nájde chybu, opravia ju v dohode; na teba sa NEX Studio Visual obráti, až keď nález neodstráni "
+        "ani 5. oprava."
     )
 
 
@@ -215,8 +216,8 @@ async def test_after_a_fix_the_step_says_which_fix_it_is(db_session, monkeypatch
 
     assert state.current_stage == "verifikacia"
     assert _messages(db_session, version, kind="approval")[-1].content == (
-        "Kontroly na GitHube po 2. oprave z 5 prešli a kokpit spúšťa overenie sám. Keď nález Auditora neodstráni ani "
-        "5. oprava, rozhodneš ty."
+        "Kontroly na GitHube po 2. oprave z 5 prešli a NEX Studio Visual spúšťa overenie samo. Keď nález Auditora "
+        "neodstráni ani 5. oprava, rozhodneš ty."
     )
 
 
@@ -249,7 +250,7 @@ async def test_while_the_ci_runs_the_screen_says_the_cockpit_takes_the_step(db_s
     board = _board(db_session, version.id)
 
     said = (
-        "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, kokpit spustí overenie sám. "
+        "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, NEX Studio Visual spustí overenie samo. "
         "Staviteľ a Poradca pracujú v dohode."
     )
     assert board.ci_gate is not None and board.ci_gate.message == said

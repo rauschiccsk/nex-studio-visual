@@ -2,7 +2,7 @@
 
 Prevzatie inštalácie jej ponechá vlastné mená — a obraz si nájde, kto ho stavia, aj keď sa volá inak.
 
-**Čo bolo zlé.** Kokpit zisťoval „kto stavia tento obraz" podľa jeho mena. Ručne písaná inštalácia si však meno obrazu zvolila sama a nemusí sedieť s tým, čo projekt vyrobí — u jedného zákazníka sa líšilo o jedinú pomlčku. Kokpit preto nevedel, odkiaľ obraz vziať, a nasadenie zastavil.
+**Čo bolo zlé.** NEX Studio Visual zisťovalo „kto stavia tento obraz" podľa jeho mena. Ručne písaná inštalácia si však meno obrazu zvolila sama a nemusí sedieť s tým, čo projekt vyrobí — u jedného zákazníka sa líšilo o jedinú pomlčku. NEX Studio Visual preto nevedelo, odkiaľ obraz vziať, a zastavilo nasadenie.
 
 **Teraz sa hľadá aj podľa úlohy** — databáza, migrácie, backend, obrazovky — takže na mene obrazu už nezáleží. Cudzí obraz (napríklad samotný Postgres) sa zo zdrojových kódov naďalej nikdy nestavia.
 

@@ -55,7 +55,7 @@ export default function FastFixTickets({ slug, version, canStart }: Props) {
       </div>
       <p className="mb-3 text-xs text-[var(--color-text-muted)]">
         Zadaním rýchlej opravy sú tikety, ktoré do nej zaradíš. Po spustení ich Staviteľ dostane celé a po nasadení do
-        PROD ich kokpit uzavrie.
+        PROD ich NEX Studio Visual uzavrie.
       </p>
       <ErrorNote error={startError} className="mb-2" />
       <VersionTicketList slug={slug} tickets={tickets} error={error} empty={NO_TICKET_YET} emptyTone="warning">

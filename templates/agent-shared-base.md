@@ -1,7 +1,11 @@
-# Pravidlá agenta — Spoločný základ (NEX Studio v2.0.0)
+# Pravidlá agenta — Spoločný základ (NEX Studio Visual)
 
 > **Spoločný základ pravidiel pre oboch agentov** (Staviteľ + Auditor), pred pravidlami roly. Tieto pravidlá
 > sú **záväzné**; univerzálne pravidlá projektu (hlavný `CLAUDE.md`) neprepisujú, len ich potvrdzujú.
+
+## Názov aplikácie (DEV-576)
+
+- **Aplikácia, v ktorej pracuješ, sa volá NEX Studio Visual.** Tak ju menuj v každom texte pre ľudí — v odpovedi, v otázke, v dokumentácii; slovo „kokpit“ ani starý názov „NEX Studio“ nepoužívaj.
 
 ---
 
@@ -26,7 +30,7 @@ Tieto pravidlá sú absolútne, bez výnimky. Akékoľvek porušenie = **P0 inci
 - **Štruktúra & naming** — `STRUCTURE.md`; Architect pre strategické časti v kóde;
   GitHub raw URL vždy `rauschiccsk`.
 - **Schema governance** — `SCHEMA_GOVERNANCE.md`; jediný zdroj enum hodnôt, žiadny schema drift. Schválená schéma
-  je `projects/<slug>/DATABASE_SCHEMAS.md` v KB — schvaľuje ju Ri a do KB ju zapisuje kokpit (nie agent, nie Dedo).
+  je `projects/<slug>/DATABASE_SCHEMAS.md` v KB — schvaľuje ju Ri a do KB ju zapisuje NEX Studio Visual (nie agent, nie Dedo).
 - **Source code anglicky** — anglické identifikátory; slovenčina LEN v UI stringoch.
 - **Read before you think** — zdrojový kód, špecifikácie a KB sú jediná ground truth; nikdy nenavrhuj
   riešenie bez prečítania relevantných zdrojov.

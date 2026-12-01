@@ -47,7 +47,7 @@ class IdeaTools:
     def _user(self, db) -> User:
         user = db.get(User, self.user_id)
         if user is None:
-            raise ToolError("Človek, ktorý sa pýta, už v kokpite nie je.")
+            raise ToolError("Človek, ktorý sa pýta, už v NEX Studio Visual nie je.")
         return user
 
     def _project(self, db, slug: object) -> Project:
@@ -56,7 +56,7 @@ class IdeaTools:
             raise ToolError("Zadaj slug projektu, ako ho vrátil nástroj projekty.")
         project = db.execute(select(Project).where(Project.slug == slug.strip())).scalar_one_or_none()
         if project is None:
-            raise ToolError(f"Projekt „{slug}“ v kokpite nie je.")
+            raise ToolError(f"Projekt „{slug}“ v NEX Studio Visual nie je.")
         self._user(db)  # the person asking is still in the cockpit
         return project
 
@@ -68,8 +68,8 @@ class IdeaTools:
             self._user(db)
             rows = project_service.list_projects(db, created_by=None, limit=_PROJECTS_MAX, offset=0)
             if not rows:
-                return "V kokpite nie je žiadny projekt."
-            lines = [f"Projekty kokpitu ({len(rows)}):"]
+                return "V NEX Studio Visual nie je žiadny projekt."
+            lines = [f"Projekty NEX Studio Visual ({len(rows)}):"]
             for p in rows:
                 customers = db.execute(
                     select(Customer.name).where(Customer.project_id == p.id).order_by(Customer.name)
@@ -112,7 +112,7 @@ class IdeaTools:
         web = "áno" if presets.web_available else f"nie — {presets.web_note}"
         return "\n".join(
             [
-                "Čo kokpit pri založení projektu vie (tie isté možnosti ako formulár Nový projekt):",
+                "Čo NEX Studio Visual pri založení projektu vie (tie isté možnosti ako formulár Nový projekt):",
                 "- typ: standard (jeden frontend); web (administrácia a verejný web na jednom backende) — "
                 f"dostupný: {web}",
                 "- prihlásenie: password (meno a heslo); token (aplikáciu spúšťa NEX Manager)",
@@ -121,7 +121,8 @@ class IdeaTools:
                 "- jazyky aplikácie (len so šablónou; hlavný prvý, každý človek si potom vyberie svoj): "
                 + "; ".join(f"{lang.code} — {lang.label}" for lang in presets.languages)
                 + f"; predvolené: {', '.join(presets.default_languages)}",
-                "- porty pridelí kokpit z evidencie stroja; zákazníka zapíše človek po založení na obrazovke Zákazníci",
+                "- porty pridelí NEX Studio Visual z evidencie stroja; zákazníka zapíše človek po založení na "
+                "obrazovke Zákazníci",
             ]
         )
 
@@ -169,11 +170,11 @@ def project_documentation_tools(*, user_id: UUID, why: str) -> list[Tool]:
     return [
         Tool(
             "projekty",
-            "Všetky projekty kokpitu, bez ohľadu na to, komu patria: meno, slug, manažér, typ, prihlásenie, šablóna, "
-            f"stav, zákazníci, verzie a opis — {why}",
+            "Všetky projekty NEX Studio Visual, bez ohľadu na to, komu patria: meno, slug, manažér, typ, prihlásenie, "
+            f"šablóna, stav, zákazníci, verzie a opis — {why}",
             _schema(),
             t.projekty,
-            lambda a: "projekty kokpitu",
+            lambda a: "projekty NEX Studio Visual",
         ),
         Tool(
             "dokumentacia_projektu",
@@ -197,8 +198,8 @@ def build_idea_tools(*, user_id: UUID) -> list[Tool]:
         *project_documentation_tools(user_id=user_id, why="aby si nový nápad porovnal s tým, čo už máme."),
         Tool(
             "moznosti_zalozenia",
-            "Čo kokpit pri založení projektu vie: typy, prihlásenie a šablóny aplikácií — tie isté možnosti ako "
-            "formulár Nový projekt.",
+            "Čo NEX Studio Visual pri založení projektu vie: typy, prihlásenie a šablóny aplikácií — tie isté možnosti "
+            "ako formulár Nový projekt.",
             _schema(),
             t.moznosti_zalozenia,
             lambda a: "formulár Nový projekt",

@@ -76,7 +76,9 @@ logger = logging.getLogger(__name__)
 def _resolve_project(db: Session, slug: str) -> Project:
     project = db.execute(select(Project).where(Project.slug == slug)).scalar_one_or_none()
     if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Projekt „{slug}“ v kokpite neexistuje.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Projekt „{slug}“ v NEX Studio Visual neexistuje."
+        )
     return project
 
 
@@ -474,7 +476,8 @@ async def adopt_instance(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                f"Priečinok „{nahlad.instance_dir}“ NEX Studio už spravuje — preberať niet čo. Použi bežné Nasadiť."
+                f"Priečinok „{nahlad.instance_dir}“ NEX Studio Visual už spravuje — preberať niet čo. Použi bežné "
+                "Nasadiť."
             ),
         )
     # ICCINT-130 — a odmietni, keď by prevzatie niečo zmazalo. Poistka je tu, na serveri, nie len v

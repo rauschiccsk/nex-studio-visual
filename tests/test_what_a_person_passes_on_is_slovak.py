@@ -105,7 +105,7 @@ def test_an_answer_with_an_english_block_offers_nothing_and_says_why(setup, db_s
 
     assert shown["instruction"] is None
     assert shown["not_in_slovak"] == (
-        "Kokpit neponúka, čo nie je po slovensky: pokyn pre agenta. "
+        "NEX Studio Visual neponúka, čo nie je po slovensky: pokyn pre agenta. "
         "Požiadaj o prepísanie po slovensky — cesty a mená z kódu ostanú, ako sú."
     )
 
@@ -127,7 +127,9 @@ def test_an_english_brief_is_no_outcome_of_the_idea():
     assert ideas.offers_outcome(answer(BRIEF)) and ideas.offers_outcome(answer(ADDITION))
     assert not ideas.offers_outcome(answer(ENGLISH_BRIEF))
     assert not ideas.offers_outcome(answer(ENGLISH_ADDITION))
-    assert handoff.withheld(ENGLISH_BRIEF).startswith("Kokpit neponúka, čo nie je po slovensky: zadanie projektu.")
+    assert handoff.withheld(ENGLISH_BRIEF).startswith(
+        "NEX Studio Visual neponúka, čo nie je po slovensky: zadanie projektu."
+    )
 
 
 # ── back to the agent ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -193,7 +195,9 @@ async def test_an_answer_still_english_after_the_rewrite_is_kept_and_offers_noth
     stored = db.get(PoradcaMessage, answer.id)
 
     assert stored.status == "done" and len(calls) == 2  # once back, not in a loop
-    assert handoff.withheld(stored.content).startswith("Kokpit neponúka, čo nie je po slovensky: pokyn pre agenta.")
+    assert handoff.withheld(stored.content).startswith(
+        "NEX Studio Visual neponúka, čo nie je po slovensky: pokyn pre agenta."
+    )
 
 
 # ── the charters say it ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -207,4 +211,6 @@ def test_both_charters_say_what_is_passed_on_is_slovak():
     assert "aj keď sa vec týka angličtiny (napríklad prekladu kódu)" in poradca
     assert "**Zadanie aj doplnenie píšeš po slovensky**" in projektant
     for text in (poradca, projektant):
-        assert "Blok, ktorý nie je po slovensky, ti kokpit vráti na prepísanie a človeku ho neponúkne." in text
+        assert (
+            "Blok, ktorý nie je po slovensky, ti NEX Studio Visual vráti na prepísanie a človeku ho neponúkne." in text
+        )

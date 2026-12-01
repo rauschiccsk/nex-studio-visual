@@ -81,7 +81,7 @@ class Draft:
 
 
 #: DEV-571 — a ticket for a project the cockpit does not lead (or archived).
-UNKNOWN_PROJECT = "Projekt „{slug}“ kokpit nevedie — tiket preň sa založiť nedá."
+UNKNOWN_PROJECT = "Projekt „{slug}“ NEX Studio Visual nevedie — tiket preň sa založiť nedá."
 #: DEV-571 — the line the preview adds when the build will wait on the ticket.
 BUILD_WILL_WAIT = (
     "Stavba {project} {version} bude čakať, kým bude verzia projektu {target} s týmto tiketom hotová; potom pokračuje."
@@ -104,7 +104,7 @@ def proposal_of(message: PoradcaMessage) -> TicketProposal:
 #: DEV-318 — a new idea has no project: only a problem of the cockpit can be filed from it.
 IDEA_HAS_NO_PROJECT = (
     "Rozhovor s Projektantom ešte nemá projekt — tiket na prácu v projekte sa dá založiť až v projekte. "
-    "Z Projektanta ide len tiket na kokpit."
+    "Z Projektanta ide len tiket na NEX Studio Visual."
 )
 
 
@@ -160,7 +160,7 @@ def context_lines(
         )
         return [
             f"Rozhovor s Projektantom: „{conversation.title}“ (projekt zatiaľ neexistuje)",
-            f"Rozhovor v kokpite: {where}" if where else "Rozhovor v kokpite: v Projektantovi",
+            f"Rozhovor v NEX Studio Visual: {where}" if where else "Rozhovor v NEX Studio Visual: v Projektantovi",
         ]
     lines = [f"Projekt: {project.name}"]
     version_id = message.version_id or conversation.version_id
@@ -178,7 +178,7 @@ def context_lines(
             # DEV-376: the sentence with its buttons named as the Manažér sees them.
             sentence = action_labels.state_sentence(db, state)
             if sentence:
-                lines.append(f"Čo ďalej podľa kokpitu: {sentence}")
+                lines.append(f"Čo ďalej podľa NEX Studio Visual: {sentence}")
     if settings.app_public_url:
         lines.append(f"Rozhovor Poradcu: {settings.app_public_url.rstrip('/')}/poradca?c={conversation.id}")
     else:
@@ -340,7 +340,7 @@ def found(
             user=user,
             source="poradca",
             title=title,
-            description=f"{description.strip()}\n\nKontext z kokpitu:\n{context}",
+            description=f"{description.strip()}\n\nKontext z NEX Studio Visual:\n{context}",
             labels=(*labels, f"{plane_responsible.RESPONSIBLE_GROUP}: {COCKPIT_DOER}"),
             doer=COCKPIT_DOER,
             module_name=COCKPIT_MODULE,

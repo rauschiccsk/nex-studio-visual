@@ -6,8 +6,8 @@ táto je pod ňou.
 ## Čo sa dialo
 
 Agent pri premietaní vizuálu do dokumentov označí rozpor **jedným slovom** a má ho
-potom vymenovať. Keď slovo napísal, ale zoznam nechal prázdny, **kokpit si rozpor
-vymyslel** — uložil položku s textom *„(rozpor bez popisu)"*.
+potom vymenovať. Keď slovo napísal, ale zoznam nechal prázdny, **NEX Studio Visual si rozpor
+vymyslelo** — uložilo položku s textom *„(rozpor bez popisu)"*.
 
 Schválenie potom vždy odbočilo do vetvy s rozporom. Ťah, ktorý z neho mal spraviť
 rozhodovaciu kartu, správne odmietol vymýšľať si obsah — a stavba sa vrátila presne

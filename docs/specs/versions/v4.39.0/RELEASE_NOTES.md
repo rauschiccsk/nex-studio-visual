@@ -1,12 +1,12 @@
-# v4.39.0 — kokpit prestal zamlčiavať to, na čom záleží
+# v4.39.0 — NEX Studio Visual prestalo zamlčiavať to, na čom záleží
 
-Desať opráv s jedným spoločným menovateľom: **stav, ktorý sa nedal zbadať**. Kokpit o ňom vedel,
-mal ho zapísaný — a ukazoval ho tam, kam sa nikto nepozerá, alebo vôbec.
+Desať opráv s jedným spoločným menovateľom: **stav, ktorý sa nedal zbadať**. NEX Studio Visual o ňom vedelo,
+malo ho zapísaný — a ukazovalo ho tam, kam sa nikto nepozerá, alebo vôbec.
 
 ## Prečo
 
 Verzia NEX Inboxu prešla schválením do Hotovo s padajúcim zostavením. Nikto to neprehliadol z
-nepozornosti: kokpit sa GitHubu na stav pýtal, ale z dvoch kontrol si vypýtal jednu a spracoval tú,
+nepozornosti: NEX Studio Visual sa GitHubu na stav pýtalo, ale z dvoch kontrol si vypýtalo jednu a spracovalo tú,
 ktorá prišla prvá. Raz to bola tá zelená, raz tá červená — hod mincou.
 
 To istý deň pokračovalo. Pozastavená stavba dala o sebe vedieť len zmeneným textom na tlačidle.

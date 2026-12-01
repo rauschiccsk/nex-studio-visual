@@ -188,7 +188,7 @@ async def test_an_unknown_version_is_404_and_a_second_start_is_409_in_slovak(db_
     with pytest.raises(orchestrator.OrchestratorError) as missing:  # a version gone from under a turn
         orchestrator._project_slug_for_version(db_session, unknown)
     gone = _map_orch_error(db_session, unknown, missing.value)
-    assert (gone.status_code, gone.detail) == (404, f"Verzia {unknown} v kokpite neexistuje.")
+    assert (gone.status_code, gone.detail) == (404, f"Verzia {unknown} v NEX Studio Visual neexistuje.")
 
     monkeypatch.setattr(orchestrator.claude_agent, "PROJECTS_ROOT", tmp_path)
     version, _project = _make_version(db_session, project_dial="plna")

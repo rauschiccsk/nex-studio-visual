@@ -292,7 +292,7 @@ def fail_orphans(db: Session) -> int:
         .where(PoradcaMessage.status == RUNNING)
         .values(
             status=FAILED,
-            error="Odpoveď prerušil reštart kokpitu. Opýtaj sa znova.",
+            error="Odpoveď prerušil reštart NEX Studio Visual. Opýtaj sa znova.",
             finished_at=datetime.now(timezone.utc),
         )
     )
@@ -371,9 +371,11 @@ def scope_line(db: Session, project: Project, version_id: Optional[UUID]) -> str
 
     addresses = deploy.installation_addresses(db, project)
     if addresses:
-        where = "Adresy inštalácií (kokpit ich dá pri nasadení):\n" + "\n".join(f"- {line}" for line in addresses)
+        where = "Adresy inštalácií (NEX Studio Visual ich dá pri nasadení):\n" + "\n".join(
+            f"- {line}" for line in addresses
+        )
     else:
-        where = "Adresy inštalácií: projekt zatiaľ nemá zákazníka — adresy vzniknú, keď ho kokpitu pridáš."
+        where = "Adresy inštalácií: projekt zatiaľ nemá zákazníka — adresy vzniknú, keď ho v NEX Studio Visual pridáš."
     return _topic(db, project, version_id) + "\n" + project_surfaces.describe(project) + "\n" + where
 
 
@@ -400,7 +402,7 @@ def _prompt(
 ) -> str:
     whom = (agent or PORADCA).whom
     refresh = _CHARTER_REFRESH.format(charter=charter_refresh, whom=whom) if charter_refresh else ""
-    return f"{refresh}[Kontext z kokpitu]\n{scope}\nPýta sa: {asker}.\n\n{question}"
+    return f"{refresh}[Kontext z NEX Studio Visual]\n{scope}\nPýta sa: {asker}.\n\n{question}"
 
 
 def _builtin_target(name: str, args: dict, project_dir: str) -> str:
@@ -588,7 +590,10 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
         status, error = (STOPPED, None) if entry.stop_requested else (FAILED, str(exc))
     except Exception:  # noqa: BLE001 — the question must not stay hanging
         logger.exception("poradca: question %s failed", message_id)
-        status, error = FAILED, f"{entry.agent.name} zlyhal na strane kokpitu. Podrobnosti sú v logu backendu."
+        status, error = (
+            FAILED,
+            f"{entry.agent.name} zlyhal na strane NEX Studio Visual. Podrobnosti sú v logu backendu.",
+        )
     finally:
         if acquired:
             await _slots.release()

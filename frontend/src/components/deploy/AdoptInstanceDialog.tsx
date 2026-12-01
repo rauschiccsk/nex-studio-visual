@@ -136,7 +136,7 @@ export default function AdoptInstanceDialog({
 
         {preview && preview.exists && preview.already_ours && (
           <p className="mt-4 text-sm text-[var(--color-text-secondary)]">
-            Priečinok <span className="font-mono">{preview.instance_dir}</span> už NEX Studio spravuje —
+            Priečinok <span className="font-mono">{preview.instance_dir}</span> už NEX Studio Visual spravuje —
             preberať niet čo. Použi bežné <b>Nasadiť</b>.
           </p>
         )}
@@ -149,7 +149,7 @@ export default function AdoptInstanceDialog({
                 <div className="text-xs text-[var(--color-text-secondary)] space-y-1">
                   <p>
                     V priečinku <span className="font-mono">{preview.instance_dir}</span> je nasadenie,
-                    ktoré NEX Studio nevytvorilo — je písané ručne.
+                    ktoré NEX Studio Visual nevytvorilo — je písané ručne.
                   </p>
                   {preview.running_containers.length > 0 && (
                     <p>

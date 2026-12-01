@@ -73,8 +73,8 @@ AFTER_BY_ITSELF = "Keď bude tá verzia hotová, Staviteľ pokračuje sám."
 AFTER_BUTTON = "Keď bude tá verzia hotová, stlač " + action_labels.press("pokracovat") + "."
 #: What the founded ticket adds below Poradca's text — the build that waits on it, for whoever works on the ticket.
 TICKET_WAITER = (
-    "Čaká na to: {project} {version} — {where}. Keď bude verzia projektu {target} s týmto tiketom hotová, kokpit to "
-    "oznámi stavbe {project} {version} a tá pokračuje."
+    "Čaká na to: {project} {version} — {where}. Keď bude verzia projektu {target} s týmto tiketom hotová, "
+    "NEX Studio Visual to oznámi stavbe {project} {version} a tá pokračuje."
 )
 TICKET_WAY = "Návrh: {way}. O verzii rozhoduje Manažér — tiket ju nezakladá ani nespúšťa."
 #: The other project delivered.
@@ -90,7 +90,7 @@ RESUME_ANSWER = (
     "dokumentácia je len na čítanie v `/opt/project-docs/{slug}/` — prečítaj si, čo pribudlo, a pokračuj v úlohe "
     "podľa zadania."
 )
-RESUME_DIRECTIVE = "Na tvoju otázku odpovedá kokpit: {answer}"
+RESUME_DIRECTIVE = "Na tvoju otázku odpovedá NEX Studio Visual: {answer}"
 #: Refusals — a sentence for the Manažér.
 NOTHING_TO_FILE = "Stavba nečaká na tiket pre iný projekt — nie je čo založiť."
 ALREADY_FILED = "Tiket {identifier} pre projekt {project} je už založený."
@@ -98,10 +98,10 @@ NOT_DELIVERED = "Projekt {project} ešte nedoplnil, na čo stavba čaká — tik
 NOT_IN_A_VERSION = "nie je zaradený do žiadnej verzie"
 IN_A_VERSION = "je vo verzii {version}, ktorá ešte nie je hotová"
 NO_RESPONSIBLE = (
-    "Kokpit nevie, kto za tiket zodpovedá — tvoje konto nemá zodpovedného v evidencii Plane. Založ tiket pod odpoveďou "
-    "Poradcu tlačidlom „Založiť tiket“; tam zodpovedného vyberieš."
+    "NEX Studio Visual nevie, kto za tiket zodpovedá — tvoje konto nemá zodpovedného v evidencii Plane. Založ tiket "
+    "pod odpoveďou Poradcu tlačidlom „Založiť tiket“; tam zodpovedného vyberieš."
 )
-TARGET_GONE = "Projekt, na ktorý stavba čaká, v kokpite už nie je."
+TARGET_GONE = "Projekt, na ktorý stavba čaká, v NEX Studio Visual už nie je."
 
 
 class WaitRefused(ValueError):

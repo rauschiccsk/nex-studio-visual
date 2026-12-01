@@ -107,7 +107,9 @@ async def _db_container(installation: UatInstallation) -> tuple[str, str]:
     """``(database container, database name)`` of the installation — from its descriptor and the container labels."""
     service = _db_service(installation)
     if not service:
-        raise ToolError(f"Inštalácia UAT {installation.customer_slug} nemá databázu, ktorú by kokpit rozpoznal.")
+        raise ToolError(
+            f"Inštalácia UAT {installation.customer_slug} nemá databázu, ktorú by NEX Studio Visual rozpoznalo."
+        )
     code, out = await _docker(
         "ps",
         "--filter",

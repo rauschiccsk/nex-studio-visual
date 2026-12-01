@@ -359,7 +359,7 @@ def test_the_agents_of_a_project_on_the_template_read_how_to_give_sprievodca_its
         "„Ciele používateľov“",
         "frontend/src/guide.ts",
         'guideTarget("<id>")',
-        "Kľúč `guide` v manifeste mení len kokpit",
+        "Kľúč `guide` v manifeste mení len NEX Studio Visual",
     ):
         assert words in rules
     skill = (postscaffold.SKILLS_TEMPLATE_DIR / "sablona-aplikacie" / postscaffold.SKILL_FILE).read_text(

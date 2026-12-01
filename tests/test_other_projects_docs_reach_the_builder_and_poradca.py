@@ -223,7 +223,7 @@ _FOLDER = f"`{project_docs.CONTAINER_DIR}/<slug projektu>/`"
         (
             "ai-agent-charter.md",
             [
-                f"ostatných projektov kokpitu (read-only, {_FOLDER})",  # what the isolated container shows
+                f"ostatných projektov NEX Studio Visual (read-only, {_FOLDER})",  # what the isolated container shows
                 f"Návrhu, Vizuáli a Programovaní len na čítanie v {_FOLDER}",  # the rule…
                 "Prečítaj si ju tam; Manažéra o ňu nežiadaj a nepros ho, aby ju priložil.",  # …and what it forbids
             ],

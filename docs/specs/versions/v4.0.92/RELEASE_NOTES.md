@@ -5,8 +5,8 @@ bežnom používaní narazilo na niečo, čo nefungovalo — nie z plánu.
 
 ## Porty
 
-- **Evidencia portov je jedna, nie štyri.** Kokpit ju číta zo znalostnej bázy
-  namiesto toho, aby si držal vlastnú kópiu. Štyri kópie sa nevyhnutne rozídu
+- **Evidencia portov je jedna, nie štyri.** NEX Studio Visual ju číta zo znalostnej bázy
+  namiesto toho, aby si držalo vlastnú kópiu. Štyri kópie sa nevyhnutne rozídu
   a potom nikto nevie, ktorá platí.
 - **Pridelený blok sa zapisuje späť** do evidencie. Bez toho by ho ďalší projekt
   dostal druhýkrát.

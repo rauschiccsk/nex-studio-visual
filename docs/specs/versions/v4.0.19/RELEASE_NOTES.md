@@ -9,4 +9,4 @@ Od tejto verzie:
 - **Pokyny pre AI Agenta obsahujú presný kontrakt token-launch** — token-spúšťaná aplikácia MUSÍ mať vstupný bod `GET /api/v1/launch?lt=…` (overí spúšťací token → prihlási používateľa → presmeruje do aplikácie) a `GET /session`.
 - **Nezávislý overovateľ to teraz kontroluje** — token-spúšťaná aplikácia bez tohto vstupného bodu neprejde overením.
 
-Vďaka tomu sa token-spúšťané aplikácie z dielne NEX Studia dajú spustiť z NEX Managera už na prvý pokus.
+Vďaka tomu sa token-spúšťané aplikácie z dielne NEX Studio Visual dajú spustiť z NEX Managera už na prvý pokus.

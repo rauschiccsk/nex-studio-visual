@@ -229,7 +229,7 @@ export default function ProjectsPage() {
             </svg>
           </div>
           <p className="text-sm text-[var(--color-text-muted)] mb-1">Žiadne projekty</p>
-          <p className="text-xs text-[var(--color-text-muted)]">Vytvor prvý projekt a začni pracovať v NEX Studio.</p>
+          <p className="text-xs text-[var(--color-text-muted)]">Vytvor prvý projekt a začni pracovať v NEX Studio Visual.</p>
           <button
             onClick={() => navigate("/projektant")}
             className="mt-4 mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] border border-[var(--color-border-strong)] rounded-lg transition-colors"

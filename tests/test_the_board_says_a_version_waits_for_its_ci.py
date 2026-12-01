@@ -22,7 +22,8 @@ async def test_after_verification_the_board_says_the_version_waits_for_its_check
 
     assert gate is not None and gate.state == "pending"
     assert gate.message == (
-        "Verifikácia prešla — „Schváliť na Hotovo“ sa ponúkne, keď kontroly na GitHube dobehnú. Kokpit to dorieši sám."
+        "Verifikácia prešla — „Schváliť na Hotovo“ sa ponúkne, keď kontroly na GitHube dobehnú. NEX Studio Visual to "
+        "dorieši samo."
     )
 
 

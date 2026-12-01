@@ -45,7 +45,7 @@ SOURCES_FILE = "docs/reference/ZDROJE.md"
 
 NOT_HTTPS = "adresa nie je https na štandardnom porte"
 NO_HOST = "server {host} sa nedá nájsť"
-PRIVATE = "adresa {host} vedie do neverejnej siete — kokpit z nej nesťahuje"
+PRIVATE = "adresa {host} vedie do neverejnej siete — NEX Studio Visual z nej nesťahuje"
 ANSWERED = "web odpovedal {code}"
 NO_LOCATION = "web presmeroval bez adresy"
 TOO_MANY_REDIRECTS = "príliš veľa presmerovaní"
@@ -266,8 +266,8 @@ def _sources_text(done: list[Fetched]) -> str:
             rows.append(f"| `{name}` | {one.description} | {one.url} | nestiahnuté: {one.said} | | |")
     return (
         "# Podklady z internetu\n\n"
-        "Kokpit ich stiahol podľa zoznamu v zadaní projektu (`<podklady>`). Súbor sa ručne neupravuje — pri ďalšom "
-        "stiahnutí ho kokpit prepíše.\n\n"
+        "NEX Studio Visual ich stiahlo podľa zoznamu v zadaní projektu (`<podklady>`). Súbor sa ručne neupravuje — pri "
+        "ďalšom stiahnutí ho NEX Studio Visual prepíše.\n\n"
         "| Súbor | Čo to je | Zdroj | Stiahnuté | Veľkosť | SHA-256 |\n"
         "|---|---|---|---|---|---|\n" + "\n".join(rows) + "\n"
     )

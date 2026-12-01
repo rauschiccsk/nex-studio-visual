@@ -227,7 +227,7 @@ describe("Inštalácie (DEV-378)", () => {
     listInstallationsApi.mockResolvedValue([]);
     renderPage();
 
-    expect(await screen.findByText("Kokpit zatiaľ nenasadil žiadnu inštaláciu.")).toBeInTheDocument();
+    expect(await screen.findByText("NEX Studio Visual zatiaľ nenasadilo žiadnu inštaláciu.")).toBeInTheDocument();
   });
 });
 

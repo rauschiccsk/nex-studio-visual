@@ -1,14 +1,14 @@
 # v4.0.80 — desať závažných nálezov z hĺbkového auditu
 
-Prvá z troch dávok opráv po komplexnej previerke kokpitu. Dve z týchto chýb boli
+Prvá z troch dávok opráv po komplexnej previerke NEX Studio Visual. Dve z týchto chýb boli
 čerstvé — vznikli v ten istý deň, ako oprava, ktorá ich vyrobila.
 
-## Kokpit už nezmaže priečinok, ktorý sám nevytvoril
+## NEX Studio Visual už nezmaže priečinok, ktorý samo nevytvorilo
 
 Dvakrát tá istá chyba a obe rovnako: rozhodovalo sa podľa **toho, kde priečinok
 leží**, nie podľa toho, **kto ho vytvoril**.
 
-- Keď zakladanie projektu zlyhalo, kokpit priečinok zmazal. Keďže zakladanie
+- Keď zakladanie projektu zlyhalo, NEX Studio Visual priečinok zmazalo. Keďže zakladanie
   úplne nového projektu sa medzitým odmieta, jediná cesta, ktorá tam viedla, bolo
   **prevzatie existujúceho projektu** — takže jedno zlyhanie pri odosielaní na
   GitHub by zmazalo celý zdrojový kód. Poistka overovala len to, že cesta leží
@@ -33,7 +33,7 @@ polovica pravidiel bola napísaná tvarom, ktorý sa na súbory neaplikuje vôbe
 
 ## Zakladanie prestalo klamať o sebe samom
 
-Ktorýkoľvek krok po založení mohol zlyhať a kokpit aj tak ohlásil hotový projekt.
+Ktorýkoľvek krok po založení mohol zlyhať a NEX Studio Visual aj tak ohlásilo hotový projekt.
 Zelený nápis nad projektom, ktorému sa nikdy nenastavila automatická kontrola.
 Kroky ostávajú „najlepšou snahou" a zakladanie nezastavia — ale výsledok sa teraz
 dostane na obrazovku a nápis povie, čo sa nedokončilo, namiesto zelenej fajky.

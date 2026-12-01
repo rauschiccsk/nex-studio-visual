@@ -31,7 +31,7 @@ describe("CustomerSettingsFields — the narrow public entry (DEV-409)", () => {
 
     expect(
       screen.getByText(
-        "Úzky verejný vstup: z internetu pôjdu do aplikácie len cesty /public/v1/ — tunel Cloudflare zriadi kokpit " +
+        "Úzky verejný vstup: z internetu pôjdu do aplikácie len cesty /public/v1/ — tunel Cloudflare zriadi NEX Studio Visual " +
           "pri nasadení a adresu (PUBLIC_INGRESS_URL) zapíše sám.",
         { normalizer: (text) => text.replace(/\s+/g, " ").trim() },
       ),

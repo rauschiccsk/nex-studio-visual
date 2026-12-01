@@ -293,7 +293,7 @@ export default function InstallationsPage() {
         </div>
       </div>
       <p className="mb-4 text-xs text-[var(--color-text-muted)]">
-        Každá aplikácia, ktorú kokpit nasadil, podľa zákazníka. „Otvoriť“ ju otvorí v novom okne — aplikáciu, ktorú
+        Každá aplikácia, ktorú NEX Studio Visual nasadilo, podľa zákazníka. „Otvoriť“ ju otvorí v novom okne — aplikáciu, ktorú
         spúšťa NEX Manager, v UAT rovno prihlásenú, v PROD cez NEX Manager zákazníka; meno aplikácie vedie na jej stránku
         nasadenia.
       </p>
@@ -301,7 +301,7 @@ export default function InstallationsPage() {
       <ErrorNote error={error} />
       {groups === null && !error && <p className="text-xs text-[var(--color-text-muted)]">Načítavam inštalácie…</p>}
       {groups !== null && groups.length === 0 && (
-        <p className="text-xs text-[var(--color-text-muted)]">Kokpit zatiaľ nenasadil žiadnu inštaláciu.</p>
+        <p className="text-xs text-[var(--color-text-muted)]">NEX Studio Visual zatiaľ nenasadilo žiadnu inštaláciu.</p>
       )}
       {groups !== null && groups.length > 0 && shown.length === 0 && (
         <p className="text-xs text-[var(--color-text-muted)]">Nič nezodpovedá hľadaniu.</p>

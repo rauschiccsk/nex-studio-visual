@@ -336,8 +336,8 @@ def test_files_stay_new_when_the_new_version_already_runs(monkeypatch, tmp_path)
     assert written == [], "the old compose was put back under containers of the new version"
     # DEV-291: the database state before the start is unknown here, so the previous version is not started either.
     assert detail == (
-        "smerovanie zlyhalo Stav databázy pred nasadením alebo po ňom sa nedal zmerať, preto kokpit predošlú verziu "
-        "nespustil — mohla by bežať nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy. "
+        "smerovanie zlyhalo Stav databázy pred nasadením alebo po ňom sa nedal zmerať, preto NEX Studio Visual "
+        "predošlú verziu nespustilo — mohla by bežať nad schémou, ktorú nepozná. Návrat znamená obnovu zálohy. "
         "Nová verzia na cieli už beží, preto predpis ostal na nej — návrat na predchádzajúci by "
         "inštaláciu rozladil (kontajnery novej verzie, predpis starej). Skontroluj aplikáciu skôr, než nasadíš znovu."
     )

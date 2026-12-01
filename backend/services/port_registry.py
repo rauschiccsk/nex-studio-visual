@@ -515,7 +515,7 @@ def describe_port_availability(
                 + (
                     f", allocated to {owner}."
                     if owner
-                    else ", which is set aside for a stack managed outside NEX Studio."
+                    else ", which is set aside for a stack managed outside NEX Studio Visual."
                 )
             ),
             warnings=warnings,
@@ -965,7 +965,7 @@ def release_allocation(slug: str) -> str | None:
         if released is None or released == committed:
             return None
         kb_git.commit_files(
-            root, {rel: released}, f"chore(porty): blok projektu {slug} uvoľnený — projekt zmazaný v kokpite"
+            root, {rel: released}, f"chore(porty): blok projektu {slug} uvoľnený — projekt zmazaný v NEX Studio Visual"
         )
     except kb_git.Refused as exc:
         return f"{stayed} v gite Znalostnej bázy: {exc}"
@@ -1024,7 +1024,9 @@ def _commit_block(*, slug: str, base: int, block_size: int, entry: str) -> str |
         if updated is None:
             return f"{stayed} v Znalostnej báze nie je uložená evidencia portov, ku ktorej by sa dal pridať."
         if updated != committed:
-            kb_git.commit_files(root, {rel: updated}, f"chore(porty): blok {base}-{end} pre {slug} — pridelil kokpit")
+            kb_git.commit_files(
+                root, {rel: updated}, f"chore(porty): blok {base}-{end} pre {slug} — pridelilo NEX Studio Visual"
+            )
     except kb_git.Refused as exc:
         return f"{stayed} do gitu Znalostnej bázy sa neuložil: {exc}"
     unpublished = kb_git.publish(root)

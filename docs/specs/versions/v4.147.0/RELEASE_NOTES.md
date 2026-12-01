@@ -6,8 +6,8 @@ projektu. Každý človek si potom v aplikácii vyberie svoj jazyk sám, takže 
 v rôznych jazykoch. Na obrazovke Zákazníci určíš jazyk inštalácie — ním aplikácia u zákazníka hovorí, kým si človek
 nevyberie svoj; platí od najbližšieho nasadenia.
 
-Agent stavia obrazovky tak, že každý text je v katalógu každého jazyka projektu, a kokpit to pri Overení zmeria: verzia,
-ktorej v niektorom jazyku chýba preklad alebo má text napísaný priamo v kóde, neprejde — kokpit povie, ktorý text
+Agent stavia obrazovky tak, že každý text je v katalógu každého jazyka projektu, a NEX Studio Visual to pri Overení zmeria: verzia,
+ktorej v niektorom jazyku chýba preklad alebo má text napísaný priamo v kóde, neprejde — NEX Studio Visual povie, ktorý text
 a v ktorom jazyku chýba. Projekt, ktorý stojí na staršej šablóne aplikácie, ju pred uložením jazykov povýši tlačidlom
 priamo pri jazykoch. Aj Projektant v Nápadoch vie, ktorými jazykmi môže nová aplikácia hovoriť, a zapíše ich do zadania
 nového projektu. Aplikácie, ktoré hovoria len po slovensky, ostávajú bez zmeny.

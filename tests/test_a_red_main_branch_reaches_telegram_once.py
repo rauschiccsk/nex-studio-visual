@@ -346,7 +346,7 @@ async def test_without_a_public_address_the_message_says_why_there_is_no_link(wo
     w.show(_run(11, conclusion="failure"), _run(10))
     await _look(db, project)
 
-    assert w.sent[0][1].endswith("\n(odkaz do kokpitu chýba — na serveri nie je nastavené APP_PUBLIC_URL)")
+    assert w.sent[0][1].endswith("\n(odkaz do NEX Studio Visual chýba — na serveri nie je nastavené APP_PUBLIC_URL)")
 
 
 async def test_one_projects_trouble_does_not_silence_the_others(world, monkeypatch):
