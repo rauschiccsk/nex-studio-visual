@@ -117,7 +117,7 @@ import shutil
 import stat
 import subprocess
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Sequence
 from uuid import uuid4
 
 from backend.config.settings import settings
@@ -785,6 +785,7 @@ def build_run_argv(
     database: Optional["build_db.BuildDatabase"] = None,
     network: Optional[str] = None,
     project_docs: Optional[str] = None,
+    labels: Sequence[str] = (),
 ) -> list[str]:
     """Compose the EXACT ``docker run`` argv for a sandboxed build turn. The mount list IS the guarantee.
 
@@ -863,6 +864,10 @@ def build_run_argv(
         "--rm",
         "--name",
         container_name,
+        # DEV-577: the turn outlives an update of NEX Studio Visual — the labels are how the next backend finds it
+        # (:mod:`turn_survival`), and a signal the docker-run CLIENT gets as the backend stops is not passed on.
+        *labels,
+        "--sig-proxy=false",
         "--user",
         _SANDBOX_USER,
         # STEP 2: Programovanie joins the per-build network its throwaway PostgreSQL is alone on, so the

@@ -58,7 +58,7 @@ from backend.services import build_sandbox as build_sandbox_service
 from backend.services import kb_index_sync as kb_index_sync_service
 from backend.services import maintenance as maintenance_service
 from backend.services import orchestrator as orchestrator_service
-from backend.services import smoke_scratch
+from backend.services import smoke_scratch, turn_survival
 from backend.services.poradca import readiness as poradca_readiness
 from backend.services.poradca import runner as poradca_runner
 from backend.services.poradca import sandbox as poradca_sandbox
@@ -92,14 +92,36 @@ def _run_alembic_upgrade() -> None:
         raise
 
 
-async def _reap_build_orphans() -> None:
+async def _reap_build_orphans() -> list[turn_survival.LiveTurn]:
     """Sweep the build-turn docker objects the previous backend process did not live to clean up.
 
     A module-level hook (like :func:`_run_alembic_upgrade`) so the test session can neutralise it: every
     ``TestClient(app)`` enters this lifespan, and a test process owns no build turn — for it, everything
     wearing the label belongs to a LIVE build on the same host (incident 03.10.2026, ICCINT-162).
+
+    DEV-577: a turn the previous process let go for its update is still running — it is kept, with its database and
+    network, and returned, so its build waits for it instead of being cut off.
     """
-    await build_db_service.reap_orphans()
+    surviving = await turn_survival.surviving_turns()
+    keep: set[str] = set()
+    for turn in surviving:
+        keep |= turn.docker_objects()
+    await build_db_service.reap_orphans(keep=frozenset(keep))
+    return surviving
+
+
+def _go_on_after_update(surviving: list[turn_survival.LiveTurn], cut_off: list) -> list[asyncio.Task]:
+    """DEV-577 — the builds the update cut off go on by themselves; one whose turn outlived it, once the turn ends.
+
+    A module-level hook like :func:`_reap_build_orphans`: a test process must never send a build on — its turn would
+    start a real agent."""
+    return turn_survival.start(surviving, cut_off)
+
+
+def _detach_turns() -> None:
+    """DEV-577 — shutting down for an update: the running turns are let go, not killed. A hook, so a test process's
+    ``TestClient`` shutdown does not leave the flag set for the rest of the session."""
+    turn_survival.detach()
 
 
 def _sweep_poradca_trash() -> int:
@@ -366,7 +388,8 @@ async def lifespan(app: FastAPI):
     # middle of that turn re-creates this container and no ``finally`` ever runs. Both objects carry
     # ``build_db.OWNER_LABEL`` precisely so they can be found; until now nothing looked. Safe HERE and only
     # here: this process owns no turn yet, so everything wearing the label is garbage by definition.
-    await _reap_build_orphans()
+    surviving_turns = await _reap_build_orphans()
+    recovered_builds: list = []
 
     db = SessionLocal()
     try:
@@ -374,9 +397,13 @@ async def lifespan(app: FastAPI):
         # F-007 §7.3 / CR-NS-021: a backend restart kills the build loop's background dispatch,
         # stranding the pipeline at build/agent_working. Flip such builds to awaiting_director so
         # the Director can resume via "Pokračovať v builde" (the loop then reclaims the in_progress task).
-        recovered_builds = orchestrator_service.recover_orphaned_builds_on_startup(db)
+        recovered_builds = orchestrator_service.recover_orphaned_builds_on_startup(
+            db, surviving={turn.version_id for turn in surviving_turns}
+        )
         if recovered_builds:
-            logger.info("Recovered %d orphaned build pipeline(s) after restart", recovered_builds)
+            logger.info("Recovered %d orphaned build pipeline(s) after restart", len(recovered_builds))
+        if surviving_turns:
+            logger.info("%d build turn(s) outlived the restart — their builds wait for them", len(surviving_turns))
         # ICCINT-167: a Poradca answer interrupted by a restart will never be finished — it is closed with a reason,
         # so that the conversation does not hang in „Poradca odpovedá…" forever.
         failed_poradca = poradca_runner.fail_orphans(db)
@@ -428,9 +455,16 @@ async def lifespan(app: FastAPI):
             name="kb-index-sync",
         )
 
+    # DEV-577: after the startup bookkeeping is committed — the builds go on, each once its surviving turn ends.
+    after_update_tasks = _go_on_after_update(surviving_turns, recovered_builds)
+
     try:
         yield
     finally:
+        # DEV-577: first of all — before anything cancels the dispatches, the running turns are let go.
+        _detach_turns()
+        for task in after_update_tasks:
+            task.cancel()
         idle_task.cancel()
         retention_task.cancel()
         orch_session_retention_task.cancel()

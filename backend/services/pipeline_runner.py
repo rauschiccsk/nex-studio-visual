@@ -115,6 +115,23 @@ def schedule_dispatch(version_id: uuid.UUID, directive: str | None = None) -> No
     task.add_done_callback(_clear_active)
 
 
+def hold(version_id: uuid.UUID, task: asyncio.Task) -> None:
+    """DEV-577 — the build counts as busy while ``task`` runs: a turn that outlived an update of NEX Studio Visual is
+    still working on its session, so no second dispatch may start there and no action may arm one."""
+    _ACTIVE_DISPATCH[version_id] = task
+
+    def _clear(t: asyncio.Task) -> None:
+        if _ACTIVE_DISPATCH.get(version_id) is t:
+            del _ACTIVE_DISPATCH[version_id]
+
+    task.add_done_callback(_clear)
+
+
+def activity_feed(version_id: uuid.UUID, stage: str, actor: str):
+    """DEV-577 — the live activity of a turn that outlived an update: the same frames as a dispatch's own."""
+    return _activity_callback(version_id, stage, actor)
+
+
 async def _broadcast_state(db, version_id: uuid.UUID, state: PipelineState) -> None:
     # DEV-376: the state goes out with its sentence's buttons named as the screen draws them.
     await registry.broadcast(

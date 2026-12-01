@@ -182,9 +182,15 @@ async def _streaming_turn_argv(monkeypatch, *, stage: str, slug: str = "acme", *
 #: probe, which cannot pass here (the working dir is the customer's project, not NEX Studio), so every build
 #: container reported "unhealthy" for its whole life. Listed here deliberately — this set exists so an option
 #: nobody reviewed shows up as a failing test, and it did exactly that.
-_BOOLEAN_OPTS = frozenset({"--rm", "--cap-drop=ALL", "--no-healthcheck"})
+#: DEV-577 added ``--sig-proxy=false``: the turn outlives an update of the backend, so a signal its docker-run client
+#: gets as the backend stops must not reach the turn.
+_BOOLEAN_OPTS = frozenset({"--rm", "--cap-drop=ALL", "--no-healthcheck", "--sig-proxy=false"})
 #: Docker options the sandbox is allowed to pass WITH exactly one value.
-_VALUED_OPTS = frozenset({"--name", "--user", "--security-opt", "--mount", "-e", "-w", "--entrypoint", "--network"})
+#: DEV-577 added ``--label``: the project, the turn's token and the build, by which the next backend finds a turn that
+#: outlived an update (:mod:`turn_survival`) — names, no secret, no capability.
+_VALUED_OPTS = frozenset(
+    {"--name", "--user", "--security-opt", "--mount", "-e", "-w", "--entrypoint", "--network", "--label"}
+)
 
 
 def _scan(argv: list[str]) -> tuple[list[tuple[str, str | None]], list[str]]:
@@ -1167,10 +1173,15 @@ def _phase_invariant_opts(opts: list[tuple[str, str | None]]) -> list[tuple[str,
     MULTIPLICITY (a list, not a set, so a duplicated flag is a difference too — docker honours the last
     occurrence of ``--user``, which is exactly how a second one becomes a root escalation).
     """
+    from backend.services import turn_survival
+
     return [
         (flag, value)
         for flag, value in opts
-        if flag not in ("--name", "--network") and not (flag == "-e" and (value or "").startswith("DATABASE_URL="))
+        if flag not in ("--name", "--network")
+        and not (flag == "-e" and (value or "").startswith("DATABASE_URL="))
+        # DEV-577: the turn's token, per turn like ``--name`` — only its VALUE; the label itself must stay.
+        and not (flag == "--label" and (value or "").startswith(f"{turn_survival.TOKEN_LABEL}="))
     ]
 
 

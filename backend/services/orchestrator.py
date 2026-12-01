@@ -38,7 +38,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
-from typing import Any, NamedTuple, Optional, Sequence
+from typing import Any, Collection, NamedTuple, Optional, Sequence
 from urllib.parse import urlsplit, urlunsplit
 
 import yaml
@@ -104,6 +104,7 @@ from backend.services import (
     release_note_writer,
     smoke_scratch,
     source_language,
+    turn_survival,
     uat_guide,
     uat_provisioner,
     verified_build,
@@ -1428,6 +1429,11 @@ def _charter_for_turn(db: Session, slug: str, role: str, is_first: bool) -> str:
 
 def _get_state(db: Session, version_id: uuid.UUID) -> Optional[PipelineState]:
     return db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
+
+
+def get_state(db: Session, version_id: uuid.UUID) -> Optional[PipelineState]:
+    """The build's state, for the services that settle it outside a dispatch (DEV-577)."""
+    return _get_state(db, version_id)
 
 
 #: Machine markup that has no business in a sentence written for the Manažér. An agent that mixes its
@@ -5159,7 +5165,12 @@ def _speaker(payload: dict[str, Any], acting_user: Optional[User]) -> str:
     answer (the cockpit's own call, with no person behind it — a request can never claim it), else the Manažér. DEV-570:
     the step to Verifikácia the cockpit takes itself in the agreement is the cockpit's (``system``)."""
     if payload.get("via") != agreement.VIA:
-        return "manazer"
+        if not payload.get("after_update"):
+            return "manazer"
+        # DEV-577: „Pokračovať“ after an update of NEX Studio Visual is its own — never a request's claim.
+        if acting_user is not None:
+            raise OrchestratorError(agreement.NOT_A_PERSON)
+        return "system"
     if acting_user is not None:
         raise OrchestratorError(agreement.NOT_A_PERSON)
     return "system" if payload.get("by") == agreement.BY_COCKPIT else "poradca"
@@ -5538,6 +5549,7 @@ async def invoke_agent(
                     # Fix 1: persist this turn's output to a durable per-turn log (redacted, §4).
                     log_dir=log_dir,
                     log_label=log_label,
+                    version_id=version_id,  # DEV-577: the turn outlives an update
                 )
             )
     except ClaudeAgentTimeout as exc:
@@ -5948,6 +5960,7 @@ async def _plan_pass_once(
                     # KROK 3 conversation round, ``navrh`` from the design round), so this was the majority
                     # of the very work the isolation exists for.
                     stage=stage,
+                    version_id=version_id,  # DEV-577: the turn outlives an update
                 )
             )
     except ClaudeAgentTimeout as exc:
@@ -15288,10 +15301,11 @@ def _settle_phase_boundary(db: Session, state: PipelineState) -> bool:
 # see :func:`_run_auditor_upfront_review`.)
 
 
-def recover_orphaned_builds_on_startup(db: Session) -> int:
+def recover_orphaned_builds_on_startup(db: Session, surviving: Collection[uuid.UUID] = ()) -> list[uuid.UUID]:
     """On BE startup, recover pipelines stranded at ``agent_working`` by a restart (F-007 §7.3,
-    CR-NS-021; all phases since R1-d / D4). Returns the number recovered. R-BLAST safeguard #4
-    (resume-safety / startup orphan recovery) — preserved + re-pointed to the 4-phase model in CR-V2-009.
+    CR-NS-021; all phases since R1-d / D4). Returns the builds recovered — DEV-577 sends them on by itself.
+    R-BLAST safeguard #4 (resume-safety / startup orphan recovery) — preserved + re-pointed to the 4-phase model
+    in CR-V2-009.
 
     A dispatch runs as a background task; a backend restart kills it, stranding the pipeline at
     ``<phase>`` / ``agent_working`` with no auto-resume. For every such row this flips to
@@ -15302,59 +15316,146 @@ def recover_orphaned_builds_on_startup(db: Session) -> int:
     resume CTA (the Manažér resumes via "Pokračovať" → ``pokracovat``); other phases get a generic
     phase-parametrized message. ``Task.status`` is untouched, so a stranded ``in_progress`` task stays
     counted and the schvaľovací bod stays gated until the loop resumes.
+
+    DEV-577: a build whose Staviteľ's turn outlived the restart (``surviving``) stays working — the turn is still
+    running and :mod:`turn_survival` settles the build when it ends (:func:`settle_after_surviving_turn`).
     """
     rows = db.execute(select(PipelineState).where(PipelineState.status == "agent_working")).scalars().all()
+    recovered: list[uuid.UUID] = []
     for state in rows:
-        stage = state.current_stage
-        project_root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, state.version_id)
-        # Read the baseline into a local BEFORE the settling status write (the set listener resets it).
-        baseline = state.dispatch_baseline_sha or _repo_head(project_root)
-        head = _repo_head(project_root)
-        count = _rev_list_count(project_root, baseline)
-        audit = (
-            f"môžu byť zapísané zmeny ({count} commitov), over 'git log'" if count >= 1 else "žiadna zmena nezistená"
-        )
-        if stage == "programovanie":
-            # The coding loop keeps the resume CTA ("Pokračovať" = pokracovat); the per-task reclaim is
-            # additive (CR-V2-012's self-checking loop owns it), not replaced here.
-            state.next_action = (
-                f"Programovanie prerušené reštartom backendu — pokračuj tlačidlom {_press('pokracovat')}."
+        if state.version_id in surviving:
+            state.next_action = turn_survival.STILL_WORKING
+            _record_message(
+                db,
+                version_id=state.version_id,
+                stage=state.current_stage,
+                author="system",
+                recipient="manazer",
+                kind="notification",
+                content=turn_survival.STILL_WORKING,
+                payload={"turn_survived_update": True, "phase": state.current_stage},
             )
-            content = (
-                "Programovanie bolo prerušené reštartom backendu — obnovené do stavu 'čaká na Manažéra'. "
-                f"Pokračuj tlačidlom {_press('pokracovat')}."
-            )
-        else:
-            state.next_action = (
-                f"Fáza '{stage}' prerušená reštartom — {audit}. Pokračuj tlačidlom {_press('pokracovat')}."
-            )
-            content = (
-                f"Fáza '{stage}' bola prerušená reštartom backendu — {audit}. Obnovené do stavu 'čaká na Manažéra'."
-            )
-        # DEV-376: settled before the message is written — it names the button as the screen draws it after a restart.
-        state.status = "awaiting_manazer"  # the set listener also clears the flag + baseline …
-        state.dispatch_in_flight = False  # … cleared explicitly too for robustness (Seam #2).
-        state.dispatch_baseline_sha = None
-        # DEV-204: „Pokračuj“ must be a button in every phase, not only in a paused Programovanie.
-        state.resume_after_restart = True
-        _record_message(
-            db,
-            version_id=state.version_id,
-            stage=stage,
-            author="system",
-            recipient="manazer",
-            kind="notification",
-            content=content,
-            payload={
-                "recovery_audit": True,
-                "phase": stage,  # per-turn phase stamp (CR-V2-009)
-                "dispatch_baseline_sha": baseline,
-                "post_restart_head_sha": head,
-                "detected_commit_count": count,
-            },
-        )
+            continue
+        _settle_cut_off(db, state)
+        recovered.append(state.version_id)
     db.commit()
-    return len(rows)
+    return recovered
+
+
+def settle_after_surviving_turn(db: Session, version_id: uuid.UUID) -> Optional[PipelineState]:
+    """DEV-577 — the turn that outlived the update has ended: the build is settled as one a restart cut off (the
+    commit audit says what reached the repository), ready for „Pokračovať“. ``None`` when the build no longer waits
+    for it."""
+    state = _get_state(db, version_id)
+    if state is None or state.status != "agent_working":
+        return None
+    _settle_cut_off(db, state, ended=True)
+    db.flush()
+    return state
+
+
+#: DEV-577 — „Pokračovať“ pressed by NEX Studio Visual itself for a build its update cut off.
+AFTER_UPDATE: dict[str, Any] = {"by": agreement.BY_COCKPIT, "after_update": True}
+
+
+def why_not_go_on_after_update(db: Session, version_id: uuid.UUID) -> Optional[str]:
+    """DEV-577 — ``None`` when a build the update cut off goes on by itself; ``""`` when it waits for nothing any more
+    (it has moved since); else why the Manažér keeps the button."""
+    state = _get_state(db, version_id)
+    if state is None or state.status != "awaiting_manazer" or not state.resume_after_restart:
+        return ""
+    if state.pause_reason == "manazer":
+        return "Manažér požiadal o pozastavenie"
+    sent_on = db.execute(
+        select(PipelineMessage.seq)
+        .where(PipelineMessage.version_id == version_id, PipelineMessage.payload["after_update"].astext == "true")
+        .order_by(PipelineMessage.seq.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if sent_on is not None:
+        heard = db.execute(
+            select(PipelineMessage.id)
+            .where(
+                PipelineMessage.version_id == version_id,
+                PipelineMessage.seq > sent_on,
+                PipelineMessage.author.in_((AI_AGENT_ROLE, AUDITOR_ROLE)),
+            )
+            .limit(1)
+        ).first()
+        if heard is None:
+            return turn_survival.CUT_OFF_AGAIN
+    return None
+
+
+def record_cannot_go_on(db: Session, version_id: uuid.UUID, content: str) -> Optional[PipelineState]:
+    """DEV-577 — the build the update cut off waits for the Manažér's „Pokračovať“ after all; the reason is said."""
+    state = _get_state(db, version_id)
+    if state is None:
+        return None
+    state.next_action = content
+    _record_message(
+        db,
+        version_id=version_id,
+        stage=state.current_stage,
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content=content,
+        payload={"phase": state.current_stage, "update_did_not_go_on": True},
+    )
+    db.flush()
+    return state
+
+
+def _settle_cut_off(db: Session, state: PipelineState, *, ended: bool = False) -> None:
+    """One build a restart cut off: ``awaiting_manazer`` with „Pokračovať“ and an audit of what reached git.
+    ``ended`` — DEV-577: the turn was not cut off, it finished while the backend was being updated."""
+    stage = state.current_stage
+    project_root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, state.version_id)
+    # Read the baseline into a local BEFORE the settling status write (the set listener resets it).
+    baseline = state.dispatch_baseline_sha or _repo_head(project_root)
+    head = _repo_head(project_root)
+    count = _rev_list_count(project_root, baseline)
+    audit = f"môžu byť zapísané zmeny ({count} commitov), over 'git log'" if count >= 1 else "žiadna zmena nezistená"
+    if ended:
+        state.next_action = f"Staviteľ dokončil ťah počas aktualizácie NEX Studio Visual — {audit}."
+        content = (
+            "Staviteľ dokončil ťah, ktorý bežal počas aktualizácie NEX Studio Visual — "
+            f"{audit}. Stavba pokračuje tam, kde ťah skončil."
+        )
+    elif stage == "programovanie":
+        # The coding loop keeps the resume CTA ("Pokračovať" = pokracovat); the per-task reclaim is
+        # additive (CR-V2-012's self-checking loop owns it), not replaced here.
+        state.next_action = f"Programovanie prerušené reštartom backendu — pokračuj tlačidlom {_press('pokracovat')}."
+        content = (
+            "Programovanie bolo prerušené reštartom backendu — obnovené do stavu 'čaká na Manažéra'. "
+            f"Pokračuj tlačidlom {_press('pokracovat')}."
+        )
+    else:
+        state.next_action = f"Fáza '{stage}' prerušená reštartom — {audit}. Pokračuj tlačidlom {_press('pokracovat')}."
+        content = f"Fáza '{stage}' bola prerušená reštartom backendu — {audit}. Obnovené do stavu 'čaká na Manažéra'."
+    # DEV-376: settled before the message is written — it names the button as the screen draws it after a restart.
+    state.status = "awaiting_manazer"  # the set listener also clears the flag + baseline …
+    state.dispatch_in_flight = False  # … cleared explicitly too for robustness (Seam #2).
+    state.dispatch_baseline_sha = None
+    # DEV-204: „Pokračuj“ must be a button in every phase, not only in a paused Programovanie.
+    state.resume_after_restart = True
+    _record_message(
+        db,
+        version_id=state.version_id,
+        stage=stage,
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content=content,
+        payload={
+            "recovery_audit": True,
+            "phase": stage,  # per-turn phase stamp (CR-V2-009)
+            "dispatch_baseline_sha": baseline,
+            "post_restart_head_sha": head,
+            "detected_commit_count": count,
+        },
+    )
 
 
 # R1-d (D3) session hygiene: OrchestratorSession rows are retained for 7 days since last activity
@@ -18521,18 +18622,26 @@ async def apply_action(
         # resurrecting old failures from another phase would be an invisible side effect of a resume click.
         if state.current_stage == "programovanie":
             _reset_failed_tasks_to_todo(db, version_id)
+        after_update = bool(payload.get("after_update"))
         _record_message(
             db,
             version_id=version_id,
             stage=state.current_stage,
-            author="manazer",
+            author=_speaker(payload, acting_user),
             recipient="ai_agent",
             kind="approval",
-            content=(FRAMEWORK_RESUME_CONTENT if framework_resume else "Stavba pokračuje."),
+            content=(
+                FRAMEWORK_RESUME_CONTENT
+                if framework_resume
+                else turn_survival.WENT_ON
+                if after_update
+                else "Stavba pokračuje."
+            ),
             payload={
                 "phase": state.current_stage,
                 **({"framework_fix_resume": True} if framework_resume else {}),
                 **({"restart_resume": True} if restart_resume else {}),
+                **({"after_update": True} if after_update else {}),
             },
         )
         # Arms the next turn (status → agent_working), which is also what CONSUMES any pending Dedo message:

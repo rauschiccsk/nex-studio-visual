@@ -832,7 +832,7 @@ async def release(plan: Optional[BuildDatabase]) -> None:
     )
 
 
-async def reap_orphans() -> int:
+async def reap_orphans(keep: frozenset[str] = frozenset()) -> int:
     """Remove every build-turn container and network this host still carries. Returns how many it removed.
 
     THE LABEL IS ONLY WORTH WHAT SWEEPS IT. :data:`OWNER_LABEL` was stamped on both objects with the stated
@@ -848,18 +848,21 @@ async def reap_orphans() -> int:
 
     Never raises: a docker daemon that cannot be reached at boot is already reported by
     :func:`build_sandbox.log_startup_readiness`, and a failed sweep must not stop the backend from starting.
+
+    DEV-577: ``keep`` — the names of a turn that outlived the update of NEX Studio Visual (its container, database and
+    network, :meth:`turn_survival.LiveTurn.docker_objects`). It is still working; the next backend waits for it.
     """
     removed = 0
     label = f"label={OWNER_LABEL}"
 
-    code, out = await _docker("docker", "ps", "-aq", "--filter", label, timeout=30)
-    containers = out.split() if code == 0 else []
+    code, out = await _docker("docker", "ps", "-a", "--filter", label, "--format", "{{.Names}}", timeout=30)
+    containers = [name for name in out.split() if name not in keep] if code == 0 else []
     for container in containers:
         rm_code, _ = await _docker("docker", "rm", "-f", "-v", container, timeout=30)
         removed += 1 if rm_code == 0 else 0
 
-    code, out = await _docker("docker", "network", "ls", "-q", "--filter", label, timeout=30)
-    networks = out.split() if code == 0 else []
+    code, out = await _docker("docker", "network", "ls", "--filter", label, "--format", "{{.Name}}", timeout=30)
+    networks = [name for name in out.split() if name not in keep] if code == 0 else []
     for network in networks:
         rm_code, _ = await _docker("docker", "network", "rm", network, timeout=30)
         removed += 1 if rm_code == 0 else 0

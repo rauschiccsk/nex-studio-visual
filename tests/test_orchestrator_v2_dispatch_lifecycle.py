@@ -245,7 +245,7 @@ async def test_recover_orphaned_release_with_commits(db_session, monkeypatch):
     version, _ = _make_version(db_session)
     _arm_dispatch_state(db_session, version, stage="verifikacia", actor="auditor", baseline="h" * 40)
 
-    assert orchestrator.recover_orphaned_builds_on_startup(db_session) == 1
+    assert len(orchestrator.recover_orphaned_builds_on_startup(db_session)) == 1
 
     state = orchestrator._get_state(db_session, version.id)
     assert state.current_stage == "verifikacia"

@@ -146,6 +146,7 @@ class FakeClaude:
         stage=None,
         log_dir=None,
         log_label=None,
+        version_id=None,  # DEV-577: the build a sandboxed turn is labelled with
     ):
         # build-robustness-crash-handling.md Fix 1 adds ``log_dir=``/``log_label=`` (the per-turn diagnostic
         # log). ICCINT-16 adds ``stage=`` — the phase, which is what decides whether a build turn runs

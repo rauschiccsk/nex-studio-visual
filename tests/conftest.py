@@ -303,10 +303,17 @@ def _guard_prod_db_isolation(test_engine):
     #    sweep removed the database of a running dedo-home turn (03.10.2026, ICCINT-162).
     _orig_reap_build_orphans = _main_module._reap_build_orphans
 
-    async def _no_reap() -> None:
-        return None
+    async def _no_reap() -> list:
+        return []
 
     _main_module._reap_build_orphans = _no_reap
+
+    # 4b. DEV-577: …nor send a recovered build on (its turn would start a real agent), nor leave the „let the turns go“
+    #     flag of a TestClient's shutdown set for the rest of the session.
+    _orig_go_on_after_update = _main_module._go_on_after_update
+    _main_module._go_on_after_update = lambda surviving, cut_off: []
+    _orig_detach_turns = _main_module._detach_turns
+    _main_module._detach_turns = lambda: None
 
     # 5. The same for the sweep of Poradca's trash (ICCINT-167): ``poradca_data_dir`` defaults to the LIVE
     #    cockpit's directory on this host — a test process has no business emptying it.
@@ -342,6 +349,8 @@ def _guard_prod_db_isolation(test_engine):
     # Restore process-global state exactly as we found it.
     _main_module._run_alembic_upgrade = _orig_run_alembic_upgrade
     _main_module._reap_build_orphans = _orig_reap_build_orphans
+    _main_module._go_on_after_update = _orig_go_on_after_update
+    _main_module._detach_turns = _orig_detach_turns
     _main_module._sweep_poradca_trash = _orig_sweep_poradca_trash
     _model_pricing.ecb_rate = _orig_ecb_rate
     shutil.rmtree(_build_sandbox._CLAUDE_HOME_DIR, ignore_errors=True)

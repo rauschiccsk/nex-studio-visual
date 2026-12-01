@@ -67,6 +67,7 @@ SHELLING_MODULES = {
     "ns_code",
     "orchestrator",
     "port_registry",
+    "turn_survival",
     "predeploy_backup",
     "project_adoption",
     "project_ci_runner",

@@ -25,7 +25,7 @@ from uuid import UUID
 from backend.config.settings import settings
 from backend.constants.paths import TERMINAL_LOG_DIR as DURABLE_TERMINAL_LOG_DIR
 from backend.core.agent_env import agent_env
-from backend.services import host_docker_guard, usage_ledger
+from backend.services import host_docker_guard, turn_survival, usage_ledger
 
 logger = logging.getLogger(__name__)
 
@@ -485,6 +485,7 @@ async def invoke_claude(
     stage: Optional[str] = None,
     log_dir: Optional[Path] = None,
     log_label: Optional[str] = None,
+    version_id: Optional[UUID] = None,
 ) -> tuple[str, Optional["UsageMetadata"], Optional[dict]]:
     """Invoke ``claude -p`` with bounded transient-error retry (CR-NS-018 robustness).
 
@@ -540,6 +541,7 @@ async def invoke_claude(
                 log_dir=log_dir,
                 log_label=log_label,
                 force_new_session=zacni_nacisto,
+                version_id=version_id,
             )
         except ClaudeAgentError as exc:
             spent = merge_usage(spent, exc.usage)
@@ -587,6 +589,7 @@ async def _invoke_once(
     log_dir: Optional[Path] = None,
     log_label: Optional[str] = None,
     force_new_session: bool = False,
+    version_id: Optional[UUID] = None,
 ) -> tuple[str, Optional["UsageMetadata"], Optional[dict]]:
     """One ``claude -p`` subprocess invocation (no retry — see :func:`invoke_claude`).
 
@@ -757,6 +760,8 @@ async def _invoke_once(
                 database=turn_database,
                 network=turn_network,
                 project_docs=turn_docs,
+                # DEV-577: by these labels the next backend finds this turn if an update restarts this one.
+                labels=turn_survival.labels(project_slug=project_slug, token=token, version_id=version_id),
             )
 
         return await _run_turn(
@@ -773,22 +778,30 @@ async def _invoke_once(
             sandbox_container=sandbox_container,
         )
     finally:
-        if turn_docs is not None:
-            from backend.services import project_docs  # local import — see above
+        # DEV-577: a turn the backend lets go for its update keeps all of it — its container keeps working on the copy,
+        # the database and the network, and the next backend releases them when the turn ends (turn_survival).
+        if not turn_survival.detaching():
+            await _release_turn(turn_docs, turn_database, turn_network)
 
-            # DEV-413: the copy dies with the turn, on every way out.
-            await asyncio.to_thread(project_docs.remove, turn_docs)
-        # THE DATABASE MUST DIE WITH THE TURN — on the clean return, the crash, the timeout and the cancel
-        # alike. ``--rm`` cannot do it (the container has to OUTLIVE the docker CLI that created it), and a
-        # forgotten PostgreSQL is the quietest leak there is: nobody notices until the host's disk is full.
-        if turn_database is not None:
-            from backend.services import build_db  # local import — cycle (see above)
 
-            await build_db.release(turn_database)
-        elif turn_network is not None:
-            from backend.services import build_db  # local import — cycle (see above)
+async def _release_turn(turn_docs: Optional[str], turn_database: Any, turn_network: Optional[str]) -> None:
+    """What one turn held, released on every way out of it."""
+    if turn_docs is not None:
+        from backend.services import project_docs  # local import — project_docs imports this module lazily
 
-            await build_db.remove_network(turn_network)
+        # DEV-413: the copy dies with the turn, on every way out.
+        await asyncio.to_thread(project_docs.remove, turn_docs)
+    # THE DATABASE MUST DIE WITH THE TURN — on the clean return, the crash, the timeout and the cancel
+    # alike. ``--rm`` cannot do it (the container has to OUTLIVE the docker CLI that created it), and a
+    # forgotten PostgreSQL is the quietest leak there is: nobody notices until the host's disk is full.
+    if turn_database is not None:
+        from backend.services import build_db  # local import — cycle (see :func:`_invoke_once`)
+
+        await build_db.release(turn_database)
+    elif turn_network is not None:
+        from backend.services import build_db  # local import — cycle (see :func:`_invoke_once`)
+
+        await build_db.remove_network(turn_network)
 
 
 async def _run_turn(
@@ -940,7 +953,8 @@ async def _launch_turn(
         # Only for a sandboxed turn: a cancelled dispatch must not leave a container running against the
         # project. The in-process path is left byte-identical (it does not clean up on cancel today, and
         # changing that is not this task's business).
-        if sandbox_container is not None:
+        # DEV-577: …unless the backend is shutting down for an update — then the turn is let go, not killed.
+        if sandbox_container is not None and not turn_survival.detaching():
             await _kill_process_tree(proc)
             await _reap_sandbox(sandbox_container)
         raise
@@ -1163,8 +1177,8 @@ async def _invoke_streaming(
         err.log_path = log_path
         raise err from exc
     except asyncio.CancelledError:
-        # Sandboxed turns only — see the matching handler in :func:`_invoke_once`.
-        if sandbox_container is not None:
+        # Sandboxed turns only — see the matching handler in :func:`_launch_turn` (DEV-577: not when let go).
+        if sandbox_container is not None and not turn_survival.detaching():
             await _kill_process_tree(proc)
             await _reap_sandbox(sandbox_container)
         raise

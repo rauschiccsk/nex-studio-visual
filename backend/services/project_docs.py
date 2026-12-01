@@ -102,6 +102,11 @@ def _sweep_stale(base: Path) -> None:
             continue
 
 
+def path_for(token: str) -> Path:
+    """Where the copy of the turn ``token`` lies — so a backend that did not make it can still remove it (DEV-577)."""
+    return _base() / f"turn-{token}"
+
+
 def snapshot(own_slug: str, token: str) -> Optional[str]:
     """Copy the documentation of every OTHER project of the cockpit for one sandboxed turn; the copy's host path.
 
@@ -115,7 +120,7 @@ def snapshot(own_slug: str, token: str) -> Optional[str]:
     if not base.is_dir():
         logger.warning("project docs: %s does not exist — the %s turn runs without them", base, own_slug)
         return None
-    target = base / f"turn-{token}"
+    target = path_for(token)
     try:
         _sweep_stale(base)
         slugs = _other_slugs(own_slug)

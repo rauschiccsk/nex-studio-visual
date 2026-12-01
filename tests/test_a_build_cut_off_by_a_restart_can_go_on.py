@@ -28,7 +28,7 @@ def _recovered(db_session, monkeypatch, stage: str, actor: str):
     monkeypatch.setattr(db_session, "commit", db_session.flush)  # the recovery commits; keep the test's savepoint
     version, _ = _make_version(db_session)
     _arm_dispatch_state(db_session, version, stage=stage, actor=actor)
-    assert orchestrator.recover_orphaned_builds_on_startup(db_session) == 1
+    assert len(orchestrator.recover_orphaned_builds_on_startup(db_session)) == 1
     return version, orchestrator._get_state(db_session, version.id)
 
 

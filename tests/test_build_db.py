@@ -620,7 +620,7 @@ async def test_the_label_actually_gets_swept_and_not_merely_stamped(monkeypatch)
 
     async def _fake(*args: str, **_kwargs) -> tuple[int, str]:
         calls.append(tuple(args))
-        if args[:3] == ("docker", "ps", "-aq"):
+        if args[:3] == ("docker", "ps", "-a"):
             return 0, "cafe1\ncafe2\n"
         if args[:3] == ("docker", "network", "ls"):
             return 0, "net1\n"
@@ -629,8 +629,8 @@ async def test_the_label_actually_gets_swept_and_not_merely_stamped(monkeypatch)
     monkeypatch.setattr(build_db, "_docker", _fake)
     assert await build_db.reap_orphans() == 3
     # Found by LABEL, never by a name pattern — a name is a convention, a label is on the object.
-    assert ("docker", "ps", "-aq", "--filter", f"label={build_db.OWNER_LABEL}") in calls
-    assert ("docker", "network", "ls", "-q", "--filter", f"label={build_db.OWNER_LABEL}") in calls
+    assert ("docker", "ps", "-a", "--filter", f"label={build_db.OWNER_LABEL}", "--format", "{{.Names}}") in calls
+    assert ("docker", "network", "ls", "--filter", f"label={build_db.OWNER_LABEL}", "--format", "{{.Name}}") in calls
     # …and both kinds of leftover are actually removed, the containers before the networks (a network with a
     # live endpoint on it cannot be removed).
     assert calls.index(("docker", "rm", "-f", "-v", "cafe2")) < calls.index(("docker", "network", "rm", "net1"))
