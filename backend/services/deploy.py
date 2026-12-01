@@ -868,6 +868,27 @@ def build_matrix(
         .all()
     )
 
+    # DEV-584/585 — what each customer lacks before a deploy, read from the working tree as the customer form reads the
+    # settings it asks for; the deploy reads the same from what it deploys, before any teardown.
+    from backend.services import claude_agent, deploy_readiness, env_contract
+
+    _tree = claude_agent.PROJECTS_ROOT / project.slug
+    settings_contract = env_contract.for_project(_tree)
+    legacy_admin = env_contract.declares_legacy_admin(_tree)
+
+    def _missing(customer: Customer, environment: str) -> dict:
+        readiness = deploy_readiness.of_customer(
+            db, settings_contract, customer, environment, legacy_admin=legacy_admin
+        )
+        return {
+            "settings": [{"key": s.key, "kind": s.kind, "label": s.label} for s in readiness.settings],
+            "admin_password": readiness.admin_password,
+            "apps": [{"slug": a.slug, "name": a.name} for a in readiness.apps],
+            "said": deploy_readiness.sentences(
+                readiness, app=project.name, customer=customer.name, environment=environment
+            ),
+        }
+
     rows = []
     for customer in customers:
         uat_version = current_version(db, customer.id, "uat")
@@ -909,6 +930,8 @@ def build_matrix(
                 # DEV-164: a Web project's installation has an address for every frontend.
                 "uat_urls": _frontend_urls(_instance_url(customer, "uat", project), project) if uat_version else [],
                 "prod_urls": _frontend_urls(_instance_url(customer, "prod", project), project) if prod_version else [],
+                "uat_missing": _missing(customer, "uat"),
+                "prod_missing": _missing(customer, "prod"),
             }
         )
 
@@ -1511,6 +1534,20 @@ async def _deploy_from(
         template_keys=list(uat_provisioner._parse_env_file(_project_path / ".env.example")),
         values=customer_values,
     )
+    # DEV-585 — a required link to another app of the customer that does not run for them in this environment: its
+    # address and key would stay empty. The matrix and Sprievodca say it before the click, from the same reading.
+    from backend.services import deploy_readiness
+
+    missing_apps = deploy_readiness.missing_apps(db, contract, customer, environment)
+    if missing_apps:
+        blockers.extend(
+            deploy_readiness.sentences(
+                deploy_readiness.Readiness(apps=missing_apps),
+                app=project.name,
+                customer=customer.name,
+                environment=environment,
+            )
+        )
     if blockers:
         raise ValueError("Nasadenie sa nedá spustiť: " + " ".join(blockers))
 

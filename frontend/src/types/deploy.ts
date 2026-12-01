@@ -59,11 +59,26 @@ interface FrontendLink {
   url: string;
 }
 
+/** DEV-584/585 — what the customer lacks before a deploy in one environment (never a value). */
+export interface DeployMissing {
+  /** Required settings the Manažér enters — `customer_secret` ones are entered hidden. */
+  settings: { key: string; kind: "customer" | "customer_secret"; label: string }[];
+  /** The app founds its admin from the customer's „Inicializačné heslo administrátora“ and there is none. */
+  admin_password: boolean;
+  /** Apps of NEX Studio Visual the deployed one needs at the same customer in the same environment. */
+  apps: { slug: string; name: string }[];
+  /** What the Manažér reads of it. */
+  said: string[];
+}
+
 export interface DeployMatrixRow {
   customer_id: string;
   customer_name: string;
   customer_slug: string;
   subdomain: string | null;
+  /** DEV-584/585 — what the customer lacks before a deploy to UAT / PROD; the row asks for it. */
+  uat_missing?: DeployMissing;
+  prod_missing?: DeployMissing;
   /** Currently deployed UAT version (null = never deployed there). */
   uat_version: string | null;
   /** Currently deployed PROD version (null = never deployed there). */

@@ -16,6 +16,10 @@ The app says it in its own ``.env.example``, in a comment of the block right abo
 * ``# @public-url-admin`` — a Web project's administration address (``…-admin``; DEV-164).
 * ``# @public-ingress: /public/v1/`` — the narrow public entry (DEV-409): only paths under the prefix reach the app
   from the internet, through a Cloudflare tunnel the cockpit sets up; the cockpit writes the entry's address.
+* ``# @app-url: <project>`` — the address of another app of the cockpit at the same customer (DEV-585): its backend on
+  the network of the machine, from its installation in the same environment — UAT from UAT, PROD from PROD.
+* ``# @app-secret: <project> <VARIABLE>`` — a value of that installation's ``.env`` (DEV-585): the key that app made
+  for this one. ``required`` after either: no deploy until that app is deployed for the customer there.
 
 The text is in quotes because it is shown to a person (the cockpit's language rule: Slovak only in displayed text).
 """
@@ -34,6 +38,13 @@ PUBLIC_URL = "public_url"
 PUBLIC_URL_ADMIN = "public_url_admin"
 #: DEV-409: the narrow public entry — its label is the path prefix that goes out (``/public/v1/``).
 PUBLIC_INGRESS = "public_ingress"
+#: DEV-585 — a link to another app of the same customer, written by the cockpit from that app's installation in the
+#: same environment. 01.12.2026 NEX Finance asked the Manažér for „Adresa NEX DualBook (PROD k PROD, UAT k UAT)“ and
+#: DualBook's key: one value of the customer's card for UAT and PROD, and NEX DualBook ran nowhere yet. Director:
+#: „Ak nejaké nastavenia chýbajú Sprievodca musí ich vypítať, aby nebolo potrebné opustiť Sprievodcu“ — „Súhlasím“.
+APP_URL = "app_url"
+APP_SECRET = "app_secret"
+APP_LINKS = (APP_URL, APP_SECRET)
 
 _KINDS = {
     "customer": CUSTOMER,
@@ -41,7 +52,11 @@ _KINDS = {
     "public-url": PUBLIC_URL,
     "public-url-admin": PUBLIC_URL_ADMIN,
     "public-ingress": PUBLIC_INGRESS,
+    "app-url": APP_URL,
+    "app-secret": APP_SECRET,
 }
+#: DEV-585: a project of the cockpit, as its slug (``ProjectCreate.slug``).
+APP_PROJECT = re.compile(r"^[a-z][a-z0-9-]*[a-z0-9]$")
 #: DEV-409: a path prefix of the narrow entry — absolute, ending in ``/``, plain path characters only.
 INGRESS_PREFIX = re.compile(r"^/[A-Za-z0-9._~/-]*/$")
 
@@ -77,6 +92,9 @@ class Setting:
     kind: str
     required: bool
     label: str
+    #: DEV-585 — a link's app (its project's slug) and, for ``@app-secret``, the variable of its installation.
+    project: str = ""
+    variable: str = ""
 
 
 @dataclass(frozen=True)
@@ -101,6 +119,11 @@ class Contract:
         return {s.key for s in self.of_kind(PUBLIC_URL_ADMIN)}
 
     @property
+    def app_links(self) -> list[Setting]:
+        """DEV-585: the settings the cockpit writes from another app of the same customer."""
+        return self.of_kind(*APP_LINKS)
+
+    @property
     def public_ingress(self) -> dict[str, str]:
         """DEV-409: ``{variable: path prefix}`` of the narrow public entry the app declares (at most one)."""
         return {s.key: s.label for s in self.of_kind(PUBLIC_INGRESS)}
@@ -110,6 +133,21 @@ def _label(raw: str | None, key: str) -> str:
     text = (raw or "").strip()
     quoted = _QUOTED.match(text)
     return (quoted.group(1) if quoted else text).strip() or key
+
+
+def _app_link(number: int, kind: str, key: str, required: bool, raw: str | None) -> Setting | str:
+    """DEV-585 — the link a marker names, or the sentence why it names none."""
+    words = _label(raw, "").split()
+    if kind == APP_URL:
+        if len(words) != 1 or not APP_PROJECT.match(words[0]):
+            return f"značka @app-url na riadku {number} potrebuje projekt NEX Studio Visual, napr. „nex-dualbook“"
+        return Setting(key=key, kind=kind, required=required, label=words[0], project=words[0])
+    if len(words) != 2 or not APP_PROJECT.match(words[0]) or not VARIABLE.match(f"{words[1]}="):
+        return (
+            f"značka @app-secret na riadku {number} potrebuje projekt a premennú jeho inštalácie, napr. "
+            "„nex-dualbook NEX_FINANCE_API_KEY“"
+        )
+    return Setting(key=key, kind=kind, required=required, label=" ".join(words), project=words[0], variable=words[1])
 
 
 def parse(text: str) -> Contract:
@@ -143,6 +181,13 @@ def parse(text: str) -> Contract:
         for n, kind, required, label in pending:
             if kind == PUBLIC_INGRESS and not INGRESS_PREFIX.match(_label(label, "")):
                 problems.append(f"značka @public-ingress na riadku {n} potrebuje predponu ciest, napr. „/public/v1/“")
+                continue
+            if kind in APP_LINKS:
+                link = _app_link(n, kind, key, required, label)
+                if isinstance(link, str):
+                    problems.append(link)
+                else:
+                    settings.append(link)
                 continue
             settings.append(Setting(key=key, kind=kind, required=required, label=_label(label, key)))
         if len(pending) > 1:
@@ -219,7 +264,10 @@ def deploy_blockers(contract: Contract, *, template_keys: Sequence[str], values:
     missing = [s.label for s in contract.of_kind(CUSTOMER, CUSTOMER_SECRET) if s.required and not values.get(s.key)]
     if missing:
         blockers.append(
-            "Zákazníkovi chýbajú povinné nastavenia: " + "; ".join(missing) + ". Doplň ich v sekcii Zákazníci."
+            "Zákazníkovi chýbajú povinné nastavenia: "
+            + "; ".join(missing)
+            + ". Doplň ich v riadku zákazníka na stránke "
+            "UAT či PROD."
         )
     demanded = api_key_demanded(contract)
     if demanded:  # DEV-459

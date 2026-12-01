@@ -255,7 +255,10 @@ class CustomerSettingRead(BaseModel):
 
     key: str
     # DEV-164: every kind ``env_contract`` reads — one missing here answered the customer form with a 500 (22.10.2026).
-    kind: Literal["customer", "customer_secret", "public_url", "public_url_admin", "public_ingress"]
+    #: DEV-585: ``app_url`` / ``app_secret`` — links the cockpit writes from another app of the same customer.
+    kind: Literal[
+        "customer", "customer_secret", "public_url", "public_url_admin", "public_ingress", "app_url", "app_secret"
+    ]
     required: bool
     label: str
 

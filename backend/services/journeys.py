@@ -20,6 +20,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
 from backend.db.models.idea import Idea
@@ -85,6 +86,9 @@ class Facts:
     uat_deployed: bool = False
     accepted: bool = False
     prod_deployed: bool = False
+    #: DEV-584/585 — what the customers lack before a deploy to UAT / PROD, as sentences (the row asks for it).
+    uat_missing: tuple[str, ...] = ()
+    prod_missing: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -195,6 +199,10 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
             sentence, waits = _AWAITING_SENTENCES[stage], WAITS_MANAZER
         return stage, sentence, waits, _pinned(facts, "/riadiace-centrum")
     if not facts.uat_deployed:
+        if facts.uat_missing:
+            # DEV-584: what is missing is asked for right in the customer's row — never a trip to Zákazníci.
+            sentence = "Verzia je hotová — pred nasadením do UAT: " + " ".join(facts.uat_missing)
+            return "uat", sentence, WAITS_MANAZER, _pinned(facts, "/uat")
         return "uat", "Verzia je hotová — nasaď ju do UAT u zákazníka.", WAITS_MANAZER, _pinned(facts, "/uat")
     if not facts.accepted:
         return (
@@ -205,6 +213,9 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
             _pinned(facts, "/uat"),
         )
     if not facts.prod_deployed:
+        if facts.prod_missing:
+            sentence = "Verzia je akceptovaná — pred nasadením do PROD: " + " ".join(facts.prod_missing)
+            return "prod", sentence, WAITS_MANAZER, _pinned(facts, "/prod")
         return "prod", "Verzia je akceptovaná — nasaď ju do PROD.", WAITS_MANAZER, _pinned(facts, "/prod")
     return "", f"Hotovo — verzia {facts.version_number} je v PROD.", None, None
 
@@ -344,6 +355,10 @@ def facts_of(db: Session, journey: Journey) -> Facts:
         else None
     )
     events = _ok_events(db, project.id, version.version_number) if project is not None and version is not None else []
+    built = version is not None and (
+        version.status in ("done", "released") or (pipeline is not None and pipeline.current_stage == "done")
+    )
+    uat_missing, prod_missing = _missing(db, project) if project is not None and built else ((), ())
     return Facts(
         kind=journey.kind,
         idea_id=idea.id if idea is not None else None,
@@ -359,7 +374,27 @@ def facts_of(db: Session, journey: Journey) -> Facts:
         uat_deployed=any(e.environment == "uat" and e.event_type == "deploy" for e in events),
         accepted=any(e.event_type == "accept" for e in events),
         prod_deployed=any(e.environment == "prod" and e.event_type == "deploy" for e in events),
+        uat_missing=uat_missing,
+        prod_missing=prod_missing,
     )
+
+
+def _missing(db: Session, project: Project) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """DEV-584/585 — what the project's customers lack before a deploy to UAT and to PROD, as the matrix reads it."""
+    from backend.services import claude_agent, deploy_readiness, env_contract
+
+    tree = claude_agent.PROJECTS_ROOT / project.slug
+    contract = env_contract.for_project(tree)
+    legacy_admin = env_contract.declares_legacy_admin(tree)
+    customers = db.execute(select(Customer).where(Customer.project_id == project.id)).scalars().all()
+    said: dict[str, list[str]] = {"uat": [], "prod": []}
+    for environment, sentences in said.items():
+        for customer in customers:
+            readiness = deploy_readiness.of_customer(db, contract, customer, environment, legacy_admin=legacy_admin)
+            sentences.extend(
+                deploy_readiness.sentences(readiness, app=project.name, customer=customer.name, environment=environment)
+            )
+    return tuple(said["uat"]), tuple(said["prod"])
 
 
 def view_of(db: Session, journey: Journey) -> View:

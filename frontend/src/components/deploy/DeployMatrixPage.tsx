@@ -27,7 +27,11 @@ import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
 import RebuildUatDialog from "@/components/deploy/RebuildUatDialog";
 import { humanizeApiError } from "@/services/apiError";
 import { useActiveContextStore } from "@/store/activeContextStore";
-import type { DeployEnvironment, DeployMatrix, DeployMatrixRow, DeployResult } from "@/types/deploy";
+import type { DeployEnvironment, DeployMatrix, DeployMatrixRow, DeployMissing, DeployResult } from "@/types/deploy";
+import DeployMissingPanel from "@/components/deploy/DeployMissingPanel";
+
+/** DEV-584 — the note under a Nasadiť that waits for what the customer lacks (asked for under the row). */
+const MISSING_NOTE = "najprv doplň, čo chýba — nižšie";
 import { acceptanceTesting, combineProgress } from "@/lib/uatTesting";
 import { DEPLOY_WAITS_FOR_UPDATE, useCockpitUpdatingStore } from "@/pwa/cockpitUpdating";
 
@@ -368,7 +372,17 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         note: "čaká na akceptáciu UAT",
       };
     }
+    // DEV-584/585 — what the customer lacks is asked for under the row before the click, not refused after it.
+    const missing = missingOf(row);
+    if (missing) return { title: missing.said.join(" "), note: MISSING_NOTE };
     return null;
+  }
+
+  /** DEV-584/585 — what the customer lacks before a deploy in this tab's environment; ``null`` when nothing. */
+  function missingOf(row: DeployMatrixRow): DeployMissing | null {
+    const missing = environment === "uat" ? row.uat_missing : row.prod_missing;
+    if (!missing) return null;
+    return missing.settings.length > 0 || missing.admin_password || missing.apps.length > 0 ? missing : null;
   }
 
   /**
@@ -761,6 +775,23 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                         <div className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]">
                           <Loader2 className="h-3 w-3 animate-spin" /> Nasadzujem… (~2 min, počkaj)
                         </div>
+                      )}
+                      {slug && canDeploy && missingOf(row) && (
+                        <DeployMissingPanel
+                          projectSlug={slug}
+                          customerId={row.customer_id}
+                          environment={environment}
+                          missing={missingOf(row) as DeployMissing}
+                          onSaved={async () => {
+                            // „Uložiť a nasadiť“: when nothing but the settings held the deploy, it starts now — the
+                            // backend checks everything again; otherwise the row is read anew and says what is left.
+                            if (deployBlock(row)?.note === MISSING_NOTE && (missingOf(row)?.apps.length ?? 0) === 0) {
+                              await handleDeploy(row);
+                            } else {
+                              load(true);
+                            }
+                          }}
+                        />
                       )}
                       {rowError[row.customer_id] && (
                         <div className="mt-1 text-[11px] text-[var(--color-state-error-fg)]">

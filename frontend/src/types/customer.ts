@@ -38,7 +38,8 @@ export interface CustomerSetting {
   key: string;
   /** `public_url_admin` — a Web project's administration address (DEV-164). `public_ingress` — the narrow public
    *  entry; its label is the path prefix that goes out (DEV-409). */
-  kind: "customer" | "customer_secret" | "public_url" | "public_url_admin" | "public_ingress";
+  /** DEV-585: `app_url` / `app_secret` — written by NEX Studio Visual from another app of the same customer. */
+  kind: "customer" | "customer_secret" | "public_url" | "public_url_admin" | "public_ingress" | "app_url" | "app_secret";
   required: boolean;
   /** What the manager is told about it — the app's own words. */
   label: string;

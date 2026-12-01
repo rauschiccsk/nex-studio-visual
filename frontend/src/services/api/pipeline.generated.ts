@@ -5283,7 +5283,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "customer" | "customer_secret" | "public_url" | "public_url_admin" | "public_ingress";
+            kind: "customer" | "customer_secret" | "public_url" | "public_url_admin" | "public_ingress" | "app_url" | "app_secret";
             /** Label */
             label: string;
             /** Required */
@@ -5924,6 +5924,8 @@ export interface components {
              * @default
              */
             prod_machine: string;
+            /** @description DEV-584/585: what the customer lacks before a deploy to PROD. */
+            prod_missing?: components["schemas"]["DeployMissing"];
             /**
              * Prod Older Versions
              * @description DEV-420: the offered versions older than the one this PROD runs — never deployed there.
@@ -5967,6 +5969,8 @@ export interface components {
              * @description DEV-129: that deploy's warnings, one sentence each — the only place the page reads them from, so each is said once.
              */
             uat_last_deploy_warnings?: string[];
+            /** @description DEV-584/585: what the customer lacks before a deploy to UAT — the row asks before the click. */
+            uat_missing?: components["schemas"]["DeployMissing"];
             /**
              * Uat Older Versions
              * @description DEV-420: the offered versions older than the one this UAT runs — deployable there only built anew (force_fresh), never preselected.
@@ -5992,6 +5996,45 @@ export interface components {
              * @description DEV-247: the versions the customer's UAT carries that it has not accepted, oldest first, ending with the one on UAT — the UAT guide shows the walkthrough of each. Empty without a UAT installation.
              */
             uat_versions_to_test?: string[];
+        };
+        /**
+         * DeployMissing
+         * @description DEV-584/585 — what the customer lacks before a deploy in one environment; empty lists and ``False`` = ready.
+         */
+        DeployMissing: {
+            /**
+             * Admin Password
+             * @default false
+             */
+            admin_password: boolean;
+            /** Apps */
+            apps?: components["schemas"]["DeployMissingApp"][];
+            /** Said */
+            said?: string[];
+            /** Settings */
+            settings?: components["schemas"]["DeployMissingSetting"][];
+        };
+        /**
+         * DeployMissingApp
+         * @description DEV-585 — an app of the cockpit the deployed one needs at the same customer in the same environment.
+         */
+        DeployMissingApp: {
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /**
+         * DeployMissingSetting
+         * @description DEV-584 — one setting the customer's row asks for before the deploy (never its value).
+         */
+        DeployMissingSetting: {
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
         };
         /**
          * DeployRequest

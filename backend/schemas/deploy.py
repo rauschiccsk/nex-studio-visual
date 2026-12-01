@@ -126,6 +126,33 @@ class FrontendLinkRead(BaseModel):
     url: str
 
 
+class DeployMissingSetting(BaseModel):
+    """DEV-584 — one setting the customer's row asks for before the deploy (never its value)."""
+
+    key: str
+    #: ``customer`` or ``customer_secret`` — a secret is entered hidden and never shown back.
+    kind: str
+    label: str
+
+
+class DeployMissingApp(BaseModel):
+    """DEV-585 — an app of the cockpit the deployed one needs at the same customer in the same environment."""
+
+    slug: str
+    name: str
+
+
+class DeployMissing(BaseModel):
+    """DEV-584/585 — what the customer lacks before a deploy in one environment; empty lists and ``False`` = ready."""
+
+    settings: list[DeployMissingSetting] = Field(default_factory=list)
+    #: The app founds its admin from the customer's „Inicializačné heslo administrátora“ and there is none.
+    admin_password: bool = False
+    apps: list[DeployMissingApp] = Field(default_factory=list)
+    #: What the Manažér reads of it, one sentence per kind.
+    said: list[str] = Field(default_factory=list)
+
+
 class DeployMatrixRow(BaseModel):
     """One customer's row in the version × customer matrix (design §3.3).
 
@@ -189,6 +216,14 @@ class DeployMatrixRow(BaseModel):
     prod_older_versions: list[str] = Field(
         default_factory=list,
         description="DEV-420: the offered versions older than the one this PROD runs — never deployed there.",
+    )
+    uat_missing: DeployMissing = Field(
+        default_factory=DeployMissing,
+        description="DEV-584/585: what the customer lacks before a deploy to UAT — the row asks before the click.",
+    )
+    prod_missing: DeployMissing = Field(
+        default_factory=DeployMissing,
+        description="DEV-584/585: what the customer lacks before a deploy to PROD.",
     )
     uat_versions_to_test: list[str] = Field(
         default_factory=list,

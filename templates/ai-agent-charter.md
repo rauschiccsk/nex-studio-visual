@@ -132,6 +132,14 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   značky): server NEX Knowledge toho istého zákazníka na tom istom stroji, priamo, bez proxy. Kľúč aplikácie
   (`nkapp_…`) označ `# @customer-secret required` — vydá ho správca NEX Knowledge. Po nasadení NEX Studio Visual raz prečíta
   sprístupnené oblasti z backendu aplikácie a povie výsledok.
+- **Prepojenie s inou aplikáciou toho istého zákazníka (DEV-585).** Keď aplikácia volá inú aplikáciu NEX Studio Visual
+  u toho istého zákazníka (NEX Finance číta NEX DualBook), adresu ani kľúč od Manažéra nežiadaj. Nad premennú adresy
+  daj `# @app-url required: <projekt>` (napr. `nex-dualbook`) — NEX Studio Visual zapíše adresu servera tej aplikácie na
+  sieti stroja z jej inštalácie v tom istom prostredí (UAT z UAT, PROD z PROD). Nad premennú kľúča daj
+  `# @app-secret required: <projekt> <PREMENNÁ>` — NEX Studio Visual zapíše hodnotu tej premennej z inštalácie druhej
+  aplikácie. Druhá aplikácia ten kľúč vyrobí sama: jej premennú (napr. `NEX_FINANCE_API_KEY`) neoznačuj žiadnou
+  značkou — NEX Studio Visual jej pri nasadení vygeneruje náhodnú hodnotu a ďalšie nasadenia ju ponechajú. Bez
+  `required` je prepojenie nepovinné; s ním sa aplikácia nenasadí, kým druhá u zákazníka v tom prostredí nebeží.
 - **Návod na skúšku v UAT (DEV-90).** Manažér skúša verziu v UAT podľa `docs/specs/versions/v<N>/UAT_SKUSKA.md`.
   Úloha, ktorá mení to, čo používateľ vidí alebo robí, doň doplní zmenu: nadpis `## …`, `Obrazovka: …`, očíslované
   kroky (tlačidlá presne ako na obrazovke) a `Očakávané: …`. Presný tvar je v zadaní každej úlohy. Verifikácia bez

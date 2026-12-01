@@ -113,7 +113,10 @@ def test_a_required_setting_without_a_value_is_named_by_its_text():
     keys = list(_keys(CAREER_MARKED))
 
     blockers = env_contract.deploy_blockers(contract, template_keys=keys, values={"BOOTSTRAP_ADMIN_EMAIL": "a@icc.sk"})
-    assert blockers == ["Zákazníkovi chýbajú povinné nastavenia: Heslo prvého správcu. Doplň ich v sekcii Zákazníci."]
+    assert blockers == [
+        "Zákazníkovi chýbajú povinné nastavenia: Heslo prvého správcu. Doplň ich v riadku zákazníka na stránke UAT či "
+        "PROD."  # DEV-584: the row asks for them itself
+    ]
     full = {"BOOTSTRAP_ADMIN_EMAIL": "a@icc.sk", "BOOTSTRAP_ADMIN_PASSWORD": "pw"}
     assert env_contract.deploy_blockers(contract, template_keys=keys, values=full) == []
 
@@ -272,7 +275,7 @@ async def test_a_missing_required_setting_stops_the_deploy_by_name(db_session, m
 
     assert str(stopped.value) == (
         "Nasadenie sa nedá spustiť: Zákazníkovi chýbajú povinné nastavenia: E-mail prvého správcu — ním sa prvý raz "
-        "prihlásiš; Heslo prvého správcu. Doplň ich v sekcii Zákazníci."
+        "prihlásiš; Heslo prvého správcu. Doplň ich v riadku zákazníka na stránke UAT či PROD."
     )
     assert runner.calls == []
 

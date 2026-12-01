@@ -954,15 +954,61 @@ KNOWLEDGE_MISSING = (
 )
 
 
-def knowledge_address(knowledge_dir: Path, deploy_host: Optional[str]) -> Optional[str]:
-    """DEV-410: the customer's NEX Knowledge backend on the network of the machine, from its installation's compose —
-    ``None`` when it is not installed there (or the machine cannot be read)."""
+def installation_address(installation_dir: Path, deploy_host: Optional[str]) -> Optional[str]:
+    """An installation's backend on the network of the machine, from its compose — ``None`` when it is not installed
+    there (or the machine cannot be read). DEV-410 for NEX Knowledge, DEV-585 for any app of the customer."""
     if deploy_host:
-        text, _error = remote_instance.read_text(knowledge_dir, "docker-compose.yml", deploy_host=deploy_host)
+        text, _error = remote_instance.read_text(installation_dir, "docker-compose.yml", deploy_host=deploy_host)
     else:
-        compose = knowledge_dir / "docker-compose.yml"
+        compose = installation_dir / "docker-compose.yml"
         text = compose.read_text(encoding="utf-8") if compose.is_file() else None
     return _backend_internal_url(text)
+
+
+def knowledge_address(knowledge_dir: Path, deploy_host: Optional[str]) -> Optional[str]:
+    """DEV-410: the customer's NEX Knowledge backend on the network of the machine."""
+    return installation_address(knowledge_dir, deploy_host)
+
+
+#: DEV-585 — what the deploy says of a link whose app gave nothing; never a value.
+APP_LINK_MISSING = (
+    "Prepojenie s aplikáciou {project}: jej inštalácia u tohto zákazníka v tomto prostredí na tomto stroji nie je "
+    "nasadená{what} — {key} ostáva bez hodnoty; po jej nasadení nasaď znova aj túto aplikáciu."
+)
+
+
+def _installation_env(installation_dir: Path, deploy_host: Optional[str]) -> dict[str, str]:
+    """The ``.env`` of an installation, where it runs — ``{}`` when it cannot be read. Its values stay in process."""
+    if not deploy_host:
+        return _parse_env_file(installation_dir / ".env")
+    text, error = remote_instance.read_text(installation_dir, ".env", deploy_host=deploy_host)
+    return {} if error else _parse_env_text(text)
+
+
+def app_link_values(
+    contract: "env_contract.Contract", installations_root: Path, customer_slug: str, deploy_host: Optional[str]
+) -> tuple[dict[str, str], list[str]]:
+    """DEV-585 — ``({variable: value}, [sentences])`` for the app's links to other apps of the same customer: from
+    their installations in the same environment on the same machine (``installations_root`` is UAT's or PROD's), as
+    NEX Knowledge's address (DEV-410). A link that got nothing is said, never filled with a guess."""
+    values: dict[str, str] = {}
+    said: list[str] = []
+    envs: dict[str, dict[str, str]] = {}
+    for link in contract.app_links:
+        other = installations_root / customer_slug / link.project
+        if link.kind == env_contract.APP_URL:
+            value = installation_address(other, deploy_host)
+            what = ""
+        else:
+            if link.project not in envs:
+                envs[link.project] = _installation_env(other, deploy_host)
+            value = envs[link.project].get(link.variable)
+            what = f" alebo nemá {link.variable}"
+        if value:
+            values[link.key] = value
+        else:
+            said.append(APP_LINK_MISSING.format(project=link.project, what=what, key=link.key))
+    return values, said
 
 
 def load_knowledge(knowledge_dir: Path, deploy_host: Optional[str]) -> knowledge_registration.Knowledge:
@@ -1416,6 +1462,7 @@ def generate_uat_env(
     public_url_keys: frozenset[str] = frozenset(),
     public_url: Optional[str] = None,
     public_urls: Optional[dict[str, str]] = None,
+    link_keys: frozenset[str] = frozenset(),
 ) -> str:
     """Render the UAT ``.env`` content (detected DB creds + synthetic backend secrets).
 
@@ -1528,6 +1575,14 @@ def generate_uat_env(
             # DEV-164: a Web project's further address — ``@public-url-admin`` gets the administration's. DEV-410/508:
             # the address of the customer's NEX Knowledge and the key it has just issued to the app.
             rendered[key_str] = (public_urls or {})[key_str]
+            continue
+        if key_str in link_keys:
+            # DEV-585 — a link to another app of the customer (``@app-url`` / ``@app-secret``) whose installation gave
+            # nothing: what the installation has stays, otherwise unset — never a random value, which would only look
+            # linked while every call is refused.
+            own = existing_env.get(key_str) or preserved_secrets.get(key_str)
+            if own:
+                rendered[key_str] = own
             continue
         if key_str in env_contract.COCKPIT_WRITTEN:
             # DEV-508 — the key NEX Knowledge issued before stays (it shows a key once); none is never a random one,
@@ -4513,6 +4568,12 @@ def provision_uat(
     knowledge_missing = False
     knowledge_url: Optional[str] = None
     knowledge_dir: Optional[Path] = None
+    # DEV-585 — the app's links to other apps of the same customer, from their installations in this environment.
+    app_values, app_said = (
+        app_link_values(contract, prod_root if environment == "prod" else uat_root, customer_slug, deploy_host)
+        if per_customer and customer_slug
+        else ({}, [])
+    )
     if per_customer and customer_slug and KNOWLEDGE_URL_ENV in env_example:
         knowledge_dir = (prod_root if environment == "prod" else uat_root) / customer_slug / KNOWLEDGE_PROJECT
         knowledge_url = knowledge_address(knowledge_dir, deploy_host)
@@ -4603,7 +4664,8 @@ def provision_uat(
         customer_values=customer_values,
         public_url_keys=frozenset(contract.public_url_keys),
         public_url=f"https://{public_host}",
-        public_urls=further_public_urls | knowledge_values,
+        public_urls=further_public_urls | knowledge_values | app_values,
+        link_keys=frozenset(link.key for link in contract.app_links),
     )
 
     # H1 (CR-1): driver↔URL self-validation BEFORE any file is written — fail LOUD at provision time for
@@ -4613,6 +4675,7 @@ def provision_uat(
     warnings: list[str] = []
     if knowledge_missing:
         warnings.append(KNOWLEDGE_MISSING)
+    warnings.extend(app_said)
     if knowledge_said:
         warnings.append(knowledge_said)
     if kept_identity and not is_redeploy:
@@ -4929,6 +4992,8 @@ def provision_uat(
         # DEV-410 — the address of the customer's NEX Knowledge is the cockpit's, like the pairing: written on every
         # deploy (an installation keeps its own values, ICCINT-104; this is not one of them).
         env_riadky.update({key: url for key, url in knowledge_values.items() if key in env_riadky})
+        # DEV-585 — the links to the customer's other apps likewise: UAT from UAT, PROD from PROD, on every deploy.
+        env_riadky.update({key: value for key, value in app_values.items() if key in env_riadky})
         env_riadky.update(ingress_values)  # DEV-409 — the entry's address and the tunnel's run key, every deploy
         # DEV-330 — said against the installation as it was before this deploy: a key the version adds (NEX Websites
         # 1.1.0 asks the Manager with a key 1.0 never had) is written by the version bump above, before the pairing.

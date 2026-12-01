@@ -40,8 +40,11 @@ export default function CustomerSettingsFields({
   const publicUrl = (contract?.settings ?? []).filter((s) => s.kind === "public_url" || s.kind === "public_url_admin");
   // DEV-409: the narrow public entry — the cockpit sets its tunnel up and writes its address; the label is the prefix.
   const ingress = (contract?.settings ?? []).filter((s) => s.kind === "public_ingress");
+  // DEV-585: links to another app of the same customer — written by NEX Studio Visual from its installation there.
+  const links = (contract?.settings ?? []).filter((s) => s.kind === "app_url" || s.kind === "app_secret");
   const problems = contract?.problems ?? [];
-  if (fields.length === 0 && publicUrl.length === 0 && ingress.length === 0 && problems.length === 0) return null;
+  if (fields.length === 0 && publicUrl.length === 0 && ingress.length === 0 && links.length === 0 && problems.length === 0)
+    return null;
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border-default)] p-3">
@@ -103,6 +106,13 @@ export default function CustomerSettingsFields({
         <p key={s.key} className="text-[11px] text-[var(--color-text-muted)]">
           Úzky verejný vstup: z internetu pôjdu do aplikácie len cesty {s.label} — tunel Cloudflare zriadi NEX Studio Visual pri
           nasadení a adresu ({s.key}) zapíše sám.
+        </p>
+      ))}
+      {links.map((s) => (
+        <p key={s.key} className="text-[11px] text-[var(--color-text-muted)]">
+          {s.kind === "app_url" ? "Adresu" : "Kľúč"} aplikácie {s.label.split(" ")[0]} ({s.key}) doplní NEX Studio Visual samo
+          pri nasadení — z jej inštalácie u tohto zákazníka v tom istom prostredí (UAT z UAT, PROD z PROD).
+          {s.required ? " Bez nej sa táto aplikácia nenasadí." : ""}
         </p>
       ))}
       {fields.some((s) => s.required) && (
