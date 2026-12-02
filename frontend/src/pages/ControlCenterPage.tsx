@@ -65,7 +65,13 @@ import BuildStatus from "@/components/controlCenter/BuildStatus";
 import { useBuildStatus } from "@/components/controlCenter/useBuildStatus";
 import HonestStatusStrip from "@/components/controlCenter/HonestStatusStrip";
 import TaskPlanRail from "@/components/controlCenter/TaskPlanRail";
-import WhereWeLeftOff from "@/components/controlCenter/WhereWeLeftOff";
+import { guidesVersion } from "@/lib/guidePlace";
+import { useJourneyStore } from "@/store/journeyStore";
+
+/** DEV-601 — the phases in which the build's CI decides something the Manažér does: the gate of Verifikácia, the deploy. */
+function ciDecides(state: { current_stage?: string | null; status?: string | null } | null): boolean {
+  return state?.current_stage === "verifikacia" || state?.current_stage === "done" || state?.status === "done";
+}
 
 export default function ControlCenterPage() {
   const navigate = useNavigate();
@@ -73,6 +79,9 @@ export default function ControlCenterPage() {
   const selectedProject = useActiveContextStore((s) => s.selectedProject);
   const selectedVersion = useActiveContextStore((s) => s.selectedVersion);
   const versionId = selectedVersion?.versionId ?? null;
+  // DEV-599: the bar of Sprievodca above shows this version's phases — the phase row would say them twice.
+  const journey = useJourneyStore((s) => (s.activeId ? s.current : null));
+  const guided = guidesVersion(journey, versionId, selectedProject?.slug ?? null);
 
   // The event-rendered transcript + live activity, streamed over the EXISTING pipeline WS (INVARIANT: no new
   // WS client — live streaming already reaches the FE over this hook).
@@ -279,12 +288,12 @@ export default function ControlCenterPage() {
 
       {/* Top — read-only phase bar (conversation column). */}
       <div className={`col-start-1 row-start-2 min-w-0 md:row-start-1 ${conversationOnPhone}`}>
-        <PhaseBar board={board ?? null} />
-        {/* DEV-151: why the development of this version stands and what next — written by a person. */}
-        <WhereWeLeftOff versionId={versionId} />
-        {/* ICCINT-129: stav posledného zostavenia patrí VEDĽA fáz, jednou vetou. Kto vidí červenú
-            pri druhom commite, nedostane sa do stavu, že prerába hotovú verziu. */}
-        <BuildStatus stav={ci} />
+        {!guided && <PhaseBar board={board ?? null} />}
+        {/* DEV-600: „Kde sme skončili“ is gone from here — nobody wrote it from Riadiace centrum (one note since
+            DEV-151); the note at a pause stays, and Prehľad shows the last one. */}
+        {/* DEV-601: the build's CI decides from Verifikácia on — its gate, then the deploy (ICCINT-129). Before, the
+            Staviteľ commits all the time and the row only said „CI ešte beží“; a red gate says the status strip. */}
+        {ciDecides(board?.state ?? null) && <BuildStatus stav={ci} />}
         {/* DEV-120: the live preview in its own window, during the Vizuál step — the Vizuál tab is gone. */}
         <LivePreviewBar
           board={board ?? null}

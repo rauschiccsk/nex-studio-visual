@@ -48,6 +48,11 @@ STILL_WORKING = (
     "NEX Studio Visual sa aktualizovalo počas práce Staviteľa. Staviteľ pracuje ďalej; keď ťah dokončí, stavba "
     "pokračuje sama."
 )
+#: DEV-597 — …and while the Manažér's pause waits for the turn to end: the build stops after it, it does not go on.
+STILL_PAUSING = (
+    "NEX Studio Visual sa aktualizovalo počas práce Staviteľa. Pozastavujem — Staviteľ dokončí rozrobenú úlohu a "
+    "potom zastane."
+)
 #: What „Pokračovať“ pressed by NEX Studio Visual itself says in the conversation.
 WENT_ON = "NEX Studio Visual sa aktualizovalo — stavba pokračuje sama."
 #: Why a build the update cut off waits for the Manažér after all — the button named as the screen draws it.

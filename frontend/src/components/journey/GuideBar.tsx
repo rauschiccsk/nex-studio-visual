@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Check, Compass, X } from "lucide-react";
 
+import { ApiError } from "@/services/api";
 import { cancelJourneyApi, getJourneyApi, type Journey } from "@/services/api/journeys";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
@@ -21,6 +22,13 @@ import { standsHere } from "@/lib/guidePlace";
 /** How often the bar asks where the journey stands — and at once when the window comes back to the front.
  * @internal — exported for its test. */
 export const GUIDE_POLL_MS = 10000;
+
+/** DEV-598 — the server says the journey is not there or not the person's: the window forgets it. Anything else (an
+ * update of NEX Studio Visual answering 502, a network hiccup) passes; the next read asks again. 02.12.2026 one 502
+ * at 11:54:57 during the update to 5.10.2 made the Director's window forget a journey that stayed open. */
+function journeyGone(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 403);
+}
 
 export default function GuideBar() {
   const navigate = useNavigate();
@@ -64,7 +72,9 @@ export default function GuideBar() {
           goTo(fresh.target);
         }
       })
-      .catch(() => leave());
+      .catch((error: unknown) => {
+        if (journeyGone(error)) leave();
+      });
   }, [activeId, follow, update, leave, goTo]);
 
   useEffect(() => {

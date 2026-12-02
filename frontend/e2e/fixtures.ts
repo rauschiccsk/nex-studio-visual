@@ -1031,16 +1031,6 @@ export function registerFixtures(): void {
     skip: 0,
     limit: 50,
   });
-  // DEV-151 — „Kde sme skončili“ at the top of Riadiace centrum: a long note, so the guard measures it wrapped.
-  answer("get", "/api/v1/versions/{version_id}/notes", [
-    {
-      id: "55555555-5555-4555-8555-555555555555",
-      version_id: VERSION.id,
-      text: "Čakáme na Tibora, ktorý doplní zoznam dodávateľov; potom pokračovať úlohou 1.1.4 a skontrolovať import.",
-      author_name: "Zoltán Rausch",
-      created_at: T2,
-    },
-  ]);
   // DEV-378 — „Inštalácie“: a customer with a long name, an app on UAT and PROD, one only on UAT, a Web project's two
   // frontends — the widest row the page draws. DEV-391: a token app opening signed in (UAT) and from the customer's NEX
   // Manager (PROD, with its address and without).

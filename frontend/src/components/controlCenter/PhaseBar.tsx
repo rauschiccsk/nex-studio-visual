@@ -110,7 +110,10 @@ function PhaseBar({ board }: Props) {
   if (state?.mode === "conversation") {
     const current = conversationPhase(board);
     return (
-      <div className="flex w-full flex-shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-1.5">
+      <div
+        aria-label="Fázy stavby"
+        className="flex w-full flex-shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-1.5"
+      >
         {CONV_PHASES.map((phase, idx) => {
           const mark = convMarkFor(phase, current);
           const tone = MARK_TONE[mark];
@@ -140,7 +143,10 @@ function PhaseBar({ board }: Props) {
 
   // LEGACY (phase automaton) — UNCHANGED, byte-identical to the pre-STEP-5 bar.
   return (
-    <div className="flex w-full flex-shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-1.5">
+    <div
+      aria-label="Fázy stavby"
+      className="flex w-full flex-shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-1.5"
+    >
       {STRIP_PHASES.map((phase, idx) => {
         const mark = phaseMarkFor(phase, state);
         const tone = MARK_TONE[mark];

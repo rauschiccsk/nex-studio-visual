@@ -15324,7 +15324,9 @@ def recover_orphaned_builds_on_startup(db: Session, surviving: Collection[uuid.U
     recovered: list[uuid.UUID] = []
     for state in rows:
         if state.version_id in surviving:
-            state.next_action = turn_survival.STILL_WORKING
+            # DEV-597: a pause the Manažér asked for still lands when the turn ends — said so, never „goes on“.
+            said = turn_survival.STILL_PAUSING if pause_pending(state) else turn_survival.STILL_WORKING
+            state.next_action = said
             _record_message(
                 db,
                 version_id=state.version_id,
@@ -15332,7 +15334,7 @@ def recover_orphaned_builds_on_startup(db: Session, surviving: Collection[uuid.U
                 author="system",
                 recipient="manazer",
                 kind="notification",
-                content=turn_survival.STILL_WORKING,
+                content=said,
                 payload={"turn_survived_update": True, "phase": state.current_stage},
             )
             continue
@@ -15409,15 +15411,28 @@ def record_cannot_go_on(db: Session, version_id: uuid.UUID, content: str) -> Opt
 
 def _settle_cut_off(db: Session, state: PipelineState, *, ended: bool = False) -> None:
     """One build a restart cut off: ``awaiting_manazer`` with „Pokračovať“ and an audit of what reached git.
-    ``ended`` — DEV-577: the turn was not cut off, it finished while the backend was being updated."""
+    ``ended`` — DEV-577: the turn was not cut off, it finished while the backend was being updated.
+
+    DEV-597: a build whose Manažér asked for a pause (:func:`pause_pending`) lands paused instead — as at a task
+    boundary — and is not sent on. Moving it to ``awaiting_manazer`` erased ``pause_reason`` (the status listener), and
+    the update then pressed „Pokračovať“ for it: 02.12.2026 NEX Inbox 2.0.0 went on into its next task."""
     stage = state.current_stage
+    pausing = pause_pending(state)
     project_root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, state.version_id)
     # Read the baseline into a local BEFORE the settling status write (the set listener resets it).
     baseline = state.dispatch_baseline_sha or _repo_head(project_root)
     head = _repo_head(project_root)
     count = _rev_list_count(project_root, baseline)
     audit = f"môžu byť zapísané zmeny ({count} commitov), over 'git log'" if count >= 1 else "žiadna zmena nezistená"
-    if ended:
+    if pausing:
+        paused = f"Stavba je pozastavená na žiadosť Manažéra — pokračuj tlačidlom {_press('pokracovat')}."
+        state.next_action = PAUSED_BY_MANAZER_NEXT_ACTION
+        content = (
+            f"Staviteľ dokončil ťah, ktorý bežal počas aktualizácie NEX Studio Visual — {audit}. {paused}"
+            if ended
+            else f"Aktualizácia NEX Studio Visual prerušila rozrobenú úlohu — {audit}. {paused}"
+        )
+    elif ended:
         state.next_action = f"Staviteľ dokončil ťah počas aktualizácie NEX Studio Visual — {audit}."
         content = (
             "Staviteľ dokončil ťah, ktorý bežal počas aktualizácie NEX Studio Visual — "
@@ -15435,11 +15450,13 @@ def _settle_cut_off(db: Session, state: PipelineState, *, ended: bool = False) -
         state.next_action = f"Fáza '{stage}' prerušená reštartom — {audit}. Pokračuj tlačidlom {_press('pokracovat')}."
         content = f"Fáza '{stage}' bola prerušená reštartom backendu — {audit}. Obnovené do stavu 'čaká na Manažéra'."
     # DEV-376: settled before the message is written — it names the button as the screen draws it after a restart.
-    state.status = "awaiting_manazer"  # the set listener also clears the flag + baseline …
+    # DEV-597: ``paused`` keeps ``pause_reason`` (the listener clears it only off ``paused``); its „Pokračovať“ is the
+    # paused Programovanie's own, so no restart resume is armed.
+    state.status = "paused" if pausing else "awaiting_manazer"  # the set listener also clears the flag + baseline …
     state.dispatch_in_flight = False  # … cleared explicitly too for robustness (Seam #2).
     state.dispatch_baseline_sha = None
     # DEV-204: „Pokračuj“ must be a button in every phase, not only in a paused Programovanie.
-    state.resume_after_restart = True
+    state.resume_after_restart = not pausing
     _record_message(
         db,
         version_id=state.version_id,

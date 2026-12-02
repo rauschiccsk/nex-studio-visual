@@ -3819,11 +3819,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Version Notes
-         * @description The version's notes, newest first.
-         */
-        get: operations["list_version_notes_api_v1_versions__version_id__notes_get"];
+        get?: never;
         put?: never;
         /**
          * Add Version Note
@@ -16512,37 +16508,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["_VersionSettingsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_version_notes_api_v1_versions__version_id__notes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VersionNoteRead"][];
                 };
             };
             /** @description Validation Error */

@@ -3,6 +3,7 @@
 import type { Journey } from "@/services/api/journeys";
 
 const GUIDE = "/sprievodca";
+const CONTROL_CENTER = "/riadiace-centrum";
 const DESIGNER = "/projektant";
 const PROJECT_PAGES = "/projects/";
 
@@ -19,4 +20,13 @@ export function standsHere(journey: Journey, pathname: string, pinned: string | 
   if (target.project_slug && pinned === target.project_slug) return true;
   if (inDesigner(target.path)) return inDesigner(pathname);
   return pathname === target.path && pathname.startsWith(PROJECT_PAGES);
+}
+
+/**
+ * DEV-599 — the bar of Sprievodca stands on Riadiace centrum and leads the version open there: the phases it shows are
+ * this version's, so the page does not draw them a second time. Director 02.12.2026: „…nemá zmyseľ zobraziť ak je
+ * zobrazený riadok Sprievodcu. Zbytočne zdovená informácia, ktorý berie priestor.“
+ */
+export function guidesVersion(journey: Journey | null, versionId: string | null, pinned: string | null): boolean {
+  return !!journey && !!versionId && journey.version_id === versionId && standsHere(journey, CONTROL_CENTER, pinned);
 }

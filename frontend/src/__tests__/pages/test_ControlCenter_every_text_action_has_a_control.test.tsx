@@ -71,7 +71,6 @@ vi.mock("@/components/controlCenter/ConversationThread", () => ({ default: () =>
 vi.mock("@/components/controlCenter/PhaseBar", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/HonestStatusStrip", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/TaskPlanRail", () => ({ default: () => <div /> }));
-vi.mock("@/components/controlCenter/WhereWeLeftOff", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/PrivateFilesPanel", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/BuildStatus", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/LivePreviewBar", () => ({ default: () => <div /> }));

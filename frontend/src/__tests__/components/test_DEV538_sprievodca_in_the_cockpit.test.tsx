@@ -30,6 +30,7 @@ vi.mock("@/services/api/standing", () => ({ getStandingApi: getStanding }));
 vi.mock("@/hooks/useOpenVersionCockpit", () => ({ useOpenVersionCockpit: () => vi.fn() }));
 
 import GuideBar, { GUIDE_POLL_MS } from "@/components/journey/GuideBar";
+import { ApiError } from "@/services/api";
 import JourneyStart from "@/components/journey/JourneyStart";
 import OpenVersionsStrip from "@/components/layout/OpenVersionsStrip";
 import { useActiveContextStore } from "@/store/activeContextStore";
@@ -148,7 +149,8 @@ describe("the bar of Sprievodca", () => {
   });
 
   it("a journey the server no longer has is left", async () => {
-    api.getJourneyApi.mockRejectedValue(new Error("404"));
+    // DEV-598: what the server answers for a journey it does not have (or not the person's) — a 502 is not that.
+    api.getJourneyApi.mockRejectedValue(new ApiError(404, "Cesta patrí inému kontu."));
     useJourneyStore.setState({ activeId: "j1" });
     at("/");
     await waitFor(() => expect(useJourneyStore.getState().activeId).toBeNull());

@@ -33,13 +33,6 @@ def add(db: Session, version_id: UUID, author: User, text: str) -> VersionNoteRe
     return _read(db, note)
 
 
-def history(db: Session, version_id: UUID) -> list[VersionNoteRead]:
-    notes = db.execute(
-        select(VersionNote).where(VersionNote.version_id == version_id).order_by(VersionNote.created_at.desc())
-    ).scalars()
-    return [_read(db, n) for n in notes]
-
-
 def latest(db: Session, version_id: UUID) -> Optional[VersionNoteRead]:
     note = db.execute(
         select(VersionNote).where(VersionNote.version_id == version_id).order_by(VersionNote.created_at.desc()).limit(1)
