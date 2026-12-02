@@ -36,12 +36,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronRight, Loader2, Receipt, Rocket } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Rocket } from "lucide-react";
 
 import { getTaskPlan } from "../../services/api/versions";
-import { setTaskCategories } from "../../services/api/deliveryStatements";
-import CategoryPicker from "../costs/CategoryPicker";
-import { commonCategory, type BillingCategory } from "@/lib/billingCategory";
 import { findCurrentTaskPath, type CurrentTaskPath } from "./currentTaskPath";
 import { postPipelineActionApi } from "../../services/api/pipeline";
 import type { CiStatus, PipelineActionName, PipelineBoard, PipelineMessage } from "../../services/api/pipeline";
@@ -67,8 +64,6 @@ import {
 import { SpecMarkdown } from "../markdown/SpecMarkdown";
 import { humanizeApiError, type HumanError } from "../../services/apiError";
 import ErrorNote from "../common/ErrorNote";
-import { draftKey, useDraft } from "@/hooks/useDraft";
-import { addVersionNoteApi } from "@/services/api/versionNotes";
 import { emptyPlanSentence } from "./emptyPlan";
 
 interface Props {
@@ -252,8 +247,6 @@ function PlanNode(props: {
   onToggleTechnical: () => void;
   /** DEV-49 — what the agent spent on this node; shown even when the node is collapsed. */
   spend?: NodeSpend | null;
-  /** DEV-75 — what the node's tasks are billed as; shown even when the node is collapsed. */
-  billing?: React.ReactNode;
   className?: string;
   /** DEV-84 — the element's id, so a link can scroll to the node. */
   domId?: string;
@@ -275,7 +268,6 @@ function PlanNode(props: {
     isExpanded,
     onToggleTechnical,
     spend,
-    billing,
     className,
     domId,
     children,
@@ -331,12 +323,6 @@ function PlanNode(props: {
           {spendLine(spend)}
         </p>
       )}
-      {billing && (
-        <div className="flex min-w-0 items-center gap-1 pl-5 text-[var(--color-text-muted)]" title="Fakturácia">
-          <Receipt className="h-3 w-3 flex-shrink-0" aria-hidden />
-          {billing}
-        </div>
-      )}
       {/* A collapsed node is reduced to its single header line — its own L1/L2 and its whole subtree vanish. */}
       {!isCollapsed && <PlainLine text={plain} />}
       {!isCollapsed && hasTechnical && isExpanded && <TechnicalDetail text={technical ?? ""} />}
@@ -357,14 +343,6 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
   const [collapsed, setCollapsed] = useState<Set<string>>(() => (versionId ? readCollapsed(versionId) : new Set()));
   const [triggering, setTriggering] = useState(false);
   const [triggerError, setTriggerError] = useState<HumanError | null>(null);
-  // DEV-151: why the build is paused and what next — optional, saved as „Kde sme skončili“ before the pause; a note that
-  // fails to save never holds the pause up, its draft stays.
-  const pauseNote = useDraft(draftKey("pozastavenie", versionId));
-  const [pauseNoteError, setPauseNoteError] = useState<HumanError | null>(null);
-  // DEV-75 — a category change refetches the plan; its failure is said above the tree, the plan stays visible.
-  const [planTick, setPlanTick] = useState(0);
-  const [categoryBusy, setCategoryBusy] = useState(false);
-  const [categoryError, setCategoryError] = useState<HumanError | null>(null);
 
   // Last-seen status per node id, to detect `* → done` transitions for auto-collapse (req 4) WITHOUT re-collapsing
   // on every render (else the Manažér could never keep a done node open). Reset per version. versionIdRef lets the
@@ -417,36 +395,11 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
     return () => {
       cancelled = true;
     };
-  }, [versionId, messages.length, planTick]);
+  }, [versionId, messages.length]);
 
-  async function setCategory(taskIds: string[], category: BillingCategory | null) {
-    if (!versionId || taskIds.length === 0) return;
-    setCategoryBusy(true);
-    setCategoryError(null);
-    try {
-      await setTaskCategories(versionId, taskIds, category);
-      setPlanTick((t) => t + 1);
-    } catch (e: unknown) {
-      setCategoryError(humanizeApiError(e, "Kategóriu úloh sa nepodarilo uložiť"));
-    } finally {
-      setCategoryBusy(false);
-    }
-  }
-
-  /** DEV-75 — the category of these tasks, set for all of them at once; nothing for a node without tasks. */
-  function picker(label: string, tasks: TaskPlanTaskNode[]) {
-    if (tasks.length === 0) return null;
-    return (
-      <CategoryPicker
-        label={label}
-        value={commonCategory(tasks.map((t) => t.billing_category ?? null))}
-        fallback={plan?.billing_default ?? null}
-        disabled={categoryBusy}
-        quiet
-        onPick={(c) => setCategory(tasks.map((t) => t.id), c)}
-      />
-    );
-  }
+  // DEV-604: no picker of what the tasks are billed as — the Staviteľ proposes it, the Manažér confirms it in
+  // Fakturácia (DEV-75). Director 02.12.2026: „…či je niečo čo nenesie úžitočné informácie a len zbytočne
+  // komplikuje obrazovku.“
 
   // Auto-collapse on done (req 4): keyed on the fetched plan. The effect separates the two behaviours it used to
   // conflate via the empty-`seen` trick (obs #3 real fix) — `seenStatusRef` resets on every mount, so the old
@@ -590,20 +543,6 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
   // ICCINT-163: "Pozastaviť" was pressed, the agent is still finishing its task (the loop stops at its end).
   // The BE offers nothing meanwhile; the rung says why instead of just disappearing.
   const pausePending = board?.state?.status === "agent_working" && board?.state?.pause_reason === "manazer";
-
-  async function pauseWithNote() {
-    const text = pauseNote.text.trim();
-    if (versionId && text) {
-      try {
-        await addVersionNoteApi(versionId, text);
-        pauseNote.clear();
-        setPauseNoteError(null);
-      } catch (err) {
-        setPauseNoteError(humanizeApiError(err, "Poznámku sa nepodarilo uložiť — stavbu pozastavujem aj tak"));
-      }
-    }
-    await runTrigger("pause", "Pozastavenie stavby zlyhalo");
-  }
 
   // One handler for all three trigger buttons — reuses the shared triggering/triggerError state + the EXISTING
   // postPipelineActionApi client, then swaps in the fresh board the action returns (onBoard from usePipelineWs).
@@ -773,28 +712,15 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
         </div>
       ) : canPause ? (
         <div className="flex-shrink-0 border-b border-[var(--color-border-default)] px-4 py-3">
-          <p className="mb-2 text-xs text-[var(--color-text-muted)]">Stavba prebieha — v prípade potreby ju pozastav.</p>
-          <textarea
-            data-draft="pozastavenie"
-            lang="sk"
-            spellCheck={true}
-            value={pauseNote.text}
-            onChange={(e) => pauseNote.setText(e.target.value)}
-            rows={2}
-            maxLength={600}
-            aria-label="Prečo pozastavuješ a čo ďalej"
-            placeholder="Prečo pozastavuješ a čo ďalej? (nepovinné — uvidí to každý, kto s projektom pracuje)"
-            className="mb-2 w-full rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
-          />
+          {/* DEV-605: one button — no sentence above it, no note (the notes „Kde sme skončili“ ended). */}
           <button
             type="button"
-            onClick={() => void pauseWithNote()}
+            onClick={() => void runTrigger("pause", "Pozastavenie stavby zlyhalo")}
             disabled={triggering}
             className="w-full rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300"
           >
             {triggering ? "Pozastavujem…" : actionLabel(board, "pause")}
           </button>
-          <ErrorNote error={pauseNoteError} className="mt-1" />
           <ErrorNote error={triggerError} className="mt-1" />
         </div>
       ) : canCheck ? (
@@ -926,7 +852,6 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 text-xs">
-        <ErrorNote error={categoryError} className="mb-1 px-1" />
         {plan && focusTask && !focused && (
           <p role="status" className="mb-1 px-1 text-[var(--color-text-muted)]">
             Úloha {focusTask} v pláne tejto verzie nie je.
@@ -960,7 +885,6 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
               isExpanded={expanded.has(epic.id)}
               onToggleTechnical={() => toggleTechnical(epic.id)}
               spend={epic.spend}
-              billing={picker(`Kategória všetkých úloh celku ${epic.number}`, epic.feats.flatMap((f) => f.tasks))}
             >
               {epic.feats.map((feat: TaskPlanFeatNode) => (
                 <PlanNode
@@ -979,7 +903,6 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
                   isExpanded={expanded.has(feat.id)}
                   onToggleTechnical={() => toggleTechnical(feat.id)}
                   spend={feat.spend}
-                  billing={picker(`Kategória všetkých úloh funkcie ${epic.number}.${feat.number}`, feat.tasks)}
                 >
                   {feat.tasks.map((task: TaskPlanTaskNode) => (
                     // Leaf task — no children (no chevron); keeps only the L2 technical-detail reveal on its title.
@@ -1003,7 +926,6 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
                       isExpanded={expanded.has(task.id)}
                       onToggleTechnical={() => toggleTechnical(task.id)}
                       spend={task.spend}
-                      billing={picker(`Kategória úlohy ${epic.number}.${feat.number}.${task.number}`, [task])}
                     />
                   ))}
                 </PlanNode>

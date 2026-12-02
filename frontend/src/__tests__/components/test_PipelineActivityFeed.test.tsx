@@ -11,18 +11,19 @@ import { humanizeActivityLine } from "@/components/cockpit/humanizeActivityLine"
 import type { ActivityLine } from "@/services/api/pipeline";
 
 function line(over: Partial<ActivityLine> = {}): ActivityLine {
-  return { stage: "programovanie", actor: "ai_agent", kind: "tool", line: "číta x.md", ...over };
+  // DEV-606: the agent's sentences — his tools are not shown (test_DEV606_the_live_activity_says_no_commands).
+  return { stage: "programovanie", actor: "ai_agent", kind: "text", line: "Doplním zoznam dodávateľov.", ...over };
 }
 
 describe("PipelineActivityFeed", () => {
-  it("renders each activity line", () => {
+  it("renders each sentence of the agent", () => {
     render(
       <PipelineActivityFeed
-        activity={[line({ line: "číta spec.md" }), line({ line: "spúšťa: pytest -q", kind: "tool" })]}
+        activity={[line({ line: "Prečítam špecifikáciu." }), line({ line: "Spustím skúšky backendu." })]}
       />,
     );
-    expect(screen.getByText("číta spec.md")).toBeInTheDocument();
-    expect(screen.getByText("spúšťa: pytest -q")).toBeInTheDocument();
+    expect(screen.getByText("Prečítam špecifikáciu.")).toBeInTheDocument();
+    expect(screen.getByText("Spustím skúšky backendu.")).toBeInTheDocument();
   });
 
   it("shows a starting placeholder when empty", () => {

@@ -1,6 +1,10 @@
 // Live agent activity feed (F-007, CR-NS-018). Shown only while the agent is
-// working — a streaming view of what the headless agent is doing (reads, writes,
-// tool calls, partial reasoning), auto-scrolling. Ephemeral; not persisted.
+// working — a streaming view of what the headless agent says and what NEX Studio Visual does, auto-scrolling.
+// Ephemeral; not persisted.
+//
+// DEV-606: the agent's tools are not shown — „spúšťa: git status --short | head; …“, „číta pipeline/states.py“,
+// „StructuredOutput“ filled the panel during Programovanie of NEX Inbox 2.0.0 (02.12.2026). Director: „…či je niečo čo
+// nenesie úžitočné informácie a len zbytočne komplikuje obrazovku.“ His sentences and the cockpit's own steps stay.
 
 import { useEffect, useRef } from "react";
 import { Cog, FileText, Loader2, Terminal, Wrench } from "lucide-react";
@@ -21,10 +25,11 @@ interface Props {
 
 function PipelineActivityFeed({ activity }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
+  const shown = activity.filter((a) => a.kind !== "tool");
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [activity.length]);
+  }, [shown.length]);
 
   return (
     // Director observation #2 — a DELIBERATE consistent fixed cap (max-h-64 = 256px), NOT content-adaptive: the
@@ -40,9 +45,11 @@ function PipelineActivityFeed({ activity }: Props) {
       </div>
       {activity.length === 0 ? (
         <div className="text-[11px] text-[var(--color-text-muted)]">Agent štartuje…</div>
+      ) : shown.length === 0 ? (
+        <div className="text-[11px] text-[var(--color-text-muted)]">Staviteľ pracuje…</div>
       ) : (
         <ul className="space-y-0.5">
-          {activity.map((a, i) => {
+          {shown.map((a, i) => {
             // Sanitize once (strip leaked internal markers / raw JSON) and use it for both the icon heuristic
             // and the rendered text so they can never disagree.
             const text = humanizeActivityLine(a.line);

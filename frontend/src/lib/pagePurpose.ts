@@ -24,7 +24,6 @@ export const PURPOSE = {
   costs: "Koľko stála práca na vybranom projekte — agenti aj ľudia.",
   billing: "Fakturácia vybraného projektu podľa dodaného kódu.",
   knowledge: "Znalostná báza ICC — štandardy, postupy a dokumentácia projektov.",
-  credentials: "Prístupové údaje projektov, bezpečne uložené.",
   updates: "Čo je nové v NEX Studio Visual.",
   settings: "Nastavenia NEX Studio Visual, agentov a kont.",
 } as const;
@@ -50,7 +49,6 @@ const BY_PATH: Record<string, PurposeKey> = {
   "/uat": "uat",
   "/prod": "prod",
   "/kb": "knowledge",
-  "/credentials": "credentials",
   "/updates": "updates",
   "/settings": "settings",
 };

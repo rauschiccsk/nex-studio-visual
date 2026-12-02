@@ -94,8 +94,11 @@ describe("DEV-32 — a half-written text survives leaving the screen, or the fie
   });
 
   it("a secret is never kept in the browser", () => {
-    const tags = textareaTags(files.find((f) => f.path === "pages/CredentialsPage.tsx")?.source ?? "");
-    expect(tags.length).toBeGreaterThan(0);
+    // DEV-607: the page „Prístupy“ is gone; the customer's integrations may carry accesses — never a draft.
+    const tags = textareaTags(files.find((f) => f.path === "pages/CustomersPage.tsx")?.source ?? "").filter((t) =>
+      /integrácií/.test(t),
+    );
+    expect(tags.length).toBe(1);
     expect(tags.every((t) => /\bdata-no-draft=/.test(t))).toBe(true);
   });
 });

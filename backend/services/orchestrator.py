@@ -6994,6 +6994,25 @@ async def _audit_lost_work(
 # ---------------------------------------------------------------------------
 
 
+#: DEV-603 — who works, by the name the Manažér knows from the screen.
+_ACTOR_NAMES = {AI_AGENT_ROLE: "Staviteľ", AUDITOR_ROLE: "Audítor"}
+
+
+def working_sentence(actor: str, stage: str) -> str:
+    """DEV-603 — what the build says while its agent works: „Staviteľ pracuje na fáze Programovanie.“ It said „Agent
+    'ai_agent' pracuje na fáze 'programovanie'.“ (02.12.2026, Riadiace centrum) — the names of the code."""
+    from backend.services.build_reminders import PHASE_NAMES
+
+    if actor == AUDITOR_ROLE and stage == "verifikacia":
+        return "Audítor overuje verziu."
+    return f"{_ACTOR_NAMES.get(actor, 'Staviteľ')} pracuje na fáze {PHASE_NAMES.get(stage, stage)}."
+
+
+def asking_sentence(actor: str, question: str) -> str:
+    """DEV-603 — what the build says while its agent waits for an answer: „Staviteľ sa pýta: …“."""
+    return f"{_ACTOR_NAMES.get(actor, 'Staviteľ')} sa pýta: {question}"
+
+
 def _begin_dispatch(db: Session, state: PipelineState) -> None:
     """Mark the actor for ``current_stage`` as working — synchronous, instant.
 
@@ -7022,7 +7041,7 @@ def _begin_dispatch(db: Session, state: PipelineState) -> None:
     if state.working_since is None or state.status != "agent_working":
         state.working_since = datetime.now(timezone.utc)
     state.status = "agent_working"
-    state.next_action = f"Agent '{actor}' pracuje na fáze '{stage}'."
+    state.next_action = working_sentence(actor, stage)
     db.flush()
 
 
@@ -11637,7 +11656,7 @@ async def run_dispatch(
         # blocked with an agent_question reason so the board offers ``answer``.
         state.status = "blocked"
         state.block_reason = "agent_question"  # R4 (D1): a worker question for the Manažér
-        state.next_action = f"Agent '{actor}' sa pýta: {result.question}"
+        state.next_action = asking_sentence(actor, result.question)
         db.flush()
         return state
 
@@ -12914,7 +12933,7 @@ async def _run_navrh_round(
         # A design ambiguity the AI Agent surfaces BEFORE finishing — direct comms (no Coordinator relay).
         state.status = "blocked"
         state.block_reason = "agent_question"
-        state.next_action = f"Agent '{actor}' sa pýta: {result.question}"
+        state.next_action = asking_sentence(actor, result.question)
         db.flush()
         return state
 

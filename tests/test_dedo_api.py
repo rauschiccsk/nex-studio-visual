@@ -288,9 +288,10 @@ class TestTheTwoDoorsDoNotCross:
 
         assert client.get("/api/v1/auth/me", headers=_auth()).status_code == 401
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {_TOKEN}"}).status_code == 401
-        # A write door, not just a read one — and the credentials store above all (charter §4.5).
-        assert client.get("/api/v1/credentials", headers=_auth()).status_code == 401
-        assert client.get("/api/v1/credentials", headers={"Authorization": f"Bearer {_TOKEN}"}).status_code == 401
+        # A write door, not just a read one — and the accounts above all (charter §4.5; the credentials store has no
+        # door any more, DEV-607).
+        assert client.get("/api/v1/users", headers=_auth()).status_code == 401
+        assert client.get("/api/v1/users", headers={"Authorization": f"Bearer {_TOKEN}"}).status_code == 401
         assert client.post("/api/v1/projects", headers=_auth(), json={}).status_code == 401
 
 

@@ -16,7 +16,7 @@ import { getCiStatusApi } from "@/services/api/pipeline";
 import { useJourneyStore } from "@/store/journeyStore";
 import type { Journey } from "@/services/api/journeys";
 
-const { ws } = vi.hoisted(() => ({ ws: { board: null as unknown } }));
+const { ws, strip } = vi.hoisted(() => ({ ws: { board: null as unknown }, strip: { guided: [] as unknown[] } }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
@@ -53,7 +53,12 @@ vi.mock("@/hooks/useVizualPreview", () => ({
 vi.mock("@/components/controlCenter/ConversationComposer", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/ConversationThread", () => ({ default: () => <div /> }));
 vi.mock("@/components/controlCenter/SpecApprovalBar", () => ({ default: () => <div /> }));
-vi.mock("@/components/controlCenter/HonestStatusStrip", () => ({ default: () => <div /> }));
+vi.mock("@/components/controlCenter/HonestStatusStrip", () => ({
+  default: (props: { guided?: boolean }) => {
+    strip.guided.push(props.guided);
+    return <div />;
+  },
+}));
 vi.mock("@/components/controlCenter/TaskPlanRail", () => ({ default: () => <div /> }));
 
 const RUNNING = { stav: "unknown", detail: "CI ešte beží (postup CI, beh 46866508189)", sha: "abc1234", bezi: true };
@@ -121,6 +126,22 @@ describe("DEV-599 — the phase row", () => {
     await page();
 
     expect(screen.getByLabelText("Fázy stavby")).toBeInTheDocument();
+  });
+});
+
+describe("DEV-603 — the status strip knows when the bar of Sprievodca leads this version", () => {
+  it("is told so for this version, and not for another one", async () => {
+    useJourneyStore.setState({ activeId: "j1", current: journeyOf("v200") });
+    strip.guided = [];
+    const { unmount } = render(<ControlCenterPage />);
+    await waitFor(() => expect(getCiStatusApi).toHaveBeenCalled());
+    expect(strip.guided.at(-1)).toBe(true);
+    unmount();
+
+    useJourneyStore.setState({ activeId: "j1", current: journeyOf("v130") });
+    strip.guided = [];
+    await page();
+    expect(strip.guided.at(-1)).toBe(false);
   });
 });
 

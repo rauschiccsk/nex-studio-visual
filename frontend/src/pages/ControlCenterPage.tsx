@@ -319,6 +319,7 @@ export default function ControlCenterPage() {
           verifiedProvenance={board?.verified_provenance}
           ci={ci}
           ciGate={board?.ci_gate}
+          guided={guided}
         />
         <ConversationThread
           versionId={versionId}

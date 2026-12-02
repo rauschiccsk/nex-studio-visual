@@ -253,62 +253,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/credentials": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Credentials
-         * @description List every credentials registry row (newest first).
-         */
-        get: operations["list_credentials_api_v1_credentials_get"];
-        put?: never;
-        /** Create Credential */
-        post: operations["create_credential_api_v1_credentials_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/credentials/{credential_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Credential */
-        delete: operations["delete_credential_api_v1_credentials__credential_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/credentials/{credential_id}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Credential Content */
-        get: operations["get_credential_content_api_v1_credentials__credential_id__content_get"];
-        /** Put Credential Content */
-        put: operations["put_credential_content_api_v1_credentials__credential_id__content_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/customers/{customer_id}": {
         parameters: {
             query?: never;
@@ -3812,26 +3756,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/versions/{version_id}/notes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add Version Note
-         * @description A new note — one to three sentences; the older ones stay.
-         */
-        post: operations["add_version_note_api_v1_versions__version_id__notes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/versions/{version_id}/task-categories": {
         parameters: {
             query?: never;
@@ -5023,82 +4947,6 @@ export interface components {
              * @default icc
              */
             tenant: string;
-        };
-        /**
-         * CredentialContent
-         * @description On-disk content of a credentials file.
-         */
-        CredentialContent: {
-            /** Content */
-            content: string;
-            /**
-             * Credential Id
-             * Format: uuid
-             */
-            credential_id: string;
-            /** File Path */
-            file_path: string;
-            /** Size Bytes */
-            size_bytes: number;
-        };
-        /**
-         * CredentialContentUpdate
-         * @description Payload for ``PUT /credentials/{id}/content`` — overwrite the file.
-         */
-        CredentialContentUpdate: {
-            /**
-             * Content
-             * @description New full file content (UTF-8 markdown).
-             */
-            content: string;
-        };
-        /**
-         * CredentialCreate
-         * @description Payload to create a new credentials entry.
-         *
-         *     The caller supplies a title and the desired filename (relative to
-         *     ``settings.credentials_storage_path``); the service writes the
-         *     initial content to disk and inserts the registry row.
-         */
-        CredentialCreate: {
-            /**
-             * Content
-             * @description Initial file content (UTF-8 markdown).
-             * @default
-             */
-            content: string;
-            /**
-             * Filename
-             * @description Filename relative to credentials_storage_path. Must not contain slashes — flat directory only.
-             */
-            filename: string;
-            /** Title */
-            title: string;
-        };
-        /**
-         * CredentialRead
-         * @description Serialised credentials registry row.
-         */
-        CredentialRead: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** File Path */
-            file_path: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Title */
-            title: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
         };
         /**
          * CustomerCreate
@@ -6990,7 +6838,6 @@ export interface components {
              * @default false
              */
             fast_fix: boolean;
-            last_note?: components["schemas"]["VersionNoteRead"] | null;
             /** Stage */
             stage: string;
             /** Status */
@@ -9728,33 +9575,6 @@ export interface components {
              */
             work_kind?: ("fix" | "change" | "gift") | null;
         };
-        /** VersionNoteCreate */
-        VersionNoteCreate: {
-            /** Text */
-            text: string;
-        };
-        /** VersionNoteRead */
-        VersionNoteRead: {
-            /** Author Name */
-            author_name?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Text */
-            text: string;
-            /**
-             * Version Id
-             * Format: uuid
-             */
-            version_id: string;
-        };
         /**
          * VersionRead
          * @description Serialised representation of a version row.
@@ -10623,154 +10443,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_credentials_api_v1_credentials_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CredentialRead"][];
-                };
-            };
-        };
-    };
-    create_credential_api_v1_credentials_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CredentialCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CredentialRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_credential_api_v1_credentials__credential_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credential_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_credential_content_api_v1_credentials__credential_id__content_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credential_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CredentialContent"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    put_credential_content_api_v1_credentials__credential_id__content_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credential_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CredentialContentUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CredentialContent"];
-                };
             };
             /** @description Validation Error */
             422: {
@@ -16508,41 +16180,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["_VersionSettingsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_version_note_api_v1_versions__version_id__notes_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VersionNoteCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VersionNoteRead"];
                 };
             };
             /** @description Validation Error */

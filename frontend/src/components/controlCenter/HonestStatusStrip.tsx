@@ -103,6 +103,8 @@ interface Props {
   ci?: CiStatus | null;
   /** DEV-308: what holds the version's next step — its checks on GitHub still running (`pending`) or red. */
   ciGate?: CiGate | null;
+  /** DEV-603: the bar of Sprievodca above leads this version — plain work is said there, not here again. */
+  guided?: boolean;
 }
 
 function HonestStatusStrip({
@@ -114,6 +116,7 @@ function HonestStatusStrip({
   verifiedProvenance,
   ci,
   ciGate,
+  guided = false,
 }: Props) {
   // Honest #6: a settled `done` version whose verification could NOT be confirmed must read amber, never a
   // green "overená/Hotovo". Override the derived text + tone for exactly that case.
@@ -159,8 +162,11 @@ function HonestStatusStrip({
   // ICCINT-75: ukazuj tú vetu aj POČAS práce, nielen keď sa čaká na súhlas. Dovtedy vedel Manažér počas
   // ťahu iba to, v ktorej fáze je — nie čo sa práve robí. Na hranici fázy to znamenalo tri minúty ticha
   // a vetu „nič sa nedeje, nefunguje to“, hoci agent celý čas pracoval.
+  // DEV-603: plain work under the bar of Sprievodca — the bar says who works and where; only how long stays here.
+  // A pause that is landing is not plain work: the bar does not say it.
+  const repeatsGuide = guided && working && state?.pause_reason !== "manazer";
   const guidance =
-    state?.status === "awaiting_manazer" || state?.status === "agent_working"
+    !repeatsGuide && (state?.status === "awaiting_manazer" || state?.status === "agent_working")
       ? (state.next_action || "").trim()
       : "";
   // …a odkedy. „Pracuje sa“ bez toho, odkedy, je polovičná odpoveď: inak sa nedá rozoznať ťah spustený
@@ -169,19 +175,29 @@ function HonestStatusStrip({
 
   return (
     <div className="flex flex-shrink-0 flex-col border-b border-[var(--color-border-default)] bg-[var(--color-surface)]">
-      <div className="flex items-center gap-2 px-4 py-2">
-        <span
-          className={`flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${TONE_BANNER[tone]}`}
-        >
-          <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${TONE_DOT[tone]} ${working ? "animate-pulse" : ""}`} />
-          <span className="truncate">{text}</span>
-        </span>
-      </div>
+      {!repeatsGuide && (
+        <div className="flex items-center gap-2 px-4 py-2">
+          <span
+            className={`flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${TONE_BANNER[tone]}`}
+          >
+            <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${TONE_DOT[tone]} ${working ? "animate-pulse" : ""}`} />
+            <span className="truncate">{text}</span>
+          </span>
+        </div>
+      )}
 
       {(guidance || since) && (
-        <div className="flex items-start gap-1.5 border-t border-[var(--color-border-default)] px-4 py-1.5 text-[11px] text-[var(--color-text-muted)]">
-          <span className="truncate">{guidance}</span>
-          {since && <span className="flex-shrink-0 whitespace-nowrap">· {since}</span>}
+        <div
+          className={`flex items-start gap-1.5 px-4 py-1.5 text-[11px] text-[var(--color-text-muted)] ${
+            repeatsGuide ? "" : "border-t border-[var(--color-border-default)]"
+          }`}
+        >
+          {guidance && <span className="truncate">{guidance}</span>}
+          {since && (
+            <span className="flex-shrink-0 whitespace-nowrap">
+              {guidance ? `· ${since}` : since.charAt(0).toUpperCase() + since.slice(1)}
+            </span>
+          )}
         </div>
       )}
 

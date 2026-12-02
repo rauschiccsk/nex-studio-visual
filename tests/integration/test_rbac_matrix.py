@@ -24,8 +24,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.api.routes.credentials import router as credentials_router
 from backend.api.routes.knowledge import router as knowledge_router
+from backend.api.routes.users import router as users_router
 from backend.core import authz
 from backend.core.security import (
     get_current_user,
@@ -54,7 +54,7 @@ def _build_client(db_session, user: User) -> TestClient:
     require_* dependencies resolve naturally (ri vs ha vs shu)."""
     app = FastAPI()
     app.include_router(knowledge_router, prefix="/api/v1/knowledge")
-    app.include_router(credentials_router, prefix="/api/v1/credentials")
+    app.include_router(users_router, prefix="/api/v1/users")
 
     def _override_get_db():
         yield db_session
@@ -102,21 +102,22 @@ def shu_user(db_session) -> User:
 
 
 class TestRequireRiRole:
-    """Credentials registry list is router-level gated by require_ri_role."""
+    """The accounts' agreement switches are gated by require_ri_role (DEV-607: the credentials registry it was shown on
+    is gone)."""
 
     def test_ri_can_list(self, db_session, ri_user):
         client = _build_client(db_session, ri_user)
-        resp = client.get("/api/v1/credentials")
+        resp = client.get("/api/v1/users/agreement")
         assert resp.status_code == 200
 
     def test_ha_forbidden(self, db_session, ha_user):
         client = _build_client(db_session, ha_user)
-        resp = client.get("/api/v1/credentials")
+        resp = client.get("/api/v1/users/agreement")
         assert resp.status_code == 403
 
     def test_shu_forbidden(self, db_session, shu_user):
         client = _build_client(db_session, shu_user)
-        resp = client.get("/api/v1/credentials")
+        resp = client.get("/api/v1/users/agreement")
         assert resp.status_code == 403
 
 

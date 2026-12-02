@@ -69,7 +69,6 @@ const IconKbBook = () => <NavIcon glyph="📚" />;
 
 const IconUpdates = () => <NavIcon glyph="✨" />;
 const IconSettings = () => <NavIcon glyph="⚙️" />;
-const IconKey = () => <NavIcon glyph="🔑" />;
 
 // ─── Sidebar ─────────────────────────────────────────────────────────────────
 // Thin composition over the shared <Sidebar> shell (E1 Phase B2, CR-NS-049):
@@ -423,11 +422,8 @@ export default function Sidebar() {
       />
 
       <NavItem icon={<IconKbBook />} label="Dokumentácia" hint={PURPOSE.knowledge} active={isActive("/kb")} onClick={() => navigate("/kb")} />
-      {/* E4 (CR-NS-046): Credentials nav gated to Ri (mirrors the backend JWT-ri restriction + the
-          presence toggle gate); nav visibility only. */}
-      {user?.role === "ri" && (
-        <NavItem icon={<IconKey />} label="Prístupy" hint={PURPOSE.credentials} active={isActive("/credentials")} onClick={() => navigate("/credentials")} />
-      )}
+      {/* DEV-607: no „Prístupy“ — the customers' secrets are entered in the customer's row and only the Administrator
+          reveals them there (DEV-437); people keep their own accesses in a password manager. */}
 
       {/* "Aktualizácie" — user-facing changelog. Sits as the last item of the
           group directly ABOVE the Settings section header (Director directive). */}

@@ -1136,13 +1136,6 @@ export function registerFixtures(): void {
             tasks_done: 7,
             tasks_total: 16,
             fast_fix: false,
-            last_note: {
-              id: "55555555-5555-4555-8555-555555555555",
-              version_id: VERSION.id,
-              text: "Čakáme na Tibora, ktorý doplní zoznam dodávateľov; potom pokračovať úlohou 1.1.4 a skontrolovať import.",
-              author_name: "Zoltán Rausch",
-              created_at: T2,
-            },
           },
         ],
       },
@@ -1733,15 +1726,6 @@ export function registerFixtures(): void {
     },
   ]);
   answer("get", "/api/v1/projects/{slug}/metrics", COSTS);
-  answer("get", "/api/v1/credentials", [
-    {
-      id: "88888888-8888-4888-8888-888888888881",
-      title: "Prístup NEX Inboxu k poštovej schránke faktúr MÁGERSTAV",
-      file_path: "mager/nex-inbox/imap.md",
-      created_at: T0,
-      updated_at: T1,
-    },
-  ]);
   answerUntyped("get", "/api/v1/knowledge/categories", {
     categories: ["icc", "projects", "infrastructure"],
   });

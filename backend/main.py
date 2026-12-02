@@ -17,7 +17,6 @@ from backend.api.routes.auth import router as auth_router
 from backend.api.routes.ci_runner import router as ci_runner_router
 from backend.api.routes.ci_runs import router as ci_runs_router
 from backend.api.routes.client_errors import router as client_errors_router
-from backend.api.routes.credentials import router as credentials_router
 from backend.api.routes.customers import router as customers_router
 from backend.api.routes.dead_code import router as dead_code_router
 from backend.api.routes.dedo import router as dedo_router
@@ -48,7 +47,6 @@ from backend.api.routes.user_layout import router as user_layout_router
 from backend.api.routes.user_notes import router as user_notes_router
 from backend.api.routes.user_sessions import router as user_sessions_router
 from backend.api.routes.users import router as users_router
-from backend.api.routes.version_notes import router as version_notes_router
 from backend.api.routes.versions import router as versions_router
 from backend.config.settings import settings
 from backend.db.session import SessionLocal, get_db
@@ -533,7 +531,6 @@ app.include_router(journeys_router, prefix="/api/v1")
 app.include_router(knowledge_router, prefix="/api/v1/knowledge")
 app.include_router(project_specs_router, prefix="/api/v1/project-specs")
 app.include_router(rag_router, prefix="/api/v1/rag")
-app.include_router(credentials_router, prefix="/api/v1/credentials")
 # The versions router intentionally mounts under the bare ``/api/v1`` prefix
 # because it spans two URL families (``/projects/{id}/versions`` and
 # ``/versions/{id}``) — see DESIGN.md §2.6 Version Management.
@@ -545,7 +542,6 @@ app.include_router(customers_router, prefix="/api/v1")
 app.include_router(installations_router, prefix="/api/v1")  # DEV-378 „Inštalácie“
 app.include_router(plane_tickets_router, prefix="/api/v1")  # DEV-120 „Plane tikety“
 app.include_router(standing_router, prefix="/api/v1")  # DEV-150 „Kde stojíme“ na Prehľade
-app.include_router(version_notes_router, prefix="/api/v1")  # DEV-151 „Kde sme skončili“
 app.include_router(dead_code_router, prefix="/api/v1")  # DEV-156 nepoužívaný kód z minulých verzií
 app.include_router(client_errors_router, prefix="/api/v1")  # DEV-192 chyby stránok kokpitu do záznamu
 # The deploy router (CR-V2-026) also mounts under the bare ``/api/v1`` prefix

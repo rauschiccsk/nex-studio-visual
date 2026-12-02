@@ -35,7 +35,6 @@ import ParamRedirect from "./components/common/ParamRedirect";
 import SpecificationPage from "./pages/SpecificationPage";
 import RepositoryPage from "./pages/RepositoryPage";
 import NsCodePage from "./pages/NsCodePage";
-import CredentialsPage from "./pages/CredentialsPage";
 import CustomersPage from "./pages/CustomersPage";
 import InstallationsPage from "./pages/InstallationsPage";
 import UatPage from "./pages/UatPage";
@@ -125,7 +124,6 @@ function App() {
             <Route path="instalacie" element={<InstallationsPage />} />
             <Route path="uat" element={<UatPage />} />
             <Route path="prod" element={<ProdPage />} />
-            <Route path="credentials" element={<CredentialsPage />} />
             <Route path="updates" element={<UpdatesPage />} />
             <Route path="settings" element={<SettingsPage />} />
             {/* v4.0.50: "Moje konto" is now a tab inside Nastavenia — redirect the old standalone page. */}

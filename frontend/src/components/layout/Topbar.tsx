@@ -24,7 +24,6 @@ const breadcrumbMap: Record<string, string> = {
   "/instalacie": "Inštalácie",
   "/uat": "UAT",
   "/prod": "PROD",
-  "/credentials": "Prístupy",
   "/updates": "Aktualizácie",
   "/kb": "Dokumentácia",
   "/settings": "Nastavenia",
