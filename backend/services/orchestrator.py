@@ -15640,6 +15640,7 @@ def _directive_for_build_task(
     task_label: Optional[str] = None,
     schema_rule: Optional[str] = None,
     version_number: Optional[str] = None,
+    interrupted: bool = False,
 ) -> str:
     """Per-task brief for the AI Agent's Programovanie SELF-CHECKING loop (CR-V2-012; design §2.1 / §5.1(1)
     "self-check — continuous self-verification while coding, like Dedo").
@@ -15657,6 +15658,17 @@ def _directive_for_build_task(
     parts = [f"Staviteľ, postav JEDNU úlohu (TASK #{task_label or task.number}): {task.title}"]
     if task.description:
         parts.append(f"Popis úlohy: {task.description}")
+    if interrupted:
+        # DEV-610: the task comes again because its turn ended with an update or a restart of NEX Studio Visual, not
+        # because anything was wrong. 02.12.2026 the Staviteľ got #67.1.1 again without a word and guessed („Úlohu mi
+        # poslali znova bez udania dôvodu…“). Director: „Nepáči sa mi že dôvod sa neposiela a agent vymýšla…“
+        since = (task.baseline_sha or "")[:12]
+        parts.append(
+            "PREČO TÚTO ÚLOHU DOSTÁVAŠ ZNOVA: ťah, v ktorom si na nej pracoval, skončil počas aktualizácie alebo "
+            "reštartu NEX Studio Visual a jeho výsledok sa nezapísal. Nikto ti ju nevrátil s výhradou a nič iné sa "
+            f"nezmenilo. Pozri, čo z úlohy už je v repozitári (git log {since}..HEAD), dokonči, čo chýba, a odovzdaj "
+            "výsledok — hotové neprerábaj."
+        )
     if flow_type == "fast_fix":
         parts.append(
             "RÝCHLA OPRAVA (fast-fix lane): pokyn Manažéra vyššie je AUTORITATÍVNY — VYKONAJ ho priamo. "
@@ -16727,6 +16739,10 @@ async def _run_build_round(
     feat_ids_of_version = select(Feat.id).join(Epic, Epic.id == Feat.epic_id).where(Epic.version_id == version_id)
 
     # Resume-safety: reclaim a task orphaned mid-build (an in_progress task left by a dispatch that died).
+    # DEV-610: which ones — each is sent again with the reason (its turn ended with an update or a restart).
+    interrupted_tasks = set(
+        db.execute(select(Task.id).where(Task.feat_id.in_(feat_ids_of_version), Task.status == "in_progress")).scalars()
+    )
     db.execute(
         update(Task).where(Task.feat_id.in_(feat_ids_of_version), Task.status == "in_progress").values(status="todo")
     )
@@ -17065,6 +17081,7 @@ async def _run_build_round(
                     task_label=_task_full_number(db, task),
                     schema_rule=schema_rule,
                     version_number=version_number,
+                    interrupted=attempt == 1 and task.id in interrupted_tasks,
                 )
             if red_first is not None:
                 prompt = f"{red_first}\n\n---\n\n{prompt}"

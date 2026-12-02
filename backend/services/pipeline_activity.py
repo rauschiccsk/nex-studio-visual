@@ -19,6 +19,7 @@ runner, which only feeds the tracker the AI Agent's events (see
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -26,7 +27,60 @@ from typing import Optional
 # pathologically huge single line flooding the feed — they used to cut a normal agent line mid-sentence
 # (Director 2026-07-11: "stále orezáva riadok"). Generous enough that a real line is shown whole, still bounded.
 _MAX_TEXT = 400
-_MAX_CMD = 200
+
+# DEV-609 — a step of the Staviteľ said in human words, never the command itself. DEV-606 hid the tools altogether and
+# the panel stood on „Staviteľ pracuje…“ for whole turns: he rarely writes a sentence (NEX Inbox 2.0.0, 02.12.2026: 4 of
+# 16 shown lines, the last coding turn 0 of 6), nearly every step is a command. Director: „…nič nevypisuje.“
+TESTS = "spúšťa skúšky"
+CHECKS = "kontroluje kód"
+BUILDS = "stavia aplikáciu"
+COMMITS = "zapisuje zmeny do repozitára"
+HISTORY = "pozerá históriu zmien"
+DATABASE = "pracuje s databázou"
+INSTALLS = "inštaluje knižnice"
+EDITS = "upravuje súbory"
+VIEWS = "prezerá kód"
+COMMAND = "spúšťa príkaz"
+SEARCHES = "hľadá v kóde"
+RESULT = "pripravuje výsledok úlohy"
+HELPER = "zapája pomocníka"
+WEB = "hľadá na webe"
+PLAN = "aktualizuje svoj plán"
+TOOL = "pracuje s nástrojom"
+#: Every sentence a command or a tool without a file can become — the guard checks a line is one of them.
+STEP_SENTENCES = frozenset(
+    {TESTS, CHECKS, BUILDS, COMMITS, HISTORY, DATABASE, INSTALLS, EDITS, VIEWS, COMMAND, SEARCHES, RESULT, HELPER, WEB}
+    | {PLAN, TOOL}
+)
+
+#: First match wins: what a command does, by the words it is made of.
+_COMMAND_STEPS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(pytest|vitest|playwright|jest|backend_tests\.py)\b|npm (run )?test\b|test:e2e"), TESTS),
+    (re.compile(r"\b(ruff|eslint|tsc|mypy|knip)\b|type-check|npm run (lint|deadcode)"), CHECKS),
+    (re.compile(r"npm run build|vite build|docker (compose )?build"), BUILDS),
+    (re.compile(r"\bgit (commit|push|tag)\b"), COMMITS),
+    (re.compile(r"\bgit\b"), HISTORY),
+    (re.compile(r"\b(alembic|psql)\b"), DATABASE),
+    (re.compile(r"\b(npm (install|ci)|poetry (install|add|lock)|pip install)\b"), INSTALLS),
+    (re.compile(r"\bsed -i\b|\bmv |\bcp |\brm "), EDITS),
+)
+#: The programs that only look: a command made of them alone is „prezerá kód“.
+_VIEWERS = frozenset(
+    {"cat", "sed", "head", "tail", "grep", "rg", "ls", "find", "wc", "nl", "less", "awk", "cd", "tree"}
+)
+
+
+def _command_step(command: str) -> str:
+    """What a command does, in human words (DEV-609) — the command itself never reaches the screen."""
+    for pattern, said in _COMMAND_STEPS:
+        if pattern.search(command):
+            return said
+    programs = [seg.split()[0] for seg in re.split(r"&&|\|\||;|\||\n", command) if seg.split()]
+    if programs and all(program in _VIEWERS for program in programs):
+        return VIEWS
+    return COMMAND
+
+
 #: One-line helper description cap — the panel shows a terse "what each is doing".
 _MAX_HELPER_DESC = 140
 #: stream-json tool names that spawn an ephemeral sub-agent (helper). The CLI emits
@@ -51,18 +105,18 @@ def _tool_line(name: str, tool_input: dict) -> Optional[str]:
     if name in ("Edit", "MultiEdit", "NotebookEdit"):
         return f"upravuje {_short(fp)}" if fp else "upravuje súbor"
     if name == "Bash":
-        cmd = str(tool_input.get("command", "")).strip().replace("\n", " ")
-        return f"spúšťa: {cmd[:_MAX_CMD]}" if cmd else "spúšťa príkaz"
+        return _command_step(str(tool_input.get("command", "")).strip())
     if name in ("Grep", "Glob"):
-        pat = str(tool_input.get("pattern", "")).strip()
-        return f"hľadá {pat}" if pat else "hľadá v kóde"
+        return SEARCHES
     if name in ("Task", "Agent"):
-        return "deleguje sub-agenta"
+        return HELPER
     if name in ("WebFetch", "WebSearch"):
-        return "hľadá na webe"
+        return WEB
     if name == "TodoWrite":
-        return "aktualizuje plán"
-    return name  # unknown tool — show its name
+        return PLAN
+    if name == "StructuredOutput":
+        return RESULT
+    return TOOL  # DEV-609: an unknown tool — never its name
 
 
 def activity_line(evt: dict) -> tuple[Optional[str], str]:

@@ -228,7 +228,7 @@ def test_ground_truth_replay_two_parallel_helpers():
 
 def test_activity_line_reports_delegation_for_spawn():
     line, kind = activity_line(spawn_evt("toolu_a", "Práca A"))
-    assert kind == "tool" and line == "deleguje sub-agenta"
+    assert kind == "tool" and line == "zapája pomocníka"  # DEV-609: human words
 
 
 # ── Runner-level Auditor exclusion (the real independence enforcer) ──────────────────────────
