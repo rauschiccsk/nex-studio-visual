@@ -13,8 +13,10 @@ export function startJourneyApi(kind: JourneyKind, projectId?: string): Promise<
   return api.post<Journey>("/journeys", { kind, project_id: projectId ?? null });
 }
 
-export function getJourneyApi(id: string): Promise<Journey> {
-  return api.get<Journey>(`/journeys/${id}`);
+/** `quiet` — DEV-618: a read in the background never signs the person out; a real end of the session is answered by
+ *  the requests the person makes. */
+export function getJourneyApi(id: string, { quiet = false }: { quiet?: boolean } = {}): Promise<Journey> {
+  return api.get<Journey>(`/journeys/${id}`, quiet ? { skipAuthRedirect: true } : undefined);
 }
 
 export function linkJourneyIdeaApi(id: string, ideaId: string): Promise<Journey> {

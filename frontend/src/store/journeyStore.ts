@@ -97,10 +97,14 @@ export async function versionFoundedOnJourney(versionId: string, projectSlug: st
 // DEV-312: the journey's view is read from the cockpit's records — the idea, the build, the deploys — which other
 // screens change. Any change made through the cockpit reads it again at once (GuideBar also asks every few seconds and
 // when the window comes back, for what other windows and the agents change).
+//
+// DEV-618: only a change a signed-in person made — never the sign-in or sign-out itself — and quietly. 02.12.2026 the
+// sign-in's own POST set it off before its token was stored: the read went without a token, its 401 cleared the fresh
+// token and the person stood on the sign-in again with an empty form.
 onServerChange(({ path }) => {
   const { activeId, update } = useJourneyStore.getState();
-  if (!activeId || path === `/journeys/${activeId}`) return;
-  void getJourneyApi(activeId)
+  if (!activeId || path === `/journeys/${activeId}` || path.startsWith("/auth/")) return;
+  void getJourneyApi(activeId, { quiet: true })
     .then(update)
     .catch(() => undefined);
 });
