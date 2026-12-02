@@ -47,6 +47,22 @@ function versionsToTry(row: DeployMatrixRow | undefined, version: string): strin
   return pending.length > 0 ? pending : [version];
 }
 
+/** DEV-595 — whether the customer's UAT runs the version or carries it (DEV-247): only such a version is tried, its
+ *  changes marked and turned into tickets. 02.12.2026 Orthodox Typikon 1.1.1 was marked at SKIT o.z. before it reached
+ *  UAT — what was tried was 1.1.0. */
+function triedOnUat(row: DeployMatrixRow | undefined, version: string): boolean {
+  return (row?.uat_versions_to_test ?? []).includes(version);
+}
+
+/** DEV-595: why the version is only to read at this customer — which version its UAT runs. */
+function notOnUat(row: DeployMatrixRow, version: string): string {
+  const runs = row.uat_version ? `beží tam ${row.uat_version}` : "UAT tam ešte nie je";
+  return (
+    `Verzia ${version} v UAT u zákazníka ${row.customer_name} nebeží — ${runs}. Návod si môžeš prečítať; skúšať a ` +
+    "hlásiť, čo nefunguje, sa dá, až keď ju tam nasadíš („Nasadiť“ v riadku zákazníka)."
+  );
+}
+
 /** The note box belongs to one change of one version. */
 function key(version: string, title: string): string {
   return `${version}\u0000${title}`;
@@ -246,7 +262,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
                       </p>
                     ))}
 
-                    {customerId && progresses[v] && (
+                    {customerId && progresses[v] && triedOnUat(customer, v) && (
                       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
                         {broken ? (
                           <>
@@ -421,6 +437,9 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
         <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
           {`Na UAT je verzia ${version} a nesie aj verzie ${earlier.join(", ")}, ktoré ${customer.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
         </p>
+      )}
+      {customer && version && !triedOnUat(customer, version) && (
+        <p className="mt-3 text-sm text-[var(--color-state-warning-fg)]">{notOnUat(customer, version)}</p>
       )}
       {toTry.map((v) => renderVersion(v))}
       {filing && <PreparedTicketDialog slug={slug} prepared={filing} onClose={() => setFiling(null)} />}

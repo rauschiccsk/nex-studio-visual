@@ -6793,6 +6793,8 @@ export interface components {
          * @description The screen of the current step and the project and version it is pinned to.
          */
         JourneyTargetRead: {
+            /** Label */
+            label: string;
             /** Path */
             path: string;
             /** Project Name */

@@ -23,13 +23,18 @@ const INPUT =
 
 export default function DeployMissingPanel({
   projectSlug,
+  appName,
   customerId,
+  customerName,
   environment,
   missing,
   onSaved,
 }: {
   projectSlug: string;
+  /** DEV-590 — the app and the customer the settings are for, named above the fields. */
+  appName: string;
   customerId: string;
+  customerName: string;
   environment: "uat" | "prod";
   missing: DeployMissing;
   /** The settings are stored — the page reads the matrix again and deploys. */
@@ -114,6 +119,8 @@ export default function DeployMissingPanel({
             />
           )}
           <CustomerSettingsFields
+            app={appName}
+            customer={customerName}
             contract={contract}
             values={values}
             onValue={(key, value) => setValues((prev) => ({ ...prev, [key]: value }))}

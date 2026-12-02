@@ -19,6 +19,8 @@ class JourneyTargetRead(BaseModel):
     """The screen of the current step and the project and version it is pinned to."""
 
     path: str
+    #: DEV-596 — the button that opens the screen, naming it: „Otvoriť Riadiace centrum“, „Otvoriť UAT“, …
+    label: str
     project_slug: Optional[str] = None
     project_name: Optional[str] = None
     version_id: Optional[UUID] = None

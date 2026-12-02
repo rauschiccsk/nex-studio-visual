@@ -31,6 +31,7 @@ const JOURNEY = {
   waits: "manazer",
   target: {
     path: "/riadiace-centrum",
+    label: "Otvoriť Riadiace centrum",
     project_slug: PROJECT.slug,
     project_name: PROJECT.name,
     version_id: VERSION.id,

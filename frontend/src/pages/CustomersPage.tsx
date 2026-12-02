@@ -470,6 +470,8 @@ export default function CustomersPage() {
           )}
           <CustomerSettingsFields
             key={editingCustomerId ?? "new"}
+            app={selectedProject.name}
+            customer={name}
             onReveal={reveal}
             contract={contract}
             values={settingValues}

@@ -20,6 +20,8 @@ describe("CustomerSettingsFields — the narrow public entry (DEV-409)", () => {
   it("says which paths go out and that the cockpit writes the address — no field to fill", () => {
     render(
       <CustomerSettingsFields
+        app="NEX Inbox"
+        customer="MÁGERSTAV s.r.o."
         contract={contract}
         values={{}}
         onValue={vi.fn()}

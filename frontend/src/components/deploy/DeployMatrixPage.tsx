@@ -779,7 +779,9 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       {slug && canDeploy && missingOf(row) && (
                         <DeployMissingPanel
                           projectSlug={slug}
+                          appName={selectedProject.name}
                           customerId={row.customer_id}
+                          customerName={row.customer_name}
                           environment={environment}
                           missing={missingOf(row) as DeployMissing}
                           onSaved={async () => {

@@ -96,6 +96,8 @@ class Target:
     """The screen the current step is done on, and the project and version it is pinned to."""
 
     path: str
+    #: DEV-596 — the button that opens the screen says which: „Otvoriť Riadiace centrum“. „Pokračovať“ is the build's.
+    label: str
     project_slug: Optional[str] = None
     project_name: Optional[str] = None
     version_id: Optional[UUID] = None
@@ -126,9 +128,10 @@ def _labels(kind: str) -> tuple[tuple[str, str], ...]:
     return NEW_APP_STEPS if kind == KIND_NEW_APP else CHANGE_APP_STEPS
 
 
-def _pinned(facts: Facts, path: str) -> Target:
+def _pinned(facts: Facts, path: str, label: str) -> Target:
     return Target(
         path=path,
+        label=label,
         project_slug=facts.project_slug,
         project_name=facts.project_name,
         version_id=facts.version_id,
@@ -140,20 +143,21 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     """``(step key, sentence, whose turn, screen)`` for the work as the records have it."""
     new = facts.kind == KIND_NEW_APP
     idea_path = f"/projektant/{facts.idea_id}" if facts.idea_id else "/projektant"
+    designer = "Otvoriť Projektanta"
     if new and facts.idea_state not in ("founded",):
         if facts.idea_state == "brief_ready":
             return (
                 "aplikacia",
                 "Zadanie je hotové — klikni „Založiť projekt“ a aplikáciu vo formulári založ.",
                 WAITS_MANAZER,
-                Target(path=idea_path),
+                Target(path=idea_path, label=designer),
             )
         sentence = (
             "Opíš Projektantovi, akú aplikáciu chceš — spolu z toho spravíte zadanie."
             if facts.idea_id is None
             else "Dopíš s Projektantom zadanie aplikácie. Keď bude hotové, ukážem ti, kde ju založiť."
         )
-        return "napad", sentence, WAITS_MANAZER, Target(path=idea_path)
+        return "napad", sentence, WAITS_MANAZER, Target(path=idea_path, label=designer)
     if not new and facts.idea_state != "added":
         if facts.idea_state == "brief_ready":
             sentence = "Zadanie je hotové — klikni „Pridať do projektu“."
@@ -162,27 +166,35 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
         else:
             sentence = "Dopíš s Projektantom zadanie zmeny. Keď bude hotové, ukážem ti, kde ho pridať do projektu."
         # DEV-580: with the name too — the bar pins only a project it can name, and the menu kept the previous one.
-        return "napad", sentence, WAITS_MANAZER, _pinned(facts, idea_path)
+        return "napad", sentence, WAITS_MANAZER, _pinned(facts, idea_path, designer)
     if facts.version_id is None and new:
         return (
             "aplikacia",
             "Aplikácia je založená, ale nemá prvú verziu — založ ju na stránke projektu.",
             WAITS_MANAZER,
-            Target(path=f"/projects/{facts.project_slug}", project_slug=facts.project_slug),
+            Target(
+                path=f"/projects/{facts.project_slug}",
+                label=f"Otvoriť projekt {facts.project_name}",
+                project_slug=facts.project_slug,
+            ),
         )
     if facts.version_id is None:
         return (
             "nova_verzia",
             f"Založ novú verziu aplikácie {facts.project_name} — tiket z rozhovoru s Projektantom do nej zaradím sám.",
             WAITS_MANAZER,
-            _pinned(facts, f"/projects/{facts.project_slug}/versions/new"),
+            _pinned(facts, f"/projects/{facts.project_slug}/versions/new", "Otvoriť Novú verziu"),
         )
     if facts.version_status == "planned":
         return (
             "priprava",
             action_labels.name_buttons(f"Klikni {action_labels.press('start')} — Staviteľ začne Prípravu.", {}),
             WAITS_MANAZER,
-            _pinned(facts, f"/projects/{facts.project_slug}/versions/{facts.version_id}"),
+            _pinned(
+                facts,
+                f"/projects/{facts.project_slug}/versions/{facts.version_id}",
+                f"Otvoriť verziu {facts.version_number}",
+            ),
         )
     building = facts.stage in BUILD_STAGES and facts.version_status not in ("done", "released")
     if building:
@@ -197,26 +209,36 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
             sentence, waits = "Stavba je pozastavená — v Riadiacom centre ju spustíš znova.", WAITS_MANAZER
         else:
             sentence, waits = _AWAITING_SENTENCES[stage], WAITS_MANAZER
-        return stage, sentence, waits, _pinned(facts, "/riadiace-centrum")
+        return stage, sentence, waits, _pinned(facts, "/riadiace-centrum", "Otvoriť Riadiace centrum")
     if not facts.uat_deployed:
         if facts.uat_missing:
             # DEV-584: what is missing is asked for right in the customer's row — never a trip to Zákazníci.
             sentence = "Verzia je hotová — pred nasadením do UAT: " + " ".join(facts.uat_missing)
-            return "uat", sentence, WAITS_MANAZER, _pinned(facts, "/uat")
-        return "uat", "Verzia je hotová — nasaď ju do UAT u zákazníka.", WAITS_MANAZER, _pinned(facts, "/uat")
+            return "uat", sentence, WAITS_MANAZER, _pinned(facts, "/uat", "Otvoriť UAT")
+        return (
+            "uat",
+            "Verzia je hotová — nasaď ju do UAT u zákazníka.",
+            WAITS_MANAZER,
+            _pinned(facts, "/uat", "Otvoriť UAT"),
+        )
     if not facts.accepted:
         return (
             "uat",
             "Na záložke UAT klikni „Skúšať so Sprievodcom“ — prevedie ťa zmenami po jednej; "
             "keď všetko funguje, verziu akceptuj.",
             WAITS_MANAZER,
-            _pinned(facts, "/uat"),
+            _pinned(facts, "/uat", "Otvoriť UAT"),
         )
     if not facts.prod_deployed:
         if facts.prod_missing:
             sentence = "Verzia je akceptovaná — pred nasadením do PROD: " + " ".join(facts.prod_missing)
-            return "prod", sentence, WAITS_MANAZER, _pinned(facts, "/prod")
-        return "prod", "Verzia je akceptovaná — nasaď ju do PROD.", WAITS_MANAZER, _pinned(facts, "/prod")
+            return "prod", sentence, WAITS_MANAZER, _pinned(facts, "/prod", "Otvoriť PROD")
+        return (
+            "prod",
+            "Verzia je akceptovaná — nasaď ju do PROD.",
+            WAITS_MANAZER,
+            _pinned(facts, "/prod", "Otvoriť PROD"),
+        )
     return "", f"Hotovo — verzia {facts.version_number} je v PROD.", None, None
 
 

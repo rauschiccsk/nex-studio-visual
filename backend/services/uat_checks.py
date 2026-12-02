@@ -26,6 +26,12 @@ from backend.services.people import person_name
 STATUSES = (TESTED, BROKEN)
 
 UNKNOWN_ITEM = "Takú zmenu návod tejto verzie nemá — obnov stránku."
+#: DEV-595 — 02.12.2026 checks of Orthodox Typikon 1.1.1 were recorded at SKIT o.z. before 1.1.1 reached its UAT; what
+#: was tried was 1.1.0. ``running`` is „ (beží tam 1.1.0)“, or empty without a UAT installation.
+NOT_ON_UAT = (
+    "Verzia {version} v UAT u zákazníka {customer} nebeží{running} — skúška sa zapisuje len pre verziu, ktorá tam je "
+    "nasadená."
+)
 
 
 @dataclass

@@ -102,7 +102,7 @@ beforeEach(() => {
 });
 
 describe("a customer who lacks a setting", () => {
-  const said = `Zákazníkovi MÁGERSTAV s.r.o. chýba ${CLAUDE} — doplň to priamo v jeho riadku.`;
+  const said = `Aplikácii NEX Finance u zákazníka MÁGERSTAV s.r.o. chýba ${CLAUDE} — doplň to priamo v jeho riadku.`;
   const claude: DeployMissing = {
     settings: [{ key: "CLAUDE_CODE_OAUTH_TOKEN", kind: "customer_secret", label: CLAUDE }],
     admin_password: false,
@@ -118,6 +118,8 @@ describe("a customer who lacks a setting", () => {
     expect(deploy).toBeDisabled();
     expect(deploy).toHaveAttribute("title", said);
     expect(screen.getByText(said)).toBeInTheDocument();
+    // DEV-590: the fields say whose they are — MÁGERSTAV is a customer of four apps, each with its own settings.
+    expect(screen.getByText("Nastavenia aplikácie NEX Finance pre zákazníka MÁGERSTAV s.r.o. — platia v UAT aj PROD")).toBeInTheDocument();
     const field = screen.getByLabelText(CLAUDE);
     expect(field).toHaveAttribute("type", "password");
     const save = screen.getByRole("button", { name: "Uložiť a nasadiť" });
@@ -211,6 +213,8 @@ describe("the customer form names the links NEX Studio Visual fills itself (DEV-
     const { default: CustomerSettingsFields } = await import("@/components/customers/CustomerSettingsFields");
     render(
       <CustomerSettingsFields
+        app="NEX Finance"
+        customer="MÁGERSTAV s.r.o."
         contract={{
           settings: [
             { key: "NEX_DUALBOOK_BASE_URL", kind: "app_url", required: true, label: "nex-dualbook" },

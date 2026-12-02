@@ -548,6 +548,17 @@ def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required:
     return customer, version, changes
 
 
+def _not_on_uat(db: Session, customer: Customer, version_number: str) -> Optional[str]:
+    """DEV-595 — why a check of *version_number* is not recorded for this customer: its UAT does not run the version
+    (nor carry it, DEV-247); ``None`` when it does."""
+    project = db.get(Project, customer.project_id)
+    if version_number in deploy_service.uat_versions_to_test(db, project, customer.id):
+        return None
+    on_uat = deploy_service.current_version(db, customer.id, "uat")
+    running = f" (beží tam {on_uat})" if on_uat else ""
+    return uat_checks.NOT_ON_UAT.format(version=version_number, customer=customer.name, running=running)
+
+
 def _acceptance_detail(db: Session, customer_id: UUID, version_number: str) -> Optional[str]:
     """What the acceptance of *version_number* keeps about testing — across the versions the guide asked to try
     (:func:`deploy_service.uat_versions_to_test`) when it ends with this one, else this version alone (DEV-276)."""
@@ -608,7 +619,10 @@ def put_uat_check(
 ) -> UatProgressRead:
     """DEV-91 — record that a change was tried or does not work (with what happened), or take the record back."""
     authz.assert_customer_access(db, current_user, customer_id)
-    _customer, row, changes = _uat_scope(db, customer_id, payload.version_number)
+    customer, row, changes = _uat_scope(db, customer_id, payload.version_number)
+    refused = _not_on_uat(db, customer, payload.version_number)
+    if refused is not None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused)
     try:
         uat_checks.record(
             db,

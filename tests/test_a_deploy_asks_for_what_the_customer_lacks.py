@@ -87,7 +87,8 @@ def test_the_row_says_what_is_missing_before_the_click(db_session, monkeypatch, 
     assert missing["admin_password"] is False
     assert missing["apps"] == [{"slug": "nex-dualbook", "name": "NEX DualBook"}]
     assert missing["said"] == [
-        f"Zákazníkovi MÁGERSTAV s.r.o. chýba {CLAUDE} — doplň to priamo v jeho riadku.",
+        # DEV-590: the sentence names the app the setting is for — MÁGERSTAV is a customer of four apps.
+        f"Aplikácii NEX Finance u zákazníka MÁGERSTAV s.r.o. chýba {CLAUDE} — doplň to priamo v jeho riadku.",
         "NEX Finance potrebuje u zákazníka MÁGERSTAV s.r.o. najprv NEX DualBook v UAT — nasaď ich tam; prepojenie "
         "potom NEX Studio Visual doplní samo.",
     ]
@@ -120,7 +121,8 @@ def test_an_app_founding_its_admin_from_the_customers_password_asks_for_it(db_se
 
     assert missing["admin_password"] is True
     assert missing["said"] == [
-        "Zákazníkovi MÁGERSTAV s.r.o. chýba Inicializačné heslo administrátora — doplň to priamo v jeho riadku."
+        "Aplikácii NEX Finance u zákazníka MÁGERSTAV s.r.o. chýba Inicializačné heslo administrátora — doplň to "
+        "priamo v jeho riadku."
     ]
 
 

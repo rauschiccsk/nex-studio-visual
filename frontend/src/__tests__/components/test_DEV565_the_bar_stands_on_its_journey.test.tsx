@@ -46,9 +46,10 @@ function journey(target: Journey["target"]): Journey {
   } as Journey;
 }
 
-const AT_THE_PROJEKTANT = journey({ path: "/projektant/i1" });
+const AT_THE_PROJEKTANT = journey({ path: "/projektant/i1", label: "Otvoriť Projektanta" });
 const OF_A_PROJECT = journey({
   path: "/riadiace-centrum",
+  label: "Otvoriť Riadiace centrum",
   project_slug: "nex-finance",
   project_name: "NEX Finance",
   version_id: "v1",
@@ -56,6 +57,7 @@ const OF_A_PROJECT = journey({
 });
 const ITS_VERSION_TO_FOUND = journey({
   path: "/projects/nex-finance/versions/new",
+  label: "Otvoriť Novú verziu",
   project_slug: "nex-finance",
   project_name: "NEX Finance",
 });

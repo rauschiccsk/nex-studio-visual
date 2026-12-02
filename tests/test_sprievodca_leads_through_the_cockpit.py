@@ -190,6 +190,7 @@ def test_a_new_application_from_the_idea_to_prod(world):  # noqa: F811
     )
     assert founded["target"] == {
         "path": f"/projects/{project.slug}/versions/{version.id}",
+        "label": "Otvoriť verziu 0.1.0",  # DEV-596
         "project_slug": project.slug,
         "project_name": project.name,
         "version_id": str(version.id),

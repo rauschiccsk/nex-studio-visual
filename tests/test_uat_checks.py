@@ -27,8 +27,24 @@ def _world(project):  # noqa: F811
     other = Customer(project_id=v010.project_id, name="ICC s.r.o.", slug="icc")
     db.add_all([customer, other])
     db.flush()
+    # DEV-595: a check is recorded only for a version the customer's UAT runs — MÁGERSTAV's runs 0.2.0.
+    on_uat(db, customer, "0.2.0")
     _as(db, owner)
     return db, owner, version, customer, other
+
+
+def on_uat(db, customer, version):
+    db.add(
+        DeployEvent(
+            customer_id=customer.id,
+            project_id=customer.project_id,
+            version_number=version,
+            environment="uat",
+            event_type="deploy",
+            status="ok",
+        )
+    )
+    db.flush()
 
 
 def _put(client, customer, item, status, note=None):
@@ -84,18 +100,7 @@ def test_a_record_can_be_taken_back_and_an_unknown_change_is_refused(client, pro
 
 
 def test_the_acceptance_records_what_was_tested(client, project):  # noqa: F811
-    db, _owner, _version, customer, _other = _world(project)
-    db.add(
-        DeployEvent(
-            customer_id=customer.id,
-            project_id=customer.project_id,
-            version_number="0.2.0",
-            environment="uat",
-            event_type="deploy",
-            status="ok",
-        )
-    )
-    db.flush()
+    _db, _owner, _version, customer, _other = _world(project)
     _put(client, customer, ISDOC, "broken", "Kód chýba.")
 
     accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
@@ -111,18 +116,7 @@ def test_the_acceptance_records_what_was_tested(client, project):  # noqa: F811
 def test_whether_a_working_change_was_clear_is_kept_and_named_at_the_acceptance(client, project):  # noqa: F811
     """DEV-550 — „Bolo to pre teba jasné?“ after „Funguje“. Director 29.11.2026: „zakomponujme do našej práce
     intuitívnosť a prehľadosť práce s našími aplikáciami pre zákazníka ako jeden z najdôležitejších faktorov.“"""
-    db, _owner, _version, customer, _other = _world(project)
-    db.add(
-        DeployEvent(
-            customer_id=customer.id,
-            project_id=customer.project_id,
-            version_number="0.2.0",
-            environment="uat",
-            event_type="deploy",
-            status="ok",
-        )
-    )
-    db.flush()
+    _db, _owner, _version, customer, _other = _world(project)
 
     put = client.put(
         f"/api/v1/customers/{customer.id}/uat-checks",

@@ -95,7 +95,10 @@ describe("CustomersPage — the app's own settings (DEV-72)", () => {
     render(<CustomersPage />);
     fireEvent.click(await screen.findByTitle("Upraviť zákazníka"));
 
-    expect(await screen.findByText("Nastavenia aplikácie pre tohto zákazníka")).toBeInTheDocument();
+    // DEV-590: the app and the customer are named, and where the settings hold.
+    expect(
+      await screen.findByText("Nastavenia aplikácie Career Asistent pre zákazníka ICC s.r.o. — platia v UAT aj PROD"),
+    ).toBeInTheDocument();
     expect(screen.getByDisplayValue("spravca@icc.sk")).toBeInTheDocument();
     expect(screen.getByText("Heslo prvého správcu")).toBeInTheDocument();
     expect(screen.getByText(/APP_PUBLIC_URL\) dopĺňa NEX Studio Visual samo/)).toBeInTheDocument();
@@ -162,6 +165,6 @@ describe("CustomersPage — the app's own settings (DEV-72)", () => {
           "prihlásení zmení. Platí len pre tento projekt. Uloží sa bezpečne; zobraziť ho môže len Administrátor.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Nastavenia aplikácie pre tohto zákazníka")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Nastavenia aplikácie/)).not.toBeInTheDocument();
   });
 });

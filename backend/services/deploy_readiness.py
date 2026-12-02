@@ -28,7 +28,10 @@ from backend.services import env_contract
 
 ENVIRONMENT_NAMES = {"uat": "UAT", "prod": "PROD"}
 
-SETTINGS_MISSING = "Zákazníkovi {customer} chýba {what} — doplň to priamo v jeho riadku."
+#: DEV-590 — the app is named: a company is a customer of each app apart (MÁGERSTAV of four), and a setting entered
+#: in the row is that app's, for UAT and PROD alike. 01.12.2026 the Director: „…nie je mi jasné pre ktorú aplikáciu
+#: treba vytvoriť Claude token“.
+SETTINGS_MISSING = "Aplikácii {app} u zákazníka {customer} chýba {what} — doplň to priamo v jeho riadku."
 APPS_FIRST = (
     "{app} potrebuje u zákazníka {customer} najprv {apps} v {environment} — nasaď ich tam; prepojenie potom "
     "NEX Studio Visual doplní samo."
@@ -122,7 +125,7 @@ def sentences(readiness: Readiness, *, app: str, customer: str, environment: str
     if readiness.admin_password:
         what.insert(0, env_contract.ADMIN_PASSWORD_LABEL)
     if what:
-        said.append(SETTINGS_MISSING.format(customer=customer, what="; ".join(what)))
+        said.append(SETTINGS_MISSING.format(app=app, customer=customer, what="; ".join(what)))
     if readiness.apps:
         said.append(
             APPS_FIRST.format(

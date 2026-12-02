@@ -1,6 +1,6 @@
 /**
  * DEV-538 — Sprievodca in the cockpit: the two journeys started on the Prehľad, the bar above every screen (the whole
- * way, what to do now, „Pokračovať“ to the right screen with the right project and version), the next screen opened
+ * way, what to do now, a button to the right screen with the right project and version), the next screen opened
  * when a step is done, and the idea and the version handed to the journey. Director 28.11.2026: „…myšlienku
  * Sprievodca čo sme urobili do našich aplikácii by sme uplatnili aj v kokpite“; to PROD: „Súhlasím“.
  */
@@ -50,7 +50,7 @@ function journey(at: string, over: Partial<Journey> = {}): Journey {
     current: at,
     sentence: `Krok ${at}.`,
     waits: "manazer",
-    target: { path: `/screen-${at}`, project_slug: "nex-manager", project_name: "NEX Manager", version_id: "v1", version_number: "1.7.0" },
+    target: { path: `/screen-${at}`, label: `Otvoriť ${at}`, project_slug: "nex-manager", project_name: "NEX Manager", version_id: "v1", version_number: "1.7.0" },
     finished: false,
     idea_id: "i1",
     project_id: "p1",
@@ -82,7 +82,7 @@ describe("the bar of Sprievodca", () => {
   // DEV-565: the bar stands where the journey's project is pinned — these walk the journey of NEX Manager.
   beforeEach(() => useActiveContextStore.setState({ selectedProject: { slug: "nex-manager", name: "NEX Manager" } }));
 
-  it("shows the whole way, the step it stands on and what to do; „Pokračovať“ opens the screen with the build pinned", async () => {
+  it("shows the whole way, the step it stands on and what to do; its button opens the screen with the build pinned", async () => {
     api.getJourneyApi.mockResolvedValue(journey("vizual"));
     useJourneyStore.setState({ activeId: "j1" });
     at("/");
@@ -93,7 +93,7 @@ describe("the bar of Sprievodca", () => {
     expect(within(bar).getByText("Vizuál")).toHaveAttribute("aria-current", "step");
     expect(within(bar).getByText("Krok vizual.")).toBeInTheDocument();
 
-    fireEvent.click(within(bar).getByRole("button", { name: "Pokračovať" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Otvoriť vizual" }));
 
     expect(useActiveContextStore.getState().selectedProject).toEqual({ slug: "nex-manager", name: "NEX Manager" });
     expect(useActiveContextStore.getState().selectedVersion).toEqual({ versionId: "v1", versionNumber: "1.7.0" });

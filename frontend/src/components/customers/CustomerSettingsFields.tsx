@@ -5,6 +5,10 @@
  * reads that and shows one field per setting with the app's own words. A stored secret reads as asterisks; only the
  * Administrator may show it with the eye (DEV-437) — an empty field keeps it. The public address is filled in by the
  * cockpit at deploy, so it is named, not asked for.
+ *
+ * DEV-590 — the heading names the app and the customer and says the settings hold in UAT and PROD alike: a company is a
+ * customer of each app apart (MÁGERSTAV of four). Director 01.12.2026: „…nie je mi jasné pre ktorú aplikáciu treba
+ * vytvoriť Claude token“.
  */
 
 import SecretInput from "@/components/customers/SecretInput";
@@ -15,6 +19,10 @@ const INPUT =
   "mt-1 w-full rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text-primary)]";
 
 interface Props {
+  /** DEV-590 — the app the settings are for (the project's name). */
+  app: string;
+  /** DEV-590 — the customer's name; empty while a new customer has none yet. */
+  customer: string;
   contract: CustomerSettingsContract | null;
   values: Record<string, string>;
   onValue: (key: string, value: string) => void;
@@ -27,6 +35,8 @@ interface Props {
 }
 
 export default function CustomerSettingsFields({
+  app,
+  customer,
   contract,
   values,
   onValue,
@@ -49,7 +59,7 @@ export default function CustomerSettingsFields({
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border-default)] p-3">
       <legend className="px-1 text-xs font-semibold text-[var(--color-text-secondary)]">
-        Nastavenia aplikácie pre tohto zákazníka
+        {`Nastavenia aplikácie ${app} pre ${customer.trim() ? `zákazníka ${customer.trim()}` : "tohto zákazníka"} — platia v UAT aj PROD`}
       </legend>
       {problems.length > 0 && (
         <p role="alert" className="text-[11px] text-[var(--color-state-error-fg)]">

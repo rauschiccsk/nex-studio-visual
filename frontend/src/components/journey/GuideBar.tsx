@@ -1,9 +1,13 @@
 /**
  * Lišta Sprievodcu (DEV-538) — the journey this window follows, above every screen: the whole way with the step it
- * stands on, one sentence what to do now, and „Pokračovať“ that opens the right screen with the right project and
+ * stands on, one sentence what to do now, and the button that opens the step's screen with the right project and
  * version. When a step is done the bar moves on, and when the person was on that step's screen it takes him to the
  * next one; the person always clicks. Director 28.11.2026: „…Sprievodca automaticky nás presunie do Riadiaceho
  * centra…“ — on leading to PROD: „Súhlasím, je to vynikajúci nápad.“
+ *
+ * DEV-596 — the button is there only when it helps: the person is on turn and the step's screen, with its project and
+ * version, is not the one open. It names the screen („Otvoriť Riadiace centrum“); „Pokračovať“ is the build's own word.
+ * Director 02.12.2026: „…tlačidlo malo by byť zobrazené len vtedy ak skutočne má zmysel - teraz je tam stále.“
  */
 import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -28,6 +32,7 @@ export default function GuideBar() {
   const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
   const setSelectedVersion = useActiveContextStore((s) => s.setSelectedVersion);
   const pinned = useActiveContextStore((s) => s.selectedProject?.slug ?? null);
+  const pinnedVersion = useActiveContextStore((s) => s.selectedVersion?.versionId ?? null);
   const previous = useRef<Journey | null>(null);
   const path = useRef(location.pathname);
   path.current = location.pathname;
@@ -75,6 +80,16 @@ export default function GuideBar() {
   }, [activeId, read]);
 
   if (!activeId || !journey || !standsHere(journey, location.pathname, pinned)) return null;
+
+  const target = journey.target;
+  // DEV-596: the step's screen is open when the address and the pinned project and version are the step's.
+  const onTarget =
+    target !== null &&
+    target !== undefined &&
+    location.pathname === target.path &&
+    (!target.project_slug || pinned === target.project_slug) &&
+    (!target.version_id || pinnedVersion === target.version_id);
+  const offersScreen = Boolean(target) && journey.waits === "manazer" && !onTarget;
 
   const end = async () => {
     await cancelJourneyApi(journey.id).catch(() => undefined);
@@ -135,13 +150,14 @@ export default function GuideBar() {
             Zavrieť
           </button>
         ) : (
-          journey.target && (
+          offersScreen &&
+          target && (
             <button
               type="button"
-              onClick={() => goTo(journey.target)}
+              onClick={() => goTo(target)}
               className="rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500"
             >
-              Pokračovať
+              {target.label}
             </button>
           )
         )}

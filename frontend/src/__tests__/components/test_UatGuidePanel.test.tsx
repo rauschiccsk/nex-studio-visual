@@ -38,7 +38,14 @@ const PROGRESS: UatProgress = {
 };
 
 const ROWS = [
-  { customer_id: "c1", customer_name: "MÁGERSTAV", uat_url: "https://uat-magerstav-inbox.isnex.eu" },
+  // DEV-595: a change is marked only in a version the customer's UAT runs — MÁGERSTAV's runs 1.8.0.
+  {
+    customer_id: "c1",
+    customer_name: "MÁGERSTAV",
+    uat_url: "https://uat-magerstav-inbox.isnex.eu",
+    uat_version: "1.8.0",
+    uat_versions_to_test: ["1.8.0"],
+  },
   { customer_id: "c2", customer_name: "Bez UAT", uat_url: null },
 ] as unknown as DeployMatrixRow[];
 
