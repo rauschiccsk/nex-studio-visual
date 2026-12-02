@@ -22,6 +22,7 @@ from backend.services import fast_fix, pipeline_runner, plane_tickets, version_c
 from backend.tests.fake_plane import FakePlane, gateway_for
 from tests.test_a_ticket_goes_into_a_version_or_starts_a_fast_fix import TICKET_HTML
 from tests.test_dedo_proposal_before_the_work_starts import _bearer, _make_project, _make_user
+from tests.version_briefs import give_a_brief
 
 
 @pytest.fixture
@@ -278,6 +279,8 @@ def _started_fix(client, user, project, db_session, **fields) -> uuid.UUID:
 
 def _started_regular(client, user, project, db_session, **fields) -> uuid.UUID:
     version = _regular(db_session, project)
+    give_a_brief(db_session, db_session.get(Version, version))
+    db_session.commit()
     _start(client, user, version)
     _settle(db_session, version, **fields)
     return version

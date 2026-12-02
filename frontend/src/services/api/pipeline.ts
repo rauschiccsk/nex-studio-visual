@@ -199,6 +199,8 @@ export interface PipelineBoard {
   // Backend-authoritative set of schvaľovacie-body actions valid to offer right now (WS-C1, CR-NS-030;
   // dial-governed v2 verbs). The action bar renders only these; absent → fall back to the FE's own logic.
   available_actions?: PipelineActionName[];
+  /** DEV-615 — why „Spustiť tvorbu špecifikácie“ would be refused (no Zadanie, no ticket); null when it starts. */
+  start_held?: string | null;
   // Build-readiness facts (WS-C1, CR-NS-030): the FE disables the Programovanie sign-off button when not
   // satisfiable (all_tasks_done false → work remains: a todo, a failed, or a stuck in_progress task;
   // build_open_findings > 0 → a failed/unverified task) and drives the Programovanie split-view task

@@ -27,6 +27,7 @@ from backend.db.models.pipeline import PipelineMessage
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import orchestrator
+from tests.version_briefs import give_a_brief
 
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
@@ -65,6 +66,7 @@ def _seed_version(db, project: Project, version_number: str = "2.0.0") -> Versio
     version = Version(project_id=project.id, version_number=version_number, status="active")
     db.add(version)
     db.flush()
+    give_a_brief(db, version)
     return version
 
 

@@ -29,6 +29,7 @@ from backend.db.session import get_db
 from backend.services import fast_fix, orchestrator, pipeline_runner
 from backend.services.pipeline_ws import _Conn, registry
 from backend.tests.fast_fix_tickets import put_ticket
+from tests.version_briefs import give_a_brief
 from tests.version_numbers import unique_version_number
 
 
@@ -59,6 +60,7 @@ def _make_version(db_session, user) -> Version:
     version = Version(project_id=project.id, version_number=unique_version_number())
     db_session.add(version)
     db_session.flush()
+    give_a_brief(db_session, version)
     return version
 
 

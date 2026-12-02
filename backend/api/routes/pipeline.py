@@ -127,6 +127,8 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
     available_actions: list[str] = (
         sorted(orchestrator.determine_available_actions(state)) if state is not None else ["start"]
     )
+    # DEV-615: the start the engine would refuse stands greyed with its reason — the version has nothing to work from.
+    start_held = orchestrator.why_cannot_start(db, version_id) if state is None else None
     # Durable spec-approval signal (STEP 2 follow-up) — the SINGLE shared probe (orchestrator.spec_approved,
     # step3-plan-design.md FIX2): drives both the FE Špecifikácia badge below AND the STEP-3 zostav_plan
     # post-filter here. One indexed exists query; correct for conversation + legacy builds alike.
@@ -393,6 +395,7 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
         state=action_labels_service.read_state(db, state, labels) if state is not None else None,
         recent_messages=[PipelineMessageRead.model_validate(m) for m in _recent_messages(db, version_id, limit)],
         available_actions=available_actions,
+        start_held=start_held,
         ci_gate=ci_gate,
         all_tasks_done=all_tasks_done,
         build_open_findings=build_open_findings,

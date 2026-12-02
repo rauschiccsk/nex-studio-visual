@@ -48,6 +48,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
+from backend.core import authz
 from backend.core.agent_env import project_env
 from backend.core.errors import ConflictError, NotFoundError
 from backend.core.local_time import local_time
@@ -1711,6 +1712,44 @@ def _version_spec_rel(version_number: str) -> str:
     return f"docs/specs/versions/v{version_number}"
 
 
+#: DEV-615 — why a version does not start: it has nothing for the Staviteľ to work from.
+NO_BRIEF = (
+    "Verzia {number} nemá zadanie — napíš ho na stránke verzie a ulož tlačidlom „Uložiť Zadanie“, alebo zaraď tiket "
+    "na karte „Plane tikety“ tlačidlom „Zaradiť do verzie“. Potom spusti tvorbu špecifikácie."
+)
+
+
+def _zadanie_rel(version_number: str) -> str:
+    """The version's saved Zadanie in its repository — the file the Príprava brief sends the Staviteľ to read."""
+    return f"{_version_spec_rel(version_number)}/customer-requirements.md"
+
+
+def _saved_zadanie(db: Session, version_id: uuid.UUID) -> str:
+    """The text of the version's saved Zadanie, ``""`` when it has none — read where the Staviteľ reads it."""
+    version_number = db.execute(select(Version.version_number).where(Version.id == version_id)).scalar_one()
+    path = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id) / _zadanie_rel(version_number)
+    try:
+        return path.read_text(encoding="utf-8") if path.is_file() else ""
+    except OSError:
+        return ""
+
+
+def why_cannot_start(db: Session, version_id: uuid.UUID) -> Optional[str]:
+    """DEV-615 — why „Spustiť tvorbu špecifikácie“ would be refused, ``None`` when it would start.
+
+    A version starts with something to work from: its saved Zadanie or a ticket put into it; a fast fix with a ticket
+    (DEV-492). 02.12.2026 Orthodox Typikon 1.2.0 started 11 s after its founding with neither — its tickets came a
+    minute and a half later — and the Staviteľ was sent to read a Zadanie that never existed."""
+    version = db.get(Version, version_id)
+    if version is None or version_tickets.for_version(db, version_id):
+        return None
+    if version.fast_fix:
+        return fast_fix.NO_TICKET.format(number=version.version_number)
+    if _saved_zadanie(db, version_id).strip():
+        return None
+    return NO_BRIEF.format(number=version.version_number)
+
+
 #: Relative repo path of the Špecifikácia artifact the Príprava phase produces (CR-V2-010, PREP-3).
 #: The AI Agent (which has Write tools in its warm ``claude`` session) writes the Markdown spec here at
 #: the end of the Príprava dialogue and lists it in ``deliverables[]``; the engine verifies it exists +
@@ -1980,13 +2019,25 @@ def _priprava_directive(
     project_slug = db.execute(
         select(Project.slug).join(Version, Version.project_id == Project.id).where(Version.id == version_id)
     ).scalar_one()
-    zadanie_rel = f"{_version_spec_rel(version_number)}/customer-requirements.md"
+    zadanie_rel = _zadanie_rel(version_number)
     spec_rel = _priprava_spec_rel(version_number)
+    tickets = requirements if requirements is not None else _included_requirements(db, version_id)
+    if tickets and not _saved_zadanie(db, version_id).strip():
+        # DEV-615: a version made of tickets (Director 21.11.2026: „ponechať len jediný zdroj - PLANE tikety“) — never
+        # send the Staviteľ to a Zadanie that is not there.
+        read_first = (
+            f"1. ZADANIE tejto verzie sú tikety v časti „{BACKLOG_HEADING}“ na konci tohto pokynu — súbor Zadania "
+            f"(`{zadanie_rel}`) verzia nemá. NAČÍTAJ ich + existujúci kód, špecifikácie a KB — read before you think.\n"
+        )
+    else:
+        read_first = (
+            f"1. NAČÍTAJ Zadanie (`{zadanie_rel}`) + existujúci kód, špecifikácie a KB — read before you think.\n"
+        )
     return (
         "Načítaj zadanie a začni prípravu špecifikácie (fáza Príprava). Postupuj KROK ZA KROKOM ako pri "
         "konzultácii s človekom — NIE hromadne.\n"
-        f"1. NAČÍTAJ Zadanie (`{zadanie_rel}`) + existujúci kód, špecifikácie a KB — read before you think.\n"
-        "2. V PRVOM kole napíš VÝSLEDOK ANALÝZY (čo si pochopil) a STRUČNÝ PREHĽAD otvorených bodov (zoznam "
+        + read_first
+        + "2. V PRVOM kole napíš VÝSLEDOK ANALÝZY (čo si pochopil) a STRUČNÝ PREHĽAD otvorených bodov (zoznam "
         "tém na dorozhodnutie), aby Manažér videl rozsah.\n"
         "3. Potom otvorené body konzultuj PO JEDNEJ: polož PRÁVE JEDNU otázku (`kind=question`, pole "
         "`question`) a ZASTAV. Na ďalší bod prejdi AŽ KEĎ je predošlý obojstranne UZAVRETÝ a rovnako "
@@ -2982,6 +3033,14 @@ def _owner_chat_id_for_version(db: Session, version_id: uuid.UUID) -> Optional[s
     ).scalar_one_or_none()
 
 
+def _escalation_telegram(db: Session, version_id: uuid.UUID) -> dict[str, Optional[str]]:
+    """DEV-616 — who hears on Telegram of a fault of NEX Studio Visual the Staviteľ reported: the project's notification
+    target, and always the cockpit's administrator — the one who has it fixed (the Manažér's „Automaticky sme ho na
+    ňu upozornili“ is otherwise a promise nobody keeps)."""
+    admin = db.execute(select(User.telegram_chat_id).where(User.username == authz.ADMIN_USERNAME)).scalar_one_or_none()
+    return {"owner_chat_id": _owner_chat_id_for_version(db, version_id), "admin_chat_id": admin}
+
+
 async def _settle_framework_issue(
     db: Session,
     state: PipelineState,
@@ -3065,7 +3124,7 @@ async def _block_for_dedo(
         version_number=version_number,
         dedo_message=dedo_message,
         context=context,
-        owner_chat_id=_owner_chat_id_for_version(db, state.version_id),
+        **_escalation_telegram(db, state.version_id),
     )
     db.flush()
     return state
@@ -15363,14 +15422,19 @@ def recover_orphaned_builds_on_startup(db: Session, surviving: Collection[uuid.U
     return recovered
 
 
-def settle_after_surviving_turn(db: Session, version_id: uuid.UUID) -> Optional[PipelineState]:
+def settle_after_surviving_turn(
+    db: Session, version_id: uuid.UUID, *, ran: Optional[tuple[datetime, datetime]] = None
+) -> Optional[PipelineState]:
     """DEV-577 — the turn that outlived the update has ended: the build is settled as one a restart cut off (the
     commit audit says what reached the repository), ready for „Pokračovať“. ``None`` when the build no longer waits
-    for it."""
+    for it.
+
+    DEV-617: ``ran`` — when the turn's container started and when it ended; the turn is then recorded with its time,
+    its price and its task, as any turn is. Without it (docker could not say) it is settled as before."""
     state = _get_state(db, version_id)
     if state is None or state.status != "agent_working":
         return None
-    _settle_cut_off(db, state, ended=True)
+    _settle_cut_off(db, state, ended=True, spent=_surviving_turn_spent(db, state, ran) if ran is not None else None)
     db.flush()
     return state
 
@@ -15428,7 +15492,67 @@ def record_cannot_go_on(db: Session, version_id: uuid.UUID, content: str) -> Opt
     return state
 
 
-def _settle_cut_off(db: Session, state: PipelineState, *, ended: bool = False) -> None:
+def _surviving_turn_spent(db: Session, state: PipelineState, ran: tuple[datetime, datetime]) -> dict[str, Any]:
+    """DEV-617 — what the turn that outlived the update spent, as the ``timing``/``usage``/``task_id`` of the message
+    that settles it: its time from its container's start to its end, its price from the session record (the totals
+    before and after it, ICCINT-168), and the task it worked on in Programovanie."""
+    from backend.services import build_sandbox, usage_ledger  # local — both sit under claude_agent's imports
+
+    started, ended = ran
+    metrics = _DispatchMetrics()
+    slug = _project_slug_for_version(db, state.version_id)
+    session_id = db.execute(
+        select(OrchestratorSession.claude_session_id).where(
+            OrchestratorSession.project_slug == slug, OrchestratorSession.role == state.current_actor
+        )
+    ).scalar_one_or_none()
+    usage = None
+    if session_id is not None:
+        transcript = usage_ledger.build_transcript(
+            Path(build_sandbox._host_session_dir(str(claude_agent.PROJECTS_ROOT / slug))), session_id
+        )
+        parts = usage_ledger.settle(transcript, usage_ledger.cost_state_before(transcript, started), started)
+        if parts is not None:
+            usage = claude_agent.UsageMetadata.from_parts(parts)
+    metrics.record(usage, max(0.0, (ended - started).total_seconds()))
+    spent: dict[str, Any] = {"timing": metrics.timing_payload()}
+    usage_payload = metrics.usage_payload()
+    if usage_payload is not None:
+        spent["usage"] = usage_payload
+    if state.current_stage == "programovanie":
+        task_id = db.execute(
+            select(Task.id)
+            .join(Feat, Feat.id == Task.feat_id)
+            .join(Epic, Epic.id == Feat.epic_id)
+            .where(Epic.version_id == state.version_id, Task.status == "in_progress")
+            .order_by(Task.updated_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if task_id is not None:
+            spent["task_id"] = str(task_id)
+    return spent
+
+
+def _cut_off_baseline(db: Session, state: PipelineState) -> Optional[str]:
+    """DEV-614 — where the work of the cut-off turn began: in Programovanie the task it worked on (``baseline_sha``),
+    else the dispatch's baseline. The round's own baseline would count every task of the round since it began."""
+    if state.current_stage == "programovanie":
+        task_baseline = db.execute(
+            select(Task.baseline_sha)
+            .join(Feat, Feat.id == Task.feat_id)
+            .join(Epic, Epic.id == Feat.epic_id)
+            .where(Epic.version_id == state.version_id, Task.status == "in_progress", Task.baseline_sha.isnot(None))
+            .order_by(Task.updated_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if task_baseline:
+            return task_baseline
+    return state.dispatch_baseline_sha
+
+
+def _settle_cut_off(
+    db: Session, state: PipelineState, *, ended: bool = False, spent: Optional[dict[str, Any]] = None
+) -> None:
     """One build a restart cut off: ``awaiting_manazer`` with „Pokračovať“ and an audit of what reached git.
     ``ended`` — DEV-577: the turn was not cut off, it finished while the backend was being updated.
 
@@ -15439,7 +15563,7 @@ def _settle_cut_off(db: Session, state: PipelineState, *, ended: bool = False) -
     pausing = pause_pending(state)
     project_root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, state.version_id)
     # Read the baseline into a local BEFORE the settling status write (the set listener resets it).
-    baseline = state.dispatch_baseline_sha or _repo_head(project_root)
+    baseline = _cut_off_baseline(db, state) or _repo_head(project_root)
     head = _repo_head(project_root)
     count = _rev_list_count(project_root, baseline)
     audit = f"môžu byť zapísané zmeny ({count} commitov), over 'git log'" if count >= 1 else "žiadna zmena nezistená"
@@ -15490,6 +15614,7 @@ def _settle_cut_off(db: Session, state: PipelineState, *, ended: bool = False) -
             "dispatch_baseline_sha": baseline,
             "post_restart_head_sha": head,
             "detected_commit_count": count,
+            **(spent or {}),
         },
     )
 
@@ -17328,7 +17453,7 @@ async def _run_build_round(
                         f"Úloha #{_task_full_number(db, task)} · verify_mechanical falošný poplach "
                         "(commit not found, no dosiahnuteľný z HEAD)."
                     ),
-                    owner_chat_id=_owner_chat_id_for_version(db, version_id),
+                    **_escalation_telegram(db, version_id),
                 )
                 db.flush()
                 return state
@@ -17508,6 +17633,12 @@ async def apply_action(
             version_tickets.mark_delivered(db, tickets)
         elif payload.get("flow_type") == "fast_fix":
             raise OrchestratorError(FAST_FIX_IS_FOUNDED)
+        elif not (payload.get("mode") == "conversation" and str(payload.get("directive") or "").strip()):
+            # DEV-615: a version starts with something to work from — the Manažér's first message of a conversation
+            # is one; otherwise its saved Zadanie or a ticket put into it.
+            held = why_cannot_start(db, version_id)
+            if held is not None:
+                raise OrchestratorConflict(held)
         # OQ-1: only two flow_types survive — a full ``new_version`` (4-phase) or a ``fast_fix`` short path.
         flow_type = payload.get("flow_type", "new_version")
         if flow_type not in ("new_version", "fast_fix"):
@@ -18301,7 +18432,7 @@ async def apply_action(
             version_number=version_number,
             dedo_message=dedo_message,
             context=f"Projekt: {slug} · Verzia: v{version_number} · Opätovné nahlásenie (Manažér).",
-            owner_chat_id=_owner_chat_id_for_version(db, version_id),
+            **_escalation_telegram(db, version_id),
         )
         _record_message(
             db,

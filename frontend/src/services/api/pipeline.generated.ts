@@ -6983,6 +6983,8 @@ export interface components {
              * @default false
              */
             spec_approved: boolean;
+            /** Start Held */
+            start_held?: string | null;
             state?: components["schemas"]["PipelineStateRead"] | null;
             /**
              * Verified

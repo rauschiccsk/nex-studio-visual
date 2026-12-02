@@ -7,6 +7,9 @@
 //
 // Honest-by-construction, like every riadiace bar: renders NOTHING unless the board says the version has no build yet
 // AND offers `start`.
+//
+// DEV-615: a version with no Zadanie and no ticket does not start (Orthodox Typikon 1.2.0, 02.12.2026, started with
+// nothing for the Staviteľ to read). The board says why — the button stands greyed with that sentence under it.
 
 import { useState } from "react";
 import { Play } from "lucide-react";
@@ -28,6 +31,7 @@ export default function StartBuildBar({ board, versionId, onBoard }: Props) {
   const [error, setError] = useState<HumanError | null>(null);
 
   if (!board || board.state || !board.available_actions?.includes("start")) return null;
+  const held = board.start_held ?? null;
 
   async function start() {
     setStarting(true);
@@ -51,11 +55,17 @@ export default function StartBuildBar({ board, versionId, onBoard }: Props) {
         Tvorba špecifikácie začne Prípravou: Staviteľ prečíta Zadanie verzie aj
         tikety, ktoré si do nej zaradil v záložke Plane tikety.
       </p>
+      {held && (
+        <p role="note" className="mt-2 text-xs text-[var(--color-status-warning)]">
+          {held}
+        </p>
+      )}
       <div className="mt-3 flex justify-end">
         <button
           type="button"
           onClick={() => void start()}
-          disabled={starting}
+          disabled={starting || held !== null}
+          title={held ?? undefined}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Play className="h-3.5 w-3.5" aria-hidden="true" />

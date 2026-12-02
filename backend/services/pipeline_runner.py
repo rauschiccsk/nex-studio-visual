@@ -26,7 +26,7 @@ from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal
 from backend.schemas.pipeline import PipelineMessageRead
-from backend.services import action_labels, agreement, notify, orchestrator
+from backend.services import action_labels, agreement, notify, orchestrator, turn_survival
 from backend.services.pipeline_activity import HelperTracker, activity_line
 from backend.services.pipeline_ws import registry
 
@@ -421,6 +421,10 @@ def _clear_dispatch_flags(db, version_id: uuid.UUID) -> None:
     ICCINT-163: a dispatch that ends still ``agent_working`` while the Manažér's pause is pending never reached
     the boundary that would land it — so it lands here, or the board would say "Pozastavujem…" over a build
     nothing is running for."""
+    if turn_survival.detaching():
+        # DEV-614: the update lets the turn go on (DEV-577) — its dispatch has not ended, and the next backend reads
+        # the baseline to say what the turn committed. Erased here, it said „žiadna zmena nezistená“ over commits.
+        return
     state = db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
     if state is None or (not state.dispatch_in_flight and not state.dispatch_baseline_sha):
         return

@@ -32,8 +32,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 logger = logging.getLogger(__name__)
@@ -151,6 +153,22 @@ async def surviving_turns() -> list[LiveTurn]:
     return found
 
 
+#: Docker writes a container's start with nanoseconds; Python reads microseconds.
+_NANOSECONDS = re.compile(r"(\.\d{6})\d+")
+
+
+async def started_at(turn: LiveTurn) -> Optional[datetime]:
+    """DEV-617 — when the turn's container started (the turn's own start), ``None`` when docker cannot say."""
+    code, out = await _docker("inspect", "--format", "{{.State.StartedAt}}", turn.container)
+    if code != 0:
+        return None
+    try:
+        stamp = datetime.fromisoformat(_NANOSECONDS.sub(r"\1", out.strip()).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=timezone.utc)
+
+
 async def _wait(turn: LiveTurn) -> None:
     """Until the container exits — ``docker wait`` returns at once for one already gone. Without a cap: a turn has
     its own (``--rm`` and the Staviteľ's turn limits), and a waiter that gave up would send the build on early."""
@@ -225,11 +243,13 @@ async def _settle(turn: LiveTurn) -> bool:
             follower = asyncio.create_task(_follow(turn, on_event), name=f"turn-activity-{turn.container}")
     finally:
         db.close()
+    began = await started_at(turn)
     try:
         await _wait(turn)
     finally:
         if follower is not None:
             follower.cancel()
+    ran = (began, datetime.now(timezone.utc)) if began is not None else None
     await release(turn)
     db = SessionLocal()
     try:
@@ -237,7 +257,7 @@ async def _settle(turn: LiveTurn) -> bool:
     finally:
         db.close()
     # The settling reads git (what reached the repository) — off the main loop, like every wait for a process.
-    if not await run_blocking(_settle_in_thread, turn.version_id, cap=_SETTLE_CAP):
+    if not await run_blocking(_settle_in_thread, turn.version_id, ran, cap=_SETTLE_CAP):
         return False
     db = SessionLocal()
     try:
@@ -249,12 +269,12 @@ async def _settle(turn: LiveTurn) -> bool:
         db.close()
 
 
-def _settle_in_thread(version_id: uuid.UUID) -> bool:
+def _settle_in_thread(version_id: uuid.UUID, ran: Optional[tuple[datetime, datetime]] = None) -> bool:
     from backend.db.session import SessionLocal
     from backend.services import orchestrator
 
     with SessionLocal() as db:
-        settled = orchestrator.settle_after_surviving_turn(db, version_id)
+        settled = orchestrator.settle_after_surviving_turn(db, version_id, ran=ran)
         db.commit()
         return settled is not None
 

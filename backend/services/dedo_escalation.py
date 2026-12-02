@@ -137,13 +137,14 @@ async def escalate_to_dedo(
     dedo_message: str,
     context: str,
     owner_chat_id: Optional[str],
+    admin_chat_id: Optional[str] = None,
     now: Optional[datetime] = None,
 ) -> Optional[Path]:
     """Deliver an agent → Dedo ``framework_issue`` escalation both ways (A + B). Never raises.
 
-    (A) writes the ``.dedo-channel/inbox`` audit file; (B) pings the project owner over Telegram. Returns
-    the written channel-file path (``None`` if the write was skipped/failed). ``now`` is injected for
-    deterministic tests (defaults to the current UTC time).
+    (A) writes the ``.dedo-channel/inbox`` audit file; (B) pings over Telegram the project's notification target AND
+    the cockpit's administrator (DEV-616) — one chat once. Returns the written channel-file path (``None`` if the
+    write was skipped/failed). ``now`` is injected for deterministic tests (defaults to the current UTC time).
     """
     stamp = now or datetime.now(timezone.utc)
     path = _write_channel_file(
@@ -153,11 +154,12 @@ async def escalate_to_dedo(
         context=context,
         now=stamp,
     )
-    if owner_chat_id:
-        # notify.send_telegram is itself best-effort (never raises); the guard just skips a pointless call
-        # when the owner has no chat_id configured.
+    # DEV-616: 02.12.2026 Orthodox Typikon's report went only to its Manažér, who has no Telegram — nobody who could fix
+    # NEX Studio Visual heard of it. The administrator always hears; the project's target as before.
+    # notify.send_telegram is itself best-effort (never raises); a chat with no id is skipped, not called.
+    for chat_id in dict.fromkeys(c for c in (admin_chat_id, owner_chat_id) if c):
         await notify.send_telegram(
             _telegram_summary(project_slug=project_slug, version_number=version_number, dedo_message=dedo_message),
-            owner_chat_id,
+            chat_id,
         )
     return path

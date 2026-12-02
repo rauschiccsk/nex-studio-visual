@@ -313,6 +313,9 @@ class PipelineBoardRead(BaseModel):
     #: ``pokracovat`` / ``ask`` / ``answer`` / ``verdict`` / ``pause``). The FE renders only these; empty when
     #: the pipeline hasn't started.
     available_actions: list[str] = Field(default_factory=list)
+    #: DEV-615 — why „Spustiť tvorbu špecifikácie“ would be refused (the version has no Zadanie and no ticket); the
+    #: button stands greyed with this sentence. ``None`` once the version can start, and on a started one.
+    start_held: Optional[str] = None
     #: DEV-261 — why „Prejsť na overenie“ is held after Programovanie; ``None`` when nothing holds it.
     ci_gate: Optional[BoardCiGate] = None
     #: Build-readiness facts (WS-C1, CR-NS-030) the FE uses to DISABLE the Programovanie sign-off button when

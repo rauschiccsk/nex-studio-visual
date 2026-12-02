@@ -179,6 +179,38 @@ def last_cost_state(transcript: Path) -> Optional[CostState]:
         return None
 
 
+def cost_state_before(transcript: Path, moment: datetime) -> Optional[CostState]:
+    """The session total as it stood when a run began at ``moment`` — the last total written before the first entry of
+    that moment or later; :data:`EMPTY_STATE` when none was, ``None`` when the log cannot be read.
+
+    DEV-617: a turn that outlived an update of NEX Studio Visual was begun by the previous backend, which read the total
+    before it and is gone; the record still has it. Read forwards — the run's start is somewhere in the middle."""
+    try:
+        if not transcript.exists():
+            return EMPTY_STATE
+        found = EMPTY_STATE
+        with open(transcript, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"cost-state"' not in line and '"timestamp"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("type") == "cost-state":
+                    found = CostState.from_line(entry)
+                    continue
+                stamp = _parse_ts(entry.get("timestamp"))
+                if stamp is not None and stamp >= moment:
+                    break
+        return found
+    except Exception:  # noqa: BLE001 — the measurement must not bring down the settling of the build
+        logger.warning("usage: súčet sedenia %s pred behom sa nedá prečítať", transcript, exc_info=True)
+        return None
+
+
 def _delta(before: CostState, after: CostState) -> Optional[list[UsagePart]]:
     """Usage between two totals, per model. ``None`` when the total decreased — that is not the same series
     (the session was created anew) and the difference would lie."""
