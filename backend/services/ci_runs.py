@@ -52,6 +52,16 @@ PROOF = "proof"
 PROOF_PASSED = "proof_passed"
 #: The mark a red proof's commit subject starts with — the agent is told it in the task brief and the charter.
 PROOF_MARK = "proof(red):"
+#: DEV-626 — a run of a proof branch in another check than the one the proof's guard is in: not the proof.
+PROOF_ELSEWHERE = "proof_elsewhere"
+#: DEV-626 — the line of a red proof's commit that names the check (a file of ``.github/workflows``) its guard turns red
+#: in; without it the project's CI. 02.12.2026 NEX Inbox: every check ran on a proof, the release gate passed beside
+#: the red CI and the tab cried „Dôkaz prešiel“ 23 times in 30 days.
+PROOF_WORKFLOW_KEY = "Proof-Workflow"
+DEFAULT_PROOF_WORKFLOW = "ci.yml"
+_PROOF_WORKFLOW_LINE = re.compile(
+    rf"^[ \t]*{PROOF_WORKFLOW_KEY}[ \t]*:[ \t]*(\S+)[ \t]*$", re.IGNORECASE | re.MULTILINE
+)
 
 STATE_LABELS = {
     SUCCESS: "Prešlo",
@@ -62,6 +72,7 @@ STATE_LABELS = {
     OTHER: "Bez výsledku",
     PROOF: "Dôkaz — červené podľa plánu",
     PROOF_PASSED: "Dôkaz prešiel — mal byť červený",
+    PROOF_ELSEWHERE: "Dôkaz — stráž je v inej kontrole",
 }
 
 #: The finished-but-fine conclusions get their own word; their colour is the success one (they did not fail).
@@ -151,6 +162,13 @@ class Run:
         return max(0, int((end - self.started_at).total_seconds()))
 
 
+def proof_workflow(message: str) -> str:
+    """DEV-626 — the check a red proof's guard turns red in: the file its own line „Proof-Workflow: …“ names (only a
+    line of its own counts, never the words of the subject), else the project's CI."""
+    found = _PROOF_WORKFLOW_LINE.search(message or "")
+    return Path(found.group(1)).name if found else DEFAULT_PROOF_WORKFLOW
+
+
 def run_from_github(row: dict) -> Run:
     """GitHub's run → :class:`Run`. The subject is the commit's first line, not GitHub's title: a run started by hand
     is titled with the workflow's name alone — the rows „CI“ without a description the Director asked about."""
@@ -159,7 +177,11 @@ def run_from_github(row: dict) -> Run:
     state, word = state_of(row.get("status"), row.get("conclusion"))
     if subject.lower().startswith(PROOF_MARK):
         # DEV-105 — 13.10.2026 a planned red proof on NEX Inbox read „Zlyhalo“ beside a real failure.
-        if state == FAILURE:
+        # DEV-626 — the proof is judged by the run of its own check alone; a run that names no file, as before.
+        ran = Path(str(row.get("path") or "")).name
+        if ran and ran != proof_workflow(commit):
+            state, word = PROOF_ELSEWHERE, STATE_LABELS[PROOF_ELSEWHERE]
+        elif state == FAILURE:
             state, word = PROOF, STATE_LABELS[PROOF]
         elif state == SUCCESS:
             state, word = PROOF_PASSED, STATE_LABELS[PROOF_PASSED]

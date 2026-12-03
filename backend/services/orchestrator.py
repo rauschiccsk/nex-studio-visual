@@ -6377,8 +6377,11 @@ def _git_publish(project_root: Path, args: list[str]) -> tuple[int, str, str]:
 PUSH_RULE = (
     "Na GitHub nič neodosielaj — hlavnú vetvu odošle NEX Studio Visual hneď po tejto úlohe. Červený dôkaz commitni na "
     f"bočnú vetvu s predmetom, ktorý začína `{ci_runs.PROOF_MARK}`, a vráť sa na hlavnú vetvu; po úlohe ju na GitHub "
-    "odošle a kontroly na nej spustí NEX Studio Visual. Jej výsledok nie je výsledok verzie a NEX Studio Visual ho "
-    "ukáže ako dôkaz, nie ako chybu (DEV-105)."
+    "odošle a kontroly na nej spustí NEX Studio Visual. Do správy commitu dôkazu napíš na samostatný riadok "
+    f"`{ci_runs.PROOF_WORKFLOW_KEY}: <súbor z .github/workflows>` — kontrolu, v ktorej tvoja stráž sčervenie "
+    "(napríklad `release-smoke.yml` pre bránu vydania); bez neho sa spustí CI projektu "
+    f"(`{ci_runs.DEFAULT_PROOF_WORKFLOW}`) a nič iné (DEV-626). Jej výsledok nie je výsledok verzie a NEX Studio "
+    "Visual ho ukáže ako dôkaz, nie ako chybu (DEV-105)."
 )
 
 #: DEV-96 — why a branch did not reach ``origin``, in the words the manager reads.
@@ -6517,10 +6520,18 @@ def _push_proof_branches(project_root: Path) -> list[str]:
             reason = pushed.stderr.strip() or "git push skončil chybou"
             problems.append(f"červený dôkaz na vetve {branch} sa na GitHub nedostal: {reason}")
             continue
-        for workflow in _dispatchable_workflows(project_root):
-            why = _start_ci(project_root, workflow, branch)
-            if why:
-                problems.append(f"kontroly {workflow} na vetve {branch} sa nespustili: {why}")
+        # DEV-626: the proof runs only in the check its guard is in — the one its commit names, else the CI.
+        message = _git_publish(project_root, ["log", "-1", "--format=%B", sha])[1]
+        workflow = ci_runs.proof_workflow(message)
+        if workflow not in _dispatchable_workflows(project_root):
+            problems.append(
+                f"červený dôkaz na vetve {branch} menuje kontrolu {workflow}, ktorú projekt nemá alebo sa nedá spustiť "
+                "ručne — jeho kontrola sa nespustila"
+            )
+            continue
+        why = _start_ci(project_root, workflow, branch)
+        if why:
+            problems.append(f"kontroly {workflow} na vetve {branch} sa nespustili: {why}")
     return problems
 
 

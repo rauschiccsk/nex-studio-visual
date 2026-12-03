@@ -136,8 +136,10 @@ def test_the_brief_no_longer_asks_the_agent_to_send_anything():
     assert orchestrator.PUSH_RULE == (
         "Na GitHub nič neodosielaj — hlavnú vetvu odošle NEX Studio Visual hneď po tejto úlohe. Červený dôkaz commitni "
         "na bočnú vetvu s predmetom, ktorý začína `proof(red):`, a vráť sa na hlavnú vetvu; po úlohe ju na GitHub "
-        "odošle a kontroly na nej spustí NEX Studio Visual. Jej výsledok nie je výsledok verzie a NEX Studio Visual ho "
-        "ukáže ako dôkaz, nie ako chybu (DEV-105)."
+        "odošle a kontroly na nej spustí NEX Studio Visual. Do správy commitu dôkazu napíš na samostatný riadok "
+        "`Proof-Workflow: <súbor z .github/workflows>` — kontrolu, v ktorej tvoja stráž sčervenie (napríklad "
+        "`release-smoke.yml` pre bránu vydania); bez neho sa spustí CI projektu (`ci.yml`) a nič iné (DEV-626). Jej "
+        "výsledok nie je výsledok verzie a NEX Studio Visual ho ukáže ako dôkaz, nie ako chybu (DEV-105)."
     )
 
 

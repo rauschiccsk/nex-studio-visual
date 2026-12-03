@@ -38,6 +38,8 @@ const STATES: { value: string; label: string }[] = [
   // DEV-105: an agent's planned red proof on a side branch — red is the right result, green is the finding.
   { value: "proof", label: "Dôkaz — červené podľa plánu" },
   { value: "proof_passed", label: "Dôkaz prešiel — mal byť červený" },
+  // DEV-626: a run of a proof branch in another check than the one the proof's guard is in — not the proof.
+  { value: "proof_elsewhere", label: "Dôkaz — stráž je v inej kontrole" },
 ];
 
 interface Look {
@@ -57,6 +59,7 @@ const STATE_LOOK: Record<string, Look> = {
   other: UNKNOWN_LOOK,
   proof: { icon: FlaskConical, tone: "text-[var(--color-text-secondary)]" },
   proof_passed: { icon: CircleAlert, tone: "text-[var(--color-state-warning-fg)]" },
+  proof_elsewhere: { icon: FlaskConical, tone: "text-[var(--color-text-muted)]" },
 };
 
 const FIELD =

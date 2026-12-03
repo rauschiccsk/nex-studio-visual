@@ -163,6 +163,23 @@ describe("the repository tab (DEV-84)", () => {
     );
   });
 
+  it("a run of another check on a proof branch is not the proof and not a finding (DEV-626)", async () => {
+    const elsewhere = run(29, {
+      subject: "proof(red): the month without processed fails test_processed_counts_as_done (TASK #65.2.2)",
+      state: "proof_elsewhere",
+      state_label: "Dôkaz — stráž je v inej kontrole",
+      branch: "proof/red-65.2.2",
+    });
+    vi.mocked(getCiRuns).mockResolvedValue(answer({ runs: [elsewhere] }));
+    page();
+
+    const row = within((await screen.findAllByRole("listitem"))[0]!);
+    expect(row.getByText("Dôkaz — stráž je v inej kontrole")).toBeInTheDocument();
+    expect(row.queryByText(/prešiel|Zlyhal/)).not.toBeInTheDocument();
+    const states = within(screen.getByRole("combobox", { name: /Stav/ })).getAllByRole("option");
+    expect(states.map((o) => o.textContent)).toContain("Dôkaz — stráž je v inej kontrole");
+  });
+
   it("a task opens its version's task plan at the task", async () => {
     page();
 

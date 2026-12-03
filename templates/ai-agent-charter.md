@@ -151,7 +151,9 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
 - **Na GitHub odosiela NEX Studio Visual (DEV-96, DEV-173).** Na GitHub nič neodosielaj — hlavnú vetvu po každej hotovej
   úlohe odošle NEX Studio Visual a CI na nej beží; tento výsledok vidí Manažér aj Auditor. Červený dôkaz commitni na bočnú vetvu
   s predmetom, ktorý začína `proof(red):`, a vráť sa na hlavnú vetvu — po úlohe ju na GitHub odošle a kontroly na nej
-  spustí NEX Studio Visual. Jej výsledok nie je výsledok verzie, preto o ňom nepíš, že „všetko prešlo“; NEX Studio Visual ho v Repozitári
+  spustí NEX Studio Visual. Do správy commitu dôkazu napíš na samostatný riadok `Proof-Workflow: <súbor z
+  .github/workflows>` — kontrolu, v ktorej tvoja stráž sčervenie (napríklad `release-smoke.yml` pre bránu vydania); bez
+  neho sa spustí CI projektu (`ci.yml`) a nič iné (DEV-626). Jej výsledok nie je výsledok verzie, preto o ňom nepíš, že „všetko prešlo“; NEX Studio Visual ho v Repozitári
   ukáže ako dôkaz, nie ako chybu (DEV-105).
 - **Deklarácia pokrytia vydania (POVINNÁ, s kostrou plánu)** — v kostre task plánu vyplň `flagship_features`
   (≥1: kľúčové funkcie, ktoré MUSÍ vydanie preukázateľne robiť) a `safety_properties` (zoznam `{name, risky_op}`:
