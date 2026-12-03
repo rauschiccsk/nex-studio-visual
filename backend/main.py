@@ -304,6 +304,28 @@ async def _build_reminder_loop() -> None:
         await asyncio.sleep(settings.build_reminder_check_seconds)
 
 
+async def _version_ticket_review_loop() -> None:
+    """DEV-622 — the tickets of a version that reached Hotovo go to In Review in Plane, apart from the build.
+
+    Each pass has its own session; what was told is in the database, so a restart never moves a ticket twice and a
+    ticket Plane did not take is tried again on the next pass."""
+    from backend.services import version_tickets
+
+    while True:
+        try:
+            db = SessionLocal()
+            try:
+                for warning in await version_tickets.follow_reviews_once(db):
+                    logger.warning("version ticket review: %s", warning)
+            finally:
+                db.close()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("version ticket review loop iteration failed")
+        await asyncio.sleep(settings.version_ticket_review_interval_seconds)
+
+
 async def kb_publish_loop() -> None:
     """DEV-94 — sends the Knowledge Base's commits to GitHub, where the copy on MAGER reads it from.
 
@@ -446,6 +468,9 @@ async def lifespan(app: FastAPI):
     build_reminder_task: Optional[asyncio.Task] = None
     if settings.build_reminders_enabled:
         build_reminder_task = asyncio.create_task(_build_reminder_loop(), name="build-reminders")
+    review_task: Optional[asyncio.Task] = None
+    if settings.version_ticket_review_enabled:
+        review_task = asyncio.create_task(_version_ticket_review_loop(), name="version-ticket-review")
     kb_publish_task: Optional[asyncio.Task] = None
     if settings.kb_publish_enabled:
         kb_publish_task = asyncio.create_task(kb_publish_loop(), name="kb-publish")
@@ -482,6 +507,8 @@ async def lifespan(app: FastAPI):
             kb_publish_task.cancel()
         if build_reminder_task is not None:
             build_reminder_task.cancel()
+        if review_task is not None:
+            review_task.cancel()
         if ci_runner_cache_task is not None:
             ci_runner_cache_task.cancel()
         for t in (
@@ -492,6 +519,7 @@ async def lifespan(app: FastAPI):
             ci_watch_task,
             kb_publish_task,
             build_reminder_task,
+            review_task,
             ci_runner_cache_task,
         ):
             if t is None:

@@ -23,6 +23,7 @@ settings.ci_watch_enabled = False
 settings.kb_publish_enabled = False
 settings.build_reminders_enabled = False
 settings.ci_runner_cache_retention_enabled = False
+settings.version_ticket_review_enabled = False
 
 
 @pytest.fixture(autouse=True)

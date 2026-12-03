@@ -28,5 +28,9 @@ class VersionTicket(Base, UUIDMixin, TimestampMixin):
     delivered_at = Column(TIMESTAMP(timezone=True), nullable=True)
     # When the version ran on PROD and the ticket was moved to Done.
     closed_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    # DEV-622: when the version's build reached Hotovo (NULL for versions finished before), and when Plane was told —
+    # the ticket moved to In Review, or found closed there already. Built and not yet told: the review follow is due.
+    built_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    review_followed_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     __table_args__ = (UniqueConstraint("plane_issue_id", name="uq_version_tickets_plane_issue_id"),)

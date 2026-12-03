@@ -210,6 +210,10 @@ class Settings(BaseSettings):
     # (off in tests: the app's real life cycle would send Telegram messages).
     build_reminder_check_seconds: int = 3600
     build_reminders_enabled: bool = True
+    # DEV-622: how often the tickets of versions that reached Hotovo are moved to In Review in Plane (off in tests: the
+    # app's real life cycle would write to Plane).
+    version_ticket_review_interval_seconds: int = 60
+    version_ticket_review_enabled: bool = True
     # DEV-154: below this many measured versions the orientačná cena says it rests on too few to be firm.
     price_estimate_min_samples: int = 5
     # DEV-86: NS Code — the largest file it shows (a bigger one says so instead of loading the browser), how many lines

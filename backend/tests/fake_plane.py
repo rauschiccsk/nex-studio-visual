@@ -71,6 +71,7 @@ class FakePlane:
                     "results": [
                         {"id": "s-todo", "name": "Todo", "group": "unstarted"},
                         {"id": "s-ip", "name": "In Progress", "group": "started"},
+                        {"id": "s-review", "name": "In Review", "group": "started"},
                         {"id": "s-done", "name": "Done", "group": "completed"},
                         {"id": "s-cancelled", "name": "Cancelled", "group": "cancelled"},
                     ]

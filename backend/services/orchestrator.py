@@ -15293,6 +15293,8 @@ def _settle_build_done(db: Session, state: PipelineState, next_action: str) -> N
     state.status = "done"
     state.next_action = next_action
     version_service.mark_done(db, state.version_id)
+    # DEV-622: its tickets wait for the UAT check and PROD now — due to go to In Review (Plane is told apart, later).
+    version_tickets.mark_built(db, state.version_id)
     db.flush()
     # DEV-534: the screenshots of the conversation served to explain the version — done, they are not needed.
     conversation_images.remove_version(conversation_images.slug_of(db, state.version_id), state.version_id)

@@ -27,7 +27,7 @@ from backend.db.models.projects import Project
 from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
 from backend.services import plane_tickets
-from backend.services.plane_gateway import PlaneError, PlaneGateway
+from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound
 
 #: A version that is finished takes no more tickets.
 FINISHED_STATUSES = ("done", "released", "cancelled")
@@ -37,6 +37,11 @@ MOVES = {
     "assigned": ("In Progress", "Tiket je zaradený do verzie {version} projektu {project}. Zaradil: {who}."),
     "removed": ("Todo", "Tiket je vyradený z verzie {version} projektu {project}. Vyradil: {who}."),
     "deployed": ("Done", "Verzia {version}, ktorá tiket rieši, je nasadená na PROD u zákazníka {customer}."),
+    # DEV-622: the version's build reached Hotovo — the ticket waits for the UAT check and PROD, nobody works on it.
+    "built": (
+        "In Review",
+        "Verzia {version}, ktorá tiket rieši, je postavená a overená — čaká na skúšku v UAT a nasadenie do PROD.",
+    ),
     # DEV-621: an older version that never went to PROD on its own — the deployed one contains it.
     "contained": (
         "Done",
@@ -349,3 +354,96 @@ def mark_closed(db: Session, link_ids: list[object]) -> None:
             link.closed_at = now
     if link_ids:
         db.flush()
+
+
+# ── DEV-622: a built version's tickets go to In Review ───────────────────────────────────────────────────────────
+
+
+def mark_built(db: Session, version_id) -> None:
+    """The version's build reached Hotovo — its open tickets are due to go to In Review. Written in the same step as
+    Hotovo; Plane is told later and apart (:func:`follow_reviews_once`): a build never waits for it or fails on it."""
+    now = datetime.now(timezone.utc)
+    links = [link for link in for_version(db, version_id) if link.closed_at is None and link.built_at is None]
+    for link in links:
+        link.built_at = now
+    if links:
+        db.flush()
+
+
+@dataclass(frozen=True)
+class Built:
+    """A ticket of a built version Plane has not been told about yet — plain data, safe to hand to a thread."""
+
+    link_id: object
+    issue_id: str
+    identifier: str
+    version: str
+
+
+def review_due(db: Session) -> list[Built]:
+    """The tickets of built versions still to be moved to In Review — not closed by a PROD deploy meanwhile."""
+    rows = db.execute(
+        select(VersionTicket, Version.version_number)
+        .join(Version, Version.id == VersionTicket.version_id)
+        .where(
+            VersionTicket.built_at.is_not(None),
+            VersionTicket.review_followed_at.is_(None),
+            VersionTicket.closed_at.is_(None),
+        )
+        .order_by(VersionTicket.built_at, VersionTicket.plane_identifier)
+    ).all()
+    return [Built(link.id, link.plane_issue_id, link.plane_identifier, f"v{number}") for link, number in rows]
+
+
+def follow_built(plane_factory, due: list[Built]) -> tuple[list[object], list[str]]:
+    """Move each ticket of a built version to In Review with a comment — ``(followed link ids, sentences of those that
+    did not follow)``. A ticket closed in Plane meanwhile is not moved, one gone from Plane is not asked again; both
+    count as followed. Any other failure leaves the ticket due for the next pass. Blocking (Plane)."""
+    if not due:
+        return [], []
+    try:
+        plane = plane_factory()
+    except PlaneError as exc:
+        return [], [f"Tikety postavených verzií sa do In Review neposunuli: {exc}"]
+    followed: list[object] = []
+    warnings: list[str] = []
+    groups: dict[str, tuple[str, str]] = {}
+    for ticket in due:
+        try:
+            if not _closed_in_plane(plane, ticket.issue_id, groups):
+                _move(plane, ticket.issue_id, "built", version=ticket.version)
+        except PlaneNotFound:
+            warnings.append(f"Tiket {ticket.identifier} verzie {ticket.version} v Plane už nie je.")
+            followed.append(ticket.link_id)
+        except PlaneError as exc:
+            warnings.append(f"Tiket {ticket.identifier} sa po stavbe verzie {ticket.version} neposunul: {exc}")
+        else:
+            followed.append(ticket.link_id)
+    return followed, warnings
+
+
+def mark_followed(db: Session, link_ids: list[object]) -> None:
+    now = datetime.now(timezone.utc)
+    for link_id in link_ids:
+        link = db.get(VersionTicket, link_id)
+        if link is not None and link.review_followed_at is None:
+            link.review_followed_at = now
+    if link_ids:
+        db.flush()
+
+
+async def follow_reviews_once(db: Session) -> list[str]:
+    """One pass of the review follow: Plane is asked off the event loop; what followed is committed — the sentences of
+    those that did not (they stay due)."""
+    from backend.core.offload import BlockingWorkTimedOut, run_blocking
+
+    due = review_due(db)
+    if not due:
+        return []
+    try:
+        followed, warnings = await run_blocking(follow_built, plane_tickets.gateway, due, cap=120)
+    except BlockingWorkTimedOut:
+        return ["Tikety postavených verzií sa do 2 minút do In Review neposunuli — Plane neodpovedal."]
+    mark_followed(db, followed)
+    db.commit()
+    return warnings
