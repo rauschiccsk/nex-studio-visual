@@ -13,9 +13,10 @@ for people; a move Plane does not take is a sentence (a warning), never an undon
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Optional
+from pathlib import Path
+from typing import Callable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,6 +37,12 @@ MOVES = {
     "assigned": ("In Progress", "Tiket je zaradený do verzie {version} projektu {project}. Zaradil: {who}."),
     "removed": ("Todo", "Tiket je vyradený z verzie {version} projektu {project}. Vyradil: {who}."),
     "deployed": ("Done", "Verzia {version}, ktorá tiket rieši, je nasadená na PROD u zákazníka {customer}."),
+    # DEV-621: an older version that never went to PROD on its own — the deployed one contains it.
+    "contained": (
+        "Done",
+        "Verzia {older}, ktorá tiket rieši, je súčasťou verzie {version}, ktorá je nasadená na PROD u zákazníka "
+        "{customer}.",
+    ),
     # DEV-492: the version was cancelled before it did anything — the ticket waits for the next one.
     "cancelled": (
         "Todo",
@@ -228,6 +235,56 @@ class Deployed:
     link_id: object
     issue_id: str
     identifier: str
+    #: DEV-621 — the older version that solved the ticket („v1.11.0“) when the deployed version contains it.
+    within: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Older:
+    """DEV-621 — an older finished version of the project whose tickets are still open, with the commit a deploy of it
+    would build (``None`` when it has none) — plain data, safe to hand to a thread."""
+
+    number: str
+    commit: Optional[str]
+    tickets: tuple[Deployed, ...]
+
+
+def older_open(db: Session, version: Version, commit_of: Callable[[Session, object], tuple]) -> list[Older]:
+    """The project's other finished versions whose tickets no PROD deploy has closed yet — the candidates a PROD
+    deploy of ``version`` may contain (DEV-621). ``commit_of`` is ``orchestrator.deployable_commit``."""
+    rows = db.execute(
+        select(VersionTicket, Version)
+        .join(Version, Version.id == VersionTicket.version_id)
+        .where(
+            Version.project_id == version.project_id,
+            Version.id != version.id,
+            Version.status.in_(("done", "released")),
+            VersionTicket.closed_at.is_(None),
+        )
+        .order_by(Version.created_at, VersionTicket.plane_identifier)
+    ).all()
+    grouped: dict[object, tuple[Version, list[Deployed]]] = {}
+    for link, older in rows:
+        grouped.setdefault(older.id, (older, []))[1].append(
+            Deployed(link.id, link.plane_issue_id, link.plane_identifier)
+        )
+    return [
+        Older(older.version_number, commit_of(db, older.id)[0], tuple(tickets)) for older, tickets in grouped.values()
+    ]
+
+
+def contained(repo: Path, commit: str, older: list[Older]) -> list[Deployed]:
+    """The tickets of the ``older`` versions the deployed ``commit`` contains — git decides (the older version's
+    commit is its ancestor), never the order of the numbers; a version git cannot tell about keeps its tickets open.
+    Blocking (git)."""
+    from backend.services.orchestrator import is_ancestor
+
+    return [
+        replace(ticket, within=f"v{o.number}")
+        for o in older
+        if o.commit and is_ancestor(str(repo), o.commit, commit)
+        for ticket in o.tickets
+    ]
 
 
 def deployed_tickets(db: Session, version_id) -> list[Deployed]:
@@ -239,10 +296,20 @@ def deployed_tickets(db: Session, version_id) -> list[Deployed]:
 
 
 def close_deployed(
-    plane_factory, tickets: list[Deployed], *, version: str, customer: str
+    plane_factory,
+    tickets: list[Deployed],
+    *,
+    version: str,
+    customer: str,
+    older: tuple[Older, ...] | list[Older] = (),
+    repo: Optional[Path] = None,
+    commit: Optional[str] = None,
 ) -> tuple[list[object], list[str]]:
-    """Move every ticket of a version deployed to PROD to Done — ``(closed link ids, sentences of those that did not
-    follow)``."""
+    """Move every ticket of a version deployed to PROD to Done, and (DEV-621) the tickets of the ``older`` versions its
+    ``commit`` in ``repo`` contains — ``(closed link ids, sentences of those that did not follow)``. A contained ticket
+    already closed in Plane (by hand, or a version that went to PROD before the cockpit closed tickets) is only
+    recorded, without a comment. Blocking (git, Plane)."""
+    tickets = list(tickets) + (contained(repo, commit, list(older)) if older and repo and commit else [])
     if not tickets:
         return [], []
     try:
@@ -251,14 +318,27 @@ def close_deployed(
         return [], [f"Tikety verzie {version} sa neuzavreli: {exc}"]
     closed: list[object] = []
     warnings: list[str] = []
+    groups: dict[str, tuple[str, str]] = {}
     for ticket in tickets:
         try:
-            _move(plane, ticket.issue_id, "deployed", version=version, customer=customer)
+            if ticket.within is None:
+                _move(plane, ticket.issue_id, "deployed", version=version, customer=customer)
+            elif not _closed_in_plane(plane, ticket.issue_id, groups):
+                _move(plane, ticket.issue_id, "contained", older=ticket.within, version=version, customer=customer)
         except PlaneError as exc:
             warnings.append(f"Tiket {ticket.identifier} sa po nasadení na PROD neuzavrel: {exc}")
         else:
             closed.append(ticket.link_id)
     return closed, warnings
+
+
+def _closed_in_plane(plane: PlaneGateway, issue_id: str, groups: dict[str, tuple[str, str]]) -> bool:
+    """Is the ticket in a closed column (its group ``completed`` or ``cancelled``, whatever the column is called)?
+    ``groups`` keeps the register's columns for the whole round."""
+    if not groups:
+        groups.update(plane.state_names())
+    state = plane.get_ticket(issue_id).get("state")
+    return groups.get(state, ("", ""))[1] in ("completed", "cancelled")
 
 
 def mark_closed(db: Session, link_ids: list[object]) -> None:

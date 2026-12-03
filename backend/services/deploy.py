@@ -1743,7 +1743,9 @@ async def _deploy_from(
     # DEV-121, DEV-455: the tickets this version solves are done once it runs on PROD. Plane is asked off the event
     # loop, after the deploy itself is decided; a ticket that did not follow is a warning, never a failed deploy.
     if ok and environment == "prod":
-        warnings.extend(await _close_version_tickets(db, version, deployed_version, customer))
+        warnings.extend(
+            await _close_version_tickets(db, version, deployed_version, customer, repo=_root, commit=source.commit)
+        )
     # DEV-122: a fast fix started from a ticket tells it where it runs — UAT a comment, PROD Done.
     if ok and version.plane_issue_id:
         warning = await _follow_fix_ticket(version, deployed_version, customer, environment)
@@ -1759,14 +1761,26 @@ async def _deploy_from(
     return DeployOutcome(event, (url if ok else None), bumped_to, warnings)
 
 
-async def _close_version_tickets(db: Session, version, deployed_version: str, customer: Customer) -> list[str]:
-    """Done for the tickets the version solves (DEV-455) — each once: a second PROD deploy closes nothing again; the
-    sentences of those that did not follow (they stay open and the next PROD deploy tries again)."""
+async def _close_version_tickets(
+    db: Session,
+    version,
+    deployed_version: str,
+    customer: Customer,
+    *,
+    repo: Optional[Path] = None,
+    commit: Optional[str] = None,
+) -> list[str]:
+    """Done for the tickets the version solves (DEV-455) and for those of the project's older versions its ``commit``
+    in ``repo`` contains (DEV-621: 1.11.0 and 1.12.0 never go to PROD on their own once 2.0.0 does) — each once: a
+    second PROD deploy closes nothing again; the sentences of those that did not follow (they stay open and the next
+    PROD deploy tries again)."""
     from backend.core.offload import BlockingWorkTimedOut, run_blocking
     from backend.services import plane_tickets, version_tickets
+    from backend.services.orchestrator import deployable_commit
 
     tickets = version_tickets.deployed_tickets(db, version.id)
-    if not tickets:
+    older = version_tickets.older_open(db, version, deployable_commit) if repo and commit else []
+    if not tickets and not older:
         return []
     try:
         closed, warnings = await run_blocking(
@@ -1775,6 +1789,9 @@ async def _close_version_tickets(db: Session, version, deployed_version: str, cu
             tickets,
             version=f"v{deployed_version}",
             customer=customer.name,
+            older=older,
+            repo=repo,
+            commit=commit,
             cap=120,
         )
     except BlockingWorkTimedOut:
