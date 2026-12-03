@@ -86,6 +86,16 @@ class DedoProjectProposalCreate(BaseModel):
     #: DEV-149 — the version number Dedo proposes for ``new_version``; without it the cockpit suggests one. On
     #: 19.10.2026 the number stood only in the text, the cockpit could not read it and founded 2.0.0 for 1.10.0.
     proposed_version_number: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    #: DEV-623 — the DEV tickets the brief was written from („DEV-541“); the version founded from it solves them.
+    tickets: list[str] = Field(default_factory=list, max_length=20)
+
+
+class DedoBriefTicketRead(BaseModel):
+    """DEV-623 — a ticket of Dedo's brief, as the Manažér sees it before founding the version."""
+
+    identifier: str
+    title: str
+    url: Optional[str] = None
 
 
 class DedoProjectProposalRead(BaseModel):
@@ -106,6 +116,8 @@ class DedoProjectProposalRead(BaseModel):
     #: DEV-206 — the project's versions that have not started yet (planned, no build, no Zadanie): sent with one of
     #: these numbers, the brief fills that version instead of founding a new one.
     unstarted_version_numbers: list[str] = []
+    #: DEV-623 — the DEV tickets that go into the version founded from the brief.
+    tickets: list[DedoBriefTicketRead] = []
 
 
 class DedoProjectProposalSendRequest(BaseModel):
@@ -132,6 +144,8 @@ class DedoProjectProposalSendResponse(BaseModel):
     """Čo z kliknutia vzniklo. Verzia je jediná odpoveď, ktorá Manažéra zaujíma — vezme ho tam."""
 
     version_id: UUID
+    #: DEV-623 — a ticket of the brief that did not go into the version, or that Plane did not move, said in a sentence.
+    warnings: list[str] = []
 
 
 class DedoUnblockRequest(BaseModel):

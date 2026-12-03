@@ -75,14 +75,15 @@ interface Props {
   proposal: DedoProjectProposal | null;
   /** Nahradí zadanie tým, čo hovorí server — alebo `null`, keď už žiadne nie je. */
   onProposal: (proposal: DedoProjectProposal | null) => void;
-  /** Kam ísť, keď z zadania vznikla verzia. */
-  onVersion: (versionId: string) => void | Promise<void>;
+  /** Kam ísť, keď z zadania vznikla verzia — DEV-623: s vetami o tiketoch zadania, ktoré sa do nej nezaradili. */
+  onVersion: (versionId: string, warnings: string[]) => void | Promise<void>;
   /** DEV-452: changes when the template was upgraded elsewhere on the page — the offers and the tree read again. */
   reloadKey?: number;
 }
 
 export default function DedoBriefBar({ projectId, hasTemplate, proposal, onProposal, onVersion, reloadKey }: Props) {
   const proposalId = proposal?.id ?? null;
+  const tickets = proposal?.tickets ?? [];
 
   // Jeho úpravy prežijú odchod z obrazovky. Bez toho by sa vrátil k nedotknutému originálu a odoslal
   // znenie, proti ktorému sa už raz rozhodol, v presvedčení, že je jeho.
@@ -171,7 +172,7 @@ export default function DedoBriefBar({ projectId, hasTemplate, proposal, onPropo
         ? await sendProjectDedoProposalApi(projectId, decidingAbout, text.trim(), versionNumber.trim())
         : await sendProjectDedoProposalApi(projectId, decidingAbout, text.trim());
       onProposal(null);
-      await onVersion(vysledok.version_id);
+      await onVersion(vysledok.version_id, vysledok.warnings ?? []);
     } catch (err: unknown) {
       await handleFailure(err, "Spustenie zo zadania zlyhalo");
     } finally {
@@ -219,6 +220,32 @@ export default function DedoBriefBar({ projectId, hasTemplate, proposal, onPropo
           Text napísal Dedo — zatiaľ sa NIČ nezačalo a Staviteľ o ňom nevie. Môžeš ho upraviť alebo doplniť;
           spustiť ho môžeš len ty. {copy.effect}
         </p>
+
+        {/* DEV-623: the DEV tickets the brief was written from — the version founded from it solves them. */}
+        {tickets.length > 0 && (
+          <div className="text-xs text-[var(--color-text-secondary)]">
+            <p>Zadanie rieši tieto tikety — zaradia sa do verzie spolu s ním:</p>
+            <ul aria-label="Tikety zadania" className="mt-1 flex flex-col gap-0.5">
+              {tickets.map((t) => (
+                <li key={t.identifier}>
+                  {t.url ? (
+                    <a
+                      href={t.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-[var(--color-accent-primary)] underline pointer-coarse:min-h-11"
+                    >
+                      {t.identifier}
+                    </a>
+                  ) : (
+                    <span className="font-mono">{t.identifier}</span>
+                  )}{" "}
+                  — {t.title}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <textarea
           data-draft="zadanie-od-deda"

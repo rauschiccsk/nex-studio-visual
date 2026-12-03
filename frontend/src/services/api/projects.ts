@@ -344,10 +344,21 @@ export interface DedoProjectProposal {
   version_number: string | null;
   /** DEV-206 — versions that have not started yet; sent with one of these numbers, the brief fills that version. */
   unstarted_version_numbers: string[];
+  /** DEV-623 — the DEV tickets the brief was written from; the version founded from it solves them. */
+  tickets: DedoBriefTicket[];
+}
+
+/** DEV-623 — a ticket of Dedo's brief. */
+interface DedoBriefTicket {
+  identifier: string;
+  title: string;
+  url: string | null;
 }
 
 export interface DedoProjectProposalSent {
   version_id: string;
+  /** DEV-623 — a ticket of the brief that did not go into the version, or that Plane did not move. */
+  warnings: string[];
 }
 
 /** Zadanie, ktoré čaká na rozhodnutie — `null`, keď žiadne nie je. */

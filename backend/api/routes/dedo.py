@@ -79,9 +79,11 @@ from backend.services import action_labels as action_labels_service
 from backend.services import dedo_message as dedo_message_service
 from backend.services import dedo_project_proposal as dedo_project_proposal_service
 from backend.services import dedo_unblock as dedo_unblock_service
+from backend.services import plane_tickets
 from backend.services.dedo_message import DedoMessageError
 from backend.services.dedo_project_proposal import ProposalError as ProjectProposalError
 from backend.services.dedo_project_proposal import ProposalNotFound as ProjectProposalNotFound
+from backend.services.plane_gateway import PlaneError
 
 logger = logging.getLogger(__name__)
 
@@ -330,19 +332,30 @@ def propose_project_brief(
     cestou, akou by formulár *Rýchla oprava* vyplnil sám. Hranica z ICCINT-14 — Dedo nesmie sám
     postrčiť prácu na zákazníkovom projekte — zostáva nedotknutá.
 
-    Odmieta neznámy projekt (404), neznáme sloveso a prázdny text (409).
+    Odmieta neznámy projekt (404), neznáme sloveso a prázdny text (409). DEV-623: tikety DEV, z ktorých Dedo zadanie
+    napísal, overí v Plane — tiket iného projektu, tiket, ktorý už rieši verzia, neznámy tiket aj Plane, ktorý
+    neodpovedá, odmietne vetou (409); zadanie sa vtedy nezapíše.
     """
     try:
+        tickets = (
+            dedo_project_proposal_service.brief_tickets(db, plane_tickets.gateway(), project_id, body.tickets)
+            if body.tickets
+            else []
+        )
         row = dedo_project_proposal_service.record(
             db,
             project_id=project_id,
             content=body.content,
             proposed_action=body.proposed_action,
             proposed_version_number=body.proposed_version_number,
+            tickets=tickets,
         )
     except ProjectProposalNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PlaneError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Plane: {exc}") from exc
     except ProjectProposalError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

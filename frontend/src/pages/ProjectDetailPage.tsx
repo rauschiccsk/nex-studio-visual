@@ -137,6 +137,8 @@ export default function ProjectDetailPage() {
   // Zadanie, ktoré Dedo pripravil pre prácu, ktorá sa ešte nezačala (ICCINT-152). `null` je bežný
   // stav — väčšinu času nič nenavrhuje a stránka sa má tváriť presne tak, ako sa tvárila doteraz.
   const [dedoProposal, setDedoProposal] = useState<DedoProjectProposal | null>(null);
+  // DEV-623: what the founding from Dedo's brief said about its tickets.
+  const [briefWarnings, setBriefWarnings] = useState<string[]>([]);
   // DEV-452: bumped after the template is upgraded in Nastavenia — the brief panel's offers read the new state.
   const [libraryReload, setLibraryReload] = useState(0);
 
@@ -561,7 +563,9 @@ export default function ProjectDetailPage() {
             proposal={dedoProposal}
             onProposal={setDedoProposal}
             reloadKey={libraryReload}
-            onVersion={() => {
+            onVersion={(_versionId, warnings) => {
+              // DEV-623: a ticket of the brief that did not go into the version stays said after the bar is gone.
+              setBriefWarnings(warnings);
               // Koncept nikam neberie — len sa objaví v zozname verzií, kde ho Manažér uvidí.
               listVersions(project.id).then(setVersions).catch(() => undefined);
               // DEV-169: the number offered next moves past the version just founded.
@@ -570,6 +574,18 @@ export default function ProjectDetailPage() {
                 .catch(() => undefined);
             }}
           />
+        </div>
+      )}
+
+      {briefWarnings.length > 0 && (
+        <div
+          role="status"
+          className="mb-6 rounded-md border-l-2 border-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)] px-3 py-2 text-xs text-[var(--color-text-secondary)]"
+        >
+          <p className="font-semibold">Verzia je založená. Pri tiketoch zadania:</p>
+          {briefWarnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
         </div>
       )}
 

@@ -632,7 +632,9 @@ export interface paths {
          *     cestou, akou by formulár *Rýchla oprava* vyplnil sám. Hranica z ICCINT-14 — Dedo nesmie sám
          *     postrčiť prácu na zákazníkovom projekte — zostáva nedotknutá.
          *
-         *     Odmieta neznámy projekt (404), neznáme sloveso a prázdny text (409).
+         *     Odmieta neznámy projekt (404), neznáme sloveso a prázdny text (409). DEV-623: tikety DEV, z ktorých Dedo zadanie
+         *     napísal, overí v Plane — tiket iného projektu, tiket, ktorý už rieši verzia, neznámy tiket aj Plane, ktorý
+         *     neodpovedá, odmietne vetou (409); zadanie sa vtedy nezapíše.
          */
         post: operations["propose_project_brief_api_v1_dedo_projects__project_id__proposals_post"];
         delete?: never;
@@ -5268,6 +5270,18 @@ export interface components {
             reopens_closed: number;
         };
         /**
+         * DedoBriefTicketRead
+         * @description DEV-623 — a ticket of Dedo's brief, as the Manažér sees it before founding the version.
+         */
+        DedoBriefTicketRead: {
+            /** Identifier */
+            identifier: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url?: string | null;
+        };
+        /**
          * DedoBuildRead
          * @description One build as Dedo needs to see it: which project, where it stands, and why it is stuck.
          *
@@ -5340,6 +5354,8 @@ export interface components {
             proposed_action: string;
             /** Proposed Version Number */
             proposed_version_number?: string | null;
+            /** Tickets */
+            tickets?: string[];
         };
         /**
          * DedoProjectProposalRead
@@ -5369,6 +5385,11 @@ export interface components {
             proposed_version_number?: string | null;
             /** Status */
             status: string;
+            /**
+             * Tickets
+             * @default []
+             */
+            tickets: components["schemas"]["DedoBriefTicketRead"][];
             /**
              * Unstarted Version Numbers
              * @default []
@@ -5416,6 +5437,11 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /**
          * DedoProposalCreate

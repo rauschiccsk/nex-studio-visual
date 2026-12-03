@@ -15,8 +15,8 @@ tie dvere zabrániť.
 bežiacej stavby. Preto tu nie je nič, čo by sa dalo považovať za príkaz: je to text a sloveso.
 """
 
-from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
@@ -60,6 +60,9 @@ class DedoProjectProposal(Base, UUIDMixin, TimestampMixin):
     resolved_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     #: Verzia, ktorá z návrhu vznikla. Prázdne, kým sa neodoslal.
     version_id = Column(UUID(as_uuid=True), ForeignKey("versions.id", ondelete="SET NULL"), nullable=True)
+    #: DEV-623 — the DEV tickets the brief was written from, as Plane had them when Dedo proposed it
+    #: (``issue_id``, ``identifier``, ``url``, ``title``, ``text``): the version founded from it solves them.
+    tickets = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
 
     project = relationship("Project")
 

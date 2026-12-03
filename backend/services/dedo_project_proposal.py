@@ -11,7 +11,7 @@ strane Manažéra, pod JEHO účtom, cez tú istú cestu, akú by klikol sám.
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Optional, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -24,8 +24,12 @@ from backend.db.models.dedo_proposal import (
     SUPERSEDED,
     DedoProjectProposal,
 )
+from backend.db.models.foundation import User
 from backend.db.models.projects import Project
-from backend.services import dedo_message
+from backend.db.models.version_tickets import VersionTicket
+from backend.db.models.versions import Version
+from backend.services import dedo_message, plane_tickets, version_tickets
+from backend.services.plane_gateway import PlaneError, PlaneGateway
 
 #: Ľudské zdôvodnenie odmietnutia, keď Manažér koná nad návrhom, ktorý už neplatí. Kľúč je stav, do
 #: ktorého sa medzičasom dostal — text musí povedať, ČO sa stalo, nie že „to nejde".
@@ -84,6 +88,7 @@ def record(
     content: str,
     proposed_action: str,
     proposed_version_number: Optional[str] = None,
+    tickets: Sequence[dict] = (),
 ) -> DedoProjectProposal:
     """Zapíš Dedov návrh. Starší otvorený návrh sa archivuje ako ``superseded``.
 
@@ -110,6 +115,7 @@ def record(
         content=text,
         proposed_action=proposed_action,
         proposed_version_number=(proposed_version_number or "").strip() or None,
+        tickets=list(tickets),
         status=PROPOSED,
     )
     db.add(row)
@@ -161,3 +167,94 @@ def mark_rejected(db: Session, proposal: DedoProjectProposal, *, user_id: uuid.U
     proposal.status = REJECTED
     proposal.resolved_by = user_id
     db.flush()
+
+
+# ── DEV-623: the brief carries the DEV tickets it was written from ────────────────────────────────────────────────
+
+
+def brief_tickets(db: Session, plane: PlaneGateway, project_id: uuid.UUID, identifiers: Sequence[str]) -> list[dict]:
+    """The DEV tickets of Dedo's brief as Plane has them — each a ticket of the project's module that no version and
+    no fast fix solves yet; else :class:`ProposalError` with the sentence — Plane's own when it did not answer, or
+    the ticket is not there. Kept without their text: the brief Dedo wrote from them carries it."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ProposalNotFound(f"Projekt {project_id} neexistuje")
+    found: list[dict] = []
+    for identifier in dict.fromkeys(i.strip().upper() for i in identifiers if i.strip()):
+        try:
+            issue, _comments = plane.ticket_by_identifier(identifier)
+            ticket = plane_tickets.find_project_ticket(plane, project.plane_module_id, project.name, issue["id"])
+            ref = {
+                "issue_id": ticket["id"],
+                "identifier": plane_tickets.identifier(plane, ticket),
+                "url": plane.ticket_url(ticket),
+                "title": (ticket.get("name") or "Tiket z Plane")[:500],
+            }
+        except (ValueError, PlaneError) as exc:
+            raise ProposalError(f"Tiket {identifier}: {exc}") from exc
+        taken = version_tickets.of_issue(db, ref["issue_id"])
+        if taken is not None:
+            version = db.get(Version, taken.version_id)
+            raise ProposalError(
+                f"Tiket {ref['identifier']} už rieši verzia v{version.version_number if version else '?'} — "
+                "zadanie s ním by ho riešilo druhý raz."
+            )
+        fix = plane_tickets.fix_of_ticket(db, project_id, ref["issue_id"])
+        if fix is not None:
+            raise ProposalError(f"Z tiketu {ref['identifier']} už je spustená rýchla oprava v{fix.version_number}.")
+        found.append(ref)
+    return found
+
+
+def put_tickets_in(db: Session, proposal: DedoProjectProposal, version: Version, user: User) -> tuple[list, list[str]]:
+    """The brief's tickets go into the version founded from it — ``(the links made, sentences of those that could not
+    go in)``. Database only; Plane follows apart (:func:`follow_put_in`). A ticket the Manažér put into another version
+    meanwhile stays there — the sentence says so and the version is founded all the same."""
+    made: list[VersionTicket] = []
+    warnings: list[str] = []
+    for ref in proposal.tickets or []:
+        taken = version_tickets.of_issue(db, ref["issue_id"])
+        if taken is not None and taken.version_id == version.id:
+            continue
+        if taken is not None:
+            other = db.get(Version, taken.version_id)
+            warnings.append(
+                f"Tiket {ref['identifier']} sa do verzie {version.version_number} nezaradil: medzitým ho rieši verzia "
+                f"v{other.version_number if other else '?'}."
+            )
+            continue
+        link = VersionTicket(
+            version_id=version.id,
+            plane_issue_id=ref["issue_id"],
+            plane_identifier=ref["identifier"],
+            plane_url=ref.get("url"),
+            title=ref["title"],
+            # The brief Dedo wrote from the ticket carries its content — the Príprava lists the ticket by name.
+            text="",
+            added_by=user.id,
+        )
+        db.add(link)
+        made.append(link)
+    if made:
+        db.flush()
+    return made, warnings
+
+
+def follow_put_in(
+    plane_factory, tickets: Sequence[tuple[str, str]], *, version: str, project: str, who: str
+) -> list[str]:
+    """Each ticket ``(issue_id, identifier)`` just put into the version moves to In Progress with the comment the
+    Plane tikety tab writes — the sentences of those Plane did not take (the link stays). Blocking (Plane)."""
+    if not tickets:
+        return []
+    try:
+        plane = plane_factory()
+    except PlaneError as exc:
+        return [f"Tikety verzie {version} sa v Plane neposunuli: {exc}"]
+    warnings: list[str] = []
+    for issue_id, identifier in tickets:
+        try:
+            version_tickets.move(plane, issue_id, "assigned", version=version, project=project, who=who)
+        except PlaneError as exc:
+            warnings.append(f"Zmena je uložená, ale tiket {identifier} v Plane sa neposunul: {exc}")
+    return warnings

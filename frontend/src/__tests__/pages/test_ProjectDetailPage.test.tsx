@@ -654,6 +654,34 @@ describe("ProjectDetailPage — the next version's number comes from the cockpit
       "1.1.0",
     );
   });
+
+  it("a ticket of the brief that did not go into the version stays said after the bar is gone (DEV-623)", async () => {
+    getProjectDedoProposalApiMock.mockResolvedValue({
+      id: "n-1",
+      project_id: "p1",
+      content: "NEX Manager 1.8.0 — okno na celú obrazovku.",
+      proposed_action: "new_version",
+      status: "proposed",
+      created_at: "2026-12-03T12:00:00Z",
+      proposed_version_number: "1.8.0",
+      version_number: "1.8.0",
+      unstarted_version_numbers: [],
+      tickets: [{ identifier: "DEV-541", title: "Okno na celú obrazovku", url: "https://plane.test/DEV-541" }],
+    });
+    sendProjectDedoProposalApiMock.mockResolvedValue({
+      version_id: "v9",
+      warnings: ["Tiket DEV-541 sa do verzie 1.8.0 nezaradil: medzitým ho rieši verzia v1.7.5."],
+    });
+    const ProjectDetailPage = await importPage();
+    render(<ProjectDetailPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Založiť novú verziu" }));
+
+    const notice = (await screen.findByText("Verzia je založená. Pri tiketoch zadania:")).closest('[role="status"]');
+    expect(notice).not.toBeNull();
+    expect(notice).toHaveTextContent("Tiket DEV-541 sa do verzie 1.8.0 nezaradil: medzitým ho rieši verzia v1.7.5.");
+    expect(screen.queryByLabelText("Zadanie od Deda")).not.toBeInTheDocument();
+  });
 });
 
 describe("ProjectDetailPage — the conversion onto the app template above Dedo's brief (DEV-254)", () => {

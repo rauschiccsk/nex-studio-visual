@@ -65,6 +65,7 @@ function navrh(over: Partial<DedoProjectProposal> = {}): DedoProjectProposal {
     proposed_version_number: null,
     version_number: "1.10.0",
     unstarted_version_numbers: [],
+    tickets: [],
     ...over,
   };
 }
@@ -136,7 +137,7 @@ describe("Čo tlačidlo spraví, je povedané ako dôsledok", () => {
 
 describe("Rozhoduje Manažér", () => {
   it("spustenie pošle identifikátor zadania, ktoré má na obrazovke", async () => {
-    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9" });
+    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9", warnings: [] });
     const { onVersion } = vykresli(navrh());
 
     fireEvent.click(screen.getByRole("button", { name: /Založiť novú verziu/i }));
@@ -144,11 +145,11 @@ describe("Rozhoduje Manažér", () => {
     await waitFor(() =>
       expect(sendProjectDedoProposalApi).toHaveBeenCalledWith(PROJEKT, "n-1", ZADANIE, "1.10.0"),
     );
-    await waitFor(() => expect(onVersion).toHaveBeenCalledWith("v-9"));
+    await waitFor(() => expect(onVersion).toHaveBeenCalledWith("v-9", []));
   });
 
   it("použije sa to, čo je v okienku — nie pôvodné znenie", async () => {
-    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9" });
+    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9", warnings: [] });
     vykresli(navrh());
     const upravene = ZADANIE + " Najprv over, či to na UAT naozaj padá.";
 
@@ -214,7 +215,7 @@ describe("Číslo novej verzie Manažér vidí pred založením (DEV-149)", () =
     navrh({ proposed_action: "new_version", proposed_version_number: "1.10.0", version_number: "1.10.0", ...over });
 
   it("ukáže číslo, s ktorým verzia vznikne, a založí ju s ním", async () => {
-    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9" });
+    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9", warnings: [] });
     vykresli(novaVerzia());
 
     expect(screen.getByLabelText("Číslo verzie")).toHaveValue("1.10.0");
@@ -226,7 +227,7 @@ describe("Číslo novej verzie Manažér vidí pred založením (DEV-149)", () =
   });
 
   it("založí ju s číslom, ktoré Manažér zmenil", async () => {
-    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9" });
+    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-9", warnings: [] });
     vykresli(novaVerzia());
 
     fireEvent.change(screen.getByLabelText("Číslo verzie"), { target: { value: "2.0.0" } });
@@ -259,7 +260,7 @@ describe("Zadanie doplní verziu, ktorá sa ešte nezačala (DEV-206)", () => {
     navrh({ proposed_action: "new_version", version_number: "0.1.0", unstarted_version_numbers: ["0.1.0"] });
 
   it("povie, že doplní pripravenú verziu, a pošle ju s jej číslom", async () => {
-    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-1" });
+    vi.mocked(sendProjectDedoProposalApi).mockResolvedValue({ version_id: "v-1", warnings: [] });
     vykresli(prvaVerzia());
 
     expect(screen.getByText(/Zadanie sa zapíše do pripravenej verzie 0\.1\.0, ktorá sa ešte nezačala/)).toBeInTheDocument();

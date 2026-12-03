@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 from backend.api.dependencies import get_knowledge_base_writer, get_rag_indexer
 from backend.core import authz
 from backend.core.errors import NotFoundError, http_error
-from backend.core.offload import run_blocking
+from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
 from backend.db.models.foundation import User
 from backend.db.models.pipeline import PipelineState
@@ -85,6 +85,7 @@ from backend.services import (
     delivery_statement,
     library_upgrades,
     orchestrator,
+    plane_tickets,
     project_adoption,
     project_memory,
     reference_docs,
@@ -2016,11 +2017,30 @@ async def send_dedo_proposal(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    # DEV-623: the tickets the brief was written from go into the version — the database first, Plane after the commit.
+    made, warnings = dedo_proposal_service.put_tickets_in(db, proposal, version, current_user)
+    moved = [(link.plane_issue_id, link.plane_identifier) for link in made]
+    version_label = f"v{version.version_number}"
     dedo_proposal_service.mark_sent(db, proposal, user_id=current_user.id, version_id=version.id)
     version_id = version.id
     db.commit()
     logger.info("Manažér poslal Dedovo zadanie (%s) — vznikla verzia %s", verb, version_id)
-    return DedoProjectProposalSendResponse(version_id=version_id)
+    if moved:
+        try:
+            warnings += await run_blocking(
+                dedo_proposal_service.follow_put_in,
+                plane_tickets.gateway,
+                moved,
+                version=version_label,
+                project=project.name,
+                who=plane_tickets.person(current_user),
+                cap=60,
+            )
+        except BlockingWorkTimedOut:
+            warnings.append(
+                f"Tikety sú vo verzii {version_label} zaradené; Plane do minúty neodpovedal, v Plane sa neposunuli."
+            )
+    return DedoProjectProposalSendResponse(version_id=version_id, warnings=warnings)
 
 
 @router.post("/{project_id}/dedo-proposal/reject", status_code=status.HTTP_200_OK)

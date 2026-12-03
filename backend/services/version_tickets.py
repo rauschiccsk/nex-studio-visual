@@ -133,6 +133,12 @@ def _move(plane: PlaneGateway, issue_id: str, event: str, **words: str) -> None:
     plane.set_state(issue_id, state)
 
 
+def move(plane: PlaneGateway, issue_id: str, event: str, **words: str) -> None:
+    """The ticket to the column of ``event`` with its sentence (:data:`MOVES`) — for another service that
+    links tickets its own way (DEV-623: the brief from Dedo)."""
+    _move(plane, issue_id, event, **words)
+
+
 def assign(
     db: Session, plane: PlaneGateway, project: Project, version: Version, issue_id: str, user: User
 ) -> tuple[VersionTicket, Optional[str]]:
