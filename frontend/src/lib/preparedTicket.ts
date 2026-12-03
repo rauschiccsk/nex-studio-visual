@@ -7,6 +7,8 @@ import type { PreparedText } from "@/components/planeTickets/PreparedTicketDialo
 
 export interface BrokenChange {
   version: string;
+  /** DEV-624 — the customer the change was tried for: the ticket remembers it, with the version and the change. */
+  customerId: string;
   customer: string;
   title: string;
   steps: string[];
@@ -26,5 +28,7 @@ export function uatTicket(c: BrokenChange): PreparedText {
     description: lines.join("\n"),
     source: "uat",
     workKind: null,
+    // DEV-624: once this change works for this customer in this version, the ticket is closed.
+    uatCheck: { customer_id: c.customerId, version_number: c.version, item: c.title },
   };
 }

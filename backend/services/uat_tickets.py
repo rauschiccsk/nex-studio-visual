@@ -1,0 +1,184 @@
+"""A ticket „Nefunguje v UAT“ knows the change of the test guide it reports; closed once that change works (DEV-624).
+
+02.12.2026, Orthodox Typikon: four tickets „Nefunguje v UAT“ were filed while UAT still ran 1.1.0; in 1.1.1 the same
+changes were tried again and marked „Vyskúšané“ — and the tickets stayed open (DEV-591 to DEV-594): the ticket knew
+only its name and text. Director, on closing such a ticket once its change works: „Súhlasím“.
+
+Filing from „Nefunguje“ remembers the customer, the version and the change (:func:`link`). Once that change is marked
+„Vyskúšané“ for that customer in that version, the background follow closes the ticket in Plane — Cancelled, nothing
+was to be fixed — with who found it working and when. A ticket put into a version meanwhile is that version's: it
+closes at its PROD. Plane is told apart from the click, so marking a change never waits for Plane or fails on it.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Optional
+
+from sqlalchemy import and_, select
+from sqlalchemy.orm import Session
+
+from backend.core.local_time import local_time
+from backend.db.models.customers import Customer
+from backend.db.models.foundation import User
+from backend.db.models.projects import Project
+from backend.db.models.uat_check import TESTED, UatCheck, UatTicket
+from backend.db.models.versions import Version
+from backend.services import plane_tickets, version_tickets
+from backend.services.plane_gateway import PlaneError, PlaneNotFound, TicketRef
+
+#: Where the ticket goes once its change works, and what its comment says.
+WORKS = (
+    "Cancelled",
+    "Pri opakovanej skúške v UAT u zákazníka {customer} vo verzii {version} bod „{item}“ funguje — označil ho {who} "
+    "{when}. Nebolo čo opraviť, tiket je preto uzavretý.",
+)
+
+
+def link(
+    db: Session,
+    *,
+    project: Project,
+    ticket: TicketRef,
+    customer_id: uuid.UUID,
+    version_number: str,
+    item: str,
+    user: User,
+) -> Optional[UatTicket]:
+    """Remember the change the ticket just filed reports — ``None`` when the customer or the version is not the
+    project's (the ticket stays filed, it is just not followed)."""
+    customer = db.get(Customer, customer_id)
+    if customer is None or customer.project_id != project.id:
+        return None
+    version = db.execute(
+        select(Version).where(Version.project_id == project.id, Version.version_number == version_number)
+    ).scalar_one_or_none()
+    if version is None:
+        return None
+    row = UatTicket(
+        customer_id=customer.id,
+        version_id=version.id,
+        item=item,
+        plane_issue_id=ticket.id,
+        plane_identifier=ticket.identifier,
+        filed_by=user.id,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+@dataclass(frozen=True)
+class Working:
+    """A ticket whose change works now — plain data, safe to hand to a thread."""
+
+    link_id: object
+    issue_id: str
+    identifier: str
+    customer: str
+    version: str
+    item: str
+    who: str
+    when: str
+
+
+def due(db: Session) -> tuple[list[Working], list[object]]:
+    """The tickets whose change is marked working: ``(those to close in Plane, links settled without Plane)`` — a
+    ticket put into a version meanwhile is that version's and closes at its PROD."""
+    rows = db.execute(
+        select(UatTicket, UatCheck, Customer.name, Version.version_number, User)
+        .join(
+            UatCheck,
+            and_(
+                UatCheck.customer_id == UatTicket.customer_id,
+                UatCheck.version_id == UatTicket.version_id,
+                UatCheck.item == UatTicket.item,
+            ),
+        )
+        .join(Customer, Customer.id == UatTicket.customer_id)
+        .join(Version, Version.id == UatTicket.version_id)
+        .outerjoin(User, User.id == UatCheck.checked_by)
+        .where(UatTicket.followed_at.is_(None), UatCheck.status == TESTED)
+        .order_by(UatCheck.updated_at, UatTicket.plane_identifier)
+    ).all()
+    working: list[Working] = []
+    settled: list[object] = []
+    for ticket, check, customer, number, user in rows:
+        if version_tickets.of_issue(db, ticket.plane_issue_id) is not None:
+            settled.append(ticket.id)
+            continue
+        working.append(
+            Working(
+                link_id=ticket.id,
+                issue_id=ticket.plane_issue_id,
+                identifier=ticket.plane_identifier,
+                customer=customer,
+                version=number,
+                item=ticket.item,
+                who=plane_tickets.person(user),
+                when=local_time(check.updated_at).strftime("%d.%m.%Y o %H:%M"),
+            )
+        )
+    return working, settled
+
+
+def close_working(plane_factory, working: list[Working]) -> tuple[list[object], list[str]]:
+    """Close each ticket whose change works, with who found it working and when — ``(followed link ids, sentences of
+    those that did not follow)``. A ticket closed in Plane already is not touched, one gone from Plane is not asked
+    about again; both count as followed. Any other failure leaves it due for the next pass. Blocking (Plane)."""
+    if not working:
+        return [], []
+    try:
+        plane = plane_factory()
+    except PlaneError as exc:
+        return [], [f"Tikety z UAT sa neuzavreli: {exc}"]
+    state, sentence = WORKS
+    followed: list[object] = []
+    warnings: list[str] = []
+    groups: dict[str, tuple[str, str]] = {}
+    for w in working:
+        try:
+            if not version_tickets.closed_in_plane(plane, w.issue_id, groups):
+                plane.comment(
+                    w.issue_id,
+                    sentence.format(customer=w.customer, version=w.version, item=w.item, who=w.who, when=w.when),
+                )
+                plane.set_state(w.issue_id, state)
+        except PlaneNotFound:
+            warnings.append(f"Tiket {w.identifier} z UAT v Plane už nie je.")
+            followed.append(w.link_id)
+        except PlaneError as exc:
+            warnings.append(f"Tiket {w.identifier} z UAT sa neuzavrel, hoci bod „{w.item}“ funguje: {exc}")
+        else:
+            followed.append(w.link_id)
+    return followed, warnings
+
+
+def mark_followed(db: Session, link_ids: list[object]) -> None:
+    now = datetime.now(timezone.utc)
+    for link_id in link_ids:
+        row = db.get(UatTicket, link_id)
+        if row is not None and row.followed_at is None:
+            row.followed_at = now
+    if link_ids:
+        db.flush()
+
+
+async def follow_once(db: Session) -> list[str]:
+    """One pass: Plane is asked off the event loop; what followed is committed — the sentences of those that did not
+    (they stay due)."""
+    from backend.core.offload import BlockingWorkTimedOut, run_blocking
+
+    working, settled = due(db)
+    mark_followed(db, settled)
+    warnings: list[str] = []
+    if working:
+        try:
+            followed, warnings = await run_blocking(close_working, plane_tickets.gateway, working, cap=120)
+        except BlockingWorkTimedOut:
+            followed, warnings = [], ["Tikety z UAT sa do 2 minút neuzavreli — Plane neodpovedal."]
+        mark_followed(db, followed)
+    db.commit()
+    return warnings

@@ -21,6 +21,8 @@ export interface PreparedText {
   source: "uat" | "dead_code";
   /** Preselected when the text says it (a change that does not work is a fix); otherwise he picks. */
   workKind: WorkKind | null;
+  /** DEV-624 — a ticket from UAT: the change it reports, closed once that change works. */
+  uatCheck?: { customer_id: string; version_number: string; item: string };
 }
 
 interface Props {
@@ -58,6 +60,7 @@ export default function PreparedTicketDialog({ slug, prepared, onClose }: Props)
           description: description.trim(),
           work_kind: workKind,
           source: prepared.source,
+          ...(prepared.uatCheck ? { uat_check: prepared.uatCheck } : {}),
         }),
       );
     } catch (err: unknown) {

@@ -64,6 +64,14 @@ class ProjectPlaneTicketsRead(BaseModel):
     open_versions: list[OpenVersionRead] = Field(description="The versions a ticket may still go into (DEV-455).")
 
 
+class UatCheckRef(BaseModel):
+    """DEV-624 — the change of the test guide a ticket from UAT reports: for which customer, in which version."""
+
+    customer_id: UUID
+    version_number: str = Field(..., min_length=1, max_length=50)
+    item: str = Field(..., min_length=1)
+
+
 class PreparedTicketCreate(BaseModel):
     """DEV-492 — a ticket of the project from a text the cockpit prepared (a broken UAT test, dead code)."""
 
@@ -71,6 +79,8 @@ class PreparedTicketCreate(BaseModel):
     description: str = Field(..., min_length=1, max_length=20000)
     work_kind: WorkKind
     source: Literal["uat", "dead_code"]
+    #: DEV-624 — a ticket from UAT: the change it reports; once that change works, the ticket is closed.
+    uat_check: Optional[UatCheckRef] = None
 
 
 class PreparedTicketFounded(BaseModel):

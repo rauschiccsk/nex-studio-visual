@@ -30,7 +30,7 @@ from backend.schemas.plane_tickets import (
     ProjectPlaneTicketsRead,
     VersionTicketRead,
 )
-from backend.services import plane_tickets, prepared_tickets, version_tickets
+from backend.services import plane_tickets, prepared_tickets, uat_tickets, version_tickets
 from backend.services.plane_gateway import PlaneError
 
 router = APIRouter(tags=["Plane tikety"])
@@ -88,10 +88,23 @@ def file_prepared_ticket(
     """
     project = authz.assert_project_slug_access(db, current_user, slug)
     try:
-        ref = prepared_tickets.file(db, plane_tickets.gateway(), current_user, project, **payload.model_dump())
+        ref = prepared_tickets.file(
+            db, plane_tickets.gateway(), current_user, project, **payload.model_dump(exclude={"uat_check"})
+        )
     except PlaneError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    # DEV-624: a ticket from UAT remembers the change it reports — once that change works, it is closed.
+    if payload.source == "uat" and payload.uat_check is not None:
+        uat_tickets.link(
+            db,
+            project=project,
+            ticket=ref,
+            customer_id=payload.uat_check.customer_id,
+            version_number=payload.uat_check.version_number,
+            item=payload.uat_check.item,
+            user=current_user,
+        )
     db.commit()
     return PreparedTicketFounded(identifier=ref.identifier, url=ref.url)
 

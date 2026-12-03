@@ -187,6 +187,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
     setFiling(
       uatTicket({
         version: v,
+        customerId: customerId ?? "",
         customer: customer?.customer_name ?? "",
         title: change.title,
         steps: change.steps,

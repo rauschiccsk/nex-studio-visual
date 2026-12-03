@@ -7853,6 +7853,7 @@ export interface components {
             source: "uat" | "dead_code";
             /** Title */
             title: string;
+            uat_check?: components["schemas"]["UatCheckRef"] | null;
             /**
              * Work Kind
              * @enum {string}
@@ -9038,6 +9039,21 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * UatCheckRef
+         * @description DEV-624 — the change of the test guide a ticket from UAT reports: for which customer, in which version.
+         */
+        UatCheckRef: {
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Item */
+            item: string;
+            /** Version Number */
+            version_number: string;
         };
         /**
          * UatCheckWrite

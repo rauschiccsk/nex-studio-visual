@@ -177,7 +177,7 @@ def test_the_running_cockpit_follows_the_built_versions(monkeypatch):
         return []
 
     monkeypatch.setattr(version_tickets, "follow_reviews_once", _pass)
-    monkeypatch.setattr(settings, "version_ticket_review_enabled", True)
+    monkeypatch.setattr(settings, "plane_follow_enabled", True)
     with TestClient(app):
         deadline = time.monotonic() + 5
         while not passes and time.monotonic() < deadline:

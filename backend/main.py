@@ -304,26 +304,31 @@ async def _build_reminder_loop() -> None:
         await asyncio.sleep(settings.build_reminder_check_seconds)
 
 
-async def _version_ticket_review_loop() -> None:
-    """DEV-622 — the tickets of a version that reached Hotovo go to In Review in Plane, apart from the build.
+async def _plane_follow_loop() -> None:
+    """What happened in the cockpit reaches Plane apart from the click that did it: the tickets of a version that
+    reached Hotovo go to In Review (DEV-622), a ticket „Nefunguje v UAT“ whose change works again is closed (DEV-624).
 
-    Each pass has its own session; what was told is in the database, so a restart never moves a ticket twice and a
-    ticket Plane did not take is tried again on the next pass."""
-    from backend.services import version_tickets
+    Each pass has its own session per follow; what was told is in the database, so a restart never moves a ticket twice
+    and a ticket Plane did not take is tried again on the next pass."""
+    from backend.services import uat_tickets, version_tickets
 
     while True:
-        try:
-            db = SessionLocal()
+        for name, follow in (
+            ("version ticket review", version_tickets.follow_reviews_once),
+            ("uat ticket", uat_tickets.follow_once),
+        ):
             try:
-                for warning in await version_tickets.follow_reviews_once(db):
-                    logger.warning("version ticket review: %s", warning)
-            finally:
-                db.close()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("version ticket review loop iteration failed")
-        await asyncio.sleep(settings.version_ticket_review_interval_seconds)
+                db = SessionLocal()
+                try:
+                    for warning in await follow(db):
+                        logger.warning("%s: %s", name, warning)
+                finally:
+                    db.close()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("%s follow failed", name)
+        await asyncio.sleep(settings.plane_follow_interval_seconds)
 
 
 async def kb_publish_loop() -> None:
@@ -469,8 +474,8 @@ async def lifespan(app: FastAPI):
     if settings.build_reminders_enabled:
         build_reminder_task = asyncio.create_task(_build_reminder_loop(), name="build-reminders")
     review_task: Optional[asyncio.Task] = None
-    if settings.version_ticket_review_enabled:
-        review_task = asyncio.create_task(_version_ticket_review_loop(), name="version-ticket-review")
+    if settings.plane_follow_enabled:
+        review_task = asyncio.create_task(_plane_follow_loop(), name="plane-follow")
     kb_publish_task: Optional[asyncio.Task] = None
     if settings.kb_publish_enabled:
         kb_publish_task = asyncio.create_task(kb_publish_loop(), name="kb-publish")

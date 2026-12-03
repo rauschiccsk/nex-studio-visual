@@ -352,6 +352,11 @@ def _closed_in_plane(plane: PlaneGateway, issue_id: str, groups: dict[str, tuple
     return groups.get(state, ("", ""))[1] in ("completed", "cancelled")
 
 
+def closed_in_plane(plane: PlaneGateway, issue_id: str, groups: dict[str, tuple[str, str]]) -> bool:
+    """Is the ticket in a closed column — for another service following tickets its own way (DEV-624)."""
+    return _closed_in_plane(plane, issue_id, groups)
+
+
 def mark_closed(db: Session, link_ids: list[object]) -> None:
     now = datetime.now(timezone.utc)
     for link_id in link_ids:

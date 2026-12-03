@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID
 
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 
@@ -31,3 +31,22 @@ class UatCheck(Base, UUIDMixin, TimestampMixin):
         CheckConstraint("status IN ('tested', 'broken')", name="ck_uat_checks_status"),
         UniqueConstraint("customer_id", "version_id", "item", name="uq_uat_checks_item"),
     )
+
+
+class UatTicket(Base, UUIDMixin, TimestampMixin):
+    """DEV-624 — a ticket „Nefunguje v UAT“ filed from a change of the test guide that did not work: which customer,
+    version and change it reports. Once that change is tried again and works, the ticket is closed — apart from the
+    check's own row, which taking the record back deletes."""
+
+    __tablename__ = "uat_tickets"
+
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False)
+    version_id = Column(UUID(as_uuid=True), ForeignKey("versions.id", ondelete="CASCADE"), nullable=False)
+    item = Column(Text, nullable=False)
+    plane_issue_id = Column(String(64), nullable=False)
+    plane_identifier = Column(String(32), nullable=False)
+    filed_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    #: When the change was found working again and Plane was told (closed, or found closed or in a version already).
+    followed_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("plane_issue_id", name="uq_uat_tickets_plane_issue_id"),)

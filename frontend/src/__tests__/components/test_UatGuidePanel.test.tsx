@@ -12,6 +12,7 @@ import "@testing-library/jest-dom/vitest";
 
 import UatGuidePanel from "@/components/deploy/UatGuidePanel";
 import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
+import { filePreparedTicketApi } from "@/services/api/planeTickets";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 
 vi.mock("@/services/api/deploy", () => ({ getUatGuide: vi.fn(), getUatChecks: vi.fn(), setUatCheck: vi.fn() }));
@@ -226,6 +227,30 @@ describe("UatGuidePanel (DEV-90)", () => {
     const text = (screen.getByLabelText("Text tiketu") as HTMLTextAreaElement).value;
     expect(text).toContain("V UAT u zákazníka MÁGERSTAV vo verzii 1.8.0 nefunguje: Detail faktúry v Chrome 109.");
     expect(text).toContain("Čo sa stalo: Biela stránka.");
+  });
+
+  it("the ticket filed from a change that does not work remembers the change, the customer and the version (DEV-624)", async () => {
+    vi.mocked(getUatGuide).mockResolvedValue(GUIDE);
+    vi.mocked(setUatCheck).mockResolvedValue({ ...PROGRESS, broken: ["Detail faktúry v Chrome 109"] });
+    vi.mocked(filePreparedTicketApi).mockResolvedValue({ identifier: "DEV-700", url: "https://plane.test/DEV-700" });
+    render(<UatGuidePanel byTicket={false} slug="nex-inbox" versions={["1.8.0"]} rows={ROWS} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nefunguje" }));
+    fireEvent.change(screen.getByLabelText("Čo sa stalo?"), { target: { value: "Biela stránka." } });
+    fireEvent.click(screen.getByRole("button", { name: "Pripraviť tiket" }));
+    await screen.findByRole("dialog", { name: "Založiť tiket" });
+    fireEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
+
+    fireEvent.click(screen.getByRole("button", { name: "Založiť tiket" }));
+
+    await waitFor(() =>
+      expect(filePreparedTicketApi).toHaveBeenCalledWith(
+        "nex-inbox",
+        expect.objectContaining({
+          source: "uat",
+          uat_check: { customer_id: "c1", version_number: "1.8.0", item: "Detail faktúry v Chrome 109" },
+        }),
+      ),
+    );
   });
 
   it("shows a change that does not work with what happened, and takes the record back", async () => {
