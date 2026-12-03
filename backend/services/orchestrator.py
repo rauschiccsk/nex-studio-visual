@@ -100,6 +100,7 @@ from backend.services import (
     predeploy_backup,
     preview_switch,
     project_surfaces,
+    proof_dispatch,
     public_route,
     red_main_branch,
     release_note_writer,
@@ -6464,7 +6465,7 @@ def _push_release_artifacts(project_root: Path, version_number: str) -> bool:
     return True
 
 
-async def _push_after_task(project_root: Path) -> Optional[str]:
+async def _push_after_task(project_root: Path, db: Session) -> Optional[str]:
     """DEV-96 — after every finished task the project's branch goes to GitHub, so CI runs on the version's real
     code during the whole build and GitHub shows what the cockpit shows.
 
@@ -6486,27 +6487,33 @@ async def _push_after_task(project_root: Path) -> Optional[str]:
     if not pushed:
         return why
     try:
-        problems = await run_blocking(_push_proof_branches, project_root, cap=GIT_PUSH_CAP)
+        problems, proofs = await run_blocking(_push_proof_branches, project_root, cap=GIT_PUSH_CAP)
     except BlockingWorkTimedOut:
         return f"odoslanie červeného dôkazu neskončilo do {GIT_PUSH_CAP} s"
+    # DEV-627: the proofs' checks wait until nothing runs on the project's GitHub — they never hold the main branch up.
+    project_id = db.execute(select(Project.id).where(Project.slug == project_root.name)).scalar_one_or_none()
+    if proofs and project_id is not None:
+        proof_dispatch.record(db, project_id, proofs)
     return "; ".join(problems) or None
 
 
-def _push_proof_branches(project_root: Path) -> list[str]:
-    """DEV-173 — the red proofs the agent left on side branches go to GitHub, and the project's hand-startable CI
-    starts on each, by the cockpit: the agent's permissions forbid ``git push`` (and from DEV-179 its token cannot
-    write). A side branch counts when its newest commit's subject starts with :data:`ci_runs.PROOF_MARK`; one GitHub
-    already has at that commit is left alone, so a proof is sent and its CI started once. Returns why something did not
-    go, in the manager's words."""
+def _push_proof_branches(project_root: Path) -> tuple[list[str], list[tuple[str, str, str]]]:
+    """DEV-173 — the red proofs the agent left on side branches go to GitHub, by the cockpit: the agent's permissions
+    forbid ``git push`` (and from DEV-179 its token cannot write). A side branch counts when its newest commit's subject
+    starts with :data:`ci_runs.PROOF_MARK`; one GitHub already has at that commit is left alone, so a proof is sent
+    once. DEV-626: its check is the one its commit names; DEV-627: the check does not start here — the proofs sent
+    ``(branch, commit, check)`` are returned to wait (:mod:`backend.services.proof_dispatch`). Returns also why
+    something did not go, in the manager's words."""
     if _git_publish(project_root, ["remote", "get-url", "origin"])[0] != 0:
-        return []
+        return [], []
     current = _git_publish(project_root, ["rev-parse", "--abbrev-ref", "HEAD"])[1]
     rc, listing, _ = _git_publish(
         project_root, ["for-each-ref", "refs/heads", "--format=%(refname:short)%09%(objectname)%09%(subject)"]
     )
     if rc != 0:
-        return []
+        return [], []
     problems: list[str] = []
+    proofs: list[tuple[str, str, str]] = []
     for row in listing.splitlines():
         branch, sha, subject = (row.split("\t", 2) + ["", ""])[:3]
         if branch == current or not subject.lower().startswith(ci_runs.PROOF_MARK):
@@ -6529,10 +6536,8 @@ def _push_proof_branches(project_root: Path) -> list[str]:
                 "ručne — jeho kontrola sa nespustila"
             )
             continue
-        why = _start_ci(project_root, workflow, branch)
-        if why:
-            problems.append(f"kontroly {workflow} na vetve {branch} sa nespustili: {why}")
-    return problems
+        proofs.append((branch, sha, workflow))
+    return problems, proofs
 
 
 def _dispatchable_workflows(project_root: Path) -> list[str]:
@@ -14041,7 +14046,7 @@ async def _documents_into_git_before_verification(
     )
     if why or _repo_head(project_root) == before:
         return
-    push_problem = await _push_after_task(project_root)
+    push_problem = await _push_after_task(project_root, db)
     if push_problem:
         msg = _record_message(
             db,
@@ -17363,7 +17368,7 @@ async def _run_build_round(
                         on_message=on_message,
                     )
                     # DEV-96: the finished task's code goes to GitHub at once — CI runs on it, never only later.
-                    push_problem = await _push_after_task(claude_agent.PROJECTS_ROOT / slug)
+                    push_problem = await _push_after_task(claude_agent.PROJECTS_ROOT / slug, db)
                     if push_problem:
                         push_msg = _record_message(
                             db,

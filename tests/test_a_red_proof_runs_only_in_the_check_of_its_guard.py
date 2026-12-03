@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from backend.services import ci_runs, orchestrator
-from tests.test_a_red_proof_reaches_github_through_the_cockpit import _git, _proof, project  # noqa: F401
+from tests.test_a_red_proof_reaches_github_through_the_cockpit import _git, _proof, _publish, project  # noqa: F401
 from tests.test_the_repository_tab_shows_the_ci_runs import _run
 
 CHARTER = Path(__file__).resolve().parents[1] / "templates" / "ai-agent-charter.md"
@@ -71,31 +71,31 @@ def _gate(work: Path) -> None:
     _git(work, "commit", "-q", "-m", "ci: the release gate")
 
 
-async def test_a_proof_starts_only_the_check_it_names(project):  # noqa: F811
+async def test_a_proof_starts_only_the_check_it_names(project, db_session):  # noqa: F811
     work, _origin, started = project
     _gate(work)
     _proof(work, "proof/red-12.1.1", subject=GATE_PROOF)
 
-    assert await orchestrator._push_after_task(work) is None
+    assert await _publish(work, db_session) is None
 
     assert started == [("release-smoke.yml", "proof/red-12.1.1")]
 
 
-async def test_a_proof_without_the_line_starts_the_ci_alone(project):  # noqa: F811
+async def test_a_proof_without_the_line_starts_the_ci_alone(project, db_session):  # noqa: F811
     work, _origin, started = project
     _gate(work)
     _proof(work, "proof/red-65.2.2", subject=CI_PROOF)
 
-    assert await orchestrator._push_after_task(work) is None
+    assert await _publish(work, db_session) is None
 
     assert started == [("ci.yml", "proof/red-65.2.2")]
 
 
-async def test_a_check_the_project_cannot_start_by_hand_is_said_and_nothing_starts(project):  # noqa: F811
+async def test_a_check_the_project_cannot_start_by_hand_is_said_and_nothing_starts(project, db_session):  # noqa: F811
     work, origin, started = project
     sha = _proof(work, "proof/red-web", subject="proof(red): the web without its check\n\nProof-Workflow: web.yml\n")
 
-    why = await orchestrator._push_after_task(work)
+    why = await _publish(work, db_session)
 
     assert why == (
         "červený dôkaz na vetve proof/red-web menuje kontrolu web.yml, ktorú projekt nemá alebo sa nedá spustiť "

@@ -17,8 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from backend.services import ci_runs, git_push, orchestrator
+from backend.services import ci_runs, claude_agent, git_push, orchestrator, proof_dispatch
 from backend.services import create_project_postscaffold as postscaffold
+from tests.test_dedo_proposal_before_the_work_starts import _make_project, _make_user
 
 CI = "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs: {}\n"
 PUSH_ONLY = "on:\n  push:\n    branches: [main]\njobs: {}\n"
@@ -36,12 +37,16 @@ def _commit(work: Path, name: str, subject: str) -> str:
 
 
 @pytest.fixture
-def project(tmp_path, monkeypatch) -> tuple[Path, Path, list]:
-    """A project on ``main`` with CI (``ci.yml`` can be started by hand, ``web.yml`` cannot), its origin, and a record
-    of every CI the cockpit starts."""
+def project(tmp_path, monkeypatch, db_session) -> tuple[Path, Path, list]:
+    """A project of the cockpit on ``main`` with CI (``ci.yml`` can be started by hand, ``web.yml`` cannot), its
+    origin, and a record of every CI the cockpit starts. Its GitHub runs nothing (DEV-627: a proof's check waits for
+    that) unless a test says otherwise."""
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "--bare", "-q", "-b", "main", str(origin)], check=True)
-    work = tmp_path / "work"
+    row = _make_project(db_session, _make_user(db_session))
+    db_session.commit()
+    monkeypatch.setattr(claude_agent, "PROJECTS_ROOT", tmp_path)
+    work = tmp_path / row.slug
     work.mkdir()
     _git(work, "init", "-q", "-b", "main")
     _git(work, "config", "user.email", "studio@isnex.eu")
@@ -57,7 +62,20 @@ def project(tmp_path, monkeypatch) -> tuple[Path, Path, list]:
     monkeypatch.setattr(
         orchestrator, "_start_ci", lambda root, workflow, branch: started.append((workflow, branch)) or None
     )
+
+    async def _idle(repo, *, timeout):
+        return False
+
+    monkeypatch.setattr(ci_runs, "busy", _idle)
     return work, origin, started
+
+
+async def _publish(work: Path, db) -> str | None:
+    """After a task: the cockpit sends the branches, then its CI watch starts the proofs' checks that wait (DEV-627)."""
+    why = await orchestrator._push_after_task(work, db)
+    for _ in range(3):
+        await proof_dispatch.follow_once(db)
+    return why
 
 
 def _proof(work: Path, branch: str, subject: str = "proof(red): the gate without its check (do not merge)") -> str:
@@ -67,51 +85,51 @@ def _proof(work: Path, branch: str, subject: str = "proof(red): the gate without
     return sha
 
 
-async def test_the_cockpit_sends_a_red_proof_and_starts_its_ci(project):
+async def test_the_cockpit_sends_a_red_proof_and_starts_its_ci(project, db_session):
     work, origin, started = project
     sha = _proof(work, "ci/gate-red")
 
-    assert await orchestrator._push_after_task(work) is None
+    assert await _publish(work, db_session) is None
 
     assert _git(origin, "rev-parse", "refs/heads/ci/gate-red") == sha
     assert started == [("ci.yml", "ci/gate-red")]
 
 
-async def test_a_side_branch_without_a_proof_stays_on_andros(project):
+async def test_a_side_branch_without_a_proof_stays_on_andros(project, db_session):
     work, origin, started = project
     _proof(work, "experiment", subject="feat: trying something")
 
-    assert await orchestrator._push_after_task(work) is None
+    assert await _publish(work, db_session) is None
 
     assert _git(origin, "branch", "--list", "experiment") == ""
     assert started == []
 
 
-async def test_a_proof_already_on_github_is_neither_sent_nor_started_again(project):
+async def test_a_proof_already_on_github_is_neither_sent_nor_started_again(project, db_session):
     work, origin, started = project
     _proof(work, "ci/gate-red")
-    await orchestrator._push_after_task(work)
+    await _publish(work, db_session)
 
-    await orchestrator._push_after_task(work)
+    await _publish(work, db_session)
 
     assert started == [("ci.yml", "ci/gate-red")]
 
 
-async def test_a_proof_that_moved_on_is_sent_and_started_again(project):
+async def test_a_proof_that_moved_on_is_sent_and_started_again(project, db_session):
     work, origin, started = project
     _proof(work, "ci/gate-red")
-    await orchestrator._push_after_task(work)
+    await _publish(work, db_session)
     _git(work, "checkout", "-q", "ci/gate-red")
     sha = _commit(work, "second.txt", f"{ci_runs.PROOF_MARK} the second variant (do not merge)")
     _git(work, "checkout", "-q", "main")
 
-    await orchestrator._push_after_task(work)
+    await _publish(work, db_session)
 
     assert _git(origin, "rev-parse", "refs/heads/ci/gate-red") == sha
     assert started == [("ci.yml", "ci/gate-red"), ("ci.yml", "ci/gate-red")]
 
 
-async def test_a_proof_that_cannot_be_sent_is_told_to_the_manager(project, monkeypatch):
+async def test_a_proof_that_cannot_be_sent_is_told_to_the_manager(project, monkeypatch, db_session):
     work, _origin, started = project
     _proof(work, "ci/gate-red")
     real_push = git_push.push
@@ -123,7 +141,7 @@ async def test_a_proof_that_cannot_be_sent_is_told_to_the_manager(project, monke
 
     monkeypatch.setattr(git_push, "push", _refused)
 
-    why = await orchestrator._push_after_task(work)
+    why = await _publish(work, db_session)
 
     assert why == "červený dôkaz na vetve ci/gate-red sa na GitHub nedostal: remote: Permission denied"
     assert started == []

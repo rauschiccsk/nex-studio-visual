@@ -398,3 +398,16 @@ def deployed_commits(project_root: Path, where: list[Deployed]) -> dict[str, lis
         if sha:
             found.setdefault(sha, []).append(d)
     return found
+
+
+async def busy(repo: Optional[str], *, timeout: float) -> Optional[bool]:
+    """DEV-627 — does anything run or wait on the repository's GitHub now (any branch, any check)? ``None`` when GitHub
+    cannot say — a red proof then waits rather than take the runners from the main branch. Asked fresh, never cached."""
+    if not repo or not settings.github_token:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            data = await _get(client, f"repos/{repo}/actions/runs", {"per_page": 30})
+    except (_GitHubRefused, httpx.HTTPError):
+        return None
+    return any(row.get("status") != "completed" for row in data.get("workflow_runs") or [])

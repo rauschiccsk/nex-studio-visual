@@ -204,10 +204,10 @@ def test_a_cleanup_that_cannot_be_done_says_why_and_does_not_raise(project):
     assert len(_tracked_leftovers(ws)) == 2
 
 
-async def test_after_a_finished_task_the_cleanup_goes_to_github_with_the_work(project):
+async def test_after_a_finished_task_the_cleanup_goes_to_github_with_the_work(project, db_session):
     ws, origin = project
 
-    assert await orchestrator._push_after_task(ws) is None
+    assert await orchestrator._push_after_task(ws, db_session) is None
 
     assert _git(origin, "log", "-1", "--format=%s", "main") == build_leftovers.COMMIT_MESSAGE
     assert [p for p in _git(origin, "ls-tree", "-r", "--name-only", "main").splitlines() if "tsbuildinfo" in p] == []

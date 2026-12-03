@@ -25,6 +25,7 @@ from backend.db.models.project_ci_watch import ProjectCiWatch
 from backend.db.models.project_type_change import ProjectTypeChange
 from backend.db.models.project_wait import ProjectWait
 from backend.db.models.projects import Project
+from backend.db.models.proof_dispatch import ProofDispatch
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import UatCheck, UatTicket
 from backend.db.models.user_layout import UserLayout
@@ -65,6 +66,7 @@ __all__ = [
     "ProjectCiWatch",
     "ProjectTypeChange",
     "DeliveredAuthorship",
+    "ProofDispatch",
     "UatCheck",
     "UatTicket",
     "UserLayout",

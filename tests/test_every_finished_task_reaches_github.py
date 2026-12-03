@@ -195,16 +195,19 @@ async def test_a_project_without_github_is_not_a_failure(db_session, monkeypatch
     assert not [m for m in _messages(db_session, version.id) if (m.payload or {}).get("push_failed")]
 
 
-async def test_a_push_that_never_ends_gives_the_build_back_with_a_reason(monkeypatch, tmp_path):
+async def test_a_push_that_never_ends_gives_the_build_back_with_a_reason(monkeypatch, tmp_path, db_session):
     async def _hangs(fn, *args, cap):
         raise BlockingWorkTimedOut(f"{fn.__name__} > {cap} s")
 
     monkeypatch.setattr(orchestrator, "run_blocking", _hangs)
 
-    assert await orchestrator._push_after_task(tmp_path) == f"odoslanie neskončilo do {orchestrator.GIT_PUSH_CAP} s"
+    assert (
+        await orchestrator._push_after_task(tmp_path, db_session)
+        == f"odoslanie neskončilo do {orchestrator.GIT_PUSH_CAP} s"
+    )
 
 
-async def test_a_slow_push_never_holds_the_main_loop(monkeypatch, tmp_path):
+async def test_a_slow_push_never_holds_the_main_loop(monkeypatch, tmp_path, db_session):
     """A push waits for GitHub — on the main loop it would freeze the whole cockpit while it does (ICCINT-74). The
     scan that guards this does not look at calls inside the orchestrator, so this measures it: the loop keeps
     turning while the push waits."""
@@ -224,7 +227,7 @@ async def test_a_slow_push_never_holds_the_main_loop(monkeypatch, tmp_path):
 
     ticker = asyncio.create_task(_tick())
     try:
-        assert await orchestrator._push_after_task(tmp_path) is None
+        assert await orchestrator._push_after_task(tmp_path, db_session) is None
     finally:
         ticker.cancel()
 

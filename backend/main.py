@@ -245,7 +245,7 @@ async def _ci_watch_loop() -> None:
 
     Each pass has its own session and commits per project; a failed pass is logged and the loop goes on — the next
     pass asks again, and what was told is in the database, so nothing is told twice."""
-    from backend.services import ci_watch, pipeline_runner
+    from backend.services import ci_watch, pipeline_runner, proof_dispatch
 
     while True:
         try:
@@ -281,6 +281,18 @@ async def _ci_watch_loop() -> None:
             raise
         except Exception:
             logger.exception("settling the builds waiting on another project failed")
+        # DEV-627: the checks of red proofs start one at a time, when nothing else runs on the project's GitHub.
+        try:
+            db = SessionLocal()
+            try:
+                for warning in await proof_dispatch.follow_once(db):
+                    logger.warning("proof dispatch: %s", warning)
+            finally:
+                db.close()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("starting the checks of red proofs failed")
         await asyncio.sleep(settings.ci_watch_interval_seconds)
 
 
