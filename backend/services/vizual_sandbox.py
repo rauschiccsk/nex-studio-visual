@@ -42,6 +42,7 @@ import os
 import re
 import subprocess
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -593,6 +594,45 @@ def _running_config(name: str) -> Optional[str]:
     return _running_label(name, CONFIG_LABEL)
 
 
+#: DEV-628 — 04.12.2026 NEX Manager 1.8.0: the preview started at 18:22:37 UTC; at 18:23–18:25 the Staviteľ reinstalled
+#: the same libraries under it (``npm ci`` deletes and recreates ``node_modules``). Vite lost its own chunks and
+#: ``react-refresh/babel``, yet the fingerprint did not move, the end of the round at 18:38 reused the preview and said
+#: „Vizuál je pripravený“, and the probe (DEV-567) passed on the modules Vite had transformed before the reinstall.
+def _running_started_at(name: str) -> Optional[datetime]:
+    """When the running preview ``name`` was started, or ``None`` when docker cannot be asked or its answer is not a
+    time (never raises)."""
+    try:
+        proc = subprocess.run(
+            ["docker", "inspect", "-f", "{{.State.StartedAt}}", name],
+            capture_output=True,
+            text=True,
+            timeout=_DOCKER_CALL_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        return datetime.fromisoformat(proc.stdout.strip())
+    except ValueError:
+        return None
+
+
+def reinstalled_since_start(name: str, frontend_host_path: Path) -> bool:
+    """DEV-628: were the libraries of ``frontend_host_path`` installed after the preview ``name`` was started?
+
+    A running Vite reaches for the files of the ``node_modules`` it started on; an install under it — even of the same
+    libraries, whose fingerprint does not move — deletes them, and the preview does not mend by itself. Every install
+    writes the install record (``node_modules/.package-lock.json``). ``False`` when it cannot be told — no record, or
+    docker cannot say when the preview started: a preview is never rebuilt on a guess."""
+    try:
+        installed = (frontend_host_path / INSTALLED_LOCK).stat().st_mtime
+    except OSError:
+        return False
+    started = _running_started_at(name)
+    return started is not None and installed > started.timestamp()
+
+
 def _running_label(name: str, label: str) -> Optional[str]:
     try:
         proc = subprocess.run(
@@ -722,13 +762,16 @@ def _spin_up_locked(
     # DEV-419: ``fresh`` — the Manažér asked for the preview anew („Spustiť náhľad znova“): a running one is replaced,
     # whatever it looks like from outside; he presses the button exactly when it does not work.
     if not fresh and state["running"] and _running_public_host(name) == host:
-        if _running_dependencies(name) == dependencies_fingerprint(frontend_host_path) and (
-            _running_config(name) == PREVIEW_CONFIG_VERSION
+        if (
+            _running_dependencies(name) == dependencies_fingerprint(frontend_host_path)
+            and _running_config(name) == PREVIEW_CONFIG_VERSION
+            and not reinstalled_since_start(name, frontend_host_path)  # DEV-628
         ):
             logger.info("vizual sandbox: %s already running — reusing", name)
             return public_url(slug, private=private, directory=directory)
         logger.info(
-            "vizual sandbox: %s runs on other libraries or an older preview config of the cockpit — building it anew",
+            "vizual sandbox: %s runs on other libraries, on libraries installed anew under it or on an older preview "
+            "config of the cockpit — building it anew",
             name,
         )
     if state["exists"]:
@@ -875,7 +918,8 @@ def preview_is_current(slug: str, *, directory: str = MAIN_FRONTEND) -> bool:
     """DEV-241: does the preview of ``slug`` bundle the libraries its frontend has now?
 
     ``True`` when it cannot be told — no such frontend, or docker cannot be asked: a preview is never rebuilt on a
-    guess. A preview started before the fingerprint existed has none and is not current.
+    guess. A preview started before the fingerprint existed has none and is not current; nor — DEV-628 — is one whose
+    libraries were installed anew after it started (:func:`reinstalled_since_start`).
     """
     _validate_project_slug(slug)
     try:
@@ -889,7 +933,9 @@ def preview_is_current(slug: str, *, directory: str = MAIN_FRONTEND) -> bool:
     config = _running_config(name)  # DEV-521 — the cockpit's preview config it started with
     if config is not None and config != PREVIEW_CONFIG_VERSION:
         return False
-    return started_with == dependencies_fingerprint(frontend_host_path)
+    return started_with == dependencies_fingerprint(frontend_host_path) and not reinstalled_since_start(
+        name, frontend_host_path
+    )
 
 
 def status(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> dict:
