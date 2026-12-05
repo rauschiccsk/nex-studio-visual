@@ -5,6 +5,10 @@ import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 export function acceptanceTesting(progress: UatProgress): string {
   if (!progress.total) return "";
   const parts = [`Otestované ${progress.tested} z ${progress.total}.`];
+  // DEV-634: what counts as tried because it was tried at another customer — the same sentence, in the same place, as
+  // the acceptance record (uat_checks.acceptance_detail).
+  const elsewhere = (progress.checks ?? []).filter((c) => c.from_customer).length;
+  if (elsewhere) parts.push(`Z toho overené u iného zákazníka (rovnaké pre všetkých): ${elsewhere}.`);
   const untested = progress.untested ?? [];
   const broken = progress.broken ?? [];
   // DEV-276: a release note's change ends with its own period; the sentence adds one.
@@ -62,6 +66,10 @@ export interface Change {
   data?: string | null;
   steps: string[];
   expected: string[];
+  /** DEV-634 — the same at every customer (tried once), depends on the customer (tried at each), or not said. */
+  same_for_all?: boolean | null;
+  /** DEV-634 — why it depends on the customer. */
+  customer_reason?: string | null;
 }
 
 /** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */

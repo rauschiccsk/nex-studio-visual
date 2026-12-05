@@ -412,6 +412,11 @@ class UatGuideSectionRead(BaseModel):
     data: Optional[str] = None
     steps: list[str] = Field(default_factory=list)
     expected: list[str] = Field(default_factory=list)
+    #: DEV-634 — the same at every customer (tried once), depends on the customer (tried at each), or not said (an
+    #: older guide: tried at each).
+    same_for_all: Optional[bool] = None
+    #: DEV-634 — why it depends on the customer.
+    customer_reason: Optional[str] = None
 
 
 class UatGuideLoginRead(BaseModel):
@@ -455,6 +460,8 @@ class UatCheckRead(BaseModel):
     updated_at: datetime
     #: DEV-550 — „Bolo to pre teba jasné?“: yes, not quite, or not asked (``None``).
     clear: Optional[bool] = None
+    #: DEV-634 — a change the same at every customer, recorded at this customer (its name); ``None`` = recorded here.
+    from_customer: Optional[str] = None
 
 
 class UatProgressRead(BaseModel):

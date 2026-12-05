@@ -87,7 +87,11 @@ def test_what_was_tried_and_what_does_not_work_is_kept_per_customer(client, proj
         owner.username,
     )
     assert _get(client, customer) == found, "what is kept is on the server, not in the browser"
-    assert _get(client, other)["tested"] == 0, "another customer's UAT is its own"
+    # DEV-634: a change that depends on the customer (ISDOC — its suppliers' invoices) is each customer's own; one the
+    # same at every customer (DETAIL) counts as tried at the other, named where it was tried.
+    seen = _get(client, other)
+    assert (seen["tested"], seen["untested"], seen["broken"]) == (1, [ISDOC], []), "another customer's UAT is its own"
+    assert [(c["item"], c["status"], c["from_customer"]) for c in seen["checks"]] == [(DETAIL, "tested", "MÁGERSTAV")]
 
 
 def test_a_record_can_be_taken_back_and_an_unknown_change_is_refused(client, project):  # noqa: F811

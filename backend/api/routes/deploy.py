@@ -201,7 +201,15 @@ def get_uat_guide(
         version_number=row.version_number,
         source=found.source,
         sections=[
-            UatGuideSectionRead(title=s.title, screen=s.screen, data=s.data, steps=s.steps, expected=s.expected)
+            UatGuideSectionRead(
+                title=s.title,
+                screen=s.screen,
+                data=s.data,
+                steps=s.steps,
+                expected=s.expected,
+                same_for_all=s.same_for_all,
+                customer_reason=s.customer_reason,
+            )
             for s in found.guide.sections
         ],
         nothing_to_test=found.guide.nothing_to_test,
@@ -544,8 +552,8 @@ def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
         return None
     project = db.get(Project, customer.project_id)
-    changes = uat_checks.items_for(db, version, claude_agent.PROJECTS_ROOT / project.slug)
-    return customer, version, changes
+    changes, same_for_all = uat_checks.scope_for(db, version, claude_agent.PROJECTS_ROOT / project.slug)
+    return customer, version, changes, same_for_all
 
 
 def _not_on_uat(db: Session, customer: Customer, version_number: str) -> Optional[str]:
@@ -570,7 +578,7 @@ def _acceptance_detail(db: Session, customer_id: UUID, version_number: str) -> O
     for number in numbers:
         scope = _uat_scope(db, customer_id, number, required=False)
         if scope is not None:
-            found.append((number, uat_checks.progress(db, customer_id, scope[1], scope[2])))
+            found.append((number, uat_checks.progress(db, customer_id, scope[1], scope[2], scope[3])))
     return uat_checks.acceptance_detail(uat_checks.combine(found)) if found else None
 
 
@@ -586,6 +594,7 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
                 checked_by=c.checked_by,
                 updated_at=c.updated_at,
                 clear=c.clear,
+                from_customer=c.from_customer,
             )
             for c in found.checks.values()
         ],
@@ -606,8 +615,8 @@ def get_uat_checks(
 ) -> UatProgressRead:
     """DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each."""
     authz.assert_customer_access(db, current_user, customer_id)
-    _customer, row, changes = _uat_scope(db, customer_id, version)
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes))
+    _customer, row, changes, same_for_all = _uat_scope(db, customer_id, version)
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all))
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
@@ -619,7 +628,7 @@ def put_uat_check(
 ) -> UatProgressRead:
     """DEV-91 — record that a change was tried or does not work (with what happened), or take the record back."""
     authz.assert_customer_access(db, current_user, customer_id)
-    customer, row, changes = _uat_scope(db, customer_id, payload.version_number)
+    customer, row, changes, same_for_all = _uat_scope(db, customer_id, payload.version_number)
     refused = _not_on_uat(db, customer, payload.version_number)
     if refused is not None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused)
@@ -639,7 +648,7 @@ def put_uat_check(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     db.commit()
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes))
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all))
 
 
 @router.post("/customers/{customer_id}/accept", response_model=DeployEventRead)

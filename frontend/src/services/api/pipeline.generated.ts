@@ -9025,6 +9025,8 @@ export interface components {
             checked_by?: string | null;
             /** Clear */
             clear?: boolean | null;
+            /** From Customer */
+            from_customer?: string | null;
             /** Item */
             item: string;
             /** Note */
@@ -9127,10 +9129,14 @@ export interface components {
          * @description DEV-90 — one change of the UAT test guide: where, with what, the steps and what has to happen.
          */
         UatGuideSectionRead: {
+            /** Customer Reason */
+            customer_reason?: string | null;
             /** Data */
             data?: string | null;
             /** Expected */
             expected?: string[];
+            /** Same For All */
+            same_for_all?: boolean | null;
             /** Screen */
             screen?: string | null;
             /** Steps */

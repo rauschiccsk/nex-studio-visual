@@ -152,8 +152,11 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   `required` je prepojenie nepovinné; s ním sa aplikácia nenasadí, kým druhá u zákazníka v tom prostredí nebeží.
 - **Návod na skúšku v UAT (DEV-90).** Manažér skúša verziu v UAT podľa `docs/specs/versions/v<N>/UAT_SKUSKA.md`.
   Úloha, ktorá mení to, čo používateľ vidí alebo robí, doň doplní zmenu: nadpis `## …`, `Obrazovka: …`, očíslované
-  kroky (tlačidlá presne ako na obrazovke) a `Očakávané: …`. Presný tvar je v zadaní každej úlohy. Verifikácia bez
-  návodu neprejde; verzia bez viditeľnej zmeny má jediný riadok `Nie je čo skúšať: …`.
+  kroky (tlačidlá presne ako na obrazovke), `Očakávané: …` a `Zákazník: rovnaké pre všetkých` alebo
+  `Zákazník: závisí — <prečo>` (DEV-634): zmenu, ktorá je u každého zákazníka ten istý kód a to isté správanie, Manažér
+  vyskúša raz a u ostatných sa počíta ako overená; zmenu, ktorej výsledok závisí od údajov zákazníka, nastavenia jeho
+  inštalácie, jeho prepojení či prenosu jeho starých záznamov, skúša u každého. Presný tvar je v zadaní každej úlohy.
+  Verifikácia bez návodu neprejde; verzia bez viditeľnej zmeny má jediný riadok `Nie je čo skúšať: …`.
 - **Fakturácia podľa úloh (DEV-75).** Súpis dodávky účtuje každý dodaný riadok podľa kategórie úlohy, ktorej commit
   ho napísal — úlohu pozná len zo značky `(TASK #celok.funkcia.úloha)` v predmete commitu, preto ju nesie každý
   commit úlohy. V pláne navrhni `billing_category`: `request` (požiadavka zákazníka), `bug` (oprava chyby v už

@@ -224,9 +224,36 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
               {changes.map((change) => {
                 const check = checks.get(change.title);
                 const broken = check?.status === "broken";
+                // DEV-634: a change the same at every customer, recorded at another one — said in one line, not
+                // offered to try again here.
+                if (check?.from_customer) {
+                  return (
+                    <li key={change.title} className="rounded border border-[var(--color-border-default)] p-3">
+                      <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">{change.title}</h3>
+                      <p
+                        className={`mt-1 text-xs ${broken ? "text-[var(--color-state-warning-fg)]" : "text-[var(--color-state-success-fg)]"}`}
+                      >
+                        {broken
+                          ? `Nefunguje — zistené u ${check.from_customer}${check.note ? `: ${check.note.replace(/\.+$/, "")}` : ""}. Rovnaké pre všetkých zákazníkov.`
+                          : `✓ Overené u ${check.from_customer} — rovnaké pre všetkých zákazníkov.`}
+                      </p>
+                    </li>
+                  );
+                }
                 return (
                   <li key={change.title} className="rounded border border-[var(--color-border-default)] p-3">
                     <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">{change.title}</h3>
+                    {change.same_for_all === true && (
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                        Rovnaké pre všetkých zákazníkov — stačí vyskúšať u jedného.
+                      </p>
+                    )}
+                    {change.same_for_all === false && (
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                        Závisí od zákazníka{change.customer_reason ? `: ${change.customer_reason}` : ""} — skúša sa u
+                        každého.
+                      </p>
+                    )}
                     {(change.screen || change.data) && (
                       <p className="mt-1 text-xs text-[var(--color-text-muted)]">
                         {change.screen && (

@@ -9,6 +9,7 @@ UAT panel, the acceptance prompt and the acceptance record alike (:func:`progres
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
 from backend.db.models.versions import Version
@@ -43,6 +45,8 @@ class Check:
     updated_at: datetime
     #: DEV-550 — was it clear without an explanation; ``None`` when not asked.
     clear: Optional[bool] = None
+    #: DEV-634 — a change the same at every customer, recorded at another customer of the version (its name).
+    from_customer: Optional[str] = None
 
 
 @dataclass
@@ -65,27 +69,41 @@ class Progress:
         return [i for i in self.items if i in self.checks and self.checks[i].status == BROKEN]
 
     @property
+    def elsewhere(self) -> list[str]:
+        """DEV-634 — the changes the same at every customer, recorded at another customer."""
+        return [i for i in self.items if i in self.checks and self.checks[i].from_customer]
+
+    @property
     def unclear(self) -> list[str]:
         """DEV-550 — the changes that work but were not clear to the person."""
         return [i for i in self.items if i in self.checks and self.checks[i].clear is False]
 
 
-def items(repo: Path, version_number: str, sha: Optional[str]) -> list[str]:
-    """The changes to try — the guide's sections, else the release note's changes, of the commit that was verified."""
-    found = uat_guide.for_commit(repo, version_number, sha)
-    return [s.title for s in found.guide.sections] if found.source == uat_guide.GUIDE else list(found.changes)
-
-
-def items_for(db: Session, version: Version, repo: Path) -> list[str]:
+def scope_for(db: Session, version: Version, repo: Path) -> tuple[list[str], set[str]]:
+    """The changes to try — the guide's sections, else the release note's changes, of the commit that was verified —
+    and (DEV-634) those the guide calls the same at every customer, from one reading of the guide. A version without
+    a guide has none the same for all: everything is tried at each."""
     sha, _source = delivery_statement.delivered_commit(db, version, repo)
-    return items(repo, version.version_number, sha)
+    found = uat_guide.for_commit(repo, version.version_number, sha)
+    if found.source != uat_guide.GUIDE:
+        return list(found.changes), set()
+    sections = found.guide.sections
+    return [s.title for s in sections], {s.title for s in sections if s.same_for_all is True}
 
 
 def _person(user: Optional[User]) -> Optional[str]:
     return person_name(user)
 
 
-def progress(db: Session, customer_id: uuid.UUID, version: Version, changes: list[str]) -> Progress:
+def progress(
+    db: Session,
+    customer_id: uuid.UUID,
+    version: Version,
+    changes: list[str],
+    same_for_all: Collection[str] = (),
+) -> Progress:
+    """What was tried at the customer. DEV-634 — a change ``same_for_all`` not recorded here takes the record of
+    another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest."""
     rows = db.execute(
         select(UatCheck, User)
         .outerjoin(User, User.id == UatCheck.checked_by)
@@ -102,7 +120,46 @@ def progress(db: Session, customer_id: uuid.UUID, version: Version, changes: lis
         )
         for row, user in rows
     }
-    return Progress(items=list(changes), checks={k: v for k, v in checks.items() if k in changes})
+    own = {k: v for k, v in checks.items() if k in changes}
+    elsewhere = _elsewhere(db, customer_id, version, changes, same_for_all, own)
+    return Progress(items=list(changes), checks={**elsewhere, **own})
+
+
+def _elsewhere(
+    db: Session,
+    customer_id: uuid.UUID,
+    version: Version,
+    changes: list[str],
+    same_for_all: Collection[str],
+    own: dict[str, Check],
+) -> dict[str, Check]:
+    """DEV-634 — the records other customers of the version have for the changes the same at every customer that this
+    customer has none of."""
+    wanted = [item for item in changes if item in same_for_all and item not in own]
+    if not wanted:
+        return {}
+    rows = db.execute(
+        select(UatCheck, User, Customer.name)
+        .join(Customer, Customer.id == UatCheck.customer_id)
+        .outerjoin(User, User.id == UatCheck.checked_by)
+        .where(UatCheck.version_id == version.id, UatCheck.customer_id != customer_id, UatCheck.item.in_(wanted))
+        .order_by(UatCheck.updated_at)
+    ).all()
+    found: dict[str, Check] = {}
+    for row, user, name in rows:
+        before = found.get(row.item)
+        if before is not None and before.status == BROKEN and row.status != BROKEN:
+            continue
+        found[row.item] = Check(
+            item=row.item,
+            status=row.status,
+            note=row.note,
+            checked_by=_person(user),
+            updated_at=row.updated_at,
+            clear=row.clear,
+            from_customer=name,
+        )
+    return found
 
 
 def record(
@@ -174,6 +231,8 @@ def acceptance_detail(found: Progress) -> str:
     if not found.items:
         return "UAT akceptované — PROD otvorené. Verzia nemá zoznam zmien na skúšku."
     parts = [f"UAT akceptované — PROD otvorené. Otestované {found.tested} z {len(found.items)}."]
+    if found.elsewhere:
+        parts.append(f"Z toho overené u iného zákazníka (rovnaké pre všetkých): {len(found.elsewhere)}.")
     if found.untested:
         parts.append("Neotestované: " + _listed(found.untested) + ".")
     if found.broken:

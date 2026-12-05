@@ -195,6 +195,7 @@ def _guide(version) -> dict[str, str]:
     return {
         uat_guide.relative_path(version.version_number): (
             "## Uloženie faktúry\nObrazovka: Faktúry\n1. Ulož faktúru.\nOčakávané: Faktúra je v zozname.\n"
+            "Zákazník: rovnaké pre všetkých\n"
         )
     }
 

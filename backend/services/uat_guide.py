@@ -39,6 +39,14 @@ SCREEN_PREFIX = "Obrazovka:"
 DATA_PREFIX = "Testovacie údaje:"
 EXPECTED_PREFIX = "Očakávané:"
 NOTHING_PREFIX = "Nie je čo skúšať:"
+#: DEV-634 — whether trying the change depends on the customer: the same code at every customer is tried once (its
+#: „Vyskúšané“ counts at every other customer of the version), one that depends on the customer — its data, the
+#: settings of its installation, its connections, the transfer of its old records — is tried at each. 05.12.2026 NEX
+#: Manager 1.8.0 at three customers: 2 of its 8 changes depended on the customer. The Director: „…čo by sme urobili
+#: takto, ak tam už budeme mať 50+. Preto pre ďaľšie firmy ponúkať len to čo skutočne závisí od zákazníka.“
+CUSTOMER_PREFIX = "Zákazník:"
+SAME_FOR_ALL = "rovnaké pre všetkých"
+DEPENDS = "závisí"
 
 #: DEV-340 — the placeholder the guide writes for an address of the installation, by frontend (``""`` is the
 #: installation's main address, the others a Web project's frontends — :mod:`project_surfaces`). The first one is the
@@ -67,7 +75,12 @@ BRIEF_RULE = (
     "1. <krok — kam kliknúť, čo zadať; tlačidlá presne tak, ako sú na obrazovke>\n"
     "2. <ďalší krok>\n"
     "Očakávané: <čo sa má stať>\n"
+    "Zákazník: rovnaké pre všetkých | závisí — <prečo>\n"
     + _ADDRESS_RULE
+    + "Pri každej zmene povedz riadkom `Zákazník:`, či jej skúška závisí od zákazníka: `rovnaké pre všetkých`, keď je "
+    "to ten istý kód a to isté správanie u každého zákazníka (Manažér ju vyskúša raz, u ostatných sa počíta ako "
+    "overená), alebo `závisí — <prečo>`, keď výsledok závisí od jeho údajov, nastavenia jeho inštalácie, jeho "
+    "prepojení či prenosu jeho starých záznamov (vyskúša ju u každého). "
     + "Najdôležitejšie zmeny daj navrch. Keď úloha nemení nič, čo by sa dalo vyskúšať, súbor nemeň; keď celá verzia "
     "nemení nič viditeľné, napíš doň jediný riadok `Nie je čo skúšať: <prečo>`. Verifikácia návod skontroluje — "
     "bez neho verzia neprejde."
@@ -81,6 +94,26 @@ class Section:
     data: Optional[str] = None
     steps: list[str] = field(default_factory=list)
     expected: list[str] = field(default_factory=list)
+    #: DEV-634 — the line :data:`CUSTOMER_PREFIX` as written, ``None`` without it.
+    customer: Optional[str] = None
+
+    @property
+    def same_for_all(self) -> Optional[bool]:
+        """``True`` the same at every customer (tried once), ``False`` it depends on the customer (tried at each),
+        ``None`` the guide does not say — a guide from before DEV-634: tried at each, never skipped on a guess."""
+        said = (self.customer or "").casefold()
+        if said.startswith(SAME_FOR_ALL):
+            return True
+        if said.startswith(DEPENDS):
+            return False
+        return None
+
+    @property
+    def customer_reason(self) -> Optional[str]:
+        """Why the change depends on the customer — what follows „závisí“."""
+        if self.same_for_all is not False or self.customer is None:
+            return None
+        return self.customer[len(DEPENDS) :].strip(" —–-:,") or None
 
 
 @dataclass
@@ -124,6 +157,8 @@ def parse(text: str) -> Guide:
             current.screen = line[len(SCREEN_PREFIX) :].strip() or None
         elif line.startswith(DATA_PREFIX):
             current.data = line[len(DATA_PREFIX) :].strip() or None
+        elif line.startswith(CUSTOMER_PREFIX):
+            current.customer = line[len(CUSTOMER_PREFIX) :].strip() or None
     return guide
 
 
@@ -141,6 +176,13 @@ def problems(text: Optional[str]) -> list[str]:
         missing = [what for what, has in (("kroky", s.steps), ("„Očakávané: …“", s.expected)) if not has]
         if missing:
             out.append(f"zmena „{s.title}“ nemá {' ani '.join(missing)}")
+        if s.same_for_all is None:
+            out.append(
+                f"zmena „{s.title}“ nehovorí, či závisí od zákazníka (riadok „{CUSTOMER_PREFIX} {SAME_FOR_ALL}“ "
+                f"alebo „{CUSTOMER_PREFIX} {DEPENDS} — prečo“)"
+            )
+        elif s.same_for_all is False and s.customer_reason is None:
+            out.append(f"zmena „{s.title}“ nehovorí, prečo závisí od zákazníka („{CUSTOMER_PREFIX} {DEPENDS} — prečo“)")
     return out
 
 

@@ -112,8 +112,11 @@ describe("the offer of the guided test", () => {
     const { onProd } = section([SKIT, ICC]);
     fireEvent.change(within(offer()).getByRole("combobox"), { target: { value: "skit" } });
 
-    expect(await within(offer()).findByRole("status")).toHaveTextContent(
-      "✓ Verzia 1.8.0 u SKIT o.z. je akceptovaná — otestované 8 z 8.",
+    // The count joins the sentence once what was tried is loaded — waited for, not read at the first draw.
+    await waitFor(() =>
+      expect(within(offer()).getByRole("status")).toHaveTextContent(
+        "✓ Verzia 1.8.0 u SKIT o.z. je akceptovaná — otestované 8 z 8.",
+      ),
     );
     fireEvent.click(within(offer()).getByRole("button", { name: "Ďalší krok: nasadiť do PROD" }));
     expect(onProd).toHaveBeenCalledTimes(1);
@@ -128,8 +131,10 @@ describe("the offer of the guided test", () => {
     deploy.getUatChecks.mockResolvedValue(progress(8));
     const { onAccept } = section([ICC]);
 
-    expect(await within(offer()).findByRole("status")).toHaveTextContent(
-      "✓ Vo verzii 1.8.0 u ICC s.r.o. je otestované všetko (8 z 8) a nič nehlási chybu.",
+    await waitFor(() =>
+      expect(within(offer()).getByRole("status")).toHaveTextContent(
+        "✓ Vo verzii 1.8.0 u ICC s.r.o. je otestované všetko (8 z 8) a nič nehlási chybu.",
+      ),
     );
     fireEvent.click(within(offer()).getByRole("button", { name: "Akceptovať — 1.8.0 u ICC s.r.o." }));
     expect(onAccept).toHaveBeenCalledWith(ICC);

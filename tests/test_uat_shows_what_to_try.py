@@ -38,10 +38,12 @@ GUIDE = (
     "Testovacie údaje: faktúra EMOS\n"
     "1. Otvor zoznam faktúr.\n"
     "2. Klikni na faktúru EMOS.\n"
-    "Očakávané: Detail sa otvorí aj s PDF.\n\n"
+    "Očakávané: Detail sa otvorí aj s PDF.\n"
+    "Zákazník: rovnaké pre všetkých\n\n"
     "## Objednávkový kód z ISDOC\n"
     "1. Otvor faktúru RMJ.\n"
     "Očakávané: Pri položkách je objednávkový kód.\n"
+    "Zákazník: závisí — faktúry jeho dodávateľov\n"
 )
 
 
@@ -69,9 +71,9 @@ def test_the_guide_reads_into_changes_with_steps_and_what_has_to_happen():
     [
         (None, ["chýba"]),
         ("# Návod\n\nNiečo.\n", ["nemá ani jednu zmenu (## nadpis) ani riadok „Nie je čo skúšať: …“"]),
-        ("## Export\nOčakávané: XML vznikne.\n", ["zmena „Export“ nemá kroky"]),
-        ("## Export\n1. Klikni Export.\n", ["zmena „Export“ nemá „Očakávané: …“"]),
-        ("## Export\n", ["zmena „Export“ nemá kroky ani „Očakávané: …“"]),
+        ("## Export\nOčakávané: XML vznikne.\nZákazník: rovnaké pre všetkých\n", ["zmena „Export“ nemá kroky"]),
+        ("## Export\n1. Klikni Export.\nZákazník: rovnaké pre všetkých\n", ["zmena „Export“ nemá „Očakávané: …“"]),
+        ("## Export\nZákazník: rovnaké pre všetkých\n", ["zmena „Export“ nemá kroky ani „Očakávané: …“"]),
         ("Nie je čo skúšať: oprava len v skúškach CI.\n", []),
     ],
 )

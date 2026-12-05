@@ -239,6 +239,8 @@ export default function UatWalkthrough({
   );
   const works = changes.filter((c) => checks.get(c.title)?.status === "tested");
   const unclear = works.filter((c) => checks.get(c.title)?.clear === false);
+  // DEV-634: the changes the same at every customer, tried at another one — counted, not offered again.
+  const elsewhere = changes.filter((c) => checks.get(c.title)?.from_customer);
 
   return (
     <section
@@ -432,6 +434,12 @@ export default function UatWalkthrough({
               Funguje: {works.length} · Nefunguje: {broken.length} · Nebolo
               jasné: {unclear.length} · Spolu: {changes.length}
             </p>
+            {elsewhere.length > 0 && (
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                Z toho overené u iného zákazníka (rovnaké pre všetkých): {elsewhere.length} —{" "}
+                {elsewhere.map((c) => `${c.title} (${checks.get(c.title)?.from_customer})`).join(", ")}.
+              </p>
+            )}
             {unclear.length > 0 && (
               <p className="text-sm text-[var(--color-text-secondary)]">
                 Nebolo jasné: {unclear.map((c) => c.title).join(", ")}. Návrhy
