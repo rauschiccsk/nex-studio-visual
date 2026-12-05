@@ -126,7 +126,8 @@ describe("the agreement in Riadiace centrum", () => {
     );
   });
 
-  it("a Špecifikácia Poradca assesses is said — the Manažér's approve button stays his own bar", async () => {
+  // DEV-640: while Poradca assesses, the board offers nothing — the bar is drawn from the state.
+  it("a Špecifikácia Poradca assesses is said, while the board offers nothing", async () => {
     api.getAgreementApi.mockResolvedValue({
       kind: "spec",
       round: 1,
@@ -137,7 +138,7 @@ describe("the agreement in Riadiace centrum", () => {
     });
     render(
       <AgreementBar
-        board={board(["approve_spec", "uprav", "ask"], {
+        board={board([], {
           status: "awaiting_manazer",
           block_reason: null,
           current_stage: "priprava",

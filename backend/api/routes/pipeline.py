@@ -382,6 +382,10 @@ def _board(db: Session, version_id: uuid.UUID, limit: int = _DEFAULT_RECENT) -> 
     waits = project_wait.view(db, version_id) if state is not None else None
     if state is not None and project_wait.stands_on(state):
         available_actions = project_wait.offered(waits, available_actions)
+    # DEV-640 — Poradca assesses where the build stopped: nothing is offered until he answers, every move would throw
+    # his answer away. Last, so no append above brings a button back.
+    if state is not None and agreement.assessing(db, state) is not None:
+        available_actions = []
     # ICCINT-24: the open proposal from our technical team, read from the DB rather than left for the FE to
     # find in the ``recent_messages`` tail — a busy build would push it out of that tail and the cockpit
     # would stop offering a proposal that still exists. One indexed query; ``None`` in the ordinary case.

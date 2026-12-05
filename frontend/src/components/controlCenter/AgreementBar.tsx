@@ -7,13 +7,13 @@
 // no agreement within the rounds, Poradca could not answer), why. The cards one by one (DecisionCardsBar) are drawn
 // from here, never beside it: while Poradca assesses them they wait; the ones left to the Manažér carry Poradca's
 // proposal beside the Staviteľ's.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Undo2 } from "lucide-react";
 
 import ErrorNote from "@/components/common/ErrorNote";
 import DecisionCardsBar from "@/components/controlCenter/DecisionCardsBar";
 import { getAgreementApi, type Agreement } from "@/services/api/agreement";
-import { postPipelineActionApi, type PipelineBoard } from "@/services/api/pipeline";
+import { getPipelineBoardApi, postPipelineActionApi, type PipelineBoard } from "@/services/api/pipeline";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 
 /** How often the bar asks again while Poradca answers. */
@@ -107,16 +107,15 @@ interface Props {
   onBoard: (board: PipelineBoard) => void;
 }
 
-/** Whether the build stands where the agreement may be at work — the cards, a question, the Špecifikácia, the plan. */
+/** Whether the build stands where the agreement may be at work — the cards, a question, the Špecifikácia, the plan.
+ *  DEV-640: read from the state, not from the offered actions — while Poradca assesses, the board offers none. */
 function standsWhereItWorks(board: PipelineBoard | null): boolean {
-  const actions = board?.available_actions ?? [];
   const state = board?.state;
-  return (
-    actions.includes("decide") ||
-    (state?.status === "blocked" && state.block_reason === "agent_question") ||
-    actions.includes("approve_spec") ||
-    (state?.current_stage === "navrh" && actions.includes("schvalit"))
-  );
+  if (!state) return false;
+  if (state.status === "blocked") {
+    return state.block_reason === "decision_needed" || state.block_reason === "agent_question";
+  }
+  return state.status === "awaiting_manazer" && (state.current_stage === "priprava" || state.current_stage === "navrh");
 }
 
 export default function AgreementBar({ board, versionId, onBoard }: Props) {
@@ -150,6 +149,19 @@ export default function AgreementBar({ board, versionId, onBoard }: Props) {
     return () => window.clearInterval(timer);
   }, [here, agreement?.outcome, load]);
 
+  // DEV-640: while Poradca assesses, the board offers nothing; the round ended — the buttons come with his answer, not
+  // with the board's next reconcile (Poradca leaving the step to the Manažér changes no state the socket would carry).
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    const asking = agreement?.outcome === "asking";
+    if (wasAsking.current && !asking && agreement !== undefined) {
+      void getPipelineBoardApi(versionId)
+        .then(onBoard)
+        .catch(() => undefined); // the board's own reconcile brings them a moment later
+    }
+    wasAsking.current = asking;
+  }, [agreement, versionId, onBoard]);
+
   const proposals = useMemo(
     () =>
       Object.fromEntries((agreement?.proposals ?? []).map((p) => [p.key, p])),
@@ -173,7 +185,8 @@ export default function AgreementBar({ board, versionId, onBoard }: Props) {
           <span>
             Poradca posudzuje {WHAT[agreement.kind]} — kolo {agreement.round} z{" "}
             {agreement.rounds}. Staviteľ a Poradca sa dohodnú sami; ich rozhovor
-            je vyššie.
+            je vyššie. Kým Poradca neodpovie, nič sa neschvaľuje ani neposiela
+            ďalej — tlačidlá prídu s jeho odpoveďou.
           </span>
         </div>
       )}

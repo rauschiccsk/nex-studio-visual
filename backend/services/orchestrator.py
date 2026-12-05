@@ -17746,6 +17746,13 @@ async def apply_action(
     if state is None:
         raise OrchestratorError("Stavba tejto verzie ešte nezačala.")
 
+    # DEV-640: while Poradca assesses where the build stopped, no person moves it — the move would throw his answer
+    # away (``agreement.MOVED_ON``). The board offers nothing meanwhile; this is the engine saying the same, so a stale
+    # screen or a typed message cannot slip past. The agreement applying his answer goes on.
+    held = agreement.refusal_while_assessing(db, state, payload, acting_user)
+    if held is not None:
+        raise OrchestratorConflict(held)
+
     # ICCINT-13 THE FRAMEWORK-BLOCK GATE (Director decision 1: "only Dedo releases it"). While a build is
     # blocked on a bug in NEX Studio ITSELF, ``nahlasit_znova`` (re-send the report) is the ONLY executable
     # verb — every other one would start a turn, and the status write would clear ``block_reason`` on the way

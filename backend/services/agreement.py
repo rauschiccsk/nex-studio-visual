@@ -951,6 +951,61 @@ def handled(db: Session, version_id: uuid.UUID, seq: int) -> bool:
     )
 
 
+# ── while Poradca assesses (DEV-640) ─────────────────────────────────────────────────────────────────────────────────
+
+#: What Poradca assesses, as the sentences of the screen name it.
+ASSESSED = {
+    rows.KIND_CARDS: "karty rozhodnutí",
+    rows.KIND_QUESTION: "otázku Staviteľa",
+    rows.KIND_SPEC: "Špecifikáciu",
+    rows.KIND_PLAN: "Návrh",
+}
+#: The state's sentence while Poradca assesses where the build stopped.
+ASSESSING = "Poradca posudzuje {what} — kým neodpovie, nič sa neschvaľuje ani neposiela ďalej."
+#: What an action meets meanwhile.
+ASSESSING_REFUSAL = "Poradca ešte posudzuje {what} — počkaj na jeho odpoveď. Nič sa neodoslalo."
+
+
+def assessing(db: Session, state: Optional[PipelineState]) -> Optional[Agreement]:
+    """DEV-640 — the round in which Poradca assesses where the build stands now; ``None`` when he does not.
+
+    Director 05.12.2026, NEX Manager 1.9.0: „poradca ešte rozmýšľa ale systém už dáva možnosť schváliť. Následne Poradca
+    nesúhlasil …“ — for 72 seconds „Schváliť plán“ stood under a plan Poradca then returned with two faults. Any move of
+    the build in that time throws his answer away (:data:`MOVED_ON`), so while he assesses the build is his: the board
+    offers nothing (:func:`backend.api.routes.pipeline._board`) and ``apply_action`` refuses a person's action. The
+    round always ends — an answer, a failure, or after a restart the question asked again (DEV-578)."""
+    if state is None:
+        return None
+    subject = subject_of(db, state)
+    if subject is None:
+        return None
+    return db.execute(
+        select(Agreement).where(
+            Agreement.version_id == state.version_id,
+            Agreement.kind == subject.kind,
+            Agreement.subject_seq == subject.seq,
+            Agreement.outcome == rows.ASKING,
+        )
+    ).scalar_one_or_none()
+
+
+def assessing_sentence(db: Session, state: Optional[PipelineState]) -> Optional[str]:
+    """The state's sentence while Poradca assesses — it names no button, the board offers none."""
+    record = assessing(db, state)
+    return None if record is None else ASSESSING.format(what=ASSESSED[record.kind])
+
+
+def refusal_while_assessing(
+    db: Session, state: PipelineState, payload: dict[str, Any], acting_user: Optional[User]
+) -> Optional[str]:
+    """Why an action may not move the build now; ``None`` when it may. Only the agreement itself goes on while Poradca
+    assesses — it applies his answer (``via`` the agreement, no person behind it, :func:`orchestrator._speaker`)."""
+    if payload.get("via") == VIA and acting_user is None:
+        return None
+    record = assessing(db, state)
+    return None if record is None else ASSESSING_REFUSAL.format(what=ASSESSED[record.kind])
+
+
 # ── what the screen reads ────────────────────────────────────────────────────────────────────────────────────────────
 
 

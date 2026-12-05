@@ -173,7 +173,13 @@ def state_labels(db: Session, state: PipelineState) -> dict[str, str]:
 
 def state_sentence(db: Session, state: PipelineState, labels: Optional[dict[str, str]] = None) -> str:
     """The state's sentence (``next_action``) with its buttons named for the state it is shown with — the one way
-    the sentence leaves the cockpit (the board, a live frame, the Dedo door, Poradca)."""
+    the sentence leaves the cockpit (the board, a live frame, the Dedo door, Poradca). DEV-640: while Poradca assesses
+    where the build stopped, the sentence says so — the board offers no button the stop's own sentence would name."""
+    from backend.services import agreement
+
+    assessing = agreement.assessing_sentence(db, state)
+    if assessing is not None:
+        return assessing
     text = state.next_action or ""
     if not names_a_button(text):
         return text

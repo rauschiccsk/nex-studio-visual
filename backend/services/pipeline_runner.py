@@ -389,17 +389,19 @@ async def _run(version_id: uuid.UUID, directive: str | None = None) -> None:
 
         if state is None:
             return
-        db.refresh(state)
-        await _broadcast_state(db, version_id, state)
-        await _maybe_notify(db, version_id, state)
         # DEV-540: the build stopped on cards, a question, the Špecifikácia or the plan, and the project's account has
         # the agreement — Poradca gets it now, in the background; its trouble never touches the build (the Manažér
-        # decides as before).
+        # decides as before). DEV-640: BEFORE the screens hear the stop — its round already stands when they read the
+        # board, so no „Schváliť“ shows up for the seconds before Poradca starts (an action in them meets the runner
+        # still at work, ICCINT-163).
         try:
             agreement.start_if_wanted(db, version_id)
         except Exception:  # noqa: BLE001
             db.rollback()
             logger.exception("version %s: the agreement could not hand the stop to Poradca", version_id)
+        db.refresh(state)
+        await _broadcast_state(db, version_id, state)
+        await _maybe_notify(db, version_id, state)
     finally:
         try:
             _clear_dispatch_flags(db, version_id)
