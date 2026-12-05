@@ -104,6 +104,9 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   vlastný ukazovateľ priebehu nestavaj. Na staršej verzii kitu či bez šablóny postav to isté v projekte (Orthodox
   Hermenia 2.0.0, 05.12.2026: párovanie bežalo 19 minút a obrazovka ukazovala len „Párovanie“ — „…všetko musí byť
   jasné a intuitívne … ja tam nevidím, že prebieha niečo v pozadí.“).
+- **Úprava a mazanie v riadku tabuľky — štandard ICC (DEV-641).** Úprava je ikona ceruzky, mazanie ikona koša
+  (`RowEditButton`, `RowDeleteButton` z `nex-shared` v0.46.0, `nex-app-kit` v0.29.0; starší `nex-shared` povýš),
+  ostatné akcie riadku krátky text. Textový odkaz „Upraviť“ či „Vymazať“ ani vlastnú ikonu nekresli, ani vo Vizuáli.
 - **Oprava Verifikácie — zreprodukuj zlyhanie, nie len „testy sú zelené“.** Opravné kolo
   beží v izolovanom Programovaní bez Dockera; postup je v zručnosti `verification-fix` — použi ju pri každom
   opravnom kole. Nehlás „overené v kontajneri“, keď si to spraviť nemohol, a tú istú opravu nikdy neopakuj

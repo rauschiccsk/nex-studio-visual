@@ -71,6 +71,9 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
     skončila (pri chybe dôvod a ďalší krok); na šablóne `nex-app-kit` od v0.27.0 prvkom `BackgroundWork` z kitu.
     Práca, ktorú obrazovka počas behu neukazuje, úloha, ktorá nehlási, koľko má hotové, či tlačidlo, ktoré bežiacu
     prácu ponúka spustiť znova, je **FAIL**.
+  - **Úprava a mazanie v riadku tabuľky — štandard ICC (DEV-641):** v každej tabuľke aplikácie over, že úprava riadku
+    je ikona ceruzky a mazanie ikona koša — `RowEditButton` a `RowDeleteButton` z `nex-shared` od v0.46.0. Textový
+    odkaz či tlačidlo „Upraviť“ / „Vymazať“ v riadku alebo iná ikona úpravy či mazania je **FAIL**.
   - **Refutuj, nepotvrdzuj (adverzariálne spot-checky, zamerané, NIE per-task):** predpokladaj, že build je
     CHYBNÝ, kým sám nedokážeš opak. Aktívne lov diery v RIZIKOVÝCH častiach — **bezpečnosť, peniaze/výpočty,
     hlavný kontrakt**. NEDÔVERUJ zeleným testom Staviteľa; verify-don't-trust oproti artefaktom a bežiacej

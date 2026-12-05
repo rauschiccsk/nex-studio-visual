@@ -24,6 +24,18 @@ a `docker-compose.yml` ostáva v tvare z kostry.
 5. Stránka volá server klientom z `nex-shared`:
    `createApiClient({ baseUrl: "", apiPrefix: "/api/v1", getToken: () => null })` — relácia je cookie, ide sama.
 6. Obrazovka dostane krok Sprievodcu (sekcia nižšie) — aspoň jeden, a každá jej dôležitá akcia svoj.
+7. Úprava a mazanie v riadku tabuľky (štandard ICC, DEV-641; `nex-shared` od v0.46.0, `nex-app-kit` od v0.29.0) —
+   ceruzka a kôš ako v Používateľoch, ostatné akcie riadku krátky text:
+   ```tsx
+   import { RowDeleteButton, RowEditButton } from "nex-shared";
+
+   <RowEditButton onClick={() => onEdit(area)} />
+   <RowDeleteButton disabled={!!why} title={why} onClick={() => onDelete(area)} />
+   ```
+   Popis „Upraviť“ / „Vymazať“ dávajú tlačidlá samy v jazyku aplikácie; `label` ho spresní („Vymazať modul“).
+   Textový odkaz „Upraviť“ či „Vymazať“ ani vlastnú ikonu nekresli — Audítor ho vráti.
+   (NEX Manager 1.9.0, 05.12.2026, Moduly s textovými odkazmi — Manažér: „úpravy a mazanie vždy dávame ako malé
+   ikony. Chcem mať jednotný dizajn, preto všade chcem mať rovnako“.)
 
 ## Krok Sprievodcu (nex-app-kit od 0.24.0)
 Sprievodca vedie človeka k cieľu len cez kroky katalógu vo `frontend/src/guide.ts`; kliká vždy človek. Kroky vychádzajú
