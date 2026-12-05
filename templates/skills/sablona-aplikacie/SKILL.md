@@ -89,6 +89,21 @@ ona alebo pod ňou.
 4. Skúšky v `backend/tests/` na Postgrese — `conftest.py` postaví schému cez `alembic upgrade head` do
    `TEST_DATABASE_URL`; ako ich spustiť, hovorí zručnosť `backend-tests`.
 
+## Práca na pozadí (nex-app-kit od 0.27.0; DEV-630)
+Práca, ktorá beží dlhšie ako pár sekúnd, sa ukazuje prvkom kitu — vlastný ukazovateľ priebehu nestavaj.
+1. Úloha na pozadí priebežne zapisuje, koľko má hotové a z koľkých (napr. `progress_done` / `progress_total` riadku
+   úlohy), len čo vie, koľko jej toho čaká; pri AI aj čo minula.
+2. Server vráti prácu pri veci, na ktorej beží, v tvare `nex_app_kit.BackgroundWork`:
+   `BackgroundWork(kind="import", state="running", done=95, total=250, started_at=job.started_at)` — stav `queued`,
+   `running`, `paused`, `failed` (s `error_code`) alebo `done`; žiadna práca = `null`.
+3. Obrazovka, kde človek prácu spustil, aj Prehľad:
+   `useRefreshWhileWorking([item.work], reload)` a
+   `<BackgroundWork label={t("app.import.work")} work={item.work} spent={…} reason={…} next={…} actions={…} />`.
+   Tlačidlo, ktoré prácu spúšťa, sa počas behu neponúka.
+4. Náhľad Vizuálu ukáže prácu aj v stave `running` (odpoveď MSW s `state: "running"`, `done`, `total`,
+   `started_at`), aby ju Manažér posúdil skôr, než sa programuje.
+5. Skúška: obrazovka počas behu povie, že práca beží a koľko je hotové; po skončení ďalší krok.
+
 ## Agent aplikácie (len aplikácia s AI)
 Roly v manifeste: `"ai": { "roles": [{ "id": "assistant", "label": "Asistent" }] }` — každá dostane model a úsilie
 v Nastavenia → Agenti. Server ich číta `kit.agent_choice("assistant")`; model natvrdo nepíš.

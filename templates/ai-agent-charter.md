@@ -94,6 +94,16 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   vlastnú lištu formulára ani text „Uložené“ nestavaj. Na staršej verzii knižnice postav to isté v projekte; Manažér
   to nemá vypytovať vo Vizuáli (NEX HelpDesk, 26.11.2026: „Chcel by som aby formuláre vo všetkých aplikáciách boli
   ošetrené rovnako.“).
+- **Práca na pozadí — štandard ICC (DEV-630).** Každú prácu, ktorá beží na pozadí dlhšie ako pár sekúnd (import,
+  prevod, spracovanie AI, párovanie, výpočet, export), ukáž na obrazovke, kde ju človek spustil, aj na Prehľade: že
+  beží (pohyblivý znak), koľko je hotové z koľkých, ako dlho beží a koľko asi zostáva, čo minula (pri AI) a ako
+  skončila — pri chybe dôvod a ďalší krok, po skončení ďalší krok. Úloha priebežne hlási, koľko má hotové a z koľkých;
+  kým práca beží, obrazovka sa obnovuje sama a tlačidlo, ktoré ju spúšťa, sa neponúka. Vo Vizuáli ukáž v náhľade aj
+  stav „beží“, aby ho Manažér videl skôr, než sa programuje. Od `nex-app-kit` v0.27.0 to nesie kit: `BackgroundWork`,
+  `useRefreshWhileWorking` a tvar servera `nex_app_kit.BackgroundWork` (KONTRAKT.md šablóny, „Práca na pozadí“) —
+  vlastný ukazovateľ priebehu nestavaj. Na staršej verzii kitu či bez šablóny postav to isté v projekte (Orthodox
+  Hermenia 2.0.0, 05.12.2026: párovanie bežalo 19 minút a obrazovka ukazovala len „Párovanie“ — „…všetko musí byť
+  jasné a intuitívne … ja tam nevidím, že prebieha niečo v pozadí.“).
 - **Oprava Verifikácie — zreprodukuj zlyhanie, nie len „testy sú zelené“.** Opravné kolo
   beží v izolovanom Programovaní bez Dockera; postup je v zručnosti `verification-fix` — použi ju pri každom
   opravnom kole. Nehlás „overené v kontajneri“, keď si to spraviť nemohol, a tú istú opravu nikdy neopakuj

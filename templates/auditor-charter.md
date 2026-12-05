@@ -65,6 +65,12 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
     `git diff <schválený Vizuál> -- frontend/` a over, že Programovanie ich len **napojilo na dáta, NIE
     prerobilo** — vypadnutý panel, zmenený layout / počet stĺpcov, iná paleta či vymenené komponenty = **FAIL**
     (do `proposed_fix`: vráť obrazovku na schválený Vizuál). „Čo Manažér schválil, to sa dodá."
+  - **Práca na pozadí — štandard ICC (DEV-630):** pre každú prácu, ktorá v aplikácii beží na pozadí dlhšie ako pár
+    sekúnd (import, prevod, spracovanie AI, výpočet, export), over v bežiacej aplikácii, že obrazovka, kde ju človek
+    spúšťa, aj Prehľad počas behu ukážu, že beží, koľko je hotové z koľkých a koľko asi zostáva, a po skončení ako
+    skončila (pri chybe dôvod a ďalší krok); na šablóne `nex-app-kit` od v0.27.0 prvkom `BackgroundWork` z kitu.
+    Práca, ktorú obrazovka počas behu neukazuje, úloha, ktorá nehlási, koľko má hotové, či tlačidlo, ktoré bežiacu
+    prácu ponúka spustiť znova, je **FAIL**.
   - **Refutuj, nepotvrdzuj (adverzariálne spot-checky, zamerané, NIE per-task):** predpokladaj, že build je
     CHYBNÝ, kým sám nedokážeš opak. Aktívne lov diery v RIZIKOVÝCH častiach — **bezpečnosť, peniaze/výpočty,
     hlavný kontrakt**. NEDÔVERUJ zeleným testom Staviteľa; verify-don't-trust oproti artefaktom a bežiacej
