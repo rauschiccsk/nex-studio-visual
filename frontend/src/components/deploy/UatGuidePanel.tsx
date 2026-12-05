@@ -26,7 +26,7 @@ import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { uatTicket } from "@/lib/preparedTicket";
 import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
-import { changesOf, combineProgress, type Change } from "@/lib/uatTesting";
+import { changesOf, combineProgress, versionsToTry, type Change } from "@/lib/uatTesting";
 import { addressesOf, withAddresses } from "@/lib/uatAddresses";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
@@ -40,12 +40,6 @@ interface Props {
   byTicket: boolean;
 }
 
-
-/** DEV-247: the versions to try — for the version the customer runs on UAT, every one it has not accepted. */
-function versionsToTry(row: DeployMatrixRow | undefined, version: string): string[] {
-  const pending = row?.uat_version === version ? (row?.uat_versions_to_test ?? []) : [];
-  return pending.length > 0 ? pending : [version];
-}
 
 /** DEV-595 — whether the customer's UAT runs the version or carries it (DEV-247): only such a version is tried, its
  *  changes marked and turned into tickets. 02.12.2026 Orthodox Typikon 1.1.1 was marked at SKIT o.z. before it reached

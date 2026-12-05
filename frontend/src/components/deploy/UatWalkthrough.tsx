@@ -13,13 +13,21 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { onServerChange } from "nex-shared";
 
 import ErrorNote from "@/components/common/ErrorNote";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
 import PoradcaComposer from "@/components/poradca/PoradcaComposer";
 import { Linked } from "@/components/deploy/UatGuidePanel";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
-import { changesOf, clarityQuestion, testContext } from "@/lib/uatTesting";
+import {
+  changesOf,
+  clarityQuestion,
+  combineProgress,
+  testContext,
+  uatStanding,
+  versionsToTry,
+} from "@/lib/uatTesting";
 import { usePoradcaConversation } from "@/hooks/usePoradcaConversation";
 import { toUpload } from "@/lib/poradcaAttachments";
 import { addressesOf } from "@/lib/uatAddresses";
@@ -503,26 +511,70 @@ export default function UatWalkthrough({
   );
 }
 
-/** The walkthrough for the customer the Manažér picks among those running a version on UAT. */
+/** DEV-633 — what was tried at the customer across every version its UAT carries (as „Čo otestovať“ counts it, DEV-247),
+ *  asked again when a check of that customer is written anywhere on the screen; `null` until known. */
+function useUatProgress(row: DeployMatrixRow | undefined): UatProgress | null {
+  const customerId = row?.customer_id ?? "";
+  const toTry = row?.uat_version ? versionsToTry(row, row.uat_version).join(" ") : "";
+  const key = `${customerId} ${toTry}`;
+  const [round, setRound] = useState(0);
+  const [known, setKnown] = useState<{ key: string; progress: UatProgress } | null>(null);
+  useEffect(() => {
+    if (!customerId) return;
+    return onServerChange(({ path }) => {
+      if (path.startsWith(`/customers/${customerId}/uat-checks`)) setRound((n) => n + 1);
+    });
+  }, [customerId]);
+  useEffect(() => {
+    if (!customerId || !toTry) return;
+    let live = true;
+    Promise.all(toTry.split(" ").map((v) => getUatChecks(customerId, v)))
+      .then((all) => live && setKnown({ key, progress: combineProgress(all) }))
+      // Not known reads as still to try — the offer to try stays, never a „done“ on a guess.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [customerId, toTry, key, round]);
+  return known?.key === key ? known.progress : null;
+}
+
+/** DEV-633: the customer's version is accepted. */
+function isAccepted(row: DeployMatrixRow): boolean {
+  return !!row.uat_version && (row.accepted_versions ?? []).includes(row.uat_version);
+}
+
+/** The walkthrough for the customer the Manažér picks among those running a version on UAT — DEV-633: first one not
+ *  accepted yet; an accepted one says it is done and offers PROD, one tried through offers to accept it. */
 export function UatWalkthroughSection({
   slug,
   rows,
   onAccept,
+  onProd,
   byTicket,
 }: {
   slug: string;
   rows: DeployMatrixRow[];
   onAccept: (row: DeployMatrixRow) => void;
+  /** DEV-633: the next step of an accepted version — the page opens PROD. */
+  onProd: () => void;
   /** DEV-588: the app signs in by a ticket from NEX Manager. */
   byTicket: boolean;
 }) {
   const onUat = rows.filter((r) => r.uat_version);
-  const [customerId, setCustomerId] = useState<string>(
-    onUat[0]?.customer_id ?? "",
-  );
+  // Picked by the Manažér, else the first not accepted yet — chosen from the rows as they are now, also when they
+  // arrive after the first draw (the matrix loads after the page).
+  const [customerId, setCustomerId] = useState<string>("");
   const [open, setOpen] = useState(false);
-  const row = onUat.find((r) => r.customer_id === customerId) ?? onUat[0];
+  const row =
+    onUat.find((r) => r.customer_id === customerId) ?? onUat.find((r) => !isAccepted(r)) ?? onUat[0];
+  const progress = useUatProgress(row);
   if (!row?.uat_version) return null;
+  const standing = uatStanding(row, progress);
+  const counted = progress && progress.total > 0 ? { tested: progress.tested, total: progress.total } : null;
+  const quiet =
+    "rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]";
+  const primary = "rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500";
   return (
     <section aria-label="Skúšať so Sprievodcom" className="mt-6">
       <div className="flex flex-wrap items-end gap-3">
@@ -540,21 +592,45 @@ export function UatWalkthroughSection({
               {onUat.map((r) => (
                 <option key={r.customer_id} value={r.customer_id}>
                   {r.customer_name} — {r.uat_version}
+                  {isAccepted(r) ? " ✓ akceptované" : ""}
                 </option>
               ))}
             </select>
           </label>
         )}
-        {!open && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500"
-          >
+        {!open && standing === "testing" && (
+          <button type="button" onClick={() => setOpen(true)} className={primary}>
             Skúšať so Sprievodcom — {row.uat_version} u {row.customer_name}
           </button>
         )}
+        {!open && standing === "ready" && (
+          <button type="button" onClick={() => onAccept(row)} className={primary}>
+            Akceptovať — {row.uat_version} u {row.customer_name}
+          </button>
+        )}
+        {!open && standing === "accepted" && (
+          <button type="button" onClick={onProd} className={primary}>
+            Ďalší krok: nasadiť do PROD
+          </button>
+        )}
+        {!open && standing !== "testing" && (
+          <button type="button" onClick={() => setOpen(true)} className={quiet}>
+            Skúšať znova
+          </button>
+        )}
       </div>
+      {!open && standing === "accepted" && (
+        <p role="status" className="mt-2 text-sm text-[var(--color-state-success-fg)]">
+          ✓ Verzia {row.uat_version} u {row.customer_name} je akceptovaná
+          {counted ? ` — otestované ${counted.tested} z ${counted.total}` : ""}.
+        </p>
+      )}
+      {!open && standing === "ready" && counted && (
+        <p role="status" className="mt-2 text-sm text-[var(--color-state-success-fg)]">
+          ✓ Vo verzii {row.uat_version} u {row.customer_name} je otestované všetko ({counted.tested} z {counted.total}) a
+          nič nehlási chybu.
+        </p>
+      )}
       {open && (
         <UatWalkthrough
           key={`${row.customer_id}:${row.uat_version}`}

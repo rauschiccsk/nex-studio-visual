@@ -1,5 +1,5 @@
 // DEV-91 — what the UAT acceptance question says about the testing. Pure — tests in `test_uatTesting`.
-import type { UatGuide, UatProgress } from "@/types/deploy";
+import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 
 /** DEV-91 — what the acceptance question says about the testing: „Otestované N z M.“ and what is left. */
 export function acceptanceTesting(progress: UatProgress): string {
@@ -15,6 +15,24 @@ export function acceptanceTesting(progress: UatProgress): string {
   const unclear = progress.unclear ?? [];
   if (unclear.length) parts.push(`Nebolo jasné: ${listed(unclear)}.`);
   return parts.join(" ") + " ";
+}
+
+/** DEV-247: the versions to try — for the version the customer runs on UAT, every one it has not accepted. */
+export function versionsToTry(row: DeployMatrixRow | undefined, version: string): string[] {
+  const pending = row?.uat_version === version ? (row?.uat_versions_to_test ?? []) : [];
+  return pending.length > 0 ? pending : [version];
+}
+
+/** DEV-633 — where a customer's UAT stands: its version accepted; every change of what it carries tried and working,
+ *  so the next step is to accept it; or still to try. `tested` counts only the changes marked as working
+ *  (`uat_checks.Progress.tested`), so all of them tested means none does not work. What was tried not known yet is
+ *  still to try — the screen never says „done“ on a guess. */
+export type UatStanding = "accepted" | "ready" | "testing";
+
+export function uatStanding(row: DeployMatrixRow, progress: UatProgress | null): UatStanding {
+  if (row.uat_version && (row.accepted_versions ?? []).includes(row.uat_version)) return "accepted";
+  if (progress && progress.total > 0 && progress.tested >= progress.total) return "ready";
+  return "testing";
 }
 
 /**

@@ -193,7 +193,7 @@ describe("the section on the UAT tab", () => {
   it("offers the walkthrough of the customer running a version on UAT, and opens it", async () => {
     deploy.getUatChecks.mockResolvedValue(progress([]));
     const rows = [{ ...ROW, uat_version: null, customer_id: "c0", customer_name: "Nikto" }, ROW] as DeployMatrixRow[];
-    render(<UatWalkthroughSection byTicket={false} slug="nex-knowledge" rows={rows} onAccept={vi.fn()} />);
+    render(<UatWalkthroughSection byTicket={false} slug="nex-knowledge" rows={rows} onAccept={vi.fn()} onProd={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Skúšať so Sprievodcom — 1.3.0 u ICC" }));
 

@@ -839,15 +839,18 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                         {environment === "uat" && (
                           <button
                             onClick={() => handleAccept(row)}
-                            disabled={isBusy || !row.uat_version || !canAccept}
+                            // DEV-633: an accepted version is done — the badge says so, the button does not offer it again.
+                            disabled={isBusy || !row.uat_version || !canAccept || accepted}
                             title={
                               progress
                                 ? RUNNING_REASON
                                 : !canAccept
                                 ? ACCEPT_ROLE_REASON
-                                : row.uat_version
-                                  ? `Akceptovať UAT verziu ${fmtVer(row.uat_version)}`
-                                  : "Najprv nasaď verziu na UAT"
+                                : accepted && row.uat_version
+                                  ? `Verzia ${fmtVer(row.uat_version)} je už akceptovaná`
+                                  : row.uat_version
+                                    ? `Akceptovať UAT verziu ${fmtVer(row.uat_version)}`
+                                    : "Najprv nasaď verziu na UAT"
                             }
                             className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-40"
                           >
@@ -928,6 +931,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           slug={slug}
           rows={rows}
           onAccept={(row) => void handleAccept(row)}
+          onProd={() => navigate("/prod")}
           byTicket={matrix?.auth_mode === "token"}
         />
       )}
