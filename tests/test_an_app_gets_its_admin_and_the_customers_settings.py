@@ -281,15 +281,13 @@ async def test_a_missing_required_setting_stops_the_deploy_by_name(db_session, m
 
 
 def test_the_default_runners_take_the_values():
-    """Both runners the cockpit really uses pass them on to the render."""
+    """The runner the cockpit really uses passes them on to the render — the adoption is that runner too (DEV-635,
+    ``tests/test_an_adoption_is_the_deploy_with_one_step_more.py``)."""
     import inspect
 
-    from backend.services import instance_adoption
-
-    for runner in (deploy_service._default_deploy_runner, instance_adoption.adopting_deploy_runner):
-        source = inspect.getsource(runner)
-        assert "customer_values: Optional[dict[str, str]] = None" in source
-        assert "customer_values=customer_values" in source
+    source = inspect.getsource(deploy_service._default_deploy_runner)
+    assert "customer_values: Optional[dict[str, str]] = None" in source
+    assert "customer_values=customer_values" in source
 
 
 # --- the customer ----------------------------------------------------------------------------------------------------

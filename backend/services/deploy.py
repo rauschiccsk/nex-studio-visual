@@ -1039,8 +1039,14 @@ async def _default_deploy_runner(
     customer_name: Optional[str] = None,
     installation_language: Optional[str] = None,
     source: Optional[deploy_source.DeploySource] = None,
+    provision: Optional[Callable[..., uat_provisioner.ProvisionResult]] = None,
 ) -> tuple[bool, str, Optional[str]]:
     """Provision (preserve-by-default) then bring up a customer instance — environment-aware.
+
+    DEV-635: ``provision`` — the render to use instead of :func:`uat_provisioner.provision_uat` — is how „Prevziať
+    inštaláciu“ runs THIS runner rather than a copy of it: the adoption hands the render that may write over the
+    hand-written folder it is adopting (``instance_adoption.provision_over_hand_written``). Nothing else passes it, so
+    „Nasadiť“ never writes over a folder the cockpit did not generate (Director 28.07.2026).
 
     DEV-420: ``source`` — the export of the deployed version's commit — is what the installation is rendered from, and
     its commit is what the images are built from; without it (a deploy outside a version) the project's folder and
@@ -1077,7 +1083,7 @@ async def _default_deploy_runner(
     app = uat_provisioner.derive_uat_slug(project_slug)
 
     def _provision() -> uat_provisioner.ProvisionResult:
-        return uat_provisioner.provision_uat(
+        return (provision or uat_provisioner.provision_uat)(
             project_slug,
             uat_slug,
             version=version_number,

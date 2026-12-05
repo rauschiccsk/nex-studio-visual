@@ -179,4 +179,6 @@ def test_an_installation_on_another_machine_is_read_there(db_session, career, mo
     monkeypatch.setattr(I.remote_instance, "read_text", _read)
 
     assert I._present(customer, project, "prod", "mager") is present
-    assert asked_where == [(f"/opt/customers/icc/{project.slug}", "docker-compose.yml", "mager")]
+    # DEV-635: the root as the module has it — the suite moves it off the live installations.
+    folder = I.orchestrator.PROD_ROOT / "icc" / project.slug
+    assert asked_where == [(str(folder), "docker-compose.yml", "mager")]

@@ -157,8 +157,10 @@ def test_adoption_preserves_secrets_by_construction() -> None:
     """
     zdroj = inspect.getsource(instance_adoption.adopting_deploy_runner)
 
-    assert "rotate_secrets=force_fresh" in zdroj
-    assert "rotate_secrets=True" not in zdroj
+    # DEV-635: the adoption runs the deploy runner, whose render rotates only on ``force_fresh`` — and the adoption
+    # hands it False whatever it was asked. Measured by the run in test_an_adoption_is_the_deploy_with_one_step_more.
+    assert '"force_fresh": False' in zdroj
+    assert "rotate_secrets" not in zdroj
 
 
 def test_one_call_adopts_exactly_one_instance() -> None:
@@ -212,6 +214,7 @@ class _FakeProvisionResult:
     def __init__(self) -> None:
         self.fe_service = "frontend"
         self.warnings = ["skúšobné upozornenie"]
+        self.compose_path = Path("/nonexistent/docker-compose.yml")  # DEV-635: the deploy runner asks its health
 
 
 @pytest.mark.asyncio

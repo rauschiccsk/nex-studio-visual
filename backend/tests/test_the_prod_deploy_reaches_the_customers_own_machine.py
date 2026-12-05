@@ -162,8 +162,12 @@ def test_the_service_reads_the_target_off_the_customer() -> None:
 
 
 def test_the_runner_seam_accepts_the_target() -> None:
-    """Obe cesty k nasadeniu majú rovnaký tvar — inak by jedna z nich cieľ stratila."""
-    for vykonavatel in (deploy_service._default_deploy_runner, instance_adoption.adopting_deploy_runner):
-        parametre = inspect.signature(vykonavatel).parameters
-        assert "deploy_host" in parametre, f"{vykonavatel.__name__} o cieli nevie"
-        assert parametre["deploy_host"].default is None, "predvolene sa nasadzuje na tento stroj"
+    """Obe cesty k nasadeniu majú rovnaký tvar — inak by jedna z nich cieľ stratila.
+
+    DEV-635: the adoption takes whatever the deploy hands a runner and passes it on to this same runner — its tests
+    (``tests/test_an_adoption_is_the_deploy_with_one_step_more.py``) pin that nothing is lost on the way."""
+    parametre = inspect.signature(deploy_service._default_deploy_runner).parameters
+    assert "deploy_host" in parametre, "vykonávateľ o cieli nevie"
+    assert parametre["deploy_host"].default is None, "predvolene sa nasadzuje na tento stroj"
+    prevzatie = inspect.signature(instance_adoption.adopting_deploy_runner).parameters.values()
+    assert [p.kind for p in prevzatie] == [inspect.Parameter.VAR_KEYWORD], "prevzatie by niečo z nasadenia nevzalo"

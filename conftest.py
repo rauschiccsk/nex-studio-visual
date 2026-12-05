@@ -373,3 +373,89 @@ def _no_real_health_question_after_founding(monkeypatch):
     from backend.services import create_project_postscaffold
 
     monkeypatch.setattr(create_project_postscaffold, "_ask_backend_health", lambda *a, **k: None)
+
+
+# ── DEV-635: no test reaches a live installation ─────────────────────────────────────────────────────────────────────
+#
+# 05.12.2026 a test of the adoption ran the real render with the right to write over a hand-written installation —
+# into /opt/uat/andros/nex-manager, the live UAT of ANDROS s.r.o. on this machine: its docker-compose.yml and .env were
+# replaced. Until then only discipline kept the suite away (every test replaces the render itself); one test that did
+# not was enough. Installations live here under /opt/uat and /opt/customers, and on the customers' machines behind
+# Docker over ssh — the suite reaches neither.
+
+#: Where installations live on this machine. During the suite NO module may point here.
+LIVE_INSTALLATION_ROOTS = (Path("/opt/uat"), Path("/opt/customers"))
+
+
+def _modules_with_a_live_installation_root():
+    """``(module, name, root)`` for every module of ``backend.services`` and ``backend.api`` keeping its own copy of an
+    installation root — found by rule, not listed, for the reason :func:`_moduly_s_cestou_na_projekty` gives."""
+    import importlib
+    import pkgutil
+
+    import backend.api
+    import backend.services
+
+    found = []
+    for package in (backend.services, backend.api):
+        for info in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
+            try:
+                module = importlib.import_module(info.name)
+            except Exception:  # noqa: BLE001 — a module that cannot be loaded cannot write either
+                continue
+            for name, value in vars(module).items():
+                if isinstance(value, Path) and value in LIVE_INSTALLATION_ROOTS:
+                    found.append((module, name, value))
+    return found
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_installation_roots(tmp_path_factory):
+    """Moves every installation root of the cockpit into a temporary folder for the WHOLE run — in BOTH test trees.
+
+    A test's own ``monkeypatch.setattr(<module>, "UAT_ROOT", ...)`` still wins; this only moves the DEFAULT away from
+    the live installations. The functions read the roots at call time (``tests/test_no_test_reaches_a_live_installation
+    .py`` keeps it so), so a default bound at import cannot slip past.
+    """
+    stand_in = tmp_path_factory.mktemp("installations")
+    original = _modules_with_a_live_installation_root()
+    for module, name, root in original:
+        setattr(module, name, stand_in / root.name)
+    yield stand_in
+    for module, name, root in original:
+        setattr(module, name, root)
+
+
+#: Programs that open a connection to another machine.
+_PROGRAMS_TO_ANOTHER_MACHINE = frozenset({"ssh", "scp", "sftp", "rsync"})
+
+
+@pytest.fixture(autouse=True)
+def reached_machines(monkeypatch):
+    """Refuses every process that would reach another machine — Docker over ``ssh://`` or ssh itself — and fails the
+    test that tried, even when its code swallowed the refusal.
+
+    The suite's ``DOCKER_HOST=unix:///nonexistent`` keeps this machine's Docker away, but a deploy to a customer's
+    machine sets its own ``DOCKER_HOST=ssh://<machine>`` (``remote_instance.docker_env``) and would pass. A test that
+    means to see the refusal reads this list and empties it.
+    """
+    import os
+    import shlex
+    import subprocess
+
+    tried: list[str] = []
+    real_init = subprocess.Popen.__init__
+
+    def refusing(self, args, *rest, **kwargs):
+        env = kwargs.get("env") if kwargs.get("env") is not None else os.environ
+        words = shlex.split(args) if isinstance(args, str) else [str(a) for a in args]
+        program = Path(words[0]).name if words else ""
+        docker_host = str(env.get("DOCKER_HOST", ""))
+        if docker_host.startswith("ssh://") or program in _PROGRAMS_TO_ANOTHER_MACHINE:
+            tried.append(f"{program} (DOCKER_HOST={docker_host or '—'})")
+            raise RuntimeError(f"DEV-635: a test may not reach another machine — {tried[-1]}")
+        return real_init(self, args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "__init__", refusing)
+    yield tried
+    assert not tried, f"DEV-635: the test tried to reach another machine: {tried}"

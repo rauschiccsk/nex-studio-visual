@@ -4380,15 +4380,15 @@ def provision_uat(
     uat_slug: str,
     *,
     version: str = "v0.0.0-dev",
-    projects_root: Path = PROJECTS_ROOT,
-    uat_root: Path = UAT_ROOT,
+    projects_root: Optional[Path] = None,
+    uat_root: Optional[Path] = None,
     loopback_base_port: Optional[int] = None,
     rotate_secrets: bool = False,
     environment: str = "uat",
     customer_slug: Optional[str] = None,
     app: Optional[str] = None,
     full_project_slug: Optional[str] = None,
-    prod_root: Path = PROD_ROOT,
+    prod_root: Optional[Path] = None,
     admin_password: Optional[str] = None,
     allow_overwrite: bool = False,
     deploy_host: Optional[str] = None,
@@ -4420,7 +4420,14 @@ def provision_uat(
     generate (a hand-authored, typically LIVE customer stack under ``/opt/customers`` or ``/opt/uat``)
     raises :class:`HandAuthoredDeploymentError` and leaves every file exactly as it was. Pass
     ``allow_overwrite=True`` — deliberately, never as a default — to render over it anyway.
+
+    ``projects_root``, ``uat_root`` and ``prod_root`` left out are the module's roots read at CALL time (DEV-635): a
+    default bound when the module loaded kept pointing at the live ``/opt/uat`` even where the test suite moves the
+    roots aside — 05.12.2026 a test rendered over the live UAT of ANDROS s.r.o. that way.
     """
+    projects_root = PROJECTS_ROOT if projects_root is None else projects_root
+    uat_root = UAT_ROOT if uat_root is None else uat_root
+    prod_root = PROD_ROOT if prod_root is None else prod_root
     if environment not in ("uat", "prod"):
         raise ValueError(f"unknown environment {environment!r} (expected 'uat' or 'prod')")
     validate_uat_slug(uat_slug)
@@ -5153,7 +5160,7 @@ def compose_down_with_volumes(compose_path: Path, *, timeout: int = TEARDOWN_TIM
 def teardown_uat(
     uat_slug: str,
     *,
-    uat_root: Path = UAT_ROOT,
+    uat_root: Optional[Path] = None,
     port_state_file: Path = PORT_STATE_FILE,
     timeout: int = TEARDOWN_TIMEOUT,
 ) -> tuple[bool, str]:
@@ -5164,7 +5171,10 @@ def teardown_uat(
     sync) + reclaim the allocated ``.uat-ports.json`` port. Traefik auto-de-routes once the containers are
     gone (no host/nginx change). A missing compose is a no-op success (nothing to tear down) — the port is
     still reclaimed. **Version supersede is NOT a teardown**; this runs only on project delete.
+
+    ``uat_root`` left out is the module's root read at call time (DEV-635), as in :func:`provision_uat`.
     """
+    uat_root = UAT_ROOT if uat_root is None else uat_root
     try:
         validate_uat_slug(uat_slug)
     except ValueError as exc:

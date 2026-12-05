@@ -36,8 +36,9 @@ from typing import Any, NamedTuple, Optional
 import yaml
 
 from backend.core.agent_env import project_env
+from backend.services import deploy as deploy_service
 from backend.services import remote_instance, uat_provisioner
-from backend.services.deploy import RunnerResult, _prod_url, _url_for_instance_slug, _vrat_predpis_po_zlyhani
+from backend.services.deploy import RunnerResult
 
 #: Prípona, pod ktorou sa ručná práca odkladá. Rovnaká ako pri prevzatí projektu (ICCINT-87), aby sa
 #: „čo je toto za súbor“ nemuselo lúštiť dvakrát.
@@ -537,35 +538,30 @@ def _set_aside_on_target(instance_dir: Path, deploy_host: str) -> list[str]:
     return vytvorene
 
 
-async def adopting_deploy_runner(
-    *,
-    project_slug: str,
-    uat_slug: str,
-    version_number: str,
-    force_fresh: bool,
-    admin_password: Optional[str] = None,
-    customer_values: Optional[dict[str, str]] = None,
-    deploy_host: Optional[str] = None,
-    private_network: bool = False,
-) -> tuple[bool, str, Optional[str]]:
+def provision_over_hand_written(*args: Any, **kwargs: Any) -> uat_provisioner.ProvisionResult:
+    """The render that may write over the hand-written folder being adopted — the adoption's only difference in what
+    it writes. ⚠️ It lives here, never in :mod:`backend.services.deploy`: „Nasadiť“ must not reach it (Director
+    28.07.2026)."""
+    return uat_provisioner.provision_uat(*args, allow_overwrite=True, **kwargs)
+
+
+async def adopting_deploy_runner(**run: Any) -> RunnerResult:
     """Vykonávateľ nasadenia, ktorý smie prepísať ručne písaný priečinok — a najprv ho odloží.
 
-    Má rovnaký tvar ako ``deploy._default_deploy_runner``, takže sa dá odovzdať do
-    ``deploy.deploy(deploy_runner=…)`` a celý zvyšok (brány, evidencia, zápis kto/kedy/čo) zostáva
-    nezmenený. Rozdiely sú presne dva: **odloží ručné súbory** a **prejde poistkou**.
+    DEV-635: it IS the deploy runner (``deploy._default_deploy_runner``) with one step more, not a copy of it. It takes
+    whatever the deploy hands a runner and passes all of it on, so nothing the deploy learns later (the customer's
+    name, the verified commit, …) can be lost on the way — the copy it replaced failed with HTTP 500 at the first new
+    argument (05.12.2026, ANDROS s.r.o.). Rozdiely sú presne dva: **odloží ručné súbory** a **prejde poistkou**
+    (:func:`provision_over_hand_written`).
 
-    ⚠️ ``allow_overwrite=True`` je tu, nie v :mod:`backend.services.deploy`. Tá o ňom nesmie vedieť —
-    inak by sa klik na „Nasadiť“ mohol dostať k živému cudziemu nasadeniu.
-
-    ⚠️ ``rotate_secrets`` zostáva na ``force_fresh`` (predvolene False). Prevzatie musí tajomstvá
-    ZACHOVAŤ: databáza v tom priečinku beží so starým heslom a čerstvé tajomstvá by ju odrezali.
+    ⚠️ Prevzatie tajomstvá NIKDY nerotuje a databázu nezmaže, nech volajúci žiada čokoľvek: databáza v tom priečinku
+    beží so starým heslom a čerstvé tajomstvá by ju odrezali.
     """
-    from backend.services import orchestrator
-
+    uat_slug, project_slug = run["uat_slug"], run["project_slug"]
+    deploy_host = run.get("deploy_host")
     is_prod = uat_slug.endswith("-prod")
     environment = "prod" if is_prod else "uat"
     customer_slug = uat_slug.removesuffix("-prod") if is_prod else uat_slug.removesuffix("-uat")
-    app = uat_provisioner.derive_uat_slug(project_slug)
 
     instance_dir = instance_dir_for(
         environment=environment, customer_slug=customer_slug, full_project_slug=project_slug
@@ -580,64 +576,12 @@ async def adopting_deploy_runner(
         set_aside_hand_authored, instance_dir, deploy_host=deploy_host if is_prod else None
     )
 
-    def _provision() -> uat_provisioner.ProvisionResult:
-        return uat_provisioner.provision_uat(
-            project_slug,
-            uat_slug,
-            version=version_number,
-            rotate_secrets=force_fresh,
-            environment=environment,
-            customer_slug=customer_slug,
-            app=app,
-            full_project_slug=project_slug,
-            admin_password=admin_password,
-            customer_values=customer_values,
-            allow_overwrite=True,
-            deploy_host=deploy_host if is_prod else None,
-            # DEV-42: prevzatá inštalácia ďalej žije podľa nastavenia projektu, rovnako ako pri bežnom nasadení.
-            private=private_network,
-        )
-
-    try:
-        result = await asyncio.to_thread(_provision)
-    except (FileNotFoundError, ValueError) as exc:
-        return RunnerResult(False, f"provision failed: {exc}", None)
-
-    if is_prod:
-        ok, detail = await orchestrator._run_prod_deploy(
-            project_slug,
-            customer_slug,
-            app,
-            project_slug,
-            version_number=version_number,
-            deploy_host=deploy_host,
-            private=private_network,
-        )
-        # ICCINT-151 — pri zlyhaní vráť na cieľ predpis, ktorý tam bol. Prevzatie je tá cesta, kde na
-        # tom záleží najviac: prepisuje sa ním ručne písaná inštalácia zákazníka.
-        detail = _vrat_predpis_po_zlyhani(ok, detail, result, deploy_host)
-        # DEV-283 — the address on the machine the installation runs on.
-        url = (
-            _prod_url(customer_slug, app, private=private_network, prod_host=deploy_host) if result.fe_service else None
-        )
-    else:
-        ok, detail = await orchestrator._run_uat_deploy(
-            project_slug,
-            uat_slug,
-            environment="uat",
-            customer_slug=customer_slug,
-            app=app,
-            full_project_slug=project_slug,
-            version_number=version_number,
-            private=private_network,
-        )
-        # ⚠️ ``ProvisionResult`` žiadne ``url`` nemá — skladá sa z názvu inštalácie, presne ako
-        # v ``deploy._default_deploy_runner``. Prvé znenie tu malo ``result.url`` a padlo to až
-        # v ostrej prevádzke, po tom, čo sa priečinok už prevzal: 500 na obrazovke, nič v evidencii,
-        # ale na disku hotovo. Preto sa URL berie z toho istého pomocníka ako pri bežnom nasadení.
-        url = _url_for_instance_slug(f"{customer_slug}-{app}", private=private_network) if result.fe_service else None
-
+    result = await deploy_service._default_deploy_runner(
+        **{**run, "force_fresh": False}, provision=provision_over_hand_written
+    )
+    ok, detail, url = result
     if odlozene:
         detail = f"{detail} Ručné súbory odložené: {', '.join(odlozene)}."
-    # The provisioner's warnings travel beside the report, never inside it (DEV-129) — the deploy records them.
-    return RunnerResult(ok, detail, url, list(result.warnings))
+    return RunnerResult(
+        ok, detail, url, list(result.warnings), new_version_started=getattr(result, "new_version_started", False)
+    )

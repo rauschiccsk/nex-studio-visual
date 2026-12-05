@@ -325,7 +325,8 @@ async def test_run_uat_deploy_redeploys_existing_compose_with_version(monkeypatc
     ok, detail = await orchestrator._run_uat_deploy("nex-ledger", "ledger", version_number="0.1.42")
 
     assert ok is True and detail == "OK"
-    base = ["docker", "compose", "-f", "/opt/uat/ledger/docker-compose.yml"]
+    # DEV-635: the root as the module has it — the suite moves it off the live installations.
+    base = ["docker", "compose", "-f", str(orchestrator.UAT_ROOT / "ledger" / "docker-compose.yml")]
     assert [cmd for cmd, _env in calls] == [base + ["build"], base + ["up", "-d", "--force-recreate"]]
     assert [env["VITE_APP_VERSION"] for _cmd, env in calls] == ["0.1.42", "0.1.42"]  # FE build-arg stamped
     assert all("uat-deploy.py" not in " ".join(cmd) for cmd, _env in calls)  # no provisioner invocation

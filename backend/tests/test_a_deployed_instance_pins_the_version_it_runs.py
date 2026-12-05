@@ -125,6 +125,7 @@ def test_the_version_actually_reaches_the_renderer(tmp_path) -> None:
         "skuska-uat",
         version="7.7.7",
         uat_root=tmp_path,
+        projects_root=PROJEKT.parent,  # DEV-635: the sample project is read where it lives, said out loud
         customer_slug="skuska",
         app="app",
         full_project_slug="nex-productcatalogs",

@@ -357,8 +357,9 @@ def test_uat_compose_path_prod_branch():
     prod = orchestrator._uat_compose_path(
         "andros-payables", environment="prod", customer_slug="andros", full_project_slug="nex-payables"
     )
-    assert prod == Path("/opt/customers/andros/nex-payables/docker-compose.yml")
-    assert orchestrator._uat_compose_path("ledger") == Path("/opt/uat/ledger/docker-compose.yml")
+    # DEV-635: the roots as the module has them — the suite moves them off the live installations.
+    assert prod == orchestrator.PROD_ROOT / "andros" / "nex-payables" / "docker-compose.yml"
+    assert orchestrator._uat_compose_path("ledger") == orchestrator.UAT_ROOT / "ledger" / "docker-compose.yml"
 
 
 async def test_run_prod_deploy_uses_customer_root_compose(monkeypatch):
@@ -403,8 +404,9 @@ async def test_run_prod_deploy_uses_customer_root_compose(monkeypatch):
 
     assert ok is True and detail == "OK"
     joined = " ".join(captured["cmd"])
-    assert "/opt/customers/andros/nex-payables/docker-compose.yml" in joined
-    assert "/opt/uat/" not in joined
+    # DEV-635: the roots as the module has them — the suite moves them off the live installations.
+    assert str(orchestrator.PROD_ROOT / "andros" / "nex-payables" / "docker-compose.yml") in joined
+    assert f"{orchestrator.UAT_ROOT}/" not in joined
 
 
 async def test_verify_uat_serves_prod_probes_customer_app_container(monkeypatch, tmp_path):

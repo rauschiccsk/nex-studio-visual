@@ -271,6 +271,7 @@ def test_the_carry_over_actually_reaches_the_written_file(tmp_path):
         "skuska-uat",
         version="1.5.9",
         uat_root=tmp_path,
+        projects_root=Path("/opt/projects"),  # DEV-635: the sample project is read where it lives, said out loud
         customer_slug="skuska",
         app="nex-inbox",
         full_project_slug="nex-inbox",
@@ -308,6 +309,7 @@ def test_a_refused_deploy_leaves_the_instance_exactly_as_it_was(tmp_path, monkey
             "skuska-uat",
             version="1.5.9",
             uat_root=tmp_path,
+            projects_root=Path("/opt/projects"),  # DEV-635: the sample project is read where it lives, said out loud
             customer_slug="skuska",
             app="nex-inbox",
             full_project_slug="nex-inbox",
