@@ -101,7 +101,7 @@ export default function CustomerSettingsFields({
                   className={INPUT}
                 />
               )}
-              <span className="mt-1 block font-mono text-[10px] text-[var(--color-text-muted)]">{s.key}</span>
+              <span className="mt-1 block font-mono text-[10px] text-[var(--color-role-code,var(--color-text-muted))]">{s.key}</span>
             </label>
           );
         })}

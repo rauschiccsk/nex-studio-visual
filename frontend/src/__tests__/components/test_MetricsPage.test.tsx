@@ -40,6 +40,7 @@ vi.mock("@/store/activeContextStore", () => ({
 }));
 
 import MetricsPage from "@/pages/MetricsPage";
+import { fullText } from "@/__tests__/fullText";
 
 // ─── payload fixtures (mirroring backend/services/metrics.py) ────────────────
 
@@ -389,11 +390,11 @@ describe("MetricsPage — Náklady (CR-V2-063)", () => {
     const table = await renderPage(project(CONFIGURED.rows, CONFIGURED.totals, { price_list: [OPUS] }));
     expect(table).toBeTruthy();
     expect(screen.getAllByText("Cenník, ktorým sme počítali").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/claude-opus-5-5 · overené na 191 ťahoch/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(fullText(/claude-opus-5-5 · overené na 191 ťahoch/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 € = 1,1204 \$/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/5\. 10\. 2026 · Európska centrálna banka/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(fullText(/5\. 10\. 2026 · Európska centrálna banka/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText("17,8508 €").length).toBeGreaterThan(0); // output in euros — exact, not rounded
-    expect(screen.getAllByText(/vyhľadávanie na webe: 0,01 \$ \/ 0,0089 € za jedno/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(fullText(/vyhľadávanie na webe: 0,01 \$ \/ 0,0089 € za jedno/)).length).toBeGreaterThan(0);
   });
 
   it("says when the rate is still missing instead of converting with a guess", async () => {

@@ -8,7 +8,7 @@ import type { components } from "@/services/api/pipeline.generated";
 
 export type UserLayout = components["schemas"]["UserLayoutRead"];
 /** Only the fields sent change; a width of null returns to the default. */
-export type UserLayoutChanges = Partial<Pick<UserLayout, "sidebar_width" | "sidebar_collapsed" | "plan_width">>;
+export type UserLayoutChanges = Partial<Pick<UserLayout, "sidebar_width" | "sidebar_collapsed" | "plan_width" | "theme">>;
 
 export function getUserLayout(): Promise<UserLayout> {
   return api.get<UserLayout>("/user-layout");

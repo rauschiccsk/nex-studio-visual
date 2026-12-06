@@ -193,10 +193,10 @@ export default function NotesPage() {
               : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]"
           }`}
         >
-          <span className="block truncate text-sm">{nameOf(note)}</span>
+          <span className="block truncate text-sm text-[var(--color-role-name,currentColor)]">{nameOf(note)}</span>
           <span className="block text-[10px] text-[var(--color-text-muted)]">
             {note.ticket ? `${note.ticket.identifier} · ` : ""}
-            {formatDateTime(note.updated_at)}
+            <span className="text-[var(--color-role-time,currentColor)]">{formatDateTime(note.updated_at)}</span>
           </span>
         </button>
       </li>
@@ -259,7 +259,7 @@ export default function NotesPage() {
                     className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200"
                   >
                     <p className="mb-1 font-medium">
-                      Poznámka sa medzitým zmenila na inom zariadení ({clock(conflict.theirs.updated_at)}). Tvoj text
+                      Poznámka sa medzitým zmenila na inom zariadení (<span className="text-[var(--color-role-time,currentColor)]">{clock(conflict.theirs.updated_at)}</span>). Tvoj text
                       nie je uložený.
                     </p>
                     <p className="mb-2 whitespace-pre-wrap rounded bg-[var(--color-surface)] p-2 text-[var(--color-text-secondary)]">
@@ -286,7 +286,7 @@ export default function NotesPage() {
 
                 {selected.resolved_at && (
                   <p className="mb-2 text-xs text-[var(--color-text-muted)]">
-                    Vyriešená {formatDateTime(selected.resolved_at)}
+                    Vyriešená <span className="text-[var(--color-role-time,currentColor)]">{formatDateTime(selected.resolved_at)}</span>
                     {selected.ticket && (
                       <>
                         {" "}

@@ -217,9 +217,9 @@ export default function VersionDetailPage() {
             </svg>
           </button>
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-            <span className="text-[var(--color-text-secondary)] font-medium">{project.name}</span>
+            <span className="text-[var(--color-role-name,var(--color-text-secondary))] font-medium">{project.name}</span>
             <span className="text-[var(--color-text-muted)]">·</span>
-            <span className="bg-[var(--color-surface)] text-[var(--color-text-secondary)] font-mono px-2 py-0.5 rounded">
+            <span className="bg-[var(--color-surface)] text-[var(--color-role-version,var(--color-text-secondary))] font-mono px-2 py-0.5 rounded">
               {version.version_number}
             </span>
             {version.name && (
@@ -253,7 +253,7 @@ export default function VersionDetailPage() {
           ) : version.status === "planned" ? (
             <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
               <div className="text-sm font-semibold text-[var(--color-text-primary)] mb-1">
-                Zadanie — {version.version_number}
+                Zadanie — <span className="text-[var(--color-role-version,currentColor)]">{version.version_number}</span>
               </div>
               {/* While the Zadanie is unknown this text instructs a sequence the manager cannot start
                   ("necháš prázdne … spustíš"), directly above the panel saying both actions are locked. */}
@@ -358,7 +358,7 @@ export default function VersionDetailPage() {
           ) : (
             <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
               <div className="text-sm font-semibold text-[var(--color-text-primary)] mb-1">
-                {version.version_number}{version.name ? ` — ${version.name}` : ""}
+                <span className="text-[var(--color-role-version,currentColor)]">{version.version_number}</span>{version.name ? ` — ${version.name}` : ""}
               </div>
               <div className="text-xs text-[var(--color-text-muted)]">
                 {epicCount} celkov · {epicsDone} hotových.

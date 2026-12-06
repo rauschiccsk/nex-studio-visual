@@ -7,6 +7,7 @@ send must not be stored.
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Optional
@@ -30,6 +31,10 @@ LIMITS: dict[str, Limit] = {
 }
 
 OUT_OF_BOUNDS = "Šírka {what} musí byť od {min} do {max} px."
+#: DEV-643 — what the word of a colour theme looks like (``zakladna``, ``ziva``). Which themes exist is nex-shared's
+#: list (an unknown word reads as „Základná“ there), so a new theme needs no change here.
+THEME_WORD = re.compile(r"[a-z][a-z0-9-]{0,31}")
+NOT_A_THEME = "Téma sa nedá uložiť — také slovo témou byť nemôže."
 _WHAT = {"sidebar_width": "bočného panela", "plan_width": "Plánu úloh"}
 
 
@@ -44,11 +49,14 @@ def update(db: Session, user_id: uuid.UUID, changes: dict) -> UserLayout:
         value = changes.get(key)
         if value is not None and not limit.min <= value <= limit.max:
             raise ValueError(OUT_OF_BOUNDS.format(what=_WHAT[key], min=limit.min, max=limit.max))
+    theme = changes.get("theme")
+    if theme is not None and not THEME_WORD.fullmatch(theme):
+        raise ValueError(NOT_A_THEME)
     row = db.get(UserLayout, user_id)
     if row is None:
         row = UserLayout(user_id=user_id, sidebar_collapsed=False)
         db.add(row)
-    for key in ("sidebar_width", "sidebar_collapsed", "plan_width"):
+    for key in ("sidebar_width", "sidebar_collapsed", "plan_width", "theme"):
         if key in changes:
             setattr(row, key, changes[key] if key != "sidebar_collapsed" else bool(changes[key]))
     db.flush()

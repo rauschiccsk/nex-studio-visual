@@ -62,7 +62,7 @@ export default function IdeaOutcomeActions({
       {project && (
         <>
           <p className="text-[var(--color-text-secondary)]">
-            Zadanie je hotové pre nový projekt <strong>{project.name ?? project.slug ?? "bez mena"}</strong>.
+            Zadanie je hotové pre nový projekt <strong className="text-[var(--color-role-name,currentColor)]">{project.name ?? project.slug ?? "bez mena"}</strong>.
             Formulár Nový projekt sa vyplní z neho — skontroluješ ho a potvrdíš; zadanie pôjde do verzie 0.1.0 a
             projekt dostane tiket v DEV.
           </p>

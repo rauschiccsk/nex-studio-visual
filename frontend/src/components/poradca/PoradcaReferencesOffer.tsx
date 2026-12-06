@@ -98,7 +98,7 @@ export default function PoradcaReferencesOffer({ messageId, references, waitsFor
               <a href={one.url} target="_blank" rel="noreferrer" className="underline">
                 {one.description}
               </a>{" "}
-              <span className="font-mono text-[var(--color-text-muted)]">{one.path}</span>
+              <span className="font-mono text-[var(--color-role-code,var(--color-text-muted))]">{one.path}</span>
               {running && now?.state !== "downloaded" && (
                 <span className="ml-1 text-[var(--color-text-muted)]">— sťahujem…</span>
               )}

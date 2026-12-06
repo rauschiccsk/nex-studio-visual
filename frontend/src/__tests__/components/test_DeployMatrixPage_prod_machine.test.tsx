@@ -112,7 +112,7 @@ describe("the machine PROD goes to (DEV-274)", () => {
 
     render(<DeployMatrixPage environment="uat" />);
 
-    expect(await screen.findByText("MÁGERSTAV")).toBeInTheDocument();
+    expect((await screen.findAllByText("MÁGERSTAV"))[0]).toBeInTheDocument();
     expect(screen.queryByText(/na stroji/)).not.toBeInTheDocument();
   });
 });

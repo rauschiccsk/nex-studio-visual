@@ -186,7 +186,7 @@ function PlainLine({ text }: { text: string }) {
 function TechnicalDetail({ text }: { text: string }) {
   return (
     <div className="ml-[1.125rem] mt-1 rounded border-l-2 border-[var(--color-border-default)] bg-[var(--color-surface-hover)] px-2 py-1">
-      <div className="mb-0.5 text-[9px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+      <div className="mb-0.5 text-[9px] font-medium uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">
         Technický detail
       </div>
       <SpecMarkdown body={text} className="text-[11px] leading-snug text-[var(--color-text-muted)]" />

@@ -62,7 +62,7 @@ function ProjectRow({ project, index, selected, onOpen, onTogglePin }: ProjectRo
       {/* Name + repo */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-[var(--color-text-primary)] text-sm">{project.name}</span>
+          <span className="font-semibold text-[var(--color-role-name,var(--color-text-primary))] text-sm">{project.name}</span>
           {selected && (
             <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-primary-500/20 border border-primary-500/30 text-primary-700 dark:text-primary-400 font-medium">
               Vybraný

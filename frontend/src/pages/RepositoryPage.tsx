@@ -155,7 +155,7 @@ export default function RepositoryPage() {
       </div>
       <p className="mb-4 text-xs text-[var(--color-text-muted)]">
         Behy kontrol (CI) projektu{" "}
-        <span className="text-[var(--color-text-secondary)]">{data?.project_name ?? selectedProject?.name}</span> z
+        <span className="text-[var(--color-role-name,var(--color-text-secondary))]">{data?.project_name ?? selectedProject?.name}</span> z
         GitHubu{data?.repo ? ` (${data.repo})` : ""}. Obnovujú sa samy každých {refreshMs / 1000} s
         {data?.fetched_at ? `, naposledy ${fmtDeployTime(data.fetched_at)}` : ""}.
       </p>
@@ -303,9 +303,9 @@ function RunRow({ run, onTask }: { run: CiRun; onTask: () => void }) {
             <GitBranch className="h-3 w-3 flex-shrink-0" aria-hidden />
             {run.branch}
           </span>
-          <span className="font-mono">{run.sha.slice(0, 7)}</span>
+          <span className="font-mono text-[var(--color-role-code,currentColor)]">{run.sha.slice(0, 7)}</span>
           <span>{run.actor}</span>
-          <span>{fmtDeployTime(run.created_at)}</span>
+          <span className="text-[var(--color-role-time,currentColor)]">{fmtDeployTime(run.created_at)}</span>
           {run.duration_seconds !== null && run.duration_seconds !== undefined && (
             <span>{duration(run.duration_seconds)}</span>
           )}
@@ -329,7 +329,7 @@ function RunRow({ run, onTask }: { run: CiRun; onTask: () => void }) {
                 title={run.task.title}
                 className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-primary)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
               >
-                Úloha {run.task.label} · verzia {run.task.version_number}
+                Úloha {run.task.label} · verzia <span className="text-[var(--color-role-version,currentColor)]">{run.task.version_number}</span>
               </button>
             )}
             {run.deployed.map((d) => (
@@ -338,7 +338,7 @@ function RunRow({ run, onTask }: { run: CiRun; onTask: () => void }) {
                 className="flex items-center gap-1 rounded-full bg-[var(--color-state-success-bg)] px-2 py-0.5 text-[11px] text-[var(--color-state-success-fg)]"
               >
                 <Rocket className="h-3 w-3" aria-hidden />
-                na {d.environment.toUpperCase()} · {d.customer} · {d.version}
+                na {d.environment.toUpperCase()} · {d.customer} · <span className="text-[var(--color-role-version,currentColor)]">{d.version}</span>
               </span>
             ))}
           </div>

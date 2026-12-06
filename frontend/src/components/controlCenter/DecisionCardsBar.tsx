@@ -413,7 +413,7 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals 
   // The current decision card — alone inside the summary of the fast path (DEV-486), or under the banner.
   const card = (
     <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-4">
-      <div className="mb-1 text-[10px] uppercase tracking-widest text-[var(--color-text-muted)]">
+      <div className="mb-1 text-[10px] uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">
         Rozhodnutie {idx + 1} z {total}
       </div>
       <div className="text-sm font-medium text-[var(--color-text-primary)]">{current.question}</div>

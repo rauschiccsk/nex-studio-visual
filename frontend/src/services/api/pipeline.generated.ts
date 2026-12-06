@@ -9336,6 +9336,8 @@ export interface components {
             sidebar_collapsed: boolean;
             /** Sidebar Width */
             sidebar_width?: number | null;
+            /** Theme */
+            theme?: string | null;
         };
         /**
          * UserLayoutWrite
@@ -9348,6 +9350,8 @@ export interface components {
             sidebar_collapsed?: boolean | null;
             /** Sidebar Width */
             sidebar_width?: number | null;
+            /** Theme */
+            theme?: string | null;
         };
         /**
          * UserNoteConflictRead

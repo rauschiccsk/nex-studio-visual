@@ -608,12 +608,12 @@ export function UatWalkthroughSection({
         )}
         {!open && standing === "testing" && (
           <button type="button" onClick={() => setOpen(true)} className={primary}>
-            Skúšať so Sprievodcom — {row.uat_version} u {row.customer_name}
+            Skúšať so Sprievodcom — {row.uat_version} u <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>
           </button>
         )}
         {!open && standing === "ready" && (
           <button type="button" onClick={() => onAccept(row)} className={primary}>
-            Akceptovať — {row.uat_version} u {row.customer_name}
+            Akceptovať — {row.uat_version} u <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>
           </button>
         )}
         {!open && standing === "accepted" && (
@@ -629,13 +629,13 @@ export function UatWalkthroughSection({
       </div>
       {!open && standing === "accepted" && (
         <p role="status" className="mt-2 text-sm text-[var(--color-state-success-fg)]">
-          ✓ Verzia {row.uat_version} u {row.customer_name} je akceptovaná
+          ✓ Verzia {row.uat_version} u <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span> je akceptovaná
           {counted ? ` — otestované ${counted.tested} z ${counted.total}` : ""}.
         </p>
       )}
       {!open && standing === "ready" && counted && (
         <p role="status" className="mt-2 text-sm text-[var(--color-state-success-fg)]">
-          ✓ Vo verzii {row.uat_version} u {row.customer_name} je otestované všetko ({counted.tested} z {counted.total}) a
+          ✓ Vo verzii {row.uat_version} u <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span> je otestované všetko ({counted.tested} z {counted.total}) a
           nič nehlási chybu.
         </p>
       )}

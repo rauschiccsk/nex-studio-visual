@@ -398,7 +398,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
             aria-label="Zákazník, u ktorého skúšaš"
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
-            className="max-w-full min-w-0 rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text-primary)]"
+            className="max-w-full min-w-0 rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-role-name,var(--color-text-primary))]"
           >
             {rows.map((r) => (
               <option key={r.customer_id} value={r.customer_id}>
@@ -421,7 +421,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
             .filter((r) => r.uat_url)
             .map((r) => (
               <li key={r.customer_id} className="flex flex-wrap items-center gap-x-2">
-                <span className="font-medium text-[var(--color-text-primary)]">{r.customer_name}:</span>
+                <span className="font-medium text-[var(--color-role-name,var(--color-text-primary))]">{r.customer_name}:</span>
                 {(r.uat_urls ?? []).length === 0 ? (
                   <UatAppLink
                     url={r.uat_url ?? ""}
@@ -456,7 +456,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
       )}
       <ErrorNote error={error} className="mt-3" />
       {earlier.length > 0 && customer && (
-        <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
+        <p className="mt-3 text-sm text-[var(--color-role-name,var(--color-text-secondary))]">
           {`Na UAT je verzia ${version} a nesie aj verzie ${earlier.join(", ")}, ktoré ${customer.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
         </p>
       )}

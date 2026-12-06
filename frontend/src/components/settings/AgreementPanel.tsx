@@ -78,7 +78,7 @@ export default function AgreementPanel() {
           {accounts.map((account) => (
             <li key={account.id} className="flex items-center gap-4 py-1.5">
               <span className="min-w-0 sm:w-72 sm:shrink-0 text-[var(--color-text-primary)]">
-                {account.username}
+                <span className="text-[var(--color-role-name,currentColor)]">{account.username}</span>
                 {account.name && (
                   <span className="text-[var(--color-text-muted)]">
                     {" "}

@@ -117,7 +117,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
       {draft?.plane_identifier && (
         <div className="text-xs text-[var(--color-text-secondary)]">
           Tiket už existuje:{" "}
-          <a href={draft.plane_url ?? undefined} target="_blank" rel="noreferrer" className="font-mono underline">
+          <a href={draft.plane_url ?? undefined} target="_blank" rel="noreferrer" className="font-mono underline text-[var(--color-role-code,currentColor)]">
             {draft.plane_identifier}
           </a>
         </div>
@@ -210,7 +210,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
                       href={t.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center font-mono underline pointer-coarse:min-h-11"
+                      className="inline-flex items-center font-mono underline pointer-coarse:min-h-11 text-[var(--color-role-code,currentColor)]"
                     >
                       {t.identifier}
                     </a>{" "}

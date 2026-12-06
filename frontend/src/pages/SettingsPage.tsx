@@ -42,6 +42,7 @@ import {
 } from "@/components/settings/AutonomyDialPanel";
 import { buildUsernameIndex } from "@/components/settings/sessionUsernames";
 import { useAuthStore } from "@/store/authStore";
+import { useUserLayoutStore } from "@/store/userLayoutStore";
 import AccountColorPicker from "@/components/settings/AccountColorPicker";
 import AgreementPanel from "@/components/settings/AgreementPanel";
 import PlaneResponsiblePanel from "@/components/settings/PlaneResponsiblePanel";
@@ -431,6 +432,9 @@ export default function SettingsPage() {
   // password change, because it bumps token_version → the JWT is dead; refresh the store after a profile save).
   const login = useAuthStore((s) => s.login);
   const fetchMe = useAuthStore((s) => s.fetchMe);
+  // DEV-643 — the colour theme, kept with the person's layout: the same choice as beside the light/dark switch.
+  const theme = useUserLayoutStore((s) => s.layout?.theme ?? null);
+  const saveLayout = useUserLayoutStore((s) => s.save);
 
   const handleSaveMyProfile = useCallback(
     async (data: { email: string; first_name: string; last_name: string; telegram_chat_id: string }) => {
@@ -642,7 +646,7 @@ export default function SettingsPage() {
   const headerRight = user ? (
     <span className="text-xs text-[var(--color-text-muted)]">
       Prihlásený ako{" "}
-      <span className="text-[var(--color-text-secondary)] font-medium">
+      <span className="text-[var(--color-role-name,var(--color-text-secondary))] font-medium">
         {user.username}
       </span>
       {" · "}
@@ -696,6 +700,8 @@ export default function SettingsPage() {
               onChangePassword={handleChangeMyPassword}
               onTestTelegram={telegramTestApi}
               passwordMinLength={5}
+              theme={theme}
+              onThemeChange={(next) => saveLayout({ theme: next })}
             />
             <SettingsExtraSections>
               <AccountColorPicker />

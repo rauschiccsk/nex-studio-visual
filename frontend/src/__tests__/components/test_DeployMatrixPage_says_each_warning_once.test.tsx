@@ -14,6 +14,7 @@ import "@testing-library/jest-dom/vitest";
 import DeployMatrixPage from "@/components/deploy/DeployMatrixPage";
 import { deployCustomer, getDeployMatrix } from "@/services/api/deploy";
 import type { DeployEnvironment, DeployMatrix, DeployMatrixRow, DeployResult } from "@/types/deploy";
+import { fullText } from "@/__tests__/fullText";
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
@@ -127,7 +128,7 @@ describe("DEV-129 — každé upozornenie nasadenia raz", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Nasadiť$/ }));
 
     // The row has read the deploy back from the server — from here on both places could say the warnings.
-    await screen.findByText(/^nasadené /);
+    await screen.findByText(fullText(/^nasadené /));
     await waitFor(() => expect(said(LAUNCH)).toBe(1));
     expect(said(HEALTH)).toBe(1);
     expect(screen.queryByText(/warnings/i)).not.toBeInTheDocument();

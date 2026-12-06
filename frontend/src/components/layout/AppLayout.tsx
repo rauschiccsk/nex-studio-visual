@@ -10,6 +10,7 @@ import PageErrorBoundary from "@/components/layout/PageErrorBoundary";
 import { PersistentTerminalsLayer } from "@/components/PersistentTerminalsLayer";
 import { useAuthStore } from "@/store/authStore";
 import { useUserLayoutStore } from "@/store/userLayoutStore";
+import { usePersonTheme } from "@/hooks/usePersonTheme";
 
 export default function AppLayout() {
   // DEV-82: the person's own layout (panel widths, collapsed sidebar) — read once per signed-in person.
@@ -18,6 +19,8 @@ export default function AppLayout() {
   useEffect(() => {
     if (userId) void loadLayout();
   }, [userId, loadLayout]);
+  // DEV-643 — the person's colour theme on top of light and dark, kept with their layout.
+  usePersonTheme();
 
   return (
     <AppShell sidebar={<Sidebar />} header={<Topbar />}>

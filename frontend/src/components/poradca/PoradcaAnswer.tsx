@@ -308,7 +308,7 @@ export default function PoradcaAnswer({
           {ticket && (
             <span className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
               Tiket{" "}
-              <a href={ticket.url} target="_blank" rel="noreferrer" className="font-mono underline">
+              <a href={ticket.url} target="_blank" rel="noreferrer" className="font-mono underline text-[var(--color-role-code,currentColor)]">
                 {ticket.identifier}
               </a>{" "}
               je založený.
@@ -329,7 +329,7 @@ export default function PoradcaAnswer({
       {/* DEV-431 — the answer was put into Riadiace centrum: said at the answer, also after a reload. */}
       {!running && message.handed_off_at && (
         <p role="status" className="mt-1 text-[11px] text-[var(--color-state-success-fg)]">
-          Vložené do Riadiaceho centra {formatDateTime(message.handed_off_at)}
+          Vložené do Riadiaceho centra <span className="text-[var(--color-role-time,currentColor)]">{formatDateTime(message.handed_off_at)}</span>
         </p>
       )}
       {instructionBlocked && (insertText || agentTickets.length > 0) && !running && (
@@ -339,10 +339,10 @@ export default function PoradcaAnswer({
 
       {!running && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--color-text-muted)]">
-          {message.duration_seconds != null && <span>trvalo {formatDuration(message.duration_seconds)}</span>}
+          {message.duration_seconds != null && <span>trvalo <span className="text-[var(--color-role-number,currentColor)]">{formatDuration(message.duration_seconds)}</span></span>}
           {message.model && (
             <span>
-              {formatCost(message.cost)} · {modelDisplayName(message.model)}
+              <span className="text-[var(--color-role-number,currentColor)]">{formatCost(message.cost)}</span> · {modelDisplayName(message.model)}
             </span>
           )}
           {steps.length > 0 && (

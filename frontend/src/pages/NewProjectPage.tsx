@@ -682,7 +682,7 @@ export default function NewProjectPage() {
                   id="np-owner"
                   value={ownerId}
                   onChange={(e) => setOwnerId(e.target.value)}
-                  className="w-full sm:w-auto sm:max-w-md bg-[var(--color-surface)] border border-[var(--color-border-default)] rounded-lg px-3 py-2 text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-primary-500"
+                  className="w-full sm:w-auto sm:max-w-md bg-[var(--color-surface)] border border-[var(--color-border-default)] rounded-lg px-3 py-2 text-sm text-[var(--color-role-name,var(--color-text-primary))] focus:outline-none focus:border-primary-500"
                 >
                   {/* No "— žiadny —" option. Picking it did not mean "no notifications": the service
                       enforces an invariant that a project ALWAYS has a recipient (CR-NS-074) and
@@ -711,7 +711,7 @@ export default function NewProjectPage() {
 
             {/* F-004 Setup options */}
             <div className="space-y-2 rounded-lg border border-[var(--color-border-default)] p-4">
-              <h3 className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">
+              <h3 className="text-xs font-semibold text-[var(--color-role-heading,var(--color-text-secondary))] uppercase tracking-wide">
                 Možnosti nastavenia
               </h3>
               <label className="flex items-center gap-3 text-sm text-[var(--color-text-primary)] cursor-pointer">

@@ -618,7 +618,7 @@ export default function KnowledgeBasePage() {
                       {project && (
                         <span className="text-[var(--color-text-link)] mr-1.5">[{project}]</span>
                       )}
-                      {doc.category} · {(doc.size_bytes / 1024).toFixed(1)} kB
+                      {doc.category} · <span className="text-[var(--color-role-number,currentColor)]">{(doc.size_bytes / 1024).toFixed(1)}</span> kB
                     </div>
                   </button>
                 );
@@ -777,8 +777,8 @@ export default function KnowledgeBasePage() {
                       </h2>
                       <div className="text-xs text-[var(--color-text-muted)] mt-1 flex gap-3">
                         <span>{selectedDoc.category}</span>
-                        <span>{(selectedDoc.size_bytes / 1024).toFixed(1)} kB</span>
-                        <span className="font-mono">{selectedDoc.relative_path}</span>
+                        <span><span className="text-[var(--color-role-number,currentColor)]">{(selectedDoc.size_bytes / 1024).toFixed(1)}</span> kB</span>
+                        <span className="font-mono text-[var(--color-role-code,currentColor)]">{selectedDoc.relative_path}</span>
                       </div>
                     </div>
                     <div className="flex gap-2">

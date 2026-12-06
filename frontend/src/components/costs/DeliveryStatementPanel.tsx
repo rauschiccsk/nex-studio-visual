@@ -92,12 +92,12 @@ function VersionRates({
   return (
     <div className="mb-3 rounded border border-[var(--color-border-default)] px-2 py-1.5 text-[11px] text-[var(--color-text-muted)]">
       <div>
-        Sadzby tejto verzie: kód a skúšky {fig(rate(preview.rate_code))} ({source(preview.rate_code_own, preview.settings_rate_code)}
-        ), dokumentácia {fig(rate(preview.rate_docs))} ({source(preview.rate_docs_own, preview.settings_rate_docs)}).
+        Sadzby tejto verzie: kód a skúšky <span className="text-[var(--color-role-number,currentColor)]">{fig(rate(preview.rate_code))}</span> ({source(preview.rate_code_own, preview.settings_rate_code)}
+        ), dokumentácia <span className="text-[var(--color-role-number,currentColor)]">{fig(rate(preview.rate_docs))}</span> ({source(preview.rate_docs_own, preview.settings_rate_docs)}).
       </div>
       {last && (
         <div>
-          Naposledy zmenil{last.changed_by ? ` ${last.changed_by}` : "i"} {when(last.created_at)}: kód{" "}
+          Naposledy zmenil{last.changed_by ? ` ${last.changed_by}` : "i"} <span className="text-[var(--color-role-time,currentColor)]">{when(last.created_at)}</span>: kód{" "}
           {last.previous_rate_code ? fig(rate(last.previous_rate_code)) : "z Nastavení"} →{" "}
           {last.rate_code ? fig(rate(last.rate_code)) : "z Nastavení"}, dokumentácia{" "}
           {last.previous_rate_docs ? fig(rate(last.previous_rate_docs)) : "z Nastavení"} →{" "}
@@ -250,8 +250,8 @@ export default function DeliveryStatementPanel({
       {p && !p.blocked && (
         <>
           <p className="mb-2 text-[11px] text-[var(--color-text-muted)]">
-            Od stavu kódu <span className="font-mono">{p.base_sha?.slice(0, 7)}</span> po{" "}
-            <span className="font-mono">{p.delivered_sha?.slice(0, 7)}</span> (
+            Od stavu kódu <span className="font-mono text-[var(--color-role-code,currentColor)]">{p.base_sha?.slice(0, 7)}</span> po{" "}
+            <span className="font-mono text-[var(--color-role-code,currentColor)]">{p.delivered_sha?.slice(0, 7)}</span> (
             {p.delivered_source_label ?? p.delivered_source}) · meria {p.tokenizer}
           </p>
 
@@ -279,10 +279,10 @@ export default function DeliveryStatementPanel({
             <table className="mb-2 w-full text-xs">
               <thead className="text-left text-[var(--color-text-muted)]">
                 <tr>
-                  <th className="py-1 font-normal">Druh</th>
-                  <th className="py-1 text-right font-normal">kT</th>
-                  <th className="py-1 text-right font-normal">Sadzba</th>
-                  <th className="py-1 text-right font-normal">Suma</th>
+                  <th className="py-1 font-normal text-[var(--color-role-heading,currentColor)]">Druh</th>
+                  <th className="py-1 text-right font-normal text-[var(--color-role-heading,currentColor)]">kT</th>
+                  <th className="py-1 text-right font-normal text-[var(--color-role-heading,currentColor)]">Sadzba</th>
+                  <th className="py-1 text-right font-normal text-[var(--color-role-heading,currentColor)]">Suma</th>
                 </tr>
               </thead>
               <tbody className="text-[var(--color-text-primary)]">
@@ -290,20 +290,20 @@ export default function DeliveryStatementPanel({
                   <td className="py-1">
                     Kód a skúšky{" "}
                     <span className="text-[var(--color-text-muted)]">
-                      (kód {kt(p.code?.kilotokens ?? 0)}, skúšky {kt(p.tests?.kilotokens ?? 0)})
+                      (kód <span className="text-[var(--color-role-number,currentColor)]">{kt(p.code?.kilotokens ?? 0)}</span>, skúšky <span className="text-[var(--color-role-number,currentColor)]">{kt(p.tests?.kilotokens ?? 0)}</span>)
                     </span>
                   </td>
-                  <td className="py-1 text-right">{kt(p.code_and_tests_kilotokens)}</td>
+                  <td className="py-1 text-right text-[var(--color-role-number,currentColor)]">{kt(p.code_and_tests_kilotokens)}</td>
                   <td className="py-1 text-right">{rate(p.rate_code)}</td>
-                  <td className="py-1 text-right" data-testid="statement-amount-code">
+                  <td className="py-1 text-right text-[var(--color-role-number,currentColor)]" data-testid="statement-amount-code">
                     {eur(p.amount_code_eur)}
                   </td>
                 </tr>
                 <tr>
                   <td className="py-1">Dokumentácia</td>
-                  <td className="py-1 text-right">{kt(p.docs?.kilotokens ?? 0)}</td>
+                  <td className="py-1 text-right text-[var(--color-role-number,currentColor)]">{kt(p.docs?.kilotokens ?? 0)}</td>
                   <td className="py-1 text-right">{rate(p.rate_docs)}</td>
-                  <td className="py-1 text-right" data-testid="statement-amount-docs">
+                  <td className="py-1 text-right text-[var(--color-role-number,currentColor)]" data-testid="statement-amount-docs">
                     {eur(p.amount_docs_eur)}
                   </td>
                 </tr>
@@ -333,19 +333,19 @@ export default function DeliveryStatementPanel({
             }
           />
           <p className="mb-2 text-sm font-semibold text-[var(--color-text-primary)]" data-testid="statement-amount">
-            Suma: {eur(p.amount_eur)}
+            Suma: <span className="text-[var(--color-role-number,currentColor)]">{eur(p.amount_eur)}</span>
             {p.full_eur != null && p.amount_eur != null && Number(p.full_eur) !== Number(p.amount_eur) && (
               <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">
-                plná hodnota {fig(eur(p.full_eur))}, zľava {fig(eur(Number(p.full_eur) - Number(p.amount_eur)))}
+                plná hodnota <span className="text-[var(--color-role-number,currentColor)]">{fig(eur(p.full_eur))}</span>, zľava <span className="text-[var(--color-role-number,currentColor)]">{fig(eur(Number(p.full_eur) - Number(p.amount_eur)))}</span>
               </span>
             )}
           </p>
 
           {p.calibration && (
             <p className="mb-2 text-[11px] text-[var(--color-text-muted)]" data-testid="statement-calibration">
-              Práca agenta na verzii: kód a skúšky {eur(p.calibration.eur_code)}
+              Práca agenta na verzii: kód a skúšky <span className="text-[var(--color-role-number,currentColor)]">{eur(p.calibration.eur_code)}</span>
               {p.calibration.per_1k_code != null && ` (≈ ${eur(p.calibration.per_1k_code)} na kT)`},
-              dokumentácia {eur(p.calibration.eur_docs)}
+              dokumentácia <span className="text-[var(--color-role-number,currentColor)]">{eur(p.calibration.eur_docs)}</span>
               {p.calibration.per_1k_docs != null && ` (≈ ${eur(p.calibration.per_1k_docs)} na kT)`}
               {!p.calibration.complete && " — časť práce sa nedá oceniť, skutočná cena je vyššia"}.
             </p>
@@ -383,9 +383,9 @@ export default function DeliveryStatementPanel({
               <tbody>
                 {[...counted, ...excluded].map((f) => (
                   <tr key={f.path} className={f.kind ? "" : "text-[var(--color-text-muted)]"}>
-                    <td className="py-0.5 pr-2 font-mono">{f.path}</td>
+                    <td className="py-0.5 pr-2 font-mono text-[var(--color-role-code,currentColor)]">{f.path}</td>
                     <td className="py-0.5 pr-2">{f.kind ? KIND_LABELS[f.kind] ?? f.kind : `neráta sa — ${f.excluded}`}</td>
-                    <td className="py-0.5 text-right">{f.kind ? kt(f.kilotokens) : ""}</td>
+                    <td className="py-0.5 text-right text-[var(--color-role-number,currentColor)]">{f.kind ? kt(f.kilotokens) : ""}</td>
                   </tr>
                 ))}
               </tbody>
@@ -408,14 +408,14 @@ export default function DeliveryStatementPanel({
               >
                 <span>
                   {s.replaced_at ? (
-                    <span className="mr-1.5">nahradený {when(s.replaced_at)} ·</span>
+                    <span className="mr-1.5">nahradený <span className="text-[var(--color-role-time,currentColor)]">{when(s.replaced_at)}</span> ·</span>
                   ) : (
                     <span className="mr-1.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                       platný
                     </span>
                   )}
-                  {when(s.created_at)} · {kindLabel(s.work_kind)} ·{" "}
-                  {kt(s.kilotokens)} · {eur(s.amount_eur)}
+                  <span className="text-[var(--color-role-time,currentColor)]">{when(s.created_at)}</span> · {kindLabel(s.work_kind)} ·{" "}
+                  <span className="text-[var(--color-role-number,currentColor)]">{kt(s.kilotokens)}</span> · <span className="text-[var(--color-role-number,currentColor)]">{eur(s.amount_eur)}</span>
                 </span>
                 <button
                   type="button"

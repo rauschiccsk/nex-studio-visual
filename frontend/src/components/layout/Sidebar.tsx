@@ -249,7 +249,7 @@ export default function Sidebar() {
           <span className="truncate flex-1">
             {selectedProject!.name}
             {selectedVersion && (
-              <span className="text-[var(--color-text-muted)]"> · {selectedVersion.versionNumber}</span>
+              <span className="text-[var(--color-role-version,var(--color-text-muted))]"> · {selectedVersion.versionNumber}</span>
             )}
           </span>
           <button

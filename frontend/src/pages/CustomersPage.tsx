@@ -557,7 +557,7 @@ export default function CustomersPage() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="font-medium text-[var(--color-text-primary)]">{c.name}</span>
-                  <span className="font-mono text-xs text-[var(--color-text-muted)]">{c.slug}</span>
+                  <span className="font-mono text-xs text-[var(--color-role-code,var(--color-text-muted))]">{c.slug}</span>
                   {c.has_secret && offersLegacySecret && (
                     <span className="flex items-center gap-1 rounded bg-[var(--color-surface)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)]">
                       <KeyRound className="h-3 w-3" /> inicializačné heslo uložené
@@ -570,7 +570,7 @@ export default function CustomersPage() {
                   </div>
                 )}
                 {c.subdomain && (
-                  <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">{c.subdomain}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-[var(--color-role-code,var(--color-text-muted))]">{c.subdomain}</div>
                 )}
                 <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">PROD na stroji {c.prod_machine}</div>
               </div>

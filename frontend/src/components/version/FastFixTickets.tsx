@@ -51,7 +51,7 @@ export default function FastFixTickets({ slug, version, canStart }: Props) {
       className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5"
     >
       <div className="mb-1 text-sm font-semibold text-[var(--color-text-primary)]">
-        Rýchla oprava {version.version_number} — tikety
+        Rýchla oprava <span className="text-[var(--color-role-version,currentColor)]">{version.version_number}</span> — tikety
       </div>
       <p className="mb-3 text-xs text-[var(--color-text-muted)]">
         Zadaním rýchlej opravy sú tikety, ktoré do nej zaradíš. Po spustení ich Staviteľ dostane celé a po nasadení do

@@ -128,7 +128,7 @@ export default function PrivateFilesPanel({ board, versionId }: Props) {
 
   const fileLine = (f: PrivateFile, indent = false) => (
     <li key={f.path} className={`flex items-center gap-2 text-xs leading-4 ${indent ? "pl-5" : ""}`}>
-      <span className="min-w-0 flex-1 truncate font-mono text-[var(--color-text-primary)]">{f.path}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[var(--color-role-code,var(--color-text-primary))]">{f.path}</span>
       <span className="shrink-0 text-[var(--color-text-muted)]">
         {f.size_label} · {uploadedLabel(f.uploaded_by, f.uploaded_at)}
       </span>
@@ -164,7 +164,7 @@ export default function PrivateFilesPanel({ board, versionId }: Props) {
           ) : (
             <ChevronRight className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
           )}
-          <span className="truncate font-mono text-[var(--color-text-primary)]">{row.path}</span>
+          <span className="truncate font-mono text-[var(--color-role-code,var(--color-text-primary))]">{row.path}</span>
         </button>
         <span className="shrink-0 text-[var(--color-text-muted)]">{folderLabel(row)}</span>
         <button

@@ -115,7 +115,7 @@ export default function VersionSettingsSection({ version, canEdit, onSaved }: Pr
   return (
     <div className="mt-6 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest">
+        <h2 className="text-xs font-semibold text-[var(--color-role-heading,var(--color-text-muted))] uppercase tracking-widest">
           Nastavenia verzie
         </h2>
         {!editing && (

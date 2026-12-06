@@ -139,7 +139,7 @@ export default function CiRunnerPanel({ slug, refreshKey }: { slug: string; refr
         <div className="mt-3 rounded bg-[var(--color-state-warning-bg)] px-2 py-2 text-[var(--color-state-warning-fg)]">
           <p className="font-medium">Kontroly mimo vlastného vykonávača ({runner.jobs_elsewhere.length})</p>
           <p className="mt-1">
-            Tieto úlohy CI nebežia na vykonávači <span className="font-mono">{runner.label}</span> na ANDROSe, ale na
+            Tieto úlohy CI nebežia na vykonávači <span className="font-mono text-[var(--color-role-code,currentColor)]">{runner.label}</span> na ANDROSe, ale na
             strojoch GitHubu alebo inde. Za minúty na strojoch GitHubu sa platí a kód sa kontroluje mimo ICC (rozhodnutie
             D-009). Zmeniť ich treba v projekte — novou verziou alebo rýchlou opravou.
           </p>
@@ -157,7 +157,7 @@ export default function CiRunnerPanel({ slug, refreshKey }: { slug: string; refr
       )}
       {runner.unreadable_workflows.length > 0 && (
         <p className="mt-2 text-[var(--color-state-warning-fg)]">
-          Nedá sa prečítať: <span className="font-mono">{runner.unreadable_workflows.join(", ")}</span> — NEX Studio Visual nevie
+          Nedá sa prečítať: <span className="font-mono text-[var(--color-role-code,currentColor)]">{runner.unreadable_workflows.join(", ")}</span> — NEX Studio Visual nevie
           povedať, kde bežia jeho úlohy.
         </p>
       )}

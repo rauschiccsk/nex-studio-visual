@@ -177,7 +177,7 @@ export function AutonomyDialPanel({
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="text-sm font-semibold">{p.label}</span>
-                    {selected && <span className="text-[10px] uppercase tracking-widest">Vybraté</span>}
+                    {selected && <span className="text-[10px] uppercase tracking-widest text-[var(--color-role-heading,currentColor)]">Vybraté</span>}
                   </div>
                   <div className="text-[11px] text-[var(--color-text-muted)] mb-1">
                     Zastávky: <span className="text-[var(--color-text-secondary)]">{p.stops}</span>
@@ -212,7 +212,7 @@ export function AutonomyDialPanel({
                       — <span className="text-[var(--color-text-secondary)] font-medium">{updatedByUsername}</span>
                     </>
                   )}
-                  {updatedAt && <> · {formatDateTime(updatedAt)}</>}
+                  {updatedAt && <> · <span className="text-[var(--color-role-time,currentColor)]">{formatDateTime(updatedAt)}</span></>}
                 </>
               )}
             </span>
@@ -222,7 +222,7 @@ export function AutonomyDialPanel({
 
           {/* The two stops ALWAYS outside the dial (design §2.3, D3/D6). */}
           <div className="mt-5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-hover)] p-3">
-            <h3 className="text-[11px] font-semibold text-[var(--color-text-secondary)] uppercase tracking-widest mb-2">
+            <h3 className="text-[11px] font-semibold text-[var(--color-role-heading,var(--color-text-secondary))] uppercase tracking-widest mb-2">
               Vždy mimo tohto nastavenia
             </h3>
             <ul className="space-y-1.5 text-[11px] text-[var(--color-text-muted)] leading-relaxed">

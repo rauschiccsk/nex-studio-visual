@@ -117,7 +117,7 @@ export default function AdoptInstanceDialog({
     <div className="fixed inset-0 z-50 flex overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="adopt-instance-title">
       <div className="m-auto w-full max-w-2xl rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5 shadow-xl">
         <h2 id="adopt-instance-title" className="text-sm font-semibold text-[var(--color-text-primary)]">
-          Prevziať inštaláciu — {customerName}
+          Prevziať inštaláciu — <span className="text-[var(--color-role-name,currentColor)]">{customerName}</span>
         </h2>
 
         {loadError && <ErrorNote error={loadError} className="mt-4" />}
@@ -130,14 +130,14 @@ export default function AdoptInstanceDialog({
 
         {preview && !preview.exists && (
           <p className="mt-4 text-sm text-[var(--color-text-secondary)]">
-            Priečinok <span className="font-mono">{preview.instance_dir}</span> neexistuje — preberať
+            Priečinok <span className="font-mono text-[var(--color-role-code,currentColor)]">{preview.instance_dir}</span> neexistuje — preberať
             niet čo. Použi bežné <b>Nasadiť</b>; vytvorí sa sám.
           </p>
         )}
 
         {preview && preview.exists && preview.already_ours && (
           <p className="mt-4 text-sm text-[var(--color-text-secondary)]">
-            Priečinok <span className="font-mono">{preview.instance_dir}</span> už NEX Studio Visual spravuje —
+            Priečinok <span className="font-mono text-[var(--color-role-code,currentColor)]">{preview.instance_dir}</span> už NEX Studio Visual spravuje —
             preberať niet čo. Použi bežné <b>Nasadiť</b>.
           </p>
         )}
@@ -149,14 +149,14 @@ export default function AdoptInstanceDialog({
                 <AlertTriangle className="w-4 h-4 text-[var(--color-status-warning)] mt-0.5 shrink-0" />
                 <div className="text-xs text-[var(--color-text-secondary)] space-y-1">
                   <p>
-                    V priečinku <span className="font-mono">{preview.instance_dir}</span> je nasadenie,
+                    V priečinku <span className="font-mono text-[var(--color-role-code,currentColor)]">{preview.instance_dir}</span> je nasadenie,
                     ktoré NEX Studio Visual nevytvorilo — je písané ručne.
                   </p>
                   {preview.running_containers.length > 0 && (
                     <p>
                       <b>Práve z neho beží:</b>{" "}
-                      <span className="font-mono">{preview.running_containers.join(", ")}</span>. Nasadenie
-                      ich nahradí verziou {versionNumber}.
+                      <span className="font-mono text-[var(--color-role-code,currentColor)]">{preview.running_containers.join(", ")}</span>. Nasadenie
+                      ich nahradí verziou <span className="text-[var(--color-role-version,currentColor)]">{versionNumber}</span>.
                     </p>
                   )}
                 </div>
@@ -220,7 +220,7 @@ export default function AdoptInstanceDialog({
             </dl>
 
             <label className="mt-4 block text-xs font-medium text-[var(--color-text-secondary)]" htmlFor="adopt-confirm">
-              Na potvrdenie odpíš <span className="font-mono">{preview.confirmation_phrase}</span>
+              Na potvrdenie odpíš <span className="font-mono text-[var(--color-role-code,currentColor)]">{preview.confirmation_phrase}</span>
             </label>
             <input
               id="adopt-confirm"

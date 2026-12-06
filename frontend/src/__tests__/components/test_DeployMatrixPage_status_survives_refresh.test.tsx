@@ -86,7 +86,7 @@ describe("ICCINT-117 — po refreshi stav nezmizne", () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(matrixAfterDeploy());
     render(<DeployMatrixPage environment="uat" />);
 
-    await screen.findByText("MÁGERSTAV s.r.o.");
+    await screen.findAllByText("MÁGERSTAV s.r.o.");
     // Nestačí hľadať verziu — tá tam bola aj predtým. Musí byť vidieť ČAS.
     await waitFor(() => {
       expect(screen.getByText(/nasadené/i)).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe("ICCINT-117 — po refreshi stav nezmizne", () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(matrixAfterDeploy());
     render(<DeployMatrixPage environment="uat" />);
 
-    await screen.findByText("MÁGERSTAV s.r.o.");
+    await screen.findAllByText("MÁGERSTAV s.r.o.");
     // Vybraná verzia (najnovšia overená) === nasadená verzia → nie je to ďalší krok.
     expect(await screen.findByRole("button", { name: /Nasadiť znova/i })).toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe("ICCINT-117 — po refreshi stav nezmizne", () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(matrixAfterDeploy({ uat_version: "1.2.0" }));
     render(<DeployMatrixPage environment="uat" />);
 
-    await screen.findByText("MÁGERSTAV s.r.o.");
+    await screen.findAllByText("MÁGERSTAV s.r.o.");
     expect(await screen.findByRole("button", { name: /^Nasadiť$/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Nasadiť znova/i })).toBeNull();
   });
@@ -119,7 +119,7 @@ describe("ICCINT-117 — po refreshi stav nezmizne", () => {
     );
     render(<DeployMatrixPage environment="uat" />);
 
-    await screen.findByText("MÁGERSTAV s.r.o.");
+    await screen.findAllByText("MÁGERSTAV s.r.o.");
     expect(await screen.findByText(/prihlasovací lístok sa nepodarilo vydať/i)).toBeInTheDocument();
   });
 });

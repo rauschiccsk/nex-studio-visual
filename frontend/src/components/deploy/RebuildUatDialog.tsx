@@ -25,7 +25,7 @@ export default function RebuildUatDialog({ customerName, versionLabel, onCancel,
     >
       <div className="m-auto w-full max-w-lg rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5 shadow-xl">
         <h2 id="rebuild-uat-title" className="text-sm font-semibold text-[var(--color-text-primary)]">
-          Postaviť UAT nanovo — {customerName}
+          Postaviť UAT nanovo — <span className="text-[var(--color-role-name,currentColor)]">{customerName}</span>
         </h2>
         <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
           Inštalácia UAT sa zruší aj s databázou a uloženými dátami a postaví sa nanovo z verzie {versionLabel}.

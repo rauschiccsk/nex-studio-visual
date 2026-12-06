@@ -11,6 +11,7 @@ import "@testing-library/jest-dom/vitest";
 
 import RepositoryPage from "@/pages/RepositoryPage";
 import { getCiRuns, type CiRun, type CiRuns } from "@/services/api/ciRuns";
+import { fullText } from "@/__tests__/fullText";
 
 vi.mock("@/services/api/ciRuns", () => ({ getCiRuns: vi.fn() }));
 // DEV-158: the runner panel on this tab has tests of its own; here it only waits.
@@ -137,7 +138,7 @@ describe("the repository tab (DEV-84)", () => {
     expect(red.getByText("Zlyhal krok: gate › Brána vydania (release_smoke_test.sh)")).toBeInTheDocument();
     expect(red.getByRole("link", { name: "Beh #25 na GitHube" })).toHaveAttribute("href", RED.url);
     const tasked = within(runs[1]!);
-    expect(tasked.getByText("na PROD · MÁGERSTAV · 1.7.1")).toBeInTheDocument();
+    expect(tasked.getByText(fullText("na PROD · MÁGERSTAV · 1.7.1"))).toBeInTheDocument();
     expect(tasked.getByRole("button", { name: "Úloha 32.2.1 · verzia 1.8.0" })).toBeInTheDocument();
     expect(screen.getByText(/Behy: 2 zobrazené z 2 najnovších · GitHub ich má spolu 193\./)).toBeInTheDocument();
   });

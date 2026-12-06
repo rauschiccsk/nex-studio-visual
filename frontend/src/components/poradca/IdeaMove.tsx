@@ -63,7 +63,7 @@ export default function IdeaMove({ ideaId, moves, canMove, onMoved }: Props) {
     <div className="flex flex-col gap-1">
       {moves.map((one) => (
         <p key={one.at} className="text-[11px] text-[var(--color-text-muted)]">
-          Presunutý {formatDate(one.at)}: {one.from_name ?? "—"} → {one.to_name ?? "—"} ({one.by_name ?? "—"})
+          Presunutý <span className="text-[var(--color-role-time,currentColor)]">{formatDate(one.at)}</span>: {one.from_name ?? "—"} → {one.to_name ?? "—"} ({one.by_name ?? "—"})
         </p>
       ))}
       {canMove && !open && (

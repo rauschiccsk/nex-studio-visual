@@ -8,7 +8,7 @@ service) and the database refuses anything outside them.
 
 from __future__ import annotations
 
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, false
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, String, false
 from sqlalchemy.dialects.postgresql import UUID
 
 from backend.db.models.base import Base, TimestampMixin
@@ -21,6 +21,9 @@ class UserLayout(Base, TimestampMixin):
     sidebar_width = Column(Integer, nullable=True)
     sidebar_collapsed = Column(Boolean, nullable=False, server_default=false())
     plan_width = Column(Integer, nullable=True)
+    #: DEV-643 — the person's colour theme on top of light and dark (a word of nex-shared's ``THEMES``); ``None`` =
+    #: „Základná“, the colours as they were.
+    theme = Column(String(32), nullable=True)
 
     __table_args__ = (
         CheckConstraint("sidebar_width BETWEEN 180 AND 360", name="ck_user_layouts_sidebar_width"),

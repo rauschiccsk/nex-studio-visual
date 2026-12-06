@@ -86,7 +86,7 @@ export default function OpenVersionsStrip() {
       data-scroll-x
       className="sticky top-0 z-20 flex items-center gap-2 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-2"
     >
-      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
+      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">
         Rozpracované
       </span>
       {chips.map(({ project, version }) => {
@@ -113,7 +113,7 @@ export default function OpenVersionsStrip() {
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${light.dot}`} aria-hidden="true" />
             <span className="flex flex-col leading-tight">
               <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
-                {project.name} {version.version_number}
+                <span className="text-[var(--color-role-name,currentColor)]">{project.name}</span> <span className="text-[var(--color-role-version,currentColor)]">{version.version_number}</span>
               </span>
               <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
                 {PHASE_LABELS[version.stage as BuildPhase] ?? version.stage} · {light.label}

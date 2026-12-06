@@ -150,7 +150,7 @@ export default function AdoptProjectDialog({ open, onClose, onAdopted }: Props) 
 
         {preview && (
           <div className="mb-4 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-4">
-            <div className="mb-2 text-[10px] uppercase tracking-widest text-[var(--color-text-muted)]">
+            <div className="mb-2 text-[10px] uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">
               Čo som našiel
             </div>
             <dl className="space-y-1 text-xs">

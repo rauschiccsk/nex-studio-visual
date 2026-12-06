@@ -18,6 +18,8 @@ class UserLayoutRead(BaseModel):
     sidebar_width: Optional[int] = None
     sidebar_collapsed: bool = False
     plan_width: Optional[int] = None
+    #: DEV-643 — the colour theme; ``None`` = „Základná“.
+    theme: Optional[str] = None
     limits: dict[str, LayoutLimitRead] = Field(description="Per width: its bounds and the default, in px.")
 
 
@@ -27,3 +29,5 @@ class UserLayoutWrite(BaseModel):
     sidebar_width: Optional[int] = None
     sidebar_collapsed: Optional[bool] = None
     plan_width: Optional[int] = None
+    #: DEV-643 — the colour theme; ``null`` returns to „Základná“.
+    theme: Optional[str] = None

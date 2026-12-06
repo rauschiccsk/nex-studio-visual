@@ -135,7 +135,7 @@ function Card({
         : "text-[var(--color-text-primary)]";
   return (
     <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-4">
-      <div className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)]">{label}</div>
+      <div className="text-[10px] uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">{label}</div>
       <div className={`text-xl font-bold mt-1 ${valueCls}`}>{value}</div>
       {hint && <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{hint}</div>}
     </div>
@@ -155,7 +155,7 @@ function CacheLine({ read, write }: { read: number; write: number }) {
   if (read <= 0 && write <= 0) return null;
   return (
     <div className="text-[10px] mt-0.5" title={CACHE_HINT}>
-      pamäť: čítanie {fmtInt(read)} · zápis {fmtInt(write)}
+      pamäť: čítanie <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(read)}</span> · zápis <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(write)}</span>
     </div>
   );
 }
@@ -182,10 +182,10 @@ function CostRowView({ r }: { r: CostRow }) {
       </td>
       <td className={TD}>{fmtInt(r.turns)}</td>
       <td className={`${TD} text-[var(--color-text-muted)]`}>
-        {fmtInt(r.input_tokens)} / {fmtInt(r.output_tokens)}
+        <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(r.input_tokens)}</span> / <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(r.output_tokens)}</span>
         <CacheLine read={r.cache_read_tokens} write={r.cache_write_tokens} />
       </td>
-      <td className={`${TD} text-[var(--color-text-muted)]`}>{fmtPct(r.share_pct)}</td>
+      <td className={`${TD} text-[var(--color-role-number,var(--color-text-muted))]`}>{fmtPct(r.share_pct)}</td>
       <td className={`${TD} ${moneyCls(r.agent_cost)}`}>
         {r.agent_cost === null && r.unpriced.length > 0 ? "nevyčíslené" : fmtCost(r.agent_cost)}
         {/* ICCINT-168: what could not be priced is NAMED, never dropped or guessed */}
@@ -221,7 +221,7 @@ function CostTotalsFoot({ t }: { t: CostTotals }) {
       <td className={TD}>{label}</td>
       <td className={TD}>{fmtInt(s.turns)}</td>
       <td className={TD}>
-        {fmtInt(s.input_tokens)} / {fmtInt(s.output_tokens)}
+        <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(s.input_tokens)}</span> / <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(s.output_tokens)}</span>
       </td>
       {/* podiel tokenov is a per-ROW figure against the scope total — the halves get no share cell,
           same as "Spolu". */}
@@ -237,7 +237,7 @@ function CostTotalsFoot({ t }: { t: CostTotals }) {
         <td className={TD}>Spolu</td>
         <td className={TD}>{fmtInt(t.turns)}</td>
         <td className={TD}>
-          {fmtInt(t.input_tokens)} / {fmtInt(t.output_tokens)}
+          <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(t.input_tokens)}</span> / <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(t.output_tokens)}</span>
           <CacheLine read={t.cache_read_tokens} write={t.cache_write_tokens} />
         </td>
         <td className={TD}>—</td>
@@ -286,7 +286,7 @@ function CostTable({
     <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
-          <tr className="bg-[var(--color-surface)]">
+          <tr className="bg-[var(--color-surface)] text-[var(--color-role-heading,currentColor)]">
             <th className={TH}>Fáza</th>
             <th className={TH} title={TURNS_HINT}>
               ťahy
@@ -310,7 +310,7 @@ function CostTable({
             <tr className="border-t border-[var(--color-border-default)] bg-[var(--color-surface)]">
               <td className={`${TD} font-medium text-[var(--color-text-secondary)]`}>Manažér (réžia)</td>
               <td className={`${TD} text-[var(--color-text-muted)]`} colSpan={6}>
-                čakanie {fmtDuration(manager.wait_seconds)} · intervencie {manager.interventions}
+                čakanie <span className="text-[var(--color-role-number,currentColor)]">{fmtDuration(manager.wait_seconds)}</span> · intervencie {manager.interventions}
               </td>
             </tr>
           )}
@@ -328,7 +328,7 @@ function PriceListView({ list }: { list: PriceList[] }) {
   const cell = (usd: number, eur: number | null) => (
     <>
       {fmtPrice(usd)} $
-      <div className="whitespace-nowrap text-[10px] text-[var(--color-text-muted)]">{eur === null ? "—" : `${fmtPrice(eur)} €`}</div>
+      <div className="whitespace-nowrap text-[10px] text-[var(--color-role-number,var(--color-text-muted))]">{eur === null ? "—" : `${fmtPrice(eur)} €`}</div>
     </>
   );
   return (
@@ -357,11 +357,11 @@ function PriceListView({ list }: { list: PriceList[] }) {
               <td className={TD}>
                 {modelDisplayName(p.model)}
                 <div className="text-[10px] text-[var(--color-text-muted)]">
-                  {p.model} · overené na {fmtInt(p.observations)} ťahoch
+                  {p.model} · overené na <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(p.observations)}</span> ťahoch
                 </div>
                 {p.web_search_usd !== null && (
                   <div className="text-[10px] text-[var(--color-text-muted)]">
-                    vyhľadávanie na webe: {fmtPrice(p.web_search_usd)} $
+                    vyhľadávanie na webe: <span className="text-[var(--color-role-number,currentColor)]">{fmtPrice(p.web_search_usd)}</span> $
                     {p.web_search_eur !== null && ` / ${fmtPrice(p.web_search_eur)} €`} za jedno
                   </div>
                 )}
@@ -377,7 +377,7 @@ function PriceListView({ list }: { list: PriceList[] }) {
                   <>
                     1 € = {fmtPrice(p.eur_usd)} $
                     <div className="text-[10px] text-[var(--color-text-muted)]">
-                      {p.rate_date ? fmtDate(p.rate_date) : ""} · {p.rate_source}
+                      <span className="text-[var(--color-role-time,currentColor)]">{p.rate_date ? fmtDate(p.rate_date) : ""}</span> · {p.rate_source}
                     </div>
                   </>
                 )}
@@ -627,7 +627,7 @@ export default function MetricsPage() {
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-      <h1 className="text-base font-bold text-[var(--color-text-primary)]">Náklady — {projectName}</h1>
+      <h1 className="text-base font-bold text-[var(--color-text-primary)]">Náklady — <span className="text-[var(--color-role-name,currentColor)]">{projectName}</span></h1>
       <div
         role="tablist"
         aria-label="Náklady za"
@@ -678,7 +678,7 @@ export default function MetricsPage() {
             {wageEntries.map(([k, v], i) => (
               <span key={k}>
                 {i > 0 && " · "}
-                {wageKeyLabel(k)} {fmtWage(v)}
+                {wageKeyLabel(k)} <span className="text-[var(--color-role-number,currentColor)]">{fmtWage(v)}</span>
               </span>
             ))}
           </div>
@@ -724,7 +724,7 @@ export default function MetricsPage() {
           value={selectedVersionId}
           onChange={(e) => setSelectedVersionId(e.target.value)}
           disabled={view === "cumulative"}
-          className="bg-[var(--color-surface)] border border-[var(--color-border-default)] rounded px-2 py-1 text-xs text-[var(--color-text-primary)] disabled:opacity-40"
+          className="bg-[var(--color-surface)] border border-[var(--color-border-default)] rounded px-2 py-1 text-xs text-[var(--color-role-version,var(--color-text-primary))] disabled:opacity-40"
         >
           {metrics.by_version.map((v) => (
             <option key={v.version_id} value={v.version_id}>
@@ -776,10 +776,10 @@ export default function MetricsPage() {
           Zatiaľ žiadne namerané dáta — náklady sa naplnia po prvom zostavení.
         </div>
       ) : (
-        <div className="space-y-4 mb-6">
+        <div className="space-y-4 mb-6 text-[var(--color-role-version,currentColor)]">
           {metrics.by_version.map((v) => (
             <div key={v.version_id}>
-              <div className="font-mono text-xs text-[var(--color-text-secondary)] mb-1">{v.version_number}</div>
+              <div className="font-mono text-xs text-[var(--color-role-version,var(--color-text-secondary))] mb-1">{v.version_number}</div>
               <CostTable rows={v.rows} totals={v.totals} />
               <PriceListView list={v.price_list} />
             </div>
@@ -926,19 +926,19 @@ export default function MetricsPage() {
           Zatiaľ žiadne externé náklady. Pridaj prvý cez „Pridať náklad“.
         </div>
       ) : (
-        <div className="divide-y divide-[var(--color-border-default)] overflow-hidden rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)]">
+        <div className="divide-y divide-[var(--color-border-default)] overflow-hidden rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] text-[var(--color-role-time,currentColor)]">
           {entries.map((e) => (
             <div key={e.id} className="flex items-center justify-between gap-3 p-3 text-xs">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[var(--color-text-muted)]">{fmtDate(e.occurred_on)}</span>
+                  <span className="font-mono text-[var(--color-role-time,var(--color-text-muted))]">{fmtDate(e.occurred_on)}</span>
                   <span className="font-medium text-[var(--color-text-primary)]">{e.description}</span>
                   <span className="rounded bg-[var(--color-state-muted-bg)] px-1.5 py-0.5 text-[10px] text-[var(--color-state-muted-fg)]">
                     ručne
                   </span>
                 </div>
                 <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-                  {e.model} · {fmtInt(e.input_tokens)} / {fmtInt(e.output_tokens)} tokenov ·{" "}
+                  {e.model} · <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(e.input_tokens)}</span> / <span className="text-[var(--color-role-number,currentColor)]">{fmtInt(e.output_tokens)}</span> tokenov ·{" "}
                   {versionLabel(e.version_id)}
                 </div>
               </div>

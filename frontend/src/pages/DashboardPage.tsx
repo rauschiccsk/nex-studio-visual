@@ -41,9 +41,9 @@ function ProjectCard({ project, index, onOpen }: ProjectCardProps) {
       <div className="flex items-start justify-between mb-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-[var(--color-text-primary)]">{project.name}</span>
+            <span className="text-sm font-semibold text-[var(--color-role-name,var(--color-text-primary))]">{project.name}</span>
           </div>
-          <div className="text-xs text-[var(--color-text-muted)] font-mono mt-0.5">
+          <div className="text-xs text-[var(--color-role-code,var(--color-text-muted))] font-mono mt-0.5">
             {project.repo_url || project.slug}
           </div>
         </div>
@@ -98,7 +98,7 @@ export default function DashboardPage() {
       {/* My Projects */}
       <div className="mb-8">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest">
+          <h2 className="text-xs font-semibold text-[var(--color-role-heading,var(--color-text-muted))] uppercase tracking-widest">
             Moje projekty
           </h2>
           <button

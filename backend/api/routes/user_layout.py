@@ -26,6 +26,7 @@ def _read(row) -> UserLayoutRead:
         sidebar_width=row.sidebar_width if row else None,
         sidebar_collapsed=bool(row.sidebar_collapsed) if row else False,
         plan_width=row.plan_width if row else None,
+        theme=row.theme if row else None,
         limits={key: LayoutLimitRead(**limit.__dict__) for key, limit in service.LIMITS.items()},
     )
 

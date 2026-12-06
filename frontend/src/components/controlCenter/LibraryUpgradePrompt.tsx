@@ -58,14 +58,14 @@ export function LibraryUpgradePrompt({
         {/* version compare */}
         <div className="flex items-center gap-3 rounded-md border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3.5 py-2.5">
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">Teraz</span>
-            <span className="font-mono text-sm font-semibold text-[var(--color-text-primary)]">
+            <span className="text-[10px] uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">Teraz</span>
+            <span className="font-mono text-sm font-semibold text-[var(--color-role-code,var(--color-text-primary))]">
               v{status.current ?? "?"}
             </span>
           </div>
           <span className="text-[var(--color-text-muted)]">→</span>
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">Najnovšia</span>
+            <span className="text-[10px] uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">Najnovšia</span>
             <span className="font-mono text-sm font-semibold text-[var(--color-accent-primary)]">v{target}</span>
           </div>
           <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)] whitespace-nowrap">
@@ -80,7 +80,7 @@ export function LibraryUpgradePrompt({
               {status.parts.map((part) => (
                 <li key={part.key}>
                   {part.label}{" "}
-                  <span className="font-mono text-[var(--color-text-primary)]">v{part.current ?? "?"}</span>
+                  <span className="font-mono text-[var(--color-role-code,var(--color-text-primary))]">v{part.current ?? "?"}</span>
                 </li>
               ))}
             </ul>
@@ -91,11 +91,11 @@ export function LibraryUpgradePrompt({
         {/* "Čo prinesie" — the changelog delta */}
         {status.changelog.length > 0 && (
           <div className="space-y-1.5">
-            <span className="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">Čo prinesie</span>
-            <div className="space-y-2">
+            <span className="text-[10px] uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">Čo prinesie</span>
+            <div className="space-y-2 text-[var(--color-role-version,currentColor)]">
               {status.changelog.map((entry) => (
                 <div key={entry.version} className="text-[13px]">
-                  <span className="font-mono text-xs text-[var(--color-text-secondary)]">v{entry.version}</span>
+                  <span className="font-mono text-xs text-[var(--color-role-version,var(--color-text-secondary))]">v{entry.version}</span>
                   <div className="mt-0.5 whitespace-pre-wrap text-[var(--color-text-primary)]">{entry.body}</div>
                 </div>
               ))}

@@ -70,7 +70,7 @@ export default function VizualChecklistBlock({ versionId, seq, checklist }: Prop
       </ol>
       {notVerifiable.length > 0 && (
         <div className="mt-2 border-t border-[var(--color-border-default)] pt-1.5">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-role-heading,var(--color-text-muted))]">
             Vo Vizuáli sa overiť nedá
           </div>
           <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--color-text-secondary)]">

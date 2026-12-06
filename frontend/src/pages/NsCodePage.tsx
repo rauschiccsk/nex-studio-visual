@@ -414,7 +414,7 @@ export default function NsCodePage() {
                     aria-selected={tab === path}
                     title={tab}
                     onClick={() => open(tab)}
-                    className="px-2 py-1 text-xs text-[var(--color-text-secondary)] pointer-coarse:min-h-11"
+                    className="px-2 py-1 text-xs text-[var(--color-role-name,var(--color-text-secondary))] pointer-coarse:min-h-11"
                   >
                     {nameOf(tab)}
                   </button>
@@ -432,7 +432,7 @@ export default function NsCodePage() {
             </div>
           )}
           {path && (
-            <p className="truncate px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]" title={path}>
+            <p className="truncate px-3 py-1 font-mono text-[11px] text-[var(--color-role-code,var(--color-text-muted))]" title={path}>
               {path.split("/").join(" › ")}
             </p>
           )}
@@ -592,7 +592,7 @@ function SearchResults(props: {
       <ul aria-label="Výsledky hľadania">
         {byFile.map(([file, hits]) => (
           <li key={file} className="mb-1">
-            <p className="truncate px-1 font-mono text-[11px] text-[var(--color-text-secondary)]" title={file}>
+            <p className="truncate px-1 font-mono text-[11px] text-[var(--color-role-code,var(--color-text-secondary))]" title={file}>
               {file}
             </p>
             {hits.map((hit) => (
@@ -663,7 +663,7 @@ function QuickOpen({
           {matches.map((p) => (
             <li key={p}>
               <button type="button" onClick={() => onOpen(p)} className={ROW} title={p}>
-                <span className="flex-shrink-0 font-medium">{nameOf(p)}</span>
+                <span className="flex-shrink-0 font-medium text-[var(--color-role-name,currentColor)]">{nameOf(p)}</span>
                 <span className="truncate text-[var(--color-text-muted)]">{p}</span>
               </button>
             </li>
@@ -699,7 +699,7 @@ function FileHeader(props: {
         <span className="flex min-w-0 items-center gap-1">
           <GitCommitHorizontal className="h-3 w-3 flex-shrink-0" aria-hidden />
           <span className="truncate" title={last.subject}>
-            Posledná zmena {fmtDeployTime(last.at)} · <span className="font-mono">{last.sha.slice(0, 7)}</span>
+            Posledná zmena <span className="text-[var(--color-role-time,currentColor)]">{fmtDeployTime(last.at)}</span> · <span className="font-mono text-[var(--color-role-code,currentColor)]">{last.sha.slice(0, 7)}</span>
           </span>
         </span>
       ) : (
@@ -712,7 +712,7 @@ function FileHeader(props: {
           title={last.task.title}
           className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-primary)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
         >
-          Úloha {last.task.label} · verzia {last.task.version_number}
+          Úloha {last.task.label} · verzia <span className="text-[var(--color-role-version,currentColor)]">{last.task.version_number}</span>
         </button>
       )}
       <span className="ml-auto flex flex-wrap items-center gap-1">
@@ -731,7 +731,7 @@ function FileHeader(props: {
             onClick={() => onCompare(compare === "base" ? null : "base")}
             className={`${toggle} ${pressed(compare === "base")}`}
           >
-            <GitCompare className="h-3 w-3" /> So začiatkom verzie {versionNumber}
+            <GitCompare className="h-3 w-3" /> So začiatkom verzie <span className="text-[var(--color-role-version,currentColor)]">{versionNumber}</span>
           </button>
         )}
       </span>

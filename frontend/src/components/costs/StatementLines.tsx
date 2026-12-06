@@ -14,7 +14,8 @@ const kt = formatKiloTokens;
 const pct = (v: string) => `${Number(v).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} %`;
 const rate = (v: string) => `${Number(v).toLocaleString("sk-SK", { maximumFractionDigits: 4 })} €`;
 /** DEV-265 — a number column: its figure and unit stay on one line, apart from the column before it. */
-const NUM = "py-1 pl-3 text-right whitespace-nowrap";
+// DEV-643 — an amount is a number: its own colour in „Živá“, the colour of its row in „Základná“.
+const NUM = "py-1 pl-3 text-right whitespace-nowrap text-[var(--color-role-number,currentColor)]";
 /** DEV-265 — how many tasks a line names before „… a ďalších N“; NEX Knowledge 0.1.0 named 31 and broke the table. */
 const TASKS_SHOWN = 6;
 
@@ -55,7 +56,7 @@ export default function StatementLines({
       <table className="w-full min-w-[34rem] text-xs" data-testid="statement-lines">
         <thead className="text-left text-[var(--color-text-muted)]">
           <tr>
-            <th className="py-1 font-normal">Riadok súpisu</th>
+            <th className="py-1 font-normal text-[var(--color-role-heading,currentColor)]">Riadok súpisu</th>
             <th className={`${NUM} font-normal`}>kT</th>
             <th className={`${NUM} font-normal`} title="€ za kT (1 000 tokenov)">
               Sadzba
@@ -78,9 +79,9 @@ export default function StatementLines({
               <td className="py-1 pl-3 text-right">
                 {Number(ln.discount_pct) > 0 ? (
                   <>
-                    <span className="whitespace-nowrap">−{eur(ln.discount_eur)}</span>
+                    <span className="whitespace-nowrap text-[var(--color-role-number,currentColor)]">−{eur(ln.discount_eur)}</span>
                     <span className="block text-[10px] text-[var(--color-text-muted)]">
-                      {pct(ln.discount_pct)}
+                      <span className="text-[var(--color-role-number,currentColor)]">{pct(ln.discount_pct)}</span>
                       {ln.discount_label ? ` · ${ln.discount_label}` : ""}
                     </span>
                   </>

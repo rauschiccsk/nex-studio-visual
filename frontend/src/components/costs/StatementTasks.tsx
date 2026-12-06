@@ -77,8 +77,8 @@ export default function StatementTasks({
                 {epic.tasks.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <span className="min-w-0 text-[var(--color-text-secondary)]">
-                      <span className="font-mono">{t.label}</span> {t.title}
-                      <span className="ml-1 text-[var(--color-text-muted)]">
+                      <span className="font-mono text-[var(--color-role-code,currentColor)]">{t.label}</span> {t.title}
+                      <span className="ml-1 text-[var(--color-role-number,var(--color-text-muted))]">
                         · {t.tokens > 0 ? kt(t.kilotokens) : "v dodávke nič nenapísala"}
                       </span>
                     </span>

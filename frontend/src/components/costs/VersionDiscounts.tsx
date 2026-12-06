@@ -74,7 +74,7 @@ export default function VersionDiscounts({
         {BILLING_CATEGORIES.map((c, i) => (
           <span key={c}>
             {i > 0 && ", "}
-            {CATEGORY_NAMES[c]} {pct(preview.discounts[c])} (
+            {CATEGORY_NAMES[c]} <span className="text-[var(--color-role-number,currentColor)]">{pct(preview.discounts[c])}</span> (
             {preview.discounts_own[c] ? `vlastná, v Nastaveniach ${pct(preview.settings_discounts[c])}` : "z Nastavení"}
             )
           </span>
@@ -83,7 +83,7 @@ export default function VersionDiscounts({
       </div>
       {last && (
         <div>
-          Naposledy zmenil{last.changed_by ? ` ${last.changed_by}` : "i"} {when(last.created_at)}:{" "}
+          Naposledy zmenil{last.changed_by ? ` ${last.changed_by}` : "i"} <span className="text-[var(--color-role-time,currentColor)]">{when(last.created_at)}</span>:{" "}
           {BILLING_CATEGORIES.filter((c) => last.previous[c] !== last.current[c])
             .map((c) => `${CATEGORY_NAMES[c]} ${pct(last.previous[c])} → ${pct(last.current[c])}`)
             .join(", ")}
@@ -101,7 +101,7 @@ export default function VersionDiscounts({
       </button>
       {open && (
         <div className="mt-2 space-y-2">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-[var(--color-role-number,currentColor)]">
             {BILLING_CATEGORIES.map((c) => (
               <label key={c} className="block">
                 <span className="text-[var(--color-text-secondary)]">{CATEGORY_LABELS[c]} (%)</span>

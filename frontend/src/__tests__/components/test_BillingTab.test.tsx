@@ -12,6 +12,7 @@ import "@testing-library/jest-dom/vitest";
 
 import BillingTab from "@/components/costs/BillingTab";
 import type { BillingOverview, BillingRow } from "@/services/api/deliveryStatements";
+import { fullText } from "@/__tests__/fullText";
 
 const { billingMock, panelMock } = vi.hoisted(() => ({ billingMock: vi.fn(), panelMock: vi.fn() }));
 
@@ -101,7 +102,7 @@ describe("BillingTab (DEV-73)", () => {
     expect(screen.getByText("treba určiť druh práce")).toBeInTheDocument();
     expect(screen.getByText("539,48 €")).toBeInTheDocument();
     expect(
-      screen.getByText(/Platí vydaný súpis\. Podľa dnešných sadzieb by bol 423,87 €/),
+      screen.getByText(fullText(/Platí vydaný súpis\. Podľa dnešných sadzieb by bol 423,87 €/)),
     ).toBeInTheDocument();
   });
 

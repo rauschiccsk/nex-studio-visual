@@ -454,11 +454,11 @@ export default function NewVersionPage() {
           <h1 className="text-base font-bold text-[var(--color-text-primary)]">Nová verzia</h1>
           {project && (
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-              {project.name}
+              <span className="text-[var(--color-role-name,currentColor)]">{project.name}</span>
               {lastVersion && (
                 <>
                   {" · nadväzuje na "}
-                  <span className="text-[var(--color-text-secondary)] font-mono">{lastVersion.version_number}</span>
+                  <span className="text-[var(--color-role-version,var(--color-text-secondary))] font-mono">{lastVersion.version_number}</span>
                 </>
               )}
             </p>
@@ -708,7 +708,7 @@ export default function NewVersionPage() {
             {existingZadanie?.origin === "peek" && (
               <div className="rounded-lg border border-[var(--color-border)] p-3 space-y-2">
                 {/* ⚠️ Žiadne vlastné počítanie riadkov — počet povie engine v hláške; tu je samotný text. */}
-                <p className="text-sm">{`Pre verziu ${versionNumber.trim()} už na disku pripravené zadanie leží:`}</p>
+                <p className="text-sm text-[var(--color-role-version,currentColor)]">{`Pre verziu ${versionNumber.trim()} už na disku pripravené zadanie leží:`}</p>
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs bg-[var(--color-surface-2)] p-2 rounded">
                   {existingZadanie.text}
                 </pre>
@@ -740,7 +740,7 @@ export default function NewVersionPage() {
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
-                Zadanie uložené pre verziu <span className="font-mono">{savedVersion.version_number}</span>. Spusti tvorbu
+                Zadanie uložené pre verziu <span className="font-mono text-[var(--color-role-version,currentColor)]">{savedVersion.version_number}</span>. Spusti tvorbu
                 špecifikácie alebo otvor verziu.
               </div>
             )}

@@ -51,7 +51,7 @@ function kindLabel(row: BillingRow): string {
 function Total({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-elevated)] p-4">
-      <div className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)]">{label}</div>
+      <div className="text-[10px] uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">{label}</div>
       <div className="mt-1 text-xl font-semibold text-[var(--color-text-primary)]">{value}</div>
       {hint && <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">{hint}</div>}
     </div>
@@ -86,8 +86,8 @@ function Estimate({ estimate }: { estimate: PriceEstimate }) {
         </div>
       </div>
       <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-        Kód a skúšky ≈ {kt(estimate.code_kilotokens)} = {eur(estimate.code_eur)} · dokumentácia ≈{" "}
-        {kt(estimate.docs_kilotokens)} = {eur(estimate.docs_eur)}
+        Kód a skúšky ≈ <span className="text-[var(--color-role-number,currentColor)]">{kt(estimate.code_kilotokens)}</span> = <span className="text-[var(--color-role-number,currentColor)]">{eur(estimate.code_eur)}</span> · dokumentácia ≈{" "}
+        <span className="text-[var(--color-role-number,currentColor)]">{kt(estimate.docs_kilotokens)}</span> = <span className="text-[var(--color-role-number,currentColor)]">{eur(estimate.docs_eur)}</span>
       </div>
       {!estimate.enough && (
         <div className="mt-1 text-[11px] text-[var(--color-state-warning-fg)]">
@@ -192,13 +192,13 @@ export default function BillingTab({ slug }: { slug: string }) {
                   )}
                   {row.differs && (
                     <div className="mt-1 text-[11px] text-[var(--color-state-warning-fg)]">
-                      Platí vydaný súpis. Podľa dnešných sadzieb by bol {eur(row.preview_amount_eur)} — nová suma platí
+                      Platí vydaný súpis. Podľa dnešných sadzieb by bol <span className="text-[var(--color-role-number,currentColor)]">{eur(row.preview_amount_eur)}</span> — nová suma platí
                       len po výslovnom nahradení súpisu.
                     </div>
                   )}
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-semibold text-[var(--color-text-primary)]">{eur(amount)}</div>
+                  <div className="text-sm font-semibold text-[var(--color-role-number,var(--color-text-primary))]">{eur(amount)}</div>
                   {row.state === "ready" && <div className="text-[10px] text-[var(--color-text-muted)]">náhľad</div>}
                 </div>
               </div>

@@ -260,7 +260,7 @@ export default function ProjectSettingsSection({ project, onSaved, canEdit, onUp
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest">
+        <h2 className="text-xs font-semibold text-[var(--color-role-heading,var(--color-text-muted))] uppercase tracking-widest">
           Nastavenia projektu
         </h2>
         {!editing && (
@@ -308,7 +308,7 @@ export default function ProjectSettingsSection({ project, onSaved, canEdit, onUp
           {editing && form.name !== project.name && (
             <p className="text-[11px] text-[var(--color-text-muted)] mt-1">
               Premenovanie zmení len názov. Priečinok na disku aj repozitár si nechajú pôvodný
-              krátky názov <span className="font-mono">{project.slug}</span>.
+              krátky názov <span className="font-mono text-[var(--color-role-code,currentColor)]">{project.slug}</span>.
             </p>
           )}
         </div>

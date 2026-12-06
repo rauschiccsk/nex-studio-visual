@@ -238,7 +238,7 @@ export default function DedoBriefBar({ projectId, hasTemplate, proposal, onPropo
                       {t.identifier}
                     </a>
                   ) : (
-                    <span className="font-mono">{t.identifier}</span>
+                    <span className="font-mono text-[var(--color-role-code,currentColor)]">{t.identifier}</span>
                   )}{" "}
                   — {t.title}
                 </li>

@@ -33,7 +33,7 @@ function Frontends({ surfaces }: { surfaces: WebSwitch["surfaces"] }) {
       {surfaces.map((surface) => (
         <li key={surface.name}>
           <span className="font-semibold">{surface.label}</span> — priečinok{" "}
-          <span className="font-mono">{surface.directory}/</span>, {LOGIN[surface.login] ?? surface.login}
+          <span className="font-mono text-[var(--color-role-code,currentColor)]">{surface.directory}/</span>, {LOGIN[surface.login] ?? surface.login}
           {surface.port != null && <>, port {surface.port}</>}
         </li>
       ))}

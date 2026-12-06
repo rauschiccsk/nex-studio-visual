@@ -1,5 +1,6 @@
 import { useLocation } from "react-router-dom";
-import { Header, ThemeToggle } from "nex-shared";
+import { Header, ThemePicker, ThemeToggle } from "nex-shared";
+import { useUserLayoutStore } from "@/store/userLayoutStore";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuthStore } from "@/store/authStore";
 import { personName } from "@/utils/person";
@@ -49,6 +50,8 @@ export default function Topbar() {
   // E1 chrome unification (CR-NS-067): the theme toggle lives top-right in the header (the NEX Inbox vzor),
   // wired to the existing per-user ThemeContext.
   const { isDark, toggleDark } = useTheme();
+  const theme = useUserLayoutStore((s) => s.layout?.theme ?? null);
+  const saveLayout = useUserLayoutStore((s) => s.save);
 
   const user = useAuthStore((s) => s.user);
   const label = breadcrumbFor(location.pathname);
@@ -92,9 +95,12 @@ export default function Topbar() {
                 className="h-2.5 w-2.5 rounded-full"
                 style={{ backgroundColor: user.accent_color ?? "var(--color-text-muted)" }}
               />
-              {personName(user) || user.username}
+              <span className="text-[var(--color-role-name,currentColor)]">{personName(user) || user.username}</span>
             </span>
           )}
+          {/* DEV-643 — the colour theme beside the light/dark switch (the Director: „aby okrem v Nastaveniach bolo
+              možné vybrať theme aj vedľa režimu hore - miesto tam je“); the same choice as in Moje konto. */}
+          <ThemePicker compact theme={theme} onChange={(next) => void saveLayout({ theme: next })} />
           <ThemeToggle theme={isDark ? "dark" : "light"} onToggle={toggleDark} />
         </div>
       }

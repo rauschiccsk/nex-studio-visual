@@ -16,6 +16,7 @@ import {
   setWorkKind,
   type DeliveryStatementView,
 } from "@/services/api/deliveryStatements";
+import { fullText } from "@/__tests__/fullText";
 
 vi.mock("@/services/api/deliveryStatements", () => ({
   getDeliveryStatement: vi.fn(),
@@ -87,7 +88,7 @@ describe("Statement of delivered tokens", () => {
     expect(screen.getByTestId("statement-amount-docs")).toHaveTextContent("58,19 €");
     expect(screen.getByText(/stav, na ktorom prešla Verifikácia/)).toBeInTheDocument();
     // DEV-263: tokens in kT as the server rounds them, no count of source lines.
-    expect(screen.getByText(/kód 23,8 kT, skúšky 19,0 kT/)).toBeInTheDocument();
+    expect(screen.getByText(fullText(/kód 23,8 kT, skúšky 19,0 kT/))).toBeInTheDocument();
     expect(screen.getByText("42,7 kT")).toBeInTheDocument();
     expect(screen.getByText("38,8 kT")).toBeInTheDocument();
     expect(screen.queryByText("Riadkov")).not.toBeInTheDocument();

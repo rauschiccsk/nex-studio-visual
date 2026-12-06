@@ -52,6 +52,7 @@ vi.stubGlobal("WebSocket", SilentSocket);
 
 import PoradcaPage from "@/pages/PoradcaPage";
 import { latestProposalId, OLDER_PROPOSAL } from "@/lib/poradcaHandoff";
+import { fullText } from "@/__tests__/fullText";
 
 const V_RUNNING = {
   id: "v13",
@@ -173,7 +174,7 @@ describe("Poradca — posledný návrh a vložené (DEV-431, DEV-432)", () => {
     );
     renderPage();
 
-    expect(await screen.findByText("Vložené do Riadiaceho centra 18.11.2026 15:20")).toBeInTheDocument();
+    expect(await screen.findByText(fullText("Vložené do Riadiaceho centra 18.11.2026 15:20"))).toBeInTheDocument();
   });
 
   it("an answer never put there says nothing of it", async () => {

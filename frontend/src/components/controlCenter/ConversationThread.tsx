@@ -313,7 +313,7 @@ function ConversationThread({ messages, activity, working, versionId, topics, pr
                       <summary className="cursor-pointer select-none hover:text-[var(--color-text-secondary)]">
                         Technický detail
                       </summary>
-                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1.5 font-mono text-[10px] leading-relaxed text-[var(--color-text-secondary)]">
+                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1.5 font-mono text-[10px] leading-relaxed text-[var(--color-role-code,var(--color-text-secondary))]">
                         {technicalDetail}
                       </pre>
                     </details>

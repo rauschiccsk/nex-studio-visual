@@ -579,11 +579,11 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
               version and the deploy and accept buttons are reached without sliding the table sideways. */}
           <table className="w-full text-left text-sm max-md:block">
             <thead className="max-md:hidden">
-              <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-text-muted)]">
-                <th className="px-3 py-2 font-medium">Zákazník</th>
-                <th className="px-3 py-2 font-medium">{labels.column}</th>
-                <th className="px-3 py-2 font-medium">Nasadiť verziu</th>
-                <th className="px-3 py-2 font-medium text-right">Akcie</th>
+              <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-role-heading,var(--color-text-muted))]">
+                <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Zákazník</th>
+                <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">{labels.column}</th>
+                <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Nasadiť verziu</th>
+                <th className="px-3 py-2 font-medium text-right text-[var(--color-role-heading,currentColor)]">Akcie</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border-default)] max-md:block">
@@ -626,8 +626,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                   <tr key={row.customer_id} className="align-top max-md:block max-md:py-2">
                     {/* Customer */}
                     <td className="px-3 py-3 max-md:block max-md:py-1.5">
-                      <div className="font-medium text-[var(--color-text-primary)] md:min-w-[10rem]">{row.customer_name}</div>
-                      <div className="font-mono text-[11px] text-[var(--color-text-muted)]">{row.customer_slug}</div>
+                      <div className="font-medium text-[var(--color-role-name,var(--color-text-primary))] md:min-w-[10rem]">{row.customer_name}</div>
+                      <div className="font-mono text-[11px] text-[var(--color-role-code,var(--color-text-muted))]">{row.customer_slug}</div>
                       {environment === "prod" && row.prod_machine && (
                         <div className="text-[11px] text-[var(--color-text-muted)]">na stroji {row.prod_machine}</div>
                       )}
@@ -640,7 +640,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       </div>
                       <div className="flex items-center gap-1.5">
                         {current ? (
-                          <span className="rounded bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-text-primary)]">
+                          <span className="rounded bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-role-version,var(--color-text-primary))]">
                             {fmtVer(current)}
                           </span>
                         ) : (
@@ -694,7 +694,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       {progress && <DeployProgressPanel progress={progress} />}
                       {lastDeployAt && (
                         <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                          nasadené {fmtDeployTime(lastDeployAt)}
+                          nasadené <span className="text-[var(--color-role-time,currentColor)]">{fmtDeployTime(lastDeployAt)}</span>
                           {/* DEV-644 — „Presný dátum a čas nasadenia je uvedené, chcel by som aby bolo za tým vypísané
                               aj trvanie nasadenia. Chcem to aj pre UAT a aj pre PROD“. */}
                           {lastDeploySeconds != null && ` · trvalo ${fmtDuration(lastDeploySeconds)}`}

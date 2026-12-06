@@ -178,7 +178,7 @@ function EnvironmentCell({ app, environment, asked }: { app: InstallationApp; en
     <div className="flex flex-col gap-1">
       {/* DEV-382: fixed places — the version, the state and „Otvoriť“ start at the same spot in every row. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="w-14 shrink-0 font-mono text-xs text-[var(--color-text-primary)]">{installation.version}</span>
+        <span className="w-14 shrink-0 font-mono text-xs text-[var(--color-role-version,var(--color-text-primary))]">{installation.version}</span>
         <span className="w-24 shrink-0">
           <StatusChip asked={asked} />
         </span>
@@ -307,7 +307,7 @@ export default function InstallationsPage() {
         <p className="text-xs text-[var(--color-text-muted)]">Nič nezodpovedá hľadaniu.</p>
       )}
 
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5 text-[var(--color-role-name,currentColor)]">
         {shown.map((group) => (
           <section key={group.key} aria-label={group.name}>
             <h2 className="mb-1.5 text-sm font-semibold text-[var(--color-text-primary)]">{group.name}</h2>
@@ -321,10 +321,10 @@ export default function InstallationsPage() {
                   ))}
                 </colgroup>
                 <thead>
-                  <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-text-muted)]">
-                    <th className="px-3 py-1.5 font-medium">Aplikácia</th>
+                  <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-role-heading,var(--color-text-muted))]">
+                    <th className="px-3 py-1.5 font-medium text-[var(--color-role-heading,currentColor)]">Aplikácia</th>
                     {shownEnvironments.map((env) => (
-                      <th key={env} className="px-3 py-1.5 font-medium">
+                      <th key={env} className="px-3 py-1.5 font-medium text-[var(--color-role-heading,currentColor)]">
                         {ENV_LABEL[env]}
                       </th>
                     ))}
@@ -340,7 +340,7 @@ export default function InstallationsPage() {
                         <button
                           type="button"
                           onClick={() => openDeployPage(target)}
-                          className="text-left text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-accent-primary)] hover:underline"
+                          className="text-left text-sm font-medium text-[var(--color-role-name,var(--color-text-primary))] hover:text-[var(--color-accent-primary)] hover:underline"
                         >
                           {target.project_name}
                         </button>

@@ -21,7 +21,7 @@ function ProjectRow({ project }: { project: ProjectStanding }) {
   if (project.open_versions.length === 0) {
     return (
       <li className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-3">
-        <p className="text-sm font-semibold text-[var(--color-text-primary)]">{project.name}</p>
+        <p className="text-sm font-semibold text-[var(--color-role-name,var(--color-text-primary))]">{project.name}</p>
         <p className="text-xs text-[var(--color-text-muted)]">Nič nestojí. {prodWords(project)}</p>
       </li>
     );
@@ -73,7 +73,7 @@ export default function WhereWeStand() {
 
   return (
     <section className="mb-8" aria-label="Kde stojíme">
-      <h2 className="mb-3 text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest">Kde stojíme</h2>
+      <h2 className="mb-3 text-xs font-semibold text-[var(--color-role-heading,var(--color-text-muted))] uppercase tracking-widest">Kde stojíme</h2>
       {loadError ? (
         // A failed load is not „nothing stands“ — the Prehľad must not claim a state it did not measure.
         <ErrorNote error={loadError} />

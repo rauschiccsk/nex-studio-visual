@@ -76,7 +76,7 @@ export default function PlaneResponsiblePanel() {
             {accounts.map((account) => (
               <tr key={account.id} className="border-b border-[var(--color-border-default)]">
                 <td className="py-1.5 pr-3 text-[var(--color-text-primary)]">
-                  {account.username}
+                  <span className="text-[var(--color-role-name,currentColor)]">{account.username}</span>
                   {account.name && <span className="text-[var(--color-text-muted)]"> · {account.name}</span>}
                 </td>
                 <td className="py-1.5">

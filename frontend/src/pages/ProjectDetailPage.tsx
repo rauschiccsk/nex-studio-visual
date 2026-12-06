@@ -381,7 +381,7 @@ export default function ProjectDetailPage() {
                     href={`https://github.com/${justCreated.repoUrl}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-mono underline hover:text-[var(--color-state-success-fg)]"
+                    className="font-mono underline hover:text-[var(--color-state-success-fg)] text-[var(--color-role-code,currentColor)]"
                   >
                     {justCreated.repoUrl}
                   </a>
@@ -423,7 +423,7 @@ export default function ProjectDetailPage() {
           </svg>
         </button>
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-bold text-[var(--color-text-primary)]">{project.name}</h1>
+          <h1 className="text-lg font-bold text-[var(--color-role-name,var(--color-text-primary))]">{project.name}</h1>
           <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
             project.status === "active"
               ? "bg-[var(--color-state-success-bg)] border border-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]"
@@ -442,12 +442,12 @@ export default function ProjectDetailPage() {
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <span className="text-[var(--color-text-muted)] text-xs">Identifikátor</span>
-            <div className="font-mono text-[var(--color-text-primary)] mt-0.5">{project.slug}</div>
+            <div className="font-mono text-[var(--color-role-code,var(--color-text-primary))] mt-0.5">{project.slug}</div>
           </div>
           {project.repo_url && (
             <div>
               <span className="text-[var(--color-text-muted)] text-xs">Úložisko</span>
-              <div className="font-mono text-[var(--color-text-primary)] mt-0.5 break-all">{project.repo_url}</div>
+              <div className="font-mono text-[var(--color-role-code,var(--color-text-primary))] mt-0.5 break-all">{project.repo_url}</div>
             </div>
           )}
           {project.description && (
@@ -592,7 +592,7 @@ export default function ProjectDetailPage() {
       {/* Versions */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest">Verzie</h2>
+          <h2 className="text-xs font-semibold text-[var(--color-role-heading,var(--color-text-muted))] uppercase tracking-widest">Verzie</h2>
           <div className="flex items-center gap-2">
             <button
               onClick={() => navigate(`/projects/${slug}/versions/new`)}
@@ -652,10 +652,10 @@ export default function ProjectDetailPage() {
           pracuje POD SEBOU — takže v zázname ostane pravda o tom, kto čo urobil (D-028). */}
       {isAdmin && (
         <div className="mt-8 rounded-xl border border-[var(--color-border)] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-widest mb-1">Zodpovedný manažér</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-widest mb-1 text-[var(--color-role-heading,currentColor)]">Zodpovedný manažér</h2>
           <p className="text-sm mb-1">
             Projekt patrí:{" "}
-            <span className="font-medium">{responsible ? personName(responsible) : "…"}</span>
+            <span className="font-medium text-[var(--color-role-name,currentColor)]">{responsible ? personName(responsible) : "…"}</span>
           </p>
           <p className="text-xs text-[var(--color-text-muted)] mb-3">
             Projekt vidí len ten, komu patrí. Po zverení zmizne z jeho plochy a objaví sa u nového — so
@@ -720,11 +720,11 @@ export default function ProjectDetailPage() {
           odovzdanie od týždňovej výpožičky, kým bol niekto preč. */}
       {history.length > 0 && (
         <div className="mt-4 rounded-xl border border-[var(--color-border)] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-widest mb-2">Komu patril predtým</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-widest mb-2 text-[var(--color-role-heading,currentColor)]">Komu patril predtým</h2>
           <ul className="space-y-1 text-xs text-[var(--color-text-secondary)]">
             {history.map((h, idx) => (
               <li key={idx}>
-                {formatDate(h.created_at)} — {h.from_person ?? "založený"} →{" "}
+                <span className="text-[var(--color-role-time,currentColor)]">{formatDate(h.created_at)}</span> — {h.from_person ?? "založený"} →{" "}
                 <span className="font-medium">{h.to_person}</span> (zveril {h.assigned_by_person})
                 {h.note ? ` · ${h.note}` : ""}
               </li>
@@ -789,7 +789,7 @@ export default function ProjectDetailPage() {
             <div className="flex items-center gap-2 mb-2">
               <AlertTriangle className="w-4 h-4 text-[var(--color-status-error)]" />
               <h3 id="delete-title" className="text-sm font-bold text-[var(--color-text-primary)]">
-                Zmazať projekt {project.name}?
+                Zmazať projekt <span className="text-[var(--color-role-name,currentColor)]">{project.name}</span>?
               </h3>
             </div>
             <p className="text-xs text-[var(--color-text-secondary)] mb-2">
@@ -812,7 +812,7 @@ export default function ProjectDetailPage() {
               {project.repo_url && (
                 <li>
                   {deleteGithub ? "aj jeho GitHub repozitár " : "GitHub repozitár zostane zachovaný: "}
-                  <span className="font-mono break-all">{project.repo_url}</span>
+                  <span className="font-mono break-all text-[var(--color-role-code,currentColor)]">{project.repo_url}</span>
                 </li>
               )}
             </ul>
@@ -823,7 +823,7 @@ export default function ProjectDetailPage() {
                   checked={deleteGithub}
                   onChange={(e) => setDeleteGithub(e.target.checked)}
                 />
-                Zmazať aj GitHub repozitár <span className="font-mono">{project.repo_url}</span>
+                Zmazať aj GitHub repozitár <span className="font-mono text-[var(--color-role-code,currentColor)]">{project.repo_url}</span>
               </label>
             )}
             <label htmlFor="delete-confirm" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">

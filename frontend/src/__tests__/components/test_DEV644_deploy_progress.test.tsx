@@ -17,6 +17,7 @@ import { fmtDuration } from "@/components/deploy/duration";
 import { getDeployMatrix } from "@/services/api/deploy";
 import type { DeployProgress } from "@/services/api/deploy";
 import type { DeployMatrix } from "@/types/deploy";
+import { fullText } from "@/__tests__/fullText";
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
@@ -154,14 +155,14 @@ describe("the row of the last deploy", () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(matrix(1335));
     render(<DeployMatrixPage environment="prod" />);
 
-    expect(await screen.findByText(/^nasadené \d\d\.\d\d\.2026 \d\d:\d\d · trvalo 22 min$/)).toBeInTheDocument();
+    expect(await screen.findByText(fullText(/^nasadené \d\d\.\d\d\.2026 \d\d:\d\d · trvalo 22 min$/))).toBeInTheDocument();
   });
 
   it("a deploy recorded before the times says its date and time only", async () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(matrix(null));
     render(<DeployMatrixPage environment="prod" />);
 
-    expect(await screen.findByText(/^nasadené \d\d\.\d\d\.2026 \d\d:\d\d$/)).toBeInTheDocument();
+    expect(await screen.findByText(fullText(/^nasadené \d\d\.\d\d\.2026 \d\d:\d\d$/))).toBeInTheDocument();
     expect(screen.queryByText(/trvalo/)).toBeNull();
   });
 });

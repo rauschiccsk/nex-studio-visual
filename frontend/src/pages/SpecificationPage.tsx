@@ -276,7 +276,7 @@ export default function SpecificationPage() {
         <span className="truncate text-xs text-[var(--color-text-secondary)]">
           {selectedProject.name}
           {selectedVersion && (
-            <span className="text-[var(--color-text-muted)]"> · {selectedVersion.versionNumber}</span>
+            <span className="text-[var(--color-role-version,var(--color-text-muted))]"> · {selectedVersion.versionNumber}</span>
           )}
         </span>
         {specBadge === "schvalena" && (
@@ -315,7 +315,7 @@ export default function SpecificationPage() {
           {groups.map((g) => (
             <div key={g.key} className="flex flex-wrap items-center gap-1.5">
               {groups.length > 1 && (
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">
                   {g.title}
                 </span>
               )}

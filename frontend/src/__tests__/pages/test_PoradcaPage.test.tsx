@@ -45,6 +45,7 @@ class SilentSocket {
 vi.stubGlobal("WebSocket", SilentSocket);
 
 import PoradcaPage from "@/pages/PoradcaPage";
+import { fullText } from "@/__tests__/fullText";
 
 const V_RUNNING = {
   id: "v13",
@@ -163,8 +164,8 @@ describe("PoradcaPage", () => {
     window.localStorage.setItem("nex.draft.rozhovor.v13", "moja rozpísaná veta");
     api.getPoradcaConversationApi.mockResolvedValue(conversation("v13", [ANSWER_WITH_INSTRUCTION]));
     renderPage();
-    expect(await screen.findByText("trvalo 1 min 20 s")).toBeInTheDocument();
-    expect(screen.getByText(/0,42\s€ · Opus 5\.5/)).toBeInTheDocument();
+    expect(await screen.findByText(fullText("trvalo 1 min 20 s"))).toBeInTheDocument();
+    expect(screen.getByText(fullText(/^0,42\s€ · Opus 5\.5$/))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Vložiť do Riadiaceho centra/ }));
     expect(await screen.findByText("RIADIACE CENTRUM")).toBeInTheDocument();
     expect(window.localStorage.getItem("nex.poradca.pending.v13")).toBe("Oprav test_login.");
@@ -300,7 +301,7 @@ describe("PoradcaPage", () => {
     api.listPoradcaConversationsApi.mockResolvedValue([{ ...conversation("v13", []), running: true }]);
     api.getPoradcaConversationApi.mockResolvedValue(conversation("v13", [ANSWER_WITH_INSTRUCTION]));
     renderPage();
-    expect(await screen.findByText("trvalo 1 min 20 s")).toBeInTheDocument();
+    expect(await screen.findByText(fullText("trvalo 1 min 20 s"))).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Vymazať rozhovor" })).toBeEnabled());
     expect(screen.queryByTitle("Poradca odpovedá")).not.toBeInTheDocument();
   });
