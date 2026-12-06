@@ -348,7 +348,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
    *   3. the PROD acceptance gate (§3.5) — that (version, customer) has no recorded UAT acceptance.
    * Returns null when the deploy is allowed.
    */
-  function deployBlock(row: DeployMatrixRow): { title: string; note: string } | null {
+  function gateBlock(row: DeployMatrixRow): { title: string; note: string } | null {
     // DEV-579: NEX Studio Visual is about to restart (or restarting) — a deploy started now would be cut in half.
     if (cockpitUpdating !== null) {
       return { title: DEPLOY_WAITS_FOR_UPDATE, note: "NEX Studio Visual sa aktualizuje" };
@@ -382,6 +382,13 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         note: "čaká na akceptáciu UAT",
       };
     }
+    return null;
+  }
+
+  /** The gates of the row (above) and what the customer lacks — why this row's Nasadiť cannot run. */
+  function deployBlock(row: DeployMatrixRow): { title: string; note: string } | null {
+    const gate = gateBlock(row);
+    if (gate) return gate;
     // DEV-584/585 — what the customer lacks is asked for under the row before the click, not refused after it.
     const missing = missingOf(row);
     if (missing) return { title: missing.said.join(" "), note: MISSING_NOTE };
@@ -610,6 +617,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                 const progress = running[row.customer_id];
                 const isBusy = busy === row.customer_id || progress !== undefined;
                 const blocked = deployBlock(row);
+                const adoptGate = gateBlock(row);
                 const older = blocked ? null : olderBlock(row);
                 const current = currentCol(row);
                 const chosen = pickedVersion(row);
@@ -693,13 +701,17 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           <button
                             type="button"
                             aria-haspopup="dialog"
-                            disabled={progress !== undefined}
+                            // DEV-650 — the gates of „Nasadiť“ hold for the adoption too (it deploys the picked version);
+                            // what the customer lacks does not: the adoption may carry it over from the running one.
+                            disabled={progress !== undefined || adoptGate !== null}
                             onClick={() => setAdopting(row)}
                             className="rounded-full border border-[var(--color-border-strong)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors disabled:opacity-40"
                             title={
                               progress
                                 ? RUNNING_REASON
-                                : "Ak v cieľovom priečinku leží ručne písané nasadenie, tu ho prevezmeš pod správu NEX Studio Visual — s náhľadom, čo sa odloží. Netreba na to čakať, kým niečo zlyhá."
+                                : adoptGate
+                                  ? adoptGate.title
+                                  : "Ak v cieľovom priečinku leží ručne písané nasadenie, tu ho prevezmeš pod správu NEX Studio Visual — s náhľadom, čo sa odloží. Netreba na to čakať, kým niečo zlyhá."
                             }
                           >
                             Prevziať inštaláciu…
