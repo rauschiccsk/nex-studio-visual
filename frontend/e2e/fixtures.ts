@@ -654,7 +654,7 @@ const NEW_CUSTOMER: S["CustomerRead"] = {
   secret_settings_set: [],
 };
 
-const DEPLOY_MATRIX: S["DeployMatrix"] = {
+export const DEPLOY_MATRIX: S["DeployMatrix"] = {
   project_slug: PROJECT.slug,
   auth_mode: "token",
   can_accept: true,
@@ -691,6 +691,16 @@ const DEPLOY_MATRIX: S["DeployMatrix"] = {
       ],
       prod_last_attempt_failed: false,
       prod_machine: "ANDROS",
+      // DEV-648: every field the server sends — the version on UAT is always among the versions to test there.
+      uat_versions_to_test: ["1.7.1"],
+      uat_last_deploy_seconds: 312,
+      prod_last_deploy_seconds: 1335,
+      uat_older_versions: [],
+      prod_older_versions: [],
+      uat_missing: { settings: [], admin_password: false, apps: [], said: [] },
+      prod_missing: { settings: [], admin_password: false, apps: [], said: [] },
+      uat_urls: [],
+      prod_urls: [],
     },
     {
       customer_id: NEW_CUSTOMER.id,
@@ -711,6 +721,15 @@ const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_last_deploy_warnings: [],
       prod_last_attempt_failed: false,
       prod_machine: "ANDROS",
+      uat_versions_to_test: [],
+      uat_last_deploy_seconds: null,
+      prod_last_deploy_seconds: null,
+      uat_older_versions: [],
+      prod_older_versions: [],
+      uat_missing: { settings: [], admin_password: false, apps: [], said: [] },
+      prod_missing: { settings: [], admin_password: false, apps: [], said: [] },
+      uat_urls: [],
+      prod_urls: [],
     },
   ],
 };

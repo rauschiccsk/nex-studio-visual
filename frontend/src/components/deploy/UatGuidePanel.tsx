@@ -460,7 +460,8 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
           {`Na UAT je verzia ${version} a nesie aj verzie ${earlier.join(", ")}, ktoré ${customer.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
         </p>
       )}
-      {customer && version && !triedOnUat(customer, version) && (
+      {/* DEV-648 — said only when UAT runs another version or none: a version that runs there never „nebeží“. */}
+      {customer && version && !triedOnUat(customer, version) && customer.uat_version !== version && (
         <p className="mt-3 text-sm text-[var(--color-state-warning-fg)]">{notOnUat(customer, version)}</p>
       )}
       {toTry.map((v) => renderVersion(v))}
