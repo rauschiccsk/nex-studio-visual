@@ -121,7 +121,7 @@ Text sa farbí podľa toho, čo je. V téme Základná vyzerá ako doteraz, v t�
 ```
 Stav (hotovo, chyba, varovanie, beží) ostáva pármi `--color-state-*`, bežný text `--color-text-*`. Tému si osoba vyberá
 v hornej lište vedľa prepínača režimu a v Nastavenia → Moje konto — rám to robí sám; vlastný výber témy ani farby
-nestavaj. Director 06.12.2026: „v našich aplikáciach toršku živšie farby, dajú totiž prehľadnešiu obrazzovku“. Audítor
+nestavaj. Manažér 06.12.2026: „v našich aplikáciach toršku živšie farby, dajú totiž prehľadnešiu obrazzovku“. Audítor
 text týchto druhov sfarbený sivou alebo vlastnou farbou vráti.
 
 ## Veľké sťahovanie v obraze servera (DEV-646)
