@@ -360,6 +360,38 @@ export const BUILD_STAGES: {
         krok: "zálohujem databázu — bežiaca inštalácia sa zatiaľ nemení",
         krok_trva_sekund: 42,
         trva_sekund: 312,
+        // DEV-644: the steps against the usual times of the deploys before, and where the build stopped counting.
+        kroky: [
+          { kluc: "priprava", text: "pripravujem predpis a nastavenia", stav: "hotovy", trva_sekund: 8, obvykle_sekund: 9 },
+          {
+            kluc: "stavba",
+            text: "prenášam zdrojový kód a staviam obrazy — bežiaca inštalácia sa zatiaľ nemení",
+            stav: "hotovy",
+            trva_sekund: 262,
+            obvykle_sekund: 300,
+          },
+          {
+            kluc: "zaloha",
+            text: "zálohujem databázu — bežiaca inštalácia sa zatiaľ nemení",
+            stav: "bezi",
+            trva_sekund: 42,
+            obvykle_sekund: 30,
+          },
+          {
+            kluc: "spustenie",
+            text: "spúšťam novú verziu — aplikácia je teraz chvíľu nedostupná",
+            stav: "caka",
+            trva_sekund: null,
+            obvykle_sekund: 25,
+          },
+          { kluc: "migracia", text: "migrujem databázu", stav: "caka", trva_sekund: null, obvykle_sekund: 6 },
+          { kluc: "overenie", text: "overujem, že aplikácia odpovedá", stav: "caka", trva_sekund: null, obvykle_sekund: 12 },
+        ],
+        zostava_sekund: 43,
+        odhad_z: "projekt",
+        dlhsie_ako_zvycajne: false,
+        zastavi_za_sekund: 2380,
+        stavba: null,
       }),
     ],
   },
@@ -1505,6 +1537,8 @@ export function registerFixtures(): void {
     krok: null,
     krok_trva_sekund: 0,
     trva_sekund: 0,
+    kroky: [],
+    dlhsie_ako_zvycajne: false,
   });
   // DEV-84: the repository tab — a red proof with its failed step, a run with its task and where it runs, one running.
   answer("get", "/api/v1/projects/{slug}/ci-runs", CI_RUNS);

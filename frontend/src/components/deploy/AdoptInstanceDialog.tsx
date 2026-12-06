@@ -34,6 +34,7 @@ import {
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
 import { progressDescription } from "@/components/deploy/progressDescription";
+import { DeployProgressPanel } from "@/components/deploy/DeployProgressPanel";
 
 interface Props {
   customerId: string;
@@ -236,6 +237,8 @@ export default function AdoptInstanceDialog({
             </p>
 
             <ErrorNote error={error} className="mt-3" />
+            {/* DEV-644 — the adoption is a deploy with one step more: the same bar and steps as the deploy pages. */}
+            {busy && priebeh?.bezi && <DeployProgressPanel progress={priebeh} />}
           </>
         )}
 

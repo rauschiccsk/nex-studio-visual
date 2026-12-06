@@ -59,7 +59,7 @@ import asyncio
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Awaitable, Callable, Optional, Sequence
+from typing import Any, Awaitable, Callable, Optional, Sequence
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
@@ -917,9 +917,11 @@ def build_matrix(
                 "uat_last_deploy_at": uat_last.created_at if uat_last else None,
                 "uat_last_deploy_detail": uat_detail,
                 "uat_last_deploy_warnings": uat_warnings,
+                "uat_last_deploy_seconds": deploy_seconds(uat_last),  # DEV-644
                 "prod_last_deploy_at": prod_last.created_at if prod_last else None,
                 "prod_last_deploy_detail": prod_detail,
                 "prod_last_deploy_warnings": prod_warnings,
+                "prod_last_deploy_seconds": deploy_seconds(prod_last),  # DEV-644
                 "accepted_versions": accepted_versions(db, customer.id),
                 # DEV-247: what the UAT guide asks this customer to try — every version on UAT it has not accepted.
                 "uat_versions_to_test": uat_versions_to_test(db, project, customer.id),
@@ -1628,7 +1630,8 @@ async def _deploy_from(
             ),
         )
     finally:
-        deploy_progress.skonci(instalacia)
+        # DEV-644 — the whole run with the time of each step, for the record below.
+        run = deploy_progress.skonci(instalacia)
     ok, detail, url = outcome
     # The provisioner's non-fatal notes, if this runner carries any: the default runner returns a
     # :class:`RunnerResult`, an injected/faked runner a plain 3-tuple (→ no warnings). Read via ``getattr``
@@ -1742,6 +1745,7 @@ async def _deploy_from(
         actor_id=actor_id,
         detail=detail,
         machine=deploy_host or "",  # DEV-404 — where it went; a UAT always runs on this machine
+        **_run_record(run),  # DEV-644 — when it started and ended and how long each step took
     )
     db.add(event)
     db.flush()
@@ -1765,6 +1769,25 @@ async def _deploy_from(
         bumped_to = None
 
     return DeployOutcome(event, (url if ok else None), bumped_to, warnings)
+
+
+def _run_record(run: Optional[deploy_progress.Priebeh]) -> dict[str, Any]:
+    """DEV-644 — the columns of a deploy's record that say how long it and each of its steps took."""
+    if run is None:
+        return {}
+    return {
+        "started_at": datetime.fromtimestamp(run.zacate, tz=timezone.utc),
+        "finished_at": datetime.fromtimestamp(run.skoncene or run.zacate, tz=timezone.utc),
+        "steps": run.zaznam(),
+        "images": run.obrazov,
+    }
+
+
+def deploy_seconds(event: Optional[DeployEvent]) -> Optional[int]:
+    """DEV-644 — how long a recorded deploy took; ``None`` for a record from before the times were kept."""
+    if event is None or event.started_at is None or event.finished_at is None:
+        return None
+    return max(0, int((event.finished_at - event.started_at).total_seconds()))
 
 
 async def _close_version_tickets(

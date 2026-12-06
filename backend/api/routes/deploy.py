@@ -20,6 +20,7 @@ the deploy backend points into; ``detail`` is a non-secret summary only.
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
@@ -59,6 +60,7 @@ from backend.services import (
     ci_status,
     claude_agent,
     delivery_statement,
+    deploy_estimate,
     deploy_progress,
     env_contract,
     instance_adoption,
@@ -358,6 +360,28 @@ def _adoption_context(
     return instance_dir, render, deploy_host
 
 
+class _DeployStepOut(BaseModel):
+    """DEV-644 — one step of a running deploy, as the screen lists it."""
+
+    kluc: str
+    text: str
+    #: ``hotovy`` · ``bezi`` · ``caka``.
+    stav: str
+    #: How long it took (done) or runs (running); ``None`` for a step to come or one the deploy skipped.
+    trva_sekund: Optional[int] = None
+    #: How long it usually takes; ``None`` without history.
+    obvykle_sekund: Optional[int] = None
+
+
+class _DeployBuildOut(BaseModel):
+    """DEV-644 — where the build of the images is, read from its output as it comes."""
+
+    obrazov_hotovych: int
+    obrazov: int
+    krokov_hotovych: int
+    krokov: int
+
+
 class _DeployProgressResponse(BaseModel):
     """Čo sa práve deje s inštaláciou (ICCINT-153).
 
@@ -374,6 +398,18 @@ class _DeployProgressResponse(BaseModel):
     trva_sekund: int = 0
     #: Ako dlho beží tento krok. Dlho visiaci krok je iná informácia než dlho bežiace nasadenie.
     krok_trva_sekund: int = 0
+    #: DEV-644 — every step of the deploy in its order: done, running, to come.
+    kroky: list[_DeployStepOut] = []
+    #: DEV-644 — how long the rest takes by the usual times; ``None`` while a step to run has no history.
+    zostava_sekund: Optional[int] = None
+    #: DEV-644 — what the usual times come from: ``projekt`` (this app on this machine), ``stroj`` (other apps there).
+    odhad_z: Optional[str] = None
+    #: DEV-644 — the running step takes clearly longer than usual.
+    dlhsie_ako_zvycajne: bool = False
+    #: DEV-644 — in how many seconds the cockpit's limit stops the deploy; ``None`` before the limit runs.
+    zastavi_za_sekund: Optional[int] = None
+    #: DEV-644 — where the build of the images is, while it runs.
+    stavba: Optional[_DeployBuildOut] = None
 
 
 @router.get("/customers/{customer_id}/deploy-progress", response_model=_DeployProgressResponse)
@@ -400,11 +436,36 @@ def deploy_progress_read(
     priebeh = deploy_progress.stav(instalacia)
     if priebeh is None:
         return _DeployProgressResponse(bezi=False)
+    # DEV-644 — the steps against the usual times of this project on the machine the installation runs on.
+    deploy_host = (customer.prod_host or None) if environment == "prod" else None
+    now = time.time()
+    typical = deploy_estimate.usual(db, project.id, deploy_host or "")
+    seen = deploy_estimate.view(
+        priebeh, deploy_progress.planned(environment, elsewhere=bool(deploy_host)), typical, now=now
+    )
     return _DeployProgressResponse(
         bezi=True,
         krok=priebeh.krok,
-        trva_sekund=priebeh.trva_sekund(),
-        krok_trva_sekund=priebeh.krok_trva_sekund(),
+        trva_sekund=priebeh.trva_sekund(now),
+        krok_trva_sekund=priebeh.krok_trva_sekund(now),
+        kroky=[
+            _DeployStepOut(kluc=s.key, text=s.text, stav=s.state, trva_sekund=s.seconds, obvykle_sekund=s.usual_seconds)
+            for s in seen.steps
+        ],
+        zostava_sekund=seen.remaining_seconds,
+        odhad_z=typical.basis,
+        dlhsie_ako_zvycajne=seen.longer_than_usual,
+        zastavi_za_sekund=seen.stops_in_seconds,
+        stavba=(
+            _DeployBuildOut(
+                obrazov_hotovych=seen.build.images_done,
+                obrazov=seen.build.images_total,
+                krokov_hotovych=seen.build.steps_done,
+                krokov=seen.build.steps_total,
+            )
+            if seen.build
+            else None
+        ),
     )
 
 

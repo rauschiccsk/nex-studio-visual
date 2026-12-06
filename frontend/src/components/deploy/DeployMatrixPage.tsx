@@ -37,7 +37,8 @@ import { DEPLOY_WAITS_FOR_UPDATE, useCockpitUpdatingStore } from "@/pwa/cockpitU
 
 import DeployBlockNotice from "./DeployBlockNotice";
 import { fmtDeployTime, fmtVer } from "./version";
-import { progressDescription } from "./progressDescription";
+import { DeployProgressPanel } from "./DeployProgressPanel";
+import { fmtDuration } from "./duration";
 
 /**
  * Shared version × customer matrix page for the UAT and PROD tabs (CR-V2-027,
@@ -605,6 +606,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                 // žije v pamäti a prvý F5 ho zmaže; toto prežije, lebo je to append-only audit.
                 const lastDeployAt =
                   environment === "uat" ? row.uat_last_deploy_at : row.prod_last_deploy_at;
+                const lastDeploySeconds =
+                  environment === "uat" ? row.uat_last_deploy_seconds : row.prod_last_deploy_seconds;
                 const lastDeployDetail =
                   environment === "uat" ? row.uat_last_deploy_detail : row.prod_last_deploy_detail;
                 // DEV-645 — where the backup before the deploy lies is said in this report only (DEV-116 drew it as a
@@ -687,17 +690,14 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       {/* ICCINT-117: KEDY sa to stalo — zo servera, takže to prežije refresh. Potvrdenie
                           z kliku („✓ Nasadené“) zostáva ako okamžitá odozva, ale už nie je JEDINÉ miesto,
                           kde sa dá zistiť, že nasadenie prebehlo. */}
-                      {progress && (
-                        <div
-                          role="status"
-                          className="mt-1 flex items-center gap-1 text-[11px] font-medium text-primary-600 dark:text-primary-400"
-                        >
-                          <Loader2 className="h-3 w-3 animate-spin" /> Nasadenie beží: {progressDescription(progress)}
-                        </div>
-                      )}
+                      {/* DEV-644 — a running deploy as a bar and its steps, with the estimate from the deploys before. */}
+                      {progress && <DeployProgressPanel progress={progress} />}
                       {lastDeployAt && (
                         <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
                           nasadené {fmtDeployTime(lastDeployAt)}
+                          {/* DEV-644 — „Presný dátum a čas nasadenia je uvedené, chcel by som aby bolo za tým vypísané
+                              aj trvanie nasadenia. Chcem to aj pre UAT a aj pre PROD“. */}
+                          {lastDeploySeconds != null && ` · trvalo ${fmtDuration(lastDeploySeconds)}`}
                         </div>
                       )}
                       {lastDeployReport && (

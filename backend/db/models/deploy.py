@@ -27,7 +27,7 @@ once and mirrored by a DB CHECK so the value set has a single source of truth
 (the established enum-tuple pattern).
 """
 
-from sqlalchemy import BigInteger, CheckConstraint, Column, ForeignKey, Identity, String, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Identity, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
@@ -122,6 +122,14 @@ class DeployEvent(Base, UUIDMixin, TimestampMixin):
     # DEV-404: the machine a deploy went to — ``""`` this machine, otherwise the machine's value (``mager``). ``NULL``
     # for an acceptance and for every deploy recorded before the column: not recorded, never guessed back.
     machine = Column(String(64), nullable=True)
+    # DEV-644: when the deploy started and ended, how long each of its steps took (``[{"key": "stavba", "seconds":
+    # 812}, …]`` in the order they ran) and how many images it built. ``created_at`` is not the end: the transaction
+    # that writes the record is open from the start (06.12.2026: a deploy stopped after 45 minutes has the created_at of
+    # its start). The cockpit tells the usual time of a step from these; a record from before has none, never guessed.
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    steps = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    images = Column(Integer, nullable=True)
 
     __table_args__ = (
         CheckConstraint(_ck_in("environment", ENVIRONMENT_VALUES), name="ck_deploy_events_environment"),

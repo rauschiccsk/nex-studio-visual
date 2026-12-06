@@ -98,6 +98,37 @@ export interface DeployProgress {
   trva_sekund: number;
   /** Ako dlho beží tento krok. Dlho visiaci krok je iná informácia než dlho bežiace nasadenie. */
   krok_trva_sekund: number;
+  /** DEV-644 — every step of the deploy in its order: done, running, to come. */
+  kroky?: DeployStep[];
+  /** DEV-644 — how long the rest takes by the usual times; null while a step to run has no history. */
+  zostava_sekund?: number | null;
+  /** DEV-644 — what the usual times come from: this app on this machine, or other apps there. */
+  odhad_z?: "projekt" | "stroj" | null;
+  /** DEV-644 — the running step takes clearly longer than usual. */
+  dlhsie_ako_zvycajne?: boolean;
+  /** DEV-644 — in how many seconds the cockpit's limit stops the deploy; null before the limit runs. */
+  zastavi_za_sekund?: number | null;
+  /** DEV-644 — where the build of the images is, while it runs. */
+  stavba?: DeployBuild | null;
+}
+
+/** DEV-644 — one step of a running deploy. */
+export interface DeployStep {
+  kluc: string;
+  text: string;
+  stav: "hotovy" | "bezi" | "caka";
+  /** How long it took (done) or runs (running); null for a step to come or one the deploy skipped. */
+  trva_sekund: number | null;
+  /** How long it usually takes; null without history. */
+  obvykle_sekund: number | null;
+}
+
+/** DEV-644 — where the build of the images is, read from its output as it comes. */
+export interface DeployBuild {
+  obrazov_hotovych: number;
+  obrazov: number;
+  krokov_hotovych: number;
+  krokov: number;
 }
 
 export function getDeployProgress(customerId: string, environment: string): Promise<DeployProgress> {

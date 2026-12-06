@@ -202,6 +202,12 @@ class DeployMatrixRow(BaseModel):
     )
     prod_last_deploy_detail: Optional[str] = Field(default=None, description="Same, for PROD.")
     prod_last_deploy_warnings: list[str] = Field(default_factory=list, description="Same, for PROD.")
+    uat_last_deploy_seconds: Optional[int] = Field(
+        default=None,
+        description="DEV-644: how long the newest successful UAT deploy took — the page says it after its date and "
+        "time. None for a deploy recorded before the times were kept.",
+    )
+    prod_last_deploy_seconds: Optional[int] = Field(default=None, description="Same, for PROD.")
     accepted_versions: list[str] = Field(
         default_factory=list,
         description="Versions accepted-for-PROD for this customer — the only versions whose PROD Nasadiť is open.",

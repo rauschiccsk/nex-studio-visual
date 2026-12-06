@@ -103,6 +103,11 @@ export interface DeployMatrixRow {
   prod_last_deploy_detail: string | null;
   /** To isté pre PROD. */
   prod_last_deploy_warnings: string[];
+  /** DEV-644 — how long the newest successful UAT deploy took, said after its date and time; null before times were
+   *  kept. */
+  uat_last_deploy_seconds?: number | null;
+  /** To isté pre PROD. */
+  prod_last_deploy_seconds?: number | null;
   /**
    * Versions accepted-for-PROD for this customer — the ONLY versions whose PROD
    * Nasadiť is open (the never-bypassed acceptance gate, §3.5).

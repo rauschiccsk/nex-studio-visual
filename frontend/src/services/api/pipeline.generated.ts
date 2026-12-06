@@ -5784,6 +5784,11 @@ export interface components {
              */
             prod_last_deploy_detail?: string | null;
             /**
+             * Prod Last Deploy Seconds
+             * @description Same, for PROD.
+             */
+            prod_last_deploy_seconds?: number | null;
+            /**
              * Prod Last Deploy Warnings
              * @description Same, for PROD.
              */
@@ -5834,6 +5839,11 @@ export interface components {
              * @description What that deploy reported, without its warnings. Non-secret by construction (§4).
              */
             uat_last_deploy_detail?: string | null;
+            /**
+             * Uat Last Deploy Seconds
+             * @description DEV-644: how long the newest successful UAT deploy took — the page says it after its date and time. None for a deploy recorded before the times were kept.
+             */
+            uat_last_deploy_seconds?: number | null;
             /**
              * Uat Last Deploy Warnings
              * @description DEV-129: that deploy's warnings, one sentence each — the only place the page reads them from, so each is said once.
@@ -10021,6 +10031,20 @@ export interface components {
             to_person: string;
         };
         /**
+         * _DeployBuildOut
+         * @description DEV-644 — where the build of the images is, read from its output as it comes.
+         */
+        _DeployBuildOut: {
+            /** Krokov */
+            krokov: number;
+            /** Krokov Hotovych */
+            krokov_hotovych: number;
+            /** Obrazov */
+            obrazov: number;
+            /** Obrazov Hotovych */
+            obrazov_hotovych: number;
+        };
+        /**
          * _DeployProgressResponse
          * @description Čo sa práve deje s inštaláciou (ICCINT-153).
          *
@@ -10031,6 +10055,11 @@ export interface components {
         _DeployProgressResponse: {
             /** Bezi */
             bezi: boolean;
+            /**
+             * Dlhsie Ako Zvycajne
+             * @default false
+             */
+            dlhsie_ako_zvycajne: boolean;
             /** Krok */
             krok?: string | null;
             /**
@@ -10039,10 +10068,38 @@ export interface components {
              */
             krok_trva_sekund: number;
             /**
+             * Kroky
+             * @default []
+             */
+            kroky: components["schemas"]["_DeployStepOut"][];
+            /** Odhad Z */
+            odhad_z?: string | null;
+            stavba?: components["schemas"]["_DeployBuildOut"] | null;
+            /**
              * Trva Sekund
              * @default 0
              */
             trva_sekund: number;
+            /** Zastavi Za Sekund */
+            zastavi_za_sekund?: number | null;
+            /** Zostava Sekund */
+            zostava_sekund?: number | null;
+        };
+        /**
+         * _DeployStepOut
+         * @description DEV-644 — one step of a running deploy, as the screen lists it.
+         */
+        _DeployStepOut: {
+            /** Kluc */
+            kluc: string;
+            /** Obvykle Sekund */
+            obvykle_sekund?: number | null;
+            /** Stav */
+            stav: string;
+            /** Text */
+            text: string;
+            /** Trva Sekund */
+            trva_sekund?: number | null;
         };
         /** _GitCommitRequest */
         _GitCommitRequest: {

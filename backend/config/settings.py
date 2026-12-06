@@ -184,6 +184,12 @@ class Settings(BaseSettings):
     # takes nothing down: the running version keeps serving while the new image is built (DEV-68). Director
     # 18.11.2026: „Súhlasím“.
     deploy_build_timeout_seconds: int = 2700
+    # DEV-644: a step of a deploy gets its usual time from the last this many successful deploys of the same project to
+    # the same machine (else of any project there), and is said to take longer than usual once it passes the usual time
+    # by both this factor and this margin — a step of 20 s taking 31 is not news, one of 6 min taking 12 is.
+    deploy_estimate_history: int = 5
+    deploy_step_longer_factor: float = 1.5
+    deploy_step_longer_margin_seconds: int = 120
     uat_traefik_port: int = 80
     # DEV-210: how long the measured history of builds behind the forecast of an agent's work is held — the task plan
     # asks for it at every new message of a build, and the history moves only when a build does.

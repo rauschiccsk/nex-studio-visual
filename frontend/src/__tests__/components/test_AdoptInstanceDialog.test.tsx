@@ -123,6 +123,18 @@ describe("Prevzatie inštalácie — potvrdenie sa odpisuje, neodklikáva", () =
     });
     expect(onAdopted).toHaveBeenCalled();
   });
+
+  it("počas prevzatia ukáže ten istý pruh a kroky ako stránky nasadenia (DEV-644)", async () => {
+    adoptInstanceMock.mockReturnValue(new Promise(() => {}));
+    await otvor();
+    await userEvent.type(await screen.findByLabelText(/odpíš/i), "mager/nex-manager");
+    await userEvent.click(screen.getByRole("button", { name: /prevziať a nasadiť/i }));
+
+    const status = await screen.findByRole("status", { name: "Priebeh nasadenia" });
+    expect(status).toHaveTextContent("Nasadenie beží · 5 s");
+    expect(status).toHaveTextContent("staviam obrazy");
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
 });
 
 describe("Prevzatie inštalácie — keď niet čo preberať", () => {

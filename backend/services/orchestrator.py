@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import contextlib
+import contextvars
 import functools
 import hashlib
 import json
@@ -7549,8 +7550,50 @@ class InstanceDeployResult(tuple):
         return result
 
 
+#: DEV-644 — who hears the output of the ``docker compose`` step running in this task, line by line, as it comes (the
+#: build of the images tells :mod:`deploy_progress` where it is). Set around one step; no listener, no reading by lines.
+_STEP_LINES: contextvars.ContextVar[Optional[Callable[[str], None]]] = contextvars.ContextVar(
+    "_STEP_LINES", default=None
+)
+#: DEV-644 — how much of a step's output is kept while it streams: its end says why a step failed (300 characters).
+_STEP_OUTPUT_KEPT = 65536
+
+
+def _tell(listener: Callable[[str], None], line: bytes) -> None:
+    """One line to the listener — a listener that fails never fails the deploy."""
+    try:
+        listener(line.decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001 — the progress of a deploy must not stop it
+        logger.exception("deploy: the listener of a step's output failed")
+
+
+async def _stream_output(proc: Any, listener: Callable[[str], None]) -> bytes:
+    """DEV-644 — the step's output read as it comes: each line to *listener*, the end kept for the failure's tail."""
+    reader = getattr(proc, "stdout", None)
+    if not isinstance(reader, asyncio.StreamReader):
+        # A process without a stream to read (a test's stand-in): its output, line by line, once it ends.
+        stdout, _ = await proc.communicate()
+        for line in (stdout or b"").splitlines():
+            _tell(listener, line)
+        return stdout or b""
+    kept = bytearray()
+    pending = b""
+    while chunk := await reader.read(_STEP_OUTPUT_KEPT):
+        kept += chunk
+        del kept[: max(0, len(kept) - _STEP_OUTPUT_KEPT)]
+        *lines, pending = (pending + chunk).split(b"\n")
+        pending = pending[-_STEP_OUTPUT_KEPT:]
+        for line in lines:
+            _tell(listener, line)
+    if pending:
+        _tell(listener, pending)
+    await proc.wait()
+    return bytes(kept)
+
+
 async def _deploy_compose_step(cmd: list[str], env: dict[str, str], deadline: float, limit: int) -> tuple[bool, str]:
     """One ``docker compose`` step of a deploy within the deploy's whole time budget → ``(done, why not)``."""
+    listener = _STEP_LINES.get()
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, env=env
@@ -7559,7 +7602,10 @@ async def _deploy_compose_step(cmd: list[str], env: dict[str, str], deadline: fl
         return False, f"deploy sa nepodarilo spustiť: {exc}"
     try:
         remaining = max(1.0, deadline - asyncio.get_running_loop().time())
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=remaining)
+        if listener is None:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=remaining)
+        else:
+            stdout = await asyncio.wait_for(_stream_output(proc, listener), timeout=remaining)
     except asyncio.TimeoutError:
         proc.kill()
         return False, f"deploy prekročil časový limit ({limit}s)"
@@ -7587,6 +7633,17 @@ async def _docker_output(cmd: list[str], env: dict[str, str], deadline: float, l
         tail = (stderr or b"").decode("utf-8", "replace").strip()[-300:]
         return None, (f"exit {proc.returncode}: {tail}" if tail else f"exit {proc.returncode}")
     return (stdout or b"").decode("utf-8", "replace"), ""
+
+
+def _images_to_build(compose: Path) -> int:
+    """DEV-644 — how many images ``docker compose build`` makes from *compose*: its services with ``build``; ``0`` when
+    the compose cannot be read (the build itself says why)."""
+    try:
+        written = yaml.safe_load(compose.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return 0
+    services = written.get("services") if isinstance(written, dict) else None
+    return sum(1 for s in (services or {}).values() if isinstance(s, dict) and s.get("build"))
 
 
 async def remove_predecessors(compose: Path, env: dict[str, str], deadline: float, limit: int) -> tuple[bool, str]:
@@ -7712,15 +7769,22 @@ async def _run_uat_deploy(
     )
     limit = settings.deploy_build_timeout_seconds
     deadline = asyncio.get_running_loop().time() + limit
+    # DEV-644 — the screen says when the limit stops the deploy, and how far the build is.
+    deploy_progress.strop(compose.parent, limit)
+    deploy_progress.stavba_obrazov(compose.parent, _images_to_build(compose))
     base = ["docker", "compose", "-f", str(compose)]
     # DEV-68 — the images are built FIRST, while the running version keeps serving; only then are its containers
     # replaced. ``up --build`` did both in one step, so whoever had to stop the running app before the new one
     # (a migration the old code must not watch, SERVER-105) stopped it before a build of 16 minutes on the
     # customer's machine — NEX Inbox of MAGERSTAV was away for 20 minutes on 11.10.2026.
     build_cmd = base + (["-f", str(clean.override)] if clean else []) + ["build"]
+    # DEV-644 — BuildKit's plain progress (``#12 [backend 3/9] RUN …``), read line by line as it comes.
+    build_env = {**env, "COMPOSE_PROGRESS": "plain", "BUILDKIT_PROGRESS": "plain"}
+    listening = _STEP_LINES.set(functools.partial(deploy_progress.riadok_stavby, compose.parent))
     try:
-        built, failure = await _deploy_compose_step(build_cmd, env, deadline, limit)
+        built, failure = await _deploy_compose_step(build_cmd, build_env, deadline, limit)
     finally:
+        _STEP_LINES.reset(listening)
         verified_build.cleanup(clean)
     if not built:
         return InstanceDeployResult(False, failure + build_note)
@@ -7779,6 +7843,7 @@ async def _run_uat_deploy(
         return InstanceDeployResult(
             False, failure + backup_note, new_version_started=True, revision_before=revision_before
         )
+    deploy_progress.krok(compose.parent, deploy_progress.KROK_MIGRACIA)  # DEV-644 — said on its own, no longer hidden
     # v4.0.21: migrate the DB before serve-verify — an alembic app with no migrate service of its
     # own boots against an un-migrated schema otherwise (crash-test 2026-07-21). No-op for apps that
     # already migrate on ``up``; a migration failure is a hard deploy failure (broken schema).

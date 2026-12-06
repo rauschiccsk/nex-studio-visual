@@ -104,9 +104,10 @@ describe("Bežiace nasadenie je vidieť v riadku", () => {
 
     render(<DeployMatrixPage environment="prod" />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Nasadenie beží: prenášam zdrojový kód a staviam obrazy — bežiaca inštalácia sa zatiaľ nemení · 13 min",
-    );
+    // DEV-644: the line became a bar with the steps — the running step and the time are still said.
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Nasadenie beží · 13 min");
+    expect(status).toHaveTextContent("prenášam zdrojový kód a staviam obrazy — bežiaca inštalácia sa zatiaľ nemení");
     expect(getDeployProgress).toHaveBeenCalledWith("cust-1", "prod");
     const deploy = screen.getByRole("button", { name: /Nasadiť/ });
     expect(deploy).toBeDisabled();
@@ -132,7 +133,8 @@ describe("Bežiace nasadenie je vidieť v riadku", () => {
       await vi.advanceTimersByTimeAsync(2100);
     });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Nasadenie beží: prenášam zdrojový kód");
+    expect(screen.getByRole("status")).toHaveTextContent("Nasadenie beží ·");
+    expect(screen.getByRole("status")).toHaveTextContent("prenášam zdrojový kód");
     expect(screen.queryByText(/Nasadzujem…/)).not.toBeInTheDocument();
   });
 
@@ -167,7 +169,7 @@ describe("Bežiace nasadenie je vidieť v riadku", () => {
       await vi.advanceTimersByTimeAsync(15100);
     });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Nasadenie beží:");
+    expect(screen.getByRole("status")).toHaveTextContent("Nasadenie beží ·");
     expect(screen.getByRole("button", { name: /Nasadiť/ })).toBeDisabled();
   });
 
