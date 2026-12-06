@@ -101,6 +101,29 @@ ona alebo pod ňou.
 4. Skúšky v `backend/tests/` na Postgrese — `conftest.py` postaví schému cez `alembic upgrade head` do
    `TEST_DATABASE_URL`; ako ich spustiť, hovorí zručnosť `backend-tests`.
 
+## Farba textu podľa úlohy (štandard ICC, DEV-642; `nex-shared` od v0.47.0, `nex-app-kit` od v0.30.0)
+Text sa farbí podľa toho, čo je. V téme Základná vyzerá ako doteraz, v téme Živá má každý druh vlastnú farbu:
+
+| trieda | text |
+|---|---|
+| `text-role-name` | názov — zákazník, projekt, osoba |
+| `text-role-version` | verzia |
+| `text-role-time` | dátum a čas |
+| `text-role-code` | cesta, identifikátor, kód |
+| `text-role-number` | počet, suma |
+| `text-role-heading` | nadpis stĺpca (`DataTable` ho dáva sám) |
+| `text-role-link` | odkaz a akcia v texte |
+
+```tsx
+<td className="text-role-name">{customer.name}</td>
+<td className="font-mono text-role-version">{row.version}</td>
+<td className="text-role-time">{formatDateTime(row.deployed_at)}</td>
+```
+Stav (hotovo, chyba, varovanie, beží) ostáva pármi `--color-state-*`, bežný text `--color-text-*`. Tému si osoba vyberá
+v hornej lište vedľa prepínača režimu a v Nastavenia → Moje konto — rám to robí sám; vlastný výber témy ani farby
+nestavaj. Director 06.12.2026: „v našich aplikáciach toršku živšie farby, dajú totiž prehľadnešiu obrazzovku“. Audítor
+text týchto druhov sfarbený sivou alebo vlastnou farbou vráti.
+
 ## Veľké sťahovanie v obraze servera (DEV-646)
 Model, dátový balík či knižnica v pevnej verzii (PyTorch) sa nemenia so zoznamom závislostí aplikácie. V
 `backend/Dockerfile` preto stoja každé vo vlastnom kroku PRED `COPY pyproject.toml` — zmena závislostí ich potom znova

@@ -103,6 +103,8 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
 - **Úprava a mazanie v riadku tabuľky — štandard ICC (DEV-641).** Úprava je ikona ceruzky, mazanie ikona koša
   (`RowEditButton`, `RowDeleteButton` z `nex-shared` v0.46.0, `nex-app-kit` v0.29.0; starší `nex-shared` povýš),
   ostatné akcie riadku krátky text. Textový odkaz „Upraviť“ či „Vymazať“ ani vlastnú ikonu nekresli, ani vo Vizuáli.
+- **Farba textu podľa úlohy — štandard ICC (DEV-642).** Názov, verziu, dátum a čas, cestu či kód, číslo, nadpis
+  stĺpca a odkaz farbi triedou `text-role-*` (`nex-shared` od v0.47.0), nie sivou ani vlastnou farbou.
 - **Oprava Verifikácie — zreprodukuj zlyhanie, nie len „testy sú zelené“.** Opravné kolo
   beží v izolovanom Programovaní bez Dockera; postup je v zručnosti `verification-fix` — použi ju pri každom
   opravnom kole. Nehlás „overené v kontajneri“, keď si to spraviť nemohol, a tú istú opravu nikdy neopakuj
