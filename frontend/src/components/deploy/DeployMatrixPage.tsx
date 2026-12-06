@@ -112,6 +112,8 @@ const BLOCKED_MEANWHILE = "Nasadenie sa medzitým zablokovalo — dôvod je vysv
 
 // DEV-115 — how often a row asks whether a deploy runs on its installation: often while one runs (the step and the
 // time are what tells work from a freeze), rarely otherwise (a deploy started from another window or by someone else).
+/** DEV-649 — why the app is not opened from a row while its deploy runs. */
+const CLOSED_WHILE_DEPLOYING = "Počas nasadenia sa aplikácia neotvára — počkaj, kým nasadenie skončí.";
 const PROGRESS_POLL_RUNNING_MS = 2000;
 const PROGRESS_POLL_IDLE_MS = 15000;
 const RUNNING_REASON = "Na tejto inštalácii práve beží nasadenie — počkaj, kým skončí.";
@@ -268,12 +270,29 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
     }
   }
 
+  /** DEV-649 — an open or launch control while a deploy runs: there, but not a link, and it says why. */
+  function closedWhileDeploying(label: string) {
+    return (
+      <span
+        aria-disabled="true"
+        title={CLOSED_WHILE_DEPLOYING}
+        className="mt-1 flex cursor-not-allowed items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
+      >
+        <ExternalLink className="h-3 w-3" /> {label}
+      </span>
+    );
+  }
+
   /** v4.0.30: the app-open control for a deployed cell. A token-launch app in UAT gets 'Spustiť'
    * (mint a short-lived test launch token → land logged-in); every other case keeps the plain
    * 'Otvoriť aplikáciu' link. Shared by the persistent cell link and the post-deploy result so an
    * operator never lands on a bare 'spusti z NEX Managera' page after a UAT deploy. */
-  function renderLaunchOrOpen(customerId: string, url: string) {
-    if (environment === "uat" && matrix?.auth_mode === "token") {
+  function renderLaunchOrOpen(customerId: string, url: string, deploying = false) {
+    const launch = environment === "uat" && matrix?.auth_mode === "token";
+    // DEV-649 — while a deploy runs the app is not opened from here: „nemal by podľa mňa byť aktívny link na spustenie
+    // aplikácie "Otvoriť aplikáciu"“ (Director, 06.12.2026).
+    if (deploying) return closedWhileDeploying(launch ? "Spustiť" : "Otvoriť aplikáciu");
+    if (launch) {
       return (
         <button
           type="button"
@@ -711,8 +730,9 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           ⚠ {w}
                         </div>
                       ))}
-                      {liveUrl && liveUrls.length === 0 && renderLaunchOrOpen(row.customer_id, liveUrl)}
-                      {liveUrls.map((link) => (
+                      {liveUrl && liveUrls.length === 0 && renderLaunchOrOpen(row.customer_id, liveUrl, !!progress)}
+                      {progress && liveUrls.map((link) => <div key={link.url}>{closedWhileDeploying(`Otvoriť: ${link.label}`)}</div>)}
+                      {!progress && liveUrls.map((link) => (
                         <a
                           key={link.url}
                           href={link.url}

@@ -3,6 +3,9 @@ import { Check, Circle, Loader2 } from "lucide-react";
 import type { DeployProgress, DeployStep } from "@/services/api/deploy";
 import { formatTime } from "@/utils/format";
 
+import { ProgressBar } from "@/components/common/ProgressBar";
+
+import { donePercent } from "./donePercent";
 import { fmtDuration } from "./duration";
 
 /**
@@ -44,7 +47,6 @@ export function DeployProgressPanel({ progress }: { progress: DeployProgress }) 
   const elapsed = progress.trva_sekund;
   const remaining = progress.zostava_sekund ?? null;
   const total = remaining === null ? null : elapsed + remaining;
-  const percent = total ? Math.min(100, Math.round((elapsed / total) * 100)) : null;
   const steps = progress.kroky ?? [];
   const running = steps.find((s) => s.stav === "bezi");
   const build = progress.stavba ?? null;
@@ -61,25 +63,11 @@ export function DeployProgressPanel({ progress }: { progress: DeployProgress }) 
       ? "Odhad z predošlých nasadení tejto aplikácie na tento stroj."
       : progress.odhad_z === "stroj"
         ? "Odhad z nasadení iných aplikácií na tento stroj — táto tu ešte zapísané nasadenie nemá."
-        : "Odhad príde s prvým zapísaným nasadením na tento stroj.";
+        : "Odhad času príde s prvým zapísaným nasadením na tento stroj — percentá sú zatiaľ z hotových krokov.";
 
   return (
-    <div role="status" aria-label="Priebeh nasadenia" className="mt-1 max-w-md text-[11px]">
-      <div className="font-medium text-primary-600 dark:text-primary-400">{headline}</div>
-      <div
-        role="progressbar"
-        aria-label="Priebeh nasadenia"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent ?? undefined}
-        aria-valuetext={percent === null ? "bez odhadu" : `${percent} %`}
-        className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-active)]"
-      >
-        <div
-          className={`h-full rounded-full bg-primary-500 transition-[width] duration-700 ${percent === null ? "w-1/3 animate-pulse" : ""}`}
-          style={percent === null ? undefined : { width: `${percent}%` }}
-        />
-      </div>
+    <div role="status" aria-label="Priebeh nasadenia" className="mt-1 w-full text-[11px]">
+      <ProgressBar percent={donePercent(progress)} name="Priebeh nasadenia" label={headline} />
       <div className="mt-0.5 text-[var(--color-text-muted)]">{basis}</div>
       {steps.length === 0 && progress.krok && (
         <div className="mt-1 text-[var(--color-text-primary)]">{progress.krok}</div>
@@ -98,9 +86,10 @@ export function DeployProgressPanel({ progress }: { progress: DeployProgress }) 
                 </span>
                 <span className={step.stav === "bezi" ? "font-medium text-[var(--color-text-primary)]" : undefined}>
                   {step.text}
-                  {time && <span className="text-[var(--color-text-muted)]"> · {time}</span>}
+                  {/* DEV-649 — the time stays whole: „· 4“ never on one line and „min“ on the next. */}
+                  {time && <span className="whitespace-nowrap text-[var(--color-text-muted)]"> · {time}</span>}
                   {step.stav === "bezi" && step.kluc === "stavba" && build && build.obrazov > 0 && (
-                    <span className="block text-[var(--color-text-muted)]">
+                    <span className="block whitespace-nowrap text-[var(--color-text-muted)]">
                       obraz {build.obrazov_hotovych} z {build.obrazov}
                       {build.krokov > 0 && ` · krok ${build.krokov_hotovych} z ${build.krokov}`}
                     </span>

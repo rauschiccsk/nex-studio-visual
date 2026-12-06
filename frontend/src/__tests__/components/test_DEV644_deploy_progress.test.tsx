@@ -89,8 +89,11 @@ describe("DeployProgressPanel", () => {
     );
 
     expect(screen.getByText("Nasadenie beží · 9 min")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
-    expect(screen.getByText("Odhad príde s prvým zapísaným nasadením na tento stroj.")).toBeInTheDocument();
+    // DEV-649: without history the per cent comes from the work done — (1 step + 34 of 61 build steps) of 4 steps.
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "39");
+    expect(
+      screen.getByText("Odhad času príde s prvým zapísaným nasadením na tento stroj — percentá sú zatiaľ z hotových krokov."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/obvykle/)).toBeNull();
   });
 

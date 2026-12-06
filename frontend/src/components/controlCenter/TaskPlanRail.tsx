@@ -65,6 +65,7 @@ import { SpecMarkdown } from "../markdown/SpecMarkdown";
 import { humanizeApiError, type HumanError } from "../../services/apiError";
 import ErrorNote from "../common/ErrorNote";
 import { emptyPlanSentence } from "./emptyPlan";
+import { ProgressBar } from "@/components/common/ProgressBar";
 
 interface Props {
   versionId: string | null;
@@ -821,23 +822,19 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
       {/* Build-progress indicator (CR-NS-025 Part 2, salvaged) — overall done/total + % directly above the tree. */}
       {showProgress && (
         <div className="flex-shrink-0 border-b border-[var(--color-border-default)] px-4 py-2.5">
-          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[11px]">
-            <span className="text-[var(--color-text-secondary)]">
-              {doneCount}/{totalCount} úloh hotových
-              {failedCount > 0 && (
-                <span className="font-medium text-[var(--color-status-error)]"> · {failedCount} zlyhané</span>
-              )}
-            </span>
-            <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">{donePct} %</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-hover)]">
-            <div
-              data-testid="planrail-progress-fill"
-              // Always green (CR-NS-028): the fill shows completed progress, and green = done.
-              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-[width] duration-500 ease-out"
-              style={{ width: `${donePct}%` }}
-            />
-          </div>
+          <ProgressBar
+            percent={donePct}
+            name="Priebeh stavby"
+            fillTestId="planrail-progress-fill"
+            label={
+              <>
+                {doneCount}/{totalCount} úloh hotových
+                {failedCount > 0 && (
+                  <span className="font-medium text-[var(--color-status-error)]"> · {failedCount} zlyhané</span>
+                )}
+              </>
+            }
+          />
           {plan?.forecast && (
             // DEV-210: the cockpit's forecast from the agent's measured work — never a human-developer estimate.
             <p
