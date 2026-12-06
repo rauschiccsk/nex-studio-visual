@@ -124,7 +124,7 @@ export interface DeployStep {
 }
 
 /** DEV-644 — where the build of the images is, read from its output as it comes. */
-export interface DeployBuild {
+interface DeployBuild {
   obrazov_hotovych: number;
   obrazov: number;
   krokov_hotovych: number;
