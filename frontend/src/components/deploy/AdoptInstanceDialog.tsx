@@ -42,7 +42,8 @@ interface Props {
   environment: string;
   versionNumber: string;
   onClose: () => void;
-  onAdopted: (message: string) => void;
+  /** DEV-651 — the sentence for the row and whether the deploy behind the adoption succeeded (green or red). */
+  onAdopted: (message: string, ok: boolean) => void;
 }
 
 export default function AdoptInstanceDialog({
@@ -104,6 +105,7 @@ export default function AdoptInstanceDialog({
         result.ok
           ? `Inštalácia prevzatá a verzia ${versionNumber} nasadená.`
           : `Prevzatie prebehlo, ale nasadenie zlyhalo${result.event.detail ? ` — ${result.event.detail}` : ""}.`,
+        result.ok,
       );
       onClose();
     } catch (err) {

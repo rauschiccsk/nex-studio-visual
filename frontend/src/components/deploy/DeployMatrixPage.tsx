@@ -143,6 +143,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   // away, so the manager got no confirmation, no live link, no version-bump notice. It holds FAILED results
   // too (`ok: false` arrives as HTTP 200), and the render branches on `ok`.
   const [rowResult, setRowResult] = useState<Record<string, DeployResult>>({});
+  // DEV-651 — a success said in the row (an adoption that deployed); errors stay in rowError.
+  const [rowNotice, setRowNotice] = useState<Record<string, string>>({});
   // v4.0.30: the customer_id whose token-launch 'Spustiť' is mid-flight (minting + opening the app).
   const [launching, setLaunching] = useState<string | null>(null);
 
@@ -427,6 +429,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   }
 
   async function handleDeploy(row: DeployMatrixRow, fresh = false) {
+    setRowNotice((prev) => ({ ...prev, [row.customer_id]: "" }));
     const version = pickedVersion(row);
     if (!version) return;
     setRowMsg(row.customer_id, null);
@@ -674,7 +677,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           <span className="text-xs text-[var(--color-text-muted)]">—</span>
                         )}
                         {accepted && (
-                          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-state-success-fg)]">
                             Akceptované ✓
                           </span>
                         )}
@@ -704,7 +707,10 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                             // DEV-650 — the gates of „Nasadiť“ hold for the adoption too (it deploys the picked version);
                             // what the customer lacks does not: the adoption may carry it over from the running one.
                             disabled={progress !== undefined || adoptGate !== null}
-                            onClick={() => setAdopting(row)}
+                            onClick={() => {
+                              setRowNotice((prev) => ({ ...prev, [row.customer_id]: "" }));
+                              setAdopting(row);
+                            }}
                             className="rounded-full border border-[var(--color-border-strong)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors disabled:opacity-40"
                             title={
                               progress
@@ -820,6 +826,11 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           {rowError[row.customer_id]}
                         </div>
                       )}
+                      {rowNotice[row.customer_id] && !isBusy && (
+                        <div role="status" className="mt-1 text-[11px] text-[var(--color-state-success-fg)]">
+                          ✓ {rowNotice[row.customer_id]}
+                        </div>
+                      )}
                       {/* A RUNTIME deploy failure answers HTTP 200 with `ok: false` (build failed, container
                           never came up, '/api' silent, migration failed, public route down, launch ticket not
                           mintable) — so the catch above never runs and this block painted the green "✓ Nasadené"
@@ -829,7 +840,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                         <div
                           className={`mt-1 space-y-0.5 text-[11px] ${
                             result.ok
-                              ? "text-emerald-600 dark:text-emerald-400"
+                              ? "text-[var(--color-state-success-fg)]"
                               : "text-[var(--color-state-error-fg)]"
                           }`}
                         >
@@ -983,7 +994,12 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           environment={environment}
           versionNumber={pickedVersion(adopting) ?? ""}
           onClose={() => setAdopting(null)}
-          onAdopted={(sprava) => { setRowMsg(adopting.customer_id, sprava); void load(); }}
+          onAdopted={(sprava, ok) => {
+            const id = adopting.customer_id;
+            setRowNotice((prev) => ({ ...prev, [id]: ok ? sprava : "" }));
+            setRowMsg(id, ok ? null : sprava);
+            void load();
+          }}
         />
       )}
     </div>
