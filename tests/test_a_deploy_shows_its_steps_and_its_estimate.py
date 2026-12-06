@@ -204,9 +204,6 @@ async def test_the_migration_is_a_step_of_its_own(monkeypatch, tmp_path) -> None
     async def _no_predecessors(*_a, **_k):
         return True, ""
 
-    async def _made(*_a, **_k):
-        return [], ""
-
     monkeypatch.setattr(O, "_deploy_compose_step", _step)
     monkeypatch.setattr(O, "remove_predecessors", _no_predecessors)
     monkeypatch.setattr(O, "_run_post_up_migration", _migrate)
