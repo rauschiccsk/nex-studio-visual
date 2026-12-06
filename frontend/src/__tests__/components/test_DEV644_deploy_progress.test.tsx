@@ -66,7 +66,8 @@ describe("DeployProgressPanel", () => {
     expect(screen.getByText("Nasadenie beží · asi 9 min z 21 min — zostáva asi 12 min")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Priebeh nasadenia" })).toHaveAttribute("aria-valuenow", "43");
     expect(screen.getByText("Odhad z predošlých nasadení tejto aplikácie na tento stroj.")).toBeInTheDocument();
-    const steps = within(screen.getByRole("list")).getAllByRole("listitem").map((li) => li.textContent);
+    const items = within(screen.getByRole("list")).getAllByRole("listitem");
+    const steps = items.map((li) => `${within(li).getByRole("img").getAttribute("aria-label")}: ${li.textContent}`);
     expect(steps).toEqual([
       "hotové: pripravujem predpis a nastavenia · 10 s",
       `beží: ${BUILD} · 9 min z obvyklých 20 minobraz 2 z 6 · krok 34 z 61`,

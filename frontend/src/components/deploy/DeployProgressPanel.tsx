@@ -30,13 +30,15 @@ function stepTime(step: DeployStep): string | null {
   return step.obvykle_sekund === null ? null : `obvykle ${fmtDuration(step.obvykle_sekund)}`;
 }
 
-function StepIcon({ state }: { state: DeployStep["stav"] }) {
-  if (state === "hotovy") return <Check className="h-3 w-3 shrink-0 text-[var(--color-status-success)]" aria-hidden />;
-  if (state === "bezi") return <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary-500" aria-hidden />;
-  return <Circle className="h-3 w-3 shrink-0 text-[var(--color-text-muted)]" aria-hidden />;
-}
-
 const STATE_LABEL: Record<DeployStep["stav"], string> = { hotovy: "hotové", bezi: "beží", caka: "čaká" };
+
+/** The step's state as an icon a screen reader names (a hidden text would be clipped on the screen). */
+function StepIcon({ state }: { state: DeployStep["stav"] }) {
+  const named = { role: "img", "aria-label": STATE_LABEL[state] } as const;
+  if (state === "hotovy") return <Check {...named} className="h-3 w-3 shrink-0 text-[var(--color-status-success)]" />;
+  if (state === "bezi") return <Loader2 {...named} className="h-3 w-3 shrink-0 animate-spin text-primary-500" />;
+  return <Circle {...named} className="h-3 w-3 shrink-0 text-[var(--color-text-muted)]" />;
+}
 
 export function DeployProgressPanel({ progress }: { progress: DeployProgress }) {
   const elapsed = progress.trva_sekund;
@@ -94,7 +96,6 @@ export function DeployProgressPanel({ progress }: { progress: DeployProgress }) 
                 <span className="mt-0.5">
                   <StepIcon state={step.stav} />
                 </span>
-                <span className="sr-only">{STATE_LABEL[step.stav]}: </span>
                 <span className={step.stav === "bezi" ? "font-medium text-[var(--color-text-primary)]" : undefined}>
                   {step.text}
                   {time && <span className="text-[var(--color-text-muted)]"> · {time}</span>}

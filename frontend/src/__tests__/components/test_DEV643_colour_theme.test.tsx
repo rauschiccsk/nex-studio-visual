@@ -56,7 +56,9 @@ describe("the colour theme beside the light/dark switch", () => {
     );
     const picker = screen.getByRole("combobox", { name: "Téma" });
     expect(picker).toHaveValue("zakladna");
-    expect(picker.nextElementSibling).toBe(screen.getByRole("button", { name: "Prepnúť na svetlý režim" }));
+    // Beside the switch; on a phone the top bar keeps its room for the name of the page (Moje konto has the choice).
+    expect(picker.parentElement?.nextElementSibling).toBe(screen.getByRole("button", { name: "Prepnúť na svetlý režim" }));
+    expect(picker.parentElement?.className).toBe("hidden sm:inline-flex");
 
     fireEvent.change(picker, { target: { value: "ziva" } });
 

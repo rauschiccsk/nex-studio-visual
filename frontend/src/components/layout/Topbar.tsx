@@ -100,7 +100,10 @@ export default function Topbar() {
           )}
           {/* DEV-643 — the colour theme beside the light/dark switch (the Director: „aby okrem v Nastaveniach bolo
               možné vybrať theme aj vedľa režimu hore - miesto tam je“); the same choice as in Moje konto. */}
-          <ThemePicker compact theme={theme} onChange={(next) => void saveLayout({ theme: next })} />
+          {/* On a phone the top bar has no room for it — the name of the page comes first; Moje konto has it too. */}
+          <span className="hidden sm:inline-flex">
+            <ThemePicker compact theme={theme} onChange={(next) => void saveLayout({ theme: next })} />
+          </span>
           <ThemeToggle theme={isDark ? "dark" : "light"} onToggle={toggleDark} />
         </div>
       }
