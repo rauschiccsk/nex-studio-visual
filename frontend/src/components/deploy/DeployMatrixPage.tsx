@@ -96,16 +96,6 @@ const DEPLOY_PROD_ROLE_REASON = "Nasadenie do PROD môže vykonať iba Manažér
 // like the blocked state for the WHOLE run (minutes). Poll quietly so the screen unblocks itself instead of
 // leaving the manager to guess whether the click did anything.
 const REVERIFY_POLL_INTERVAL_MS = 15000;
-// DEV-116 — the sentence the backend (backend/services/predeploy_backup.py) puts into the deploy's report: where the
-// database backup taken before the deploy lies. The row does not otherwise show the report.
-const BACKUP_SENTENCE = "Záloha databázy pred nasadením:";
-
-function backupNote(detail: string | null): string | null {
-  const report = detail ?? "";
-  const at = report.indexOf(BACKUP_SENTENCE);
-  return at < 0 ? null : (report.slice(at).split(" Upratané na cieli")[0] ?? "").trim();
-}
-
 // DEV-493 — the whole report of the last deploy, in the sentences the backend wrote (what was built, the backup, what
 // the check after the deploy read — NEX Knowledge, the address from outside —, what was cleaned up). The row showed the
 // backup sentence alone, so the Manažér never saw that the reading of NEX Knowledge worked. The status word in front
@@ -617,7 +607,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                   environment === "uat" ? row.uat_last_deploy_at : row.prod_last_deploy_at;
                 const lastDeployDetail =
                   environment === "uat" ? row.uat_last_deploy_detail : row.prod_last_deploy_detail;
-                const lastDeployBackup = backupNote(lastDeployDetail);
+                // DEV-645 — where the backup before the deploy lies is said in this report only (DEV-116 drew it as a
+                // long line of its own too): „chcel by som, aby tento riadok bol presunutý do "Celé hládenia nasadenia"“.
                 const lastDeployReport = deployReport(lastDeployDetail);
                 // DEV-129: upozornenia úspešného nasadenia hovorí len tento riadok — zo servera, každé raz.
                 const lastDeployWarnings =
@@ -708,9 +699,6 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                         <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
                           nasadené {fmtDeployTime(lastDeployAt)}
                         </div>
-                      )}
-                      {lastDeployBackup && (
-                        <div className="mt-0.5 break-all text-[11px] text-[var(--color-text-muted)]">{lastDeployBackup}</div>
                       )}
                       {lastDeployReport && (
                         <details className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">

@@ -1,12 +1,15 @@
 /**
- * DeployMatrixPage — the row says where the database backup taken before the last deploy lies (DEV-116).
+ * DeployMatrixPage — where the database backup taken before the last deploy lies is said in „Celé hlásenie
+ * nasadenia“, and only there (DEV-116, DEV-645).
  *
- * The backend puts the sentence into the deploy's report, in its first part — the part the row did not show (it
- * shows only the warnings after „ | “). Without this line the backup exists but nobody on the screen knows where.
+ * DEV-116 put the backup sentence into the row as a line of its own; DEV-493 added the whole report of the deploy,
+ * collapsed, which carries the same sentence. The Director, 06.12.2026, at the PROD page of Orthodox Hermenia: „Na
+ * obrazovke PROD nasdenia je jeden dlhý riadok, čo pre mňa nenesie žiadné podstatné informácie, chcel by som, aby
+ * tento riadok bol presunutý do "Celé hládenia nasadenia"“. On the ticket: „Súhlasím“.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 import DeployMatrixPage from "@/components/deploy/DeployMatrixPage";
@@ -72,19 +75,22 @@ beforeEach(() => {
   vi.mocked(getDeployMatrix).mockReset();
 });
 
-describe("Riadok PROD povie, kde leží záloha pred nasadením", () => {
-  it("⚠️ veta o zálohe z hlásenia nasadenia je v riadku, bez upratovania a vedľa upozornení", async () => {
+describe("Kde leží záloha pred nasadením, povie Celé hlásenie nasadenia", () => {
+  it("⚠️ veta o zálohe je len v Celom hlásení nasadenia, nie v riadku zvlášť; upozornenia ostávajú v riadku", async () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(
       matrix(`OK ${BACKUP} Upratané na cieli — vyrovnávacia pamäť stavby: 0B.`, ["Kontrola po nasadení: pomalá odpoveď"]),
     );
 
     render(<DeployMatrixPage environment="prod" />);
 
-    expect(await screen.findByText(BACKUP)).toBeInTheDocument();
-    // DEV-493: the cleanup is in the whole report of the deploy (collapsed), never glued to the backup line.
-    expect(screen.getByText(BACKUP).textContent).not.toMatch(/Upratané na cieli/);
-    const report = screen.getByText("Celé hlásenie nasadenia").closest("details")!;
-    expect(screen.getByText(/Upratané na cieli/).closest("details")).toBe(report);
+    const report = (await screen.findByText("Celé hlásenie nasadenia")).closest("details")!;
+    expect(within(report).getByText(/Záloha databázy pred nasadením: \/opt\/customers\/mager\/nex-inbox\//)).toBeInTheDocument();
+    expect(within(report).getByText(/Ponechaných je posledných 5 záloh\./)).toBeInTheDocument();
+    // Every place on the page that says it is inside the collapsed report — no line of its own in the row.
+    const said = screen.getAllByText(/Záloha databázy pred nasadením/);
+    expect(said).toHaveLength(1);
+    expect(said[0]!.closest("details")).toBe(report);
+    expect(screen.getByText(/nasadené/).nextElementSibling).toBe(report);
     expect(screen.getByText(/Kontrola po nasadení: pomalá odpoveď/)).toBeInTheDocument();
   });
 
