@@ -419,7 +419,7 @@ export default function NewProjectPage() {
                   onClick={() => setType("standard")}
                   className={`p-3 rounded-lg border text-left transition-colors ${
                     type === "standard"
-                      ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                      ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                       : "border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)]"
                   }`}
                 >
@@ -427,7 +427,7 @@ export default function NewProjectPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                   </svg>
                   <div className="text-sm font-medium">Štandardný</div>
-                  <div className="text-[10px] opacity-70 mt-0.5">Backend + aplikačné rozhranie</div>
+                  <div className="text-[10px] mt-0.5">Backend + aplikačné rozhranie</div>
                 </button>
                 <button
                   type="button"
@@ -435,7 +435,7 @@ export default function NewProjectPage() {
                   disabled={!webAvailable}
                   className={`p-3 rounded-lg border text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                     type === "web"
-                      ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                      ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                       : "border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)]"
                   }`}
                 >
@@ -443,7 +443,7 @@ export default function NewProjectPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-9a14.5 14.5 0 000 18m0-18a14.5 14.5 0 010 18M3.6 9h16.8M3.6 15h16.8" />
                   </svg>
                   <div className="text-sm font-medium">Web</div>
-                  <div className="text-[10px] opacity-70 mt-0.5">Backend + admin + verejná stránka</div>
+                  <div className="text-[10px] mt-0.5">Backend + admin + verejná stránka</div>
                 </button>
               </div>
               {!webAvailable && webNote && <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">{webNote}</p>}
@@ -463,7 +463,7 @@ export default function NewProjectPage() {
                   }}
                   className={`p-3 rounded-lg border text-left transition-colors ${
                     authMode === "password"
-                      ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                      ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                       : `text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] ${
                           errors.authMode ? "border-[var(--color-status-error)]" : "border-[var(--color-border-strong)]"
                         }`
@@ -473,7 +473,7 @@ export default function NewProjectPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 11c0-1.105.895-2 2-2s2 .895 2 2m-9 0h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2zm5-7a4 4 0 014 4v3H8V8a4 4 0 014-4z" />
                   </svg>
                   <div className="text-sm font-medium">Meno a heslo</div>
-                  <div className="text-[10px] opacity-70 mt-0.5">Používateľ sa prihlási menom a heslom. Bežná voľba.</div>
+                  <div className="text-[10px] mt-0.5">Používateľ sa prihlási menom a heslom. Bežná voľba.</div>
                 </button>
                 <button
                   type="button"
@@ -483,7 +483,7 @@ export default function NewProjectPage() {
                   }}
                   className={`p-3 rounded-lg border text-left transition-colors ${
                     authMode === "token"
-                      ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                      ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                       : `text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] ${
                           errors.authMode ? "border-[var(--color-status-error)]" : "border-[var(--color-border-strong)]"
                         }`
@@ -493,7 +493,7 @@ export default function NewProjectPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
                   </svg>
                   <div className="text-sm font-medium">Token</div>
-                  <div className="text-[10px] opacity-70 mt-0.5">Aplikácia sa otvára odkazom s tokenom, bez hesla.</div>
+                  <div className="text-[10px] mt-0.5">Aplikácia sa otvára odkazom s tokenom, bez hesla.</div>
                 </button>
               </div>
               {errors.authMode && <p className="mt-1 text-xs text-[var(--color-status-error)]">{errors.authMode}</p>}
@@ -512,12 +512,12 @@ export default function NewProjectPage() {
                       aria-pressed={chosenTemplate === t.id}
                       className={`p-3 rounded-lg border text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                         chosenTemplate === t.id
-                          ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                          ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                           : "border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)]"
                       }`}
                     >
                       <div className="text-sm font-medium">{t.label}</div>
-                      <div className="text-[10px] opacity-70 mt-0.5">{t.description}</div>
+                      <div className="text-[10px] mt-0.5">{t.description}</div>
                     </button>
                   ))}
                   <button
@@ -526,12 +526,12 @@ export default function NewProjectPage() {
                     aria-pressed={chosenTemplate === ""}
                     className={`p-3 rounded-lg border text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                         chosenTemplate === ""
-                          ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                          ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                           : "border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)]"
                       }`}
                   >
                     <div className="text-sm font-medium">Bez šablóny</div>
-                    <div className="text-[10px] opacity-70 mt-0.5">Agent postaví celú aplikáciu sám, aj ľavý panel a Nastavenia.</div>
+                    <div className="text-[10px] mt-0.5">Agent postaví celú aplikáciu sám, aj ľavý panel a Nastavenia.</div>
                   </button>
                 </div>
                 {chosenTemplate && languageOptions.length > 0 && (
@@ -579,7 +579,7 @@ export default function NewProjectPage() {
               error={errors.slug}
               hint={
                 !slugManual && slug ? (
-                  <span className="text-[10px] text-primary-400/70 font-normal">automaticky generované</span>
+                  <span className="text-[10px] text-[var(--color-text-link)] font-normal">automaticky generované</span>
                 ) : null
               }
             >
@@ -638,7 +638,7 @@ export default function NewProjectPage() {
                   <span className="text-[11px] text-[var(--color-status-warning)]">{portsNote}</span>
                 )}
                 {(backendPort || frontendPort || dbPort) && (
-                  <span className="flex items-center gap-1 text-[11px] text-primary-400/70">
+                  <span className="flex items-center gap-1 text-[11px] text-[var(--color-text-link)]">
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                     </svg>

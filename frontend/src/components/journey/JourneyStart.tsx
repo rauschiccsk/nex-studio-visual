@@ -39,7 +39,7 @@ export default function JourneyStart({ projects }: { projects: ProjectRead[] }) 
     <section aria-label="Začať so Sprievodcom" className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
         <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
-          <Plus className="h-4 w-4 text-primary-600" aria-hidden="true" /> Nový projekt
+          <Plus className="h-4 w-4 text-[var(--color-text-link)]" aria-hidden="true" /> Nový projekt
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)]">
           S Projektantom navrhneš projekt, NEX Studio Visual ho založí a Sprievodca ťa prevedie stavbou, skúškou v UAT až po
@@ -58,7 +58,7 @@ export default function JourneyStart({ projects }: { projects: ProjectRead[] }) 
       </div>
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-5">
         <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
-          <PencilLine className="h-4 w-4 text-primary-600" aria-hidden="true" /> Úprava existujúceho projektu
+          <PencilLine className="h-4 w-4 text-[var(--color-text-link)]" aria-hidden="true" /> Úprava existujúceho projektu
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)]">
           S Projektantom navrhneš zmenu, z rozhovoru vznikne tiket do novej verzie, potom stavba, skúška v UAT a PROD —

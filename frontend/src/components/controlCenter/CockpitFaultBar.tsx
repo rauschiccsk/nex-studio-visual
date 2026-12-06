@@ -82,7 +82,7 @@ export default function CockpitFaultBar({ board, versionId, onBoard }: Props) {
               href={ticket.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-primary-400 hover:text-primary-300 pointer-coarse:min-h-11"
+              className="inline-flex items-center gap-1 font-medium text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11"
             >
               Tiket {ticket.identifier}
               <ExternalLink className="h-3 w-3" aria-hidden="true" />

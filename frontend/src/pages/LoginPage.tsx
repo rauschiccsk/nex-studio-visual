@@ -45,7 +45,7 @@ export default function LoginPage() {
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary-600 text-white font-bold text-xl mb-4 shadow-lg shadow-primary-600/30">
             N
           </div>
-          <h1 className="text-2xl font-bold text-primary-400 tracking-tight">NEX Studio Visual</h1>
+          <h1 className="text-2xl font-bold text-[var(--color-text-link)] tracking-tight">NEX Studio Visual</h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">Prihláste sa na svoj účet</p>
         </div>
 

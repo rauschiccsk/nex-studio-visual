@@ -57,8 +57,8 @@ const CodeDiff = lazy(() => import("@/components/nscode/CodeDiff"));
 
 /** DEV-87 — VS Code's marks of a file against the last commit. */
 const MARKS: Record<string, { title: string; tone: string }> = {
-  M: { title: "Zmenený voči poslednému commitu", tone: "text-amber-500" },
-  U: { title: "Nový súbor — ešte nie je v gite", tone: "text-emerald-500" },
+  M: { title: "Zmenený voči poslednému commitu", tone: "text-[var(--color-state-warning-fg)]" },
+  U: { title: "Nový súbor — ešte nie je v gite", tone: "text-[var(--color-state-success-fg)]" },
 };
 
 function Mark({ mark }: { mark?: string }) {
@@ -78,12 +78,12 @@ function Mark({ mark }: { mark?: string }) {
 type Comparison = { original: CodeOriginal } | { error: HumanError };
 
 const KIND_ICON: Record<FileKind, { icon: typeof File; tone: string }> = {
-  code: { icon: FileCode, tone: "text-sky-500" },
-  data: { icon: FileJson, tone: "text-amber-500" },
+  code: { icon: FileCode, tone: "text-sky-600 dark:text-sky-400" },
+  data: { icon: FileJson, tone: "text-amber-600 dark:text-amber-400" },
   text: { icon: FileText, tone: "text-[var(--color-text-secondary)]" },
-  image: { icon: FileImage, tone: "text-fuchsia-500" },
+  image: { icon: FileImage, tone: "text-fuchsia-600 dark:text-fuchsia-400" },
   config: { icon: FileCog, tone: "text-[var(--color-text-muted)]" },
-  shell: { icon: FileTerminal, tone: "text-emerald-500" },
+  shell: { icon: FileTerminal, tone: "text-emerald-600 dark:text-emerald-400" },
   other: { icon: File, tone: "text-[var(--color-text-muted)]" },
 };
 
@@ -513,9 +513,9 @@ function TreeItem(props: {
           ) : (
             <ChevronRight className="h-3 w-3 flex-shrink-0" />
           )}
-          <Icon className="h-3.5 w-3.5 flex-shrink-0 text-amber-400" aria-hidden />
+          <Icon className="h-3.5 w-3.5 flex-shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
           <span
-            className={`truncate ${changedFolders.has(node.path) ? "text-amber-500" : "text-[var(--color-text-secondary)]"}`}
+            className={`truncate ${changedFolders.has(node.path) ? "text-[var(--color-state-warning-fg)]" : "text-[var(--color-text-secondary)]"}`}
           >
             {node.name}
           </span>

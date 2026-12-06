@@ -36,7 +36,7 @@ const STATE_LABEL: Record<DeployStep["stav"], string> = { hotovy: "hotové", bez
 function StepIcon({ state }: { state: DeployStep["stav"] }) {
   const named = { role: "img", "aria-label": STATE_LABEL[state] } as const;
   if (state === "hotovy") return <Check {...named} className="h-3 w-3 shrink-0 text-[var(--color-status-success)]" />;
-  if (state === "bezi") return <Loader2 {...named} className="h-3 w-3 shrink-0 animate-spin text-primary-500" />;
+  if (state === "bezi") return <Loader2 {...named} className="h-3 w-3 shrink-0 animate-spin text-[var(--color-accent-primary)]" />;
   return <Circle {...named} className="h-3 w-3 shrink-0 text-[var(--color-text-muted)]" />;
 }
 

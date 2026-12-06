@@ -87,7 +87,7 @@ export function Linked({
             key={i}
             url={part.url}
             opening={opening}
-            className="break-all text-left text-primary-400 underline hover:text-primary-300"
+            className="break-all text-left text-[var(--color-text-link)] underline hover:text-[var(--color-accent-primary-hover)]"
           >
             {part.url}
           </UatAppLink>
@@ -426,7 +426,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
                   <UatAppLink
                     url={r.uat_url ?? ""}
                     opening={{ slug, customerId: r.customer_id, byTicket, onSaid: setLaunchSaid }}
-                    className="inline-flex items-center gap-1 text-primary-400 hover:text-primary-300 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   >
                     <ExternalLink className="h-3 w-3" aria-hidden /> UAT
                   </UatAppLink>
@@ -437,7 +437,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
                       key={link.url}
                       url={link.url}
                       opening={{ slug, customerId: r.customer_id, byTicket, onSaid: setLaunchSaid }}
-                      className="inline-flex items-center gap-1 text-primary-400 hover:text-primary-300 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                      className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     >
                       <ExternalLink className="h-3 w-3" aria-hidden /> {link.label}
                     </UatAppLink>

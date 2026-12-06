@@ -618,7 +618,7 @@ export default function MetricsPage() {
 
   const projectName = selectedProject?.slug === slug ? selectedProject?.name : slug;
   const settingsLink = (
-    <button onClick={() => navigate("/settings")} className="text-primary-400 hover:text-primary-300 underline">
+    <button onClick={() => navigate("/settings")} className="text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] underline">
       Nastavenia
     </button>
   );

@@ -127,7 +127,7 @@ export default function PlaneTicketsPage() {
             onClick={() => setView(v)}
             className={`px-4 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
               view === v
-                ? "border-primary-500 text-primary-400"
+                ? "border-primary-500 text-[var(--color-text-link)]"
                 : "border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
             }`}
           >

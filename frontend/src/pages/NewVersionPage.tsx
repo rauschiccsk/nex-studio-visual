@@ -579,7 +579,7 @@ export default function NewVersionPage() {
                     Číslo verzie *
                   </label>
                   {!versionManual && versionNumber && !savedVersion && (
-                    <span className="text-[10px] text-primary-400/70 font-normal">automaticky navrhnuté</span>
+                    <span className="text-[10px] text-[var(--color-text-link)] font-normal">automaticky navrhnuté</span>
                   )}
                 </div>
                 <input

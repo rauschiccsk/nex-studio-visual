@@ -109,7 +109,7 @@ function VersionRates({
         aria-expanded={open}
         disabled={busy}
         onClick={() => (open ? setOpen(false) : start())}
-        className="mt-1 text-primary-400 hover:text-primary-300 disabled:opacity-50"
+        className="mt-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] disabled:opacity-50"
       >
         {open ? "Zrušiť zmenu sadzieb" : "Zmeniť sadzby pre túto verziu"}
       </button>

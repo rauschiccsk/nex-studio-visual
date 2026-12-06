@@ -293,7 +293,7 @@ export default function NotesPage() {
                         — tiket{" "}
                         <Link
                           to={`/projects/${selected.ticket.project_slug}/plane-tikety`}
-                          className="text-primary-400 underline hover:text-primary-300"
+                          className="text-[var(--color-text-link)] underline hover:text-[var(--color-accent-primary-hover)]"
                         >
                           {selected.ticket.identifier}
                         </Link>{" "}
@@ -327,7 +327,7 @@ export default function NotesPage() {
                   {status.kind === "error" && (
                     <span className="flex flex-wrap items-center gap-2">
                       <ErrorNote error={status.error} />
-                      <button type="button" onClick={() => void pump()} className="text-primary-400 underline">
+                      <button type="button" onClick={() => void pump()} className="text-[var(--color-text-link)] underline">
                         Skúsiť znova
                       </button>
                     </span>

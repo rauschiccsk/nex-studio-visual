@@ -285,7 +285,7 @@ export default function SpecificationPage() {
           </span>
         )}
         {specBadge === "rozpracovane" && (
-          <span className="ml-auto flex-shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+          <span className="ml-auto flex-shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-[var(--color-state-warning-fg)]">
             Rozpracované
           </span>
         )}

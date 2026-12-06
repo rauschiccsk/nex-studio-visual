@@ -279,7 +279,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           type="button"
           onClick={() => handleLaunch(customerId)}
           disabled={launching === customerId}
-          className="mt-1 flex items-center gap-1 text-[11px] text-primary-500 hover:underline disabled:opacity-60"
+          className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline disabled:opacity-60"
           title="Spustí aplikáciu prihlásenú (UAT test launch)"
         >
           {launching === customerId ? (
@@ -296,7 +296,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         href={url}
         target="_blank"
         rel="noreferrer"
-        className="mt-1 flex items-center gap-1 text-[11px] text-primary-500 hover:underline pointer-coarse:min-h-11"
+        className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-11"
       >
         <ExternalLink className="h-3 w-3" /> Otvoriť aplikáciu
       </a>
@@ -707,7 +707,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                         </details>
                       )}
                       {lastDeployWarnings.map((w, idx) => (
-                        <div key={idx} className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
+                        <div key={idx} className="mt-0.5 text-[11px] text-[var(--color-state-warning-fg)]">
                           ⚠ {w}
                         </div>
                       ))}
@@ -718,7 +718,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           href={link.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-1 flex items-center gap-1 text-[11px] text-primary-500 hover:underline pointer-coarse:min-h-11"
+                          className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-11"
                         >
                           <ExternalLink className="h-3 w-3" /> Otvoriť: {link.label}
                         </a>
@@ -813,7 +813,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                               server after the click — here they would be said twice. A failed deploy is not the
                               row's last good one, so its warnings are said only here. */}
                           {!result.ok && result.warnings.map((w, i) => (
-                            <div key={i} className="text-amber-600 dark:text-amber-400">
+                            <div key={i} className="text-[var(--color-state-warning-fg)]">
                               ⚠ {w}
                             </div>
                           ))}

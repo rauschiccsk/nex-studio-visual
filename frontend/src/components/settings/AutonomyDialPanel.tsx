@@ -171,7 +171,7 @@ export function AutonomyDialPanel({
                   onClick={() => canEdit && setDraft(p.id)}
                   className={`p-3 rounded-lg border text-left transition-colors disabled:cursor-not-allowed ${
                     selected
-                      ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                      ? "border-primary-500 bg-primary-500/10 text-[var(--color-text-link)]"
                       : "border-[var(--color-border-default)] bg-[var(--color-canvas)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)]"
                   } ${!canEdit && !selected ? "opacity-60" : ""}`}
                 >

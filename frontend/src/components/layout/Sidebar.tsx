@@ -243,7 +243,7 @@ export default function Sidebar() {
           opens a verzia (auto-set by useActiveContextSync). */}
       {hasProject && !collapsed && (
         <div className="px-3 pb-1 flex items-center gap-1.5 text-[10px] text-[var(--color-text-muted)] font-mono">
-          <svg className="w-3 h-3 shrink-0 text-primary-400" fill="currentColor" viewBox="0 0 24 24">
+          <svg className="w-3 h-3 shrink-0 text-[var(--color-text-link)]" fill="currentColor" viewBox="0 0 24 24">
             <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
           </svg>
           <span className="truncate flex-1">

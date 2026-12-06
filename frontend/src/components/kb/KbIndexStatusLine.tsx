@@ -38,7 +38,7 @@ export function KbIndexStatusLine() {
   if (nedostupne) {
     return (
       <div
-        className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400"
+        className="mt-1 flex items-center gap-1.5 text-xs text-[var(--color-state-warning-fg)]"
         title="Vyhľadávanie je nedostupné, takže sa nedá zistiť, či sedí s dokumentmi na disku. Prehliadanie a čítanie funguje ďalej."
       >
         <HelpCircle size={12} />
@@ -64,7 +64,7 @@ export function KbIndexStatusLine() {
   const ukazka = stav.sample.slice(0, 5).join("\n");
   return (
     <div
-      className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400"
+      className="mt-1 flex items-center gap-1.5 text-xs text-[var(--color-state-warning-fg)]"
       title={
         `Vyhľadávanie zatiaľ nepozná ${stav.out_of_sync} dokumentov v ich aktuálnej podobe ` +
         `(chýba ${stav.missing}, zastaraných ${stav.stale}, zrušených ${stav.orphaned}). ` +

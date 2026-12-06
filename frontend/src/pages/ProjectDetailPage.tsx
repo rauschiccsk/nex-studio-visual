@@ -90,7 +90,7 @@ function VersionCard({ version, onOpen }: { version: Version; onOpen: () => void
     >
       <div className="px-5 py-3 border-b border-[var(--color-border-default)] flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-mono font-bold text-primary-400 text-sm">{version.version_number}</span>
+          <span className="font-mono font-bold text-[var(--color-role-version,var(--color-text-link))] text-sm">{version.version_number}</span>
           {version.name && (
             <span className="text-[var(--color-text-secondary)] text-sm font-medium">{version.name}</span>
           )}
@@ -111,7 +111,7 @@ function VersionCard({ version, onOpen }: { version: Version; onOpen: () => void
           <span>{version.epics_done}/{version.epic_count} celkov hotových</span>
           {/* Audit Theme 5: a never-started (planned) version says "Začať", not "Pokračovať" (nothing to continue).
               ICCINT-50: a finished one says neither — there is nothing to start and nothing to continue. */}
-          <span className="text-primary-400 font-medium">
+          <span className="text-[var(--color-text-link)] font-medium">
             {/* DEV-493: a card only opens the version's page — „Začať“ promised to start something. */}
             {version.status === "active" ? "Pokračovať →" : "Otvoriť →"}
           </span>
