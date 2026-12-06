@@ -101,6 +101,25 @@ ona alebo pod ňou.
 4. Skúšky v `backend/tests/` na Postgrese — `conftest.py` postaví schému cez `alembic upgrade head` do
    `TEST_DATABASE_URL`; ako ich spustiť, hovorí zručnosť `backend-tests`.
 
+## Veľké sťahovanie v obraze servera (DEV-646)
+Model, dátový balík či knižnica v pevnej verzii (PyTorch) sa nemenia so zoznamom závislostí aplikácie. V
+`backend/Dockerfile` preto stoja každé vo vlastnom kroku PRED `COPY pyproject.toml` — zmena závislostí ich potom znova
+nesťahuje a stavba vezme hotový krok z pamäte stavby:
+```dockerfile
+# Pinned and unchanged by the app's dependency list — kept in the build cache across versions.
+RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+COPY model/ /opt/model-fetch/
+RUN pip install "<knižnica, ktorou sa model sťahuje>==<pevná verzia>" \
+    && python /opt/model-fetch/fetch_model.py /opt/models/<model> && rm -rf /opt/model-fetch
+# The app's own dependencies — a change here rebuilds only this step and the ones after it.
+COPY pyproject.toml ./
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" \
+      > /tmp/requirements.txt && pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
+```
+Sťahovanie modelu tak potrebuje len knižnicu, ktorú si nainštaluje sám, nie závislosti aplikácie. Orthodox Hermenia
+2.1.0, 06.12.2026: verzia zmenila len `pyproject.toml`, a keďže model (2,29 GB) aj PyTorch (1,6 GB) stáli za ním,
+stavba ich sťahovala znova a ostré nasadenie na pomalej linke prekročilo strop 45 minút. Audítor poradie kontroluje.
+
 ## Práca na pozadí (nex-app-kit od 0.27.0; DEV-630)
 Práca, ktorá beží dlhšie ako pár sekúnd, sa ukazuje prvkom kitu — vlastný ukazovateľ priebehu nestavaj.
 1. Úloha na pozadí priebežne zapisuje, koľko má hotové a z koľkých (napr. `progress_done` / `progress_total` riadku

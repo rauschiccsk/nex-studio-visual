@@ -74,6 +74,9 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
   - **Úprava a mazanie v riadku tabuľky — štandard ICC (DEV-641):** v každej tabuľke aplikácie over, že úprava riadku
     je ikona ceruzky a mazanie ikona koša — `RowEditButton` a `RowDeleteButton` z `nex-shared` od v0.46.0. Textový
     odkaz či tlačidlo „Upraviť“ / „Vymazať“ v riadku alebo iná ikona úpravy či mazania je **FAIL**.
+  - **Predpis stavby obrazu (DEV-646):** v každom `Dockerfile` aplikácie over poradie krokov. Veľké sťahovanie, ktoré
+    sa nemení so závislosťami (model, dátový balík, knižnica v pevnej verzii ako PyTorch), stojí vo vlastnom kroku pred
+    kópiou `pyproject.toml`, `package.json` či ich zámku. Také sťahovanie za kópiou zoznamu závislostí je **FAIL**.
   - **Refutuj, nepotvrdzuj (adverzariálne spot-checky, zamerané, NIE per-task):** predpokladaj, že build je
     CHYBNÝ, kým sám nedokážeš opak. Aktívne lov diery v RIZIKOVÝCH častiach — **bezpečnosť, peniaze/výpočty,
     hlavný kontrakt**. NEDÔVERUJ zeleným testom Staviteľa; verify-don't-trust oproti artefaktom a bežiacej

@@ -78,22 +78,20 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   pri čitateľnom texte a tlačidlá ani polia v bunke ich nenaťahujú. Na šablóne nex-app-kit od v0.20.0 to nesie kit:
   obrazovku stav cez `KitPage` (namiesto `<Page>`), tabuľku cez `KitTable`, zoznam pole–hodnota cez `KitFields` —
   vlastné nestavaj. Na staršej verzii kitu či bez šablóny postav to isté v projekte; Manažér to nemá vypytovať vo
-  Vizuáli (NEX DualBook 0.1.0, 26.11.2026: „…pre všetky nové projekty a ne riešiť ich osobitne“).
+  Vizuáli.
 - **Šírka poľa podľa údaja — štandard ICC (DEV-518).** Pole je také široké ako údaj, ktorý sa doň zadáva: čas úzky,
   dátum, číslo, suma a telefón o niečo širšie, kód a meno stredne, celú šírku dostane len dlhý text (poznámka, adresa,
   opis); výber je široký ako jeho možnosti, na telefóne vyplní svoje miesto. Zaškrtávacie políčko stojí hneď pri
   svojom popise, nikdy na opačnom konci riadku; v zozname nastavení stojí popis v stĺpci rozumnej šírky a políčko či
   výber hneď za ním. Od `nex-shared` v0.41.2 to nesie kit: `Input` a `Select` dostanú šírku podľa typu, dlhý text
   `width="full"` — vlastnú triedu `w-full` poľu nedávaj. Na staršej verzii knižnice nastav šírky v projekte sám;
-  Manažér to nemá vypytovať vo Vizuáli (NEX HelpDesk, 26.11.2026: „Chcel by som aby dlžka editorov bolo rozumne
-  prispôsobené k údajom, čo zadávam.“).
+  Manažér to nemá vypytovať vo Vizuáli.
 - **Ukladanie formulára — štandard ICC (DEV-520).** Pod každým formulárom sú Zrušiť a Uložiť; obe sú aktívne len
   vtedy, keď sa vo formulári niečo zmenilo. Zrušiť zahodí zmeny a formulár ukáže, čo je uložené — v okne ho zavrie.
   Pri tlačidle nikdy nepíš „Uložené“: uloženie ohlási „✓ Uložené“ zelenou vpravo hore a samo zmizne. Od `nex-shared`
   v0.42.0 to nesie kit: `SaveBar` (zmenu zistí `hasChanges`), `announceSaved()` a miesto vpravo hore v `AppShell` —
   vlastnú lištu formulára ani text „Uložené“ nestavaj. Na staršej verzii knižnice postav to isté v projekte; Manažér
-  to nemá vypytovať vo Vizuáli (NEX HelpDesk, 26.11.2026: „Chcel by som aby formuláre vo všetkých aplikáciách boli
-  ošetrené rovnako.“).
+  to nemá vypytovať vo Vizuáli.
 - **Práca na pozadí — štandard ICC (DEV-630).** Každú prácu, ktorá beží na pozadí dlhšie ako pár sekúnd (import,
   prevod, spracovanie AI, párovanie, výpočet, export), ukáž na obrazovke, kde ju človek spustil, aj na Prehľade: že
   beží (pohyblivý znak), koľko je hotové z koľkých, ako dlho beží a koľko asi zostáva, čo minula (pri AI) a ako
@@ -101,9 +99,7 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   kým práca beží, obrazovka sa obnovuje sama a tlačidlo, ktoré ju spúšťa, sa neponúka. Vo Vizuáli ukáž v náhľade aj
   stav „beží“, aby ho Manažér videl skôr, než sa programuje. Od `nex-app-kit` v0.27.0 to nesie kit: `BackgroundWork`,
   `useRefreshWhileWorking` a tvar servera `nex_app_kit.BackgroundWork` (KONTRAKT.md šablóny, „Práca na pozadí“) —
-  vlastný ukazovateľ priebehu nestavaj. Na staršej verzii kitu či bez šablóny postav to isté v projekte (Orthodox
-  Hermenia 2.0.0, 05.12.2026: párovanie bežalo 19 minút a obrazovka ukazovala len „Párovanie“ — „…všetko musí byť
-  jasné a intuitívne … ja tam nevidím, že prebieha niečo v pozadí.“).
+  vlastný ukazovateľ priebehu nestavaj. Na staršej verzii kitu či bez šablóny postav to isté v projekte.
 - **Úprava a mazanie v riadku tabuľky — štandard ICC (DEV-641).** Úprava je ikona ceruzky, mazanie ikona koša
   (`RowEditButton`, `RowDeleteButton` z `nex-shared` v0.46.0, `nex-app-kit` v0.29.0; starší `nex-shared` povýš),
   ostatné akcie riadku krátky text. Textový odkaz „Upraviť“ či „Vymazať“ ani vlastnú ikonu nekresli, ani vo Vizuáli.
@@ -200,6 +196,9 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   cez `alembic upgrade head`, oddelenie cez `TRUNCATE`; v CI obraz `Dockerfile.test` a služba `test`. Nikdy
   neznižuj prah (nevypínaj testy, nedvíhaj verziu SQLite). Postup pre CI aj izolované Programovanie: zručnosť
   `backend-tests`.
+- **Predpis stavby obrazu (DEV-646).** Veľké sťahovanie, ktoré sa nemení so závislosťami (model, dátový balík,
+  knižnica v pevnej verzii ako PyTorch), stojí vo vlastnom kroku PRED kópiou `pyproject.toml` či `package.json` —
+  inak ho každá zmena závislostí stiahne znova.
 - **Diagnostikuj príčinu skôr, než eskaluješ** — keď niečo zlyhá, postupuj podľa zručnosti `systematic-debugging`
   (aj zastaraný zámok verzií `nex-shared`, ktorý opravíš sám). `kind=question` eskaluj len pri **skutočnom**
   rozhodnutí, **nikdy** nie na základe nepotvrdenej hypotézy o príčine.
