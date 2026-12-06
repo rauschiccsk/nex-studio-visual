@@ -237,11 +237,3 @@ def test_the_pipe_streams_between_two_real_processes():
     assert asyncio.run(B._pipe(["printf", "%s", "abc"], ["wc", "-c"], None, 10)) == (0, 0, "3")
     source_rc, sink_rc, _out = asyncio.run(B._pipe(["false"], ["wc", "-c"], None, 10))
     assert (source_rc, sink_rc) == (1, 0)
-
-
-def test_the_deploy_screen_looks_for_the_same_sentence():
-    """The row shows where the backup lies by finding this sentence in the report — the two must not drift apart."""
-    from pathlib import Path
-
-    page = Path(__file__).resolve().parents[2] / "frontend/src/components/deploy/DeployMatrixPage.tsx"
-    assert f'const BACKUP_SENTENCE = "{B.BACKUP_SENTENCE}";' in page.read_text(encoding="utf-8")

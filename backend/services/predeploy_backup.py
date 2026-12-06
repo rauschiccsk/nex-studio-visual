@@ -51,8 +51,8 @@ _TOC_ENTRY = re.compile(r"^\d+;")
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
-#: The sentence that says where the backup lies. The deploy screen finds it in the report by these words
-#: (frontend/src/components/deploy/DeployMatrixPage.tsx, BACKUP_SENTENCE) — a guard test keeps the two equal.
+#: The sentence that says where the backup lies. It goes into the deploy's report, which the deploy screen shows whole
+#: under „Celé hlásenie nasadenia“ (DEV-645 — no longer as a line of its own, so no word of it is looked for there).
 BACKUP_SENTENCE = "Záloha databázy pred nasadením:"
 
 #: What the person reads when the deploy stops here — the running version was not touched.
