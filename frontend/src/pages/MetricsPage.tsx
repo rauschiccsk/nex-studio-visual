@@ -143,7 +143,7 @@ function Card({
 }
 
 const TD = "px-2 py-1.5 align-top";
-const TH = "px-2 py-1.5 text-left font-semibold text-[var(--color-text-muted)] whitespace-nowrap";
+const TH = "px-2 py-1.5 text-left font-semibold text-[var(--color-role-heading,var(--color-text-muted))] whitespace-nowrap";
 const TURNS_HINT = "Počet meraných ťahov (správ) agenta; pri ručne zadaných nákladoch počet záznamov.";
 const SHARE_HINT = "Podiel tokenov tohto riadku na všetkých tokenoch v zobrazenom rozsahu.";
 const CACHE_HINT =
@@ -776,7 +776,7 @@ export default function MetricsPage() {
           Zatiaľ žiadne namerané dáta — náklady sa naplnia po prvom zostavení.
         </div>
       ) : (
-        <div className="space-y-4 mb-6 text-[var(--color-role-version,currentColor)]">
+        <div className="space-y-4 mb-6">
           {metrics.by_version.map((v) => (
             <div key={v.version_id}>
               <div className="font-mono text-xs text-[var(--color-role-version,var(--color-text-secondary))] mb-1">{v.version_number}</div>
@@ -926,7 +926,7 @@ export default function MetricsPage() {
           Zatiaľ žiadne externé náklady. Pridaj prvý cez „Pridať náklad“.
         </div>
       ) : (
-        <div className="divide-y divide-[var(--color-border-default)] overflow-hidden rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] text-[var(--color-role-time,currentColor)]">
+        <div className="divide-y divide-[var(--color-border-default)] overflow-hidden rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)]">
           {entries.map((e) => (
             <div key={e.id} className="flex items-center justify-between gap-3 p-3 text-xs">
               <div className="min-w-0">

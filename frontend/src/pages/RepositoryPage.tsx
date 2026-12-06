@@ -157,7 +157,12 @@ export default function RepositoryPage() {
         Behy kontrol (CI) projektu{" "}
         <span className="text-[var(--color-role-name,var(--color-text-secondary))]">{data?.project_name ?? selectedProject?.name}</span> z
         GitHubu{data?.repo ? ` (${data.repo})` : ""}. Obnovujú sa samy každých {refreshMs / 1000} s
-        {data?.fetched_at ? `, naposledy ${fmtDeployTime(data.fetched_at)}` : ""}.
+        {data?.fetched_at ? (
+          <>
+            , naposledy <span className="text-[var(--color-role-time,currentColor)]">{fmtDeployTime(data.fetched_at)}</span>
+          </>
+        ) : null}
+        .
       </p>
 
       <CiRunnerPanel slug={slug} refreshKey={refreshes} />

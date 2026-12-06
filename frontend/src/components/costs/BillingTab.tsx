@@ -181,7 +181,7 @@ export default function BillingTab({ slug }: { slug: string }) {
                   </div>
                   {row.delivered_sha && (
                     <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                      <span className="font-mono">
+                      <span className="font-mono text-[var(--color-role-code,currentColor)]">
                         {sha(row.base_sha)} → {sha(row.delivered_sha)}
                       </span>
                       {row.delivered_source_label ? ` (${row.delivered_source_label})` : ""}

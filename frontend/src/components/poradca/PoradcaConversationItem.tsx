@@ -191,7 +191,19 @@ export default function PoradcaConversationItem({
             <span className="truncate text-xs text-[var(--color-text-primary)]">{c.title}</span>
           </div>
           <div className="truncate text-[10px] text-[var(--color-text-muted)]">
-            {subtitle ?? `${c.version_number ? `verzia ${c.version_number}` : "celý projekt"} · ${formatDate(c.updated_at)}`}
+            {subtitle ?? (
+              <>
+                {c.version_number ? (
+                  <>
+                    verzia <span className="text-[var(--color-role-version,currentColor)]">{c.version_number}</span>
+                  </>
+                ) : (
+                  "celý projekt"
+                )}
+                {" · "}
+                <span className="text-[var(--color-role-time,currentColor)]">{formatDate(c.updated_at)}</span>
+              </>
+            )}
             {authorName ? ` · ${authorName}` : ""}
           </div>
         </button>

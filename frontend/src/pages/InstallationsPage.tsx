@@ -307,7 +307,7 @@ export default function InstallationsPage() {
         <p className="text-xs text-[var(--color-text-muted)]">Nič nezodpovedá hľadaniu.</p>
       )}
 
-      <div className="flex flex-col gap-5 text-[var(--color-role-name,currentColor)]">
+      <div className="flex flex-col gap-5">
         {shown.map((group) => (
           <section key={group.key} aria-label={group.name}>
             <h2 className="mb-1.5 text-sm font-semibold text-[var(--color-text-primary)]">{group.name}</h2>

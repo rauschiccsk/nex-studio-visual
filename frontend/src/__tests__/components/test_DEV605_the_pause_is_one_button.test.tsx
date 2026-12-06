@@ -17,6 +17,7 @@ import WhereWeStand from "@/components/dashboard/WhereWeStand";
 import { postPipelineActionApi, type PipelineBoard } from "@/services/api/pipeline";
 import * as standingApi from "@/services/api/standing";
 import { getTaskPlan } from "@/services/api/versions";
+import { fullText } from "@/__tests__/fullText";
 
 vi.mock("@/services/api/versions", () => ({ getTaskPlan: vi.fn(), getVersion: vi.fn() }));
 vi.mock("@/services/api/pipeline", () => ({ postPipelineActionApi: vi.fn() }));
@@ -84,7 +85,7 @@ describe("Prehľad", () => {
     } as unknown as standingApi.Standing);
     render(<WhereWeStand />);
 
-    expect(await screen.findByText(/NEX Manager 1\.3\.0/)).toBeInTheDocument();
+    expect(await screen.findByText(fullText(/^NEX Manager 1\.3\.0/))).toBeInTheDocument();
     expect(screen.queryByText(/Kde sme skončili/)).toBeNull();
   });
 });

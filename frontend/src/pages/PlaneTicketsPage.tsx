@@ -199,8 +199,13 @@ export default function PlaneTicketsPage() {
               </div>
               <div className="text-sm text-[var(--color-text-primary)] mt-1">{t.title}</div>
               <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                {t.doer ? `Robí: ${t.doer}` : "Robí: —"}
-                {t.updated_at ? ` · zmenený ${when(t.updated_at)}` : ""}
+                Robí: {t.doer ? <span className="text-[var(--color-role-name,currentColor)]">{t.doer}</span> : "—"}
+                {t.updated_at ? (
+                  <>
+                    {" · zmenený "}
+                    <span className="text-[var(--color-role-time,currentColor)]">{when(t.updated_at)}</span>
+                  </>
+                ) : null}
               </div>
               {t.warning && <div className="text-xs text-[var(--color-state-warning-fg)] mt-1">{t.warning}</div>}
               {(notices[t.issue_id] ?? []).map((n) => (

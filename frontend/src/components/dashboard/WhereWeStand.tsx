@@ -34,7 +34,10 @@ function ProjectRow({ project }: { project: ProjectStanding }) {
           className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-3 flex items-start justify-between gap-3"
         >
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[var(--color-text-primary)]">{versionWords(project, v)}</p>
+            <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+              <span className="text-[var(--color-role-name,currentColor)]">{project.name}</span> <span className="text-[var(--color-role-version,currentColor)]">{v.version_number}</span>
+              {versionWords(project, v).slice(`${project.name} ${v.version_number}`.length)}
+            </p>
             <p className="text-xs text-[var(--color-text-secondary)]">{turnWords(v)}</p>
             <p className="text-xs text-[var(--color-text-muted)]">
               {nextWords(v)} {prodWords(project)}

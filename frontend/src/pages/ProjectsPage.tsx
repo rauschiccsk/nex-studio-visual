@@ -79,7 +79,7 @@ function ProjectRow({ project, index, selected, onOpen, onTogglePin }: ProjectRo
             </span>
           )}
         </div>
-        <div className="text-xs text-[var(--color-text-muted)] font-mono truncate">
+        <div className="text-xs text-[var(--color-role-code,var(--color-text-muted))] font-mono truncate">
           {project.repo_url || project.slug}
           {port ? ` · :${port}` : ""}
         </div>

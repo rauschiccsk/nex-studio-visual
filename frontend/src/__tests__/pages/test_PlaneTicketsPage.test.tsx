@@ -18,6 +18,7 @@ vi.mock("react-router-dom", async () => ({
 }));
 
 import PlaneTicketsPage from "@/pages/PlaneTicketsPage";
+import { fullText } from "@/__tests__/fullText";
 
 function ticket(over: Partial<PlaneTicket> = {}): PlaneTicket {
   return {
@@ -52,7 +53,7 @@ describe("PlaneTicketsPage (DEV-120)", () => {
     expect(screen.getByText("In Progress")).toBeInTheDocument();
     expect(screen.getByText("Požiadavka (CHR)")).toBeInTheDocument();
     expect(screen.getByText("Vo verzii v1.9.0")).toBeInTheDocument();
-    expect(screen.getByText(/Robí: Zoltán/)).toBeInTheDocument();
+    expect(screen.getByText(fullText(/^Robí: Zoltán/))).toBeInTheDocument();
     expect(screen.getByText("NEX Inbox")).toBeInTheDocument();
   });
 

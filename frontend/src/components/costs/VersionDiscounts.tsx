@@ -101,7 +101,7 @@ export default function VersionDiscounts({
       </button>
       {open && (
         <div className="mt-2 space-y-2">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-[var(--color-role-number,currentColor)]">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {BILLING_CATEGORIES.map((c) => (
               <label key={c} className="block">
                 <span className="text-[var(--color-text-secondary)]">{CATEGORY_LABELS[c]} (%)</span>

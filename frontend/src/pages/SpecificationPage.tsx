@@ -274,7 +274,7 @@ export default function SpecificationPage() {
         <h1 className="text-sm font-semibold text-[var(--color-text-primary)]">Dokumenty</h1>
         <span className="text-[var(--color-text-muted)]">·</span>
         <span className="truncate text-xs text-[var(--color-text-secondary)]">
-          {selectedProject.name}
+          <span className="text-[var(--color-role-name,currentColor)]">{selectedProject.name}</span>
           {selectedVersion && (
             <span className="text-[var(--color-role-version,var(--color-text-muted))]"> · {selectedVersion.versionNumber}</span>
           )}

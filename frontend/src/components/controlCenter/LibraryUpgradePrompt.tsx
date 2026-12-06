@@ -92,7 +92,7 @@ export function LibraryUpgradePrompt({
         {status.changelog.length > 0 && (
           <div className="space-y-1.5">
             <span className="text-[10px] uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">Čo prinesie</span>
-            <div className="space-y-2 text-[var(--color-role-version,currentColor)]">
+            <div className="space-y-2">
               {status.changelog.map((entry) => (
                 <div key={entry.version} className="text-[13px]">
                   <span className="font-mono text-xs text-[var(--color-role-version,var(--color-text-secondary))]">v{entry.version}</span>

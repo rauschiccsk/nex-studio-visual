@@ -556,7 +556,7 @@ export default function CustomersPage() {
             <div key={c.id} className="flex items-center justify-between gap-3 p-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-medium text-[var(--color-text-primary)]">{c.name}</span>
+                  <span className="font-medium text-[var(--color-role-name,var(--color-text-primary))]">{c.name}</span>
                   <span className="font-mono text-xs text-[var(--color-role-code,var(--color-text-muted))]">{c.slug}</span>
                   {c.has_secret && offersLegacySecret && (
                     <span className="flex items-center gap-1 rounded bg-[var(--color-surface)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)]">

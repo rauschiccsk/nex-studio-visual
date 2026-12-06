@@ -10,6 +10,7 @@ import WhereWeStand from "@/components/dashboard/WhereWeStand";
 import { daysWords, nextWords, turnWords, zOrZo } from "@/components/dashboard/standingWords";
 import * as standingApi from "@/services/api/standing";
 import * as versionsApi from "@/services/api/versions";
+import { fullText } from "@/__tests__/fullText";
 
 vi.mock("@/services/api/standing", () => ({ getStandingApi: vi.fn() }));
 vi.mock("@/services/api/versions", () => ({ getVersion: vi.fn() }));
@@ -90,13 +91,13 @@ describe("WhereWeStand", () => {
     vi.mocked(standingApi.getStandingApi).mockResolvedValue(STANDING);
     renderIt();
 
-    expect(await screen.findByText("NEX Manager 1.3.0 — Programovanie, hotových 7 zo 16 úloh")).toBeInTheDocument();
+    expect(await screen.findByText(fullText("NEX Manager 1.3.0 — Programovanie, hotových 7 zo 16 úloh"))).toBeInTheDocument();
     expect(screen.getByText("Čaká na teba od 15.10. (7 dní)")).toBeInTheDocument();
     expect(
       screen.getByText("Čaká na tvoje schválenie fázy Programovanie v Riadiacom centre. Na PROD je 1.2.2."),
     ).toBeInTheDocument();
     // DEV-605: the notes „Kde sme skončili“ ended — test_DEV605_the_pause_is_one_button guards that none is shown.
-    expect(screen.getByText("NEX Inbox 1.10.0 — Programovanie")).toBeInTheDocument();
+    expect(screen.getByText(fullText("NEX Inbox 1.10.0 — Programovanie"))).toBeInTheDocument();
     expect(screen.getByText("Čaká na teba od 21.10. (1 deň)")).toBeInTheDocument();
     expect(
       screen.getByText("Agent sa pýta — pokračuje sa v Riadiacom centre. Na PROD zatiaľ nie je nič."),
