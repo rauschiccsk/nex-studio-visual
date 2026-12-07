@@ -223,7 +223,7 @@ export interface PipelineBoard {
   // on an older board → treated as not approved.
   spec_approved?: boolean;
   // CR-1 (nex-studio-visual): the live-preview URL of the running dev-server sandbox
-  // (`https://vizual-<slug>.isnex.eu`) — the payload.vizual_url of the latest vizual-stage notification that
+  // (`https://vizual-<slug>.icc.sk`) — the payload.vizual_url of the latest vizual-stage notification that
   // carries one, else null/absent. The Vizuál page embeds this in an iframe so the Manažér can walk the
   // running app while the AI edits it. Absent whenever the version never entered the vizual stage.
   vizual_url?: string | null;

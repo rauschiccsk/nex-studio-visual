@@ -28,7 +28,7 @@ SOURCE = {
 ROLES = {"backend": "backend", "frontend": "frontend", "db": "db"}
 
 
-def _compose(surfaces=(), *, environment="uat", private=False) -> dict:
+def _compose(surfaces=(), *, environment="uat") -> dict:
     return build_uat_compose(
         slug="icc-uat",
         project="career-asistent",
@@ -40,7 +40,6 @@ def _compose(surfaces=(), *, environment="uat", private=False) -> dict:
         environment=environment,
         customer_slug="icc",
         app="career-asistent",
-        private=private,
         surfaces=surfaces,
     )
 
@@ -57,32 +56,33 @@ def test_the_web_takes_the_main_address_and_the_administration_its_own():
 
     assert (
         _rule(compose, "web")
-        == "traefik.http.routers.uat-icc-career-asistent.rule=Host(`uat-icc-career-asistent.isnex.eu`)"
+        == "traefik.http.routers.uat-icc-career-asistent.rule=Host(`uat-icc-career-asistent.icc.sk`)"
     )
     assert _rule(compose, "frontend") == (
-        "traefik.http.routers.uat-icc-career-asistent-admin.rule=Host(`uat-icc-career-asistent-admin.isnex.eu`)"
+        "traefik.http.routers.uat-icc-career-asistent-admin.rule=Host(`uat-icc-career-asistent-admin.icc.sk`)"
     )
     assert _rule(compose, "backend") == (
-        "traefik.http.routers.uat-icc-career-asistent-api.rule=(Host(`uat-icc-career-asistent-admin.isnex.eu`) || "
-        "Host(`uat-icc-career-asistent.isnex.eu`)) && PathPrefix(`/api`)"
+        "traefik.http.routers.uat-icc-career-asistent-api.rule=(Host(`uat-icc-career-asistent-admin.icc.sk`) || "
+        "Host(`uat-icc-career-asistent.icc.sk`)) && PathPrefix(`/api`)"
     )
 
 
-def test_a_private_web_projects_prod_addresses_are_in_the_private_zone():
-    compose = _compose(WEB, environment="prod", private=True)
+def test_a_web_projects_prod_addresses_are_in_this_machine_s_zone():
+    """DEV-658: every app is named in icc.sk — a Web project's both addresses too."""
+    compose = _compose(WEB, environment="prod")
 
-    assert "Host(`icc-career-asistent-admin.int.isnex.eu`)" in _rule(compose, "frontend")
-    assert "Host(`icc-career-asistent.int.isnex.eu`)" in _rule(compose, "web")
+    assert "Host(`icc-career-asistent-admin.icc.sk`)" in _rule(compose, "frontend")
+    assert "Host(`icc-career-asistent.icc.sk`)" in _rule(compose, "web")
 
 
 def test_a_standard_installation_is_routed_as_before():
     compose = _compose()
 
     assert _rule(compose, "frontend") == (
-        "traefik.http.routers.uat-icc-career-asistent.rule=Host(`uat-icc-career-asistent.isnex.eu`)"
+        "traefik.http.routers.uat-icc-career-asistent.rule=Host(`uat-icc-career-asistent.icc.sk`)"
     )
     assert _rule(compose, "backend") == (
-        "traefik.http.routers.uat-icc-career-asistent-api.rule=Host(`uat-icc-career-asistent.isnex.eu`) && "
+        "traefik.http.routers.uat-icc-career-asistent-api.rule=Host(`uat-icc-career-asistent.icc.sk`) && "
         "PathPrefix(`/api`)"
     )
     assert "labels" not in compose["services"]["web"], "a Štandardný installation routes no second frontend"
@@ -108,7 +108,7 @@ def test_the_installation_reads_the_frontends_of_its_own_project(monkeypatch, tm
     )
 
     assert asked == ["career-asistent"]
-    assert "Host(`uat-icc-career-asistent-admin.isnex.eu`)" in _rule(compose, "frontend")
+    assert "Host(`uat-icc-career-asistent-admin.icc.sk`)" in _rule(compose, "frontend")
 
 
 # --- the addresses the app is told ----------------------------------------------------------------------------------
@@ -125,7 +125,7 @@ def test_the_administration_address_has_a_marker_of_its_own():
 
 
 @pytest.mark.parametrize(
-    ("surfaces", "told"), [(WEB, {"ADMIN_URL": "https://uat-icc-career-asistent-admin.isnex.eu"}), ((), {})]
+    ("surfaces", "told"), [(WEB, {"ADMIN_URL": "https://uat-icc-career-asistent-admin.icc.sk"}), ((), {})]
 )
 def test_only_a_web_project_tells_the_app_the_administrations_address(monkeypatch, surfaces, told):
     monkeypatch.setattr(
@@ -134,7 +134,7 @@ def test_only_a_web_project_tells_the_app_the_administrations_address(monkeypatc
     contract = env_contract.parse("# @public-url\nWEB_URL=\n# @public-url-admin\nADMIN_URL=\n")
 
     found = uat_provisioner._further_public_urls(
-        contract, "uat", "icc-uat", "icc", "career-asistent", False, "career-asistent"
+        contract, "uat", "icc-uat", "icc", "career-asistent", "career-asistent"
     )
 
     assert found == told
@@ -153,14 +153,14 @@ def test_public_links_go_to_the_web_and_staff_links_to_the_administration():
         db_name="d",
         shared_db_password="p",
         public_url_keys=frozenset({"WEB_URL"}),
-        public_url="https://uat-icc-career-asistent.isnex.eu",
-        public_urls={"ADMIN_URL": "https://uat-icc-career-asistent-admin.isnex.eu"},
+        public_url="https://uat-icc-career-asistent.icc.sk",
+        public_urls={"ADMIN_URL": "https://uat-icc-career-asistent-admin.icc.sk"},
     )
     values = dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith("#"))
 
     assert (values["WEB_URL"], values["ADMIN_URL"]) == (
-        "https://uat-icc-career-asistent.isnex.eu",
-        "https://uat-icc-career-asistent-admin.isnex.eu",
+        "https://uat-icc-career-asistent.icc.sk",
+        "https://uat-icc-career-asistent-admin.icc.sk",
     )
 
 
@@ -173,9 +173,9 @@ def test_public_links_go_to_the_web_and_staff_links_to_the_administration():
         (
             WEB,
             ["uat-icc-career-asistent-frontend", "uat-icc-career-asistent-web"],
-            ["uat-icc-career-asistent-admin.isnex.eu", "uat-icc-career-asistent.isnex.eu"],
+            ["uat-icc-career-asistent-admin.icc.sk", "uat-icc-career-asistent.icc.sk"],
         ),
-        ((), ["uat-icc-career-asistent-frontend"], ["uat-icc-career-asistent.isnex.eu"]),
+        ((), ["uat-icc-career-asistent-frontend"], ["uat-icc-career-asistent.icc.sk"]),
     ],
 )
 async def test_the_deploy_check_asks_every_frontend_and_every_address(
@@ -231,11 +231,11 @@ def test_the_deploy_matrix_links_every_frontend_of_a_web_project(db_session):
     web = _project(db_session, owner, project_type="web", web_port=14905)
     standard = _project(db_session, owner, base=14910)
 
-    assert deploy._frontend_urls("https://uat-icc-cas.isnex.eu", web) == [
-        {"label": "Administrácia", "url": "https://uat-icc-cas-admin.isnex.eu"},
-        {"label": "Web", "url": "https://uat-icc-cas.isnex.eu"},
+    assert deploy._frontend_urls("https://uat-icc-cas.icc.sk", web) == [
+        {"label": "Administrácia", "url": "https://uat-icc-cas-admin.icc.sk"},
+        {"label": "Web", "url": "https://uat-icc-cas.icc.sk"},
     ]
-    assert deploy._frontend_urls("https://uat-icc-cas.isnex.eu", standard) == []
+    assert deploy._frontend_urls("https://uat-icc-cas.icc.sk", standard) == []
 
 
 def test_web_is_open_to_the_manazer():

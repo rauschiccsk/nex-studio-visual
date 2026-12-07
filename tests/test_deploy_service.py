@@ -148,7 +148,7 @@ class _FakeRunner:
     on a default redeploy).
     """
 
-    def __init__(self, ok=True, detail="OK", url="https://uat-andros-uat.isnex.eu"):
+    def __init__(self, ok=True, detail="OK", url="https://uat-andros-uat.icc.sk"):
         self._ok = ok
         self._detail = detail
         self._url = url
@@ -164,7 +164,6 @@ class _FakeRunner:
         force_fresh,
         admin_password=None,
         deploy_host=None,
-        private_network=False,
         customer_name=None,
         source=None,
     ):
@@ -179,8 +178,6 @@ class _FakeRunner:
                 # ICCINT-151: na ktorý stroj to ide. Napodobenina, ktorá údaj zahodí, si nevšimne,
                 # keď ho služba prestane posielať — a ostrá prevádzka by ticho zbehla na kokpite.
                 "deploy_host": deploy_host,
-                # DEV-42: whether the project is reachable only from the private network — same reason.
-                "private_network": private_network,
                 # DEV-377: whom the installation serves — the renderer tells its backend.
                 "customer_name": customer_name,
             }
@@ -201,23 +198,29 @@ async def _deploy(db_session, customer, *, version_number, environment, actor, r
 
 
 # ---------------------------------------------------------------------------
-# DEV-42 — the project's „Prístup len zo súkromnej siete" reaches the runner on every deploy
+# DEV-658 — every app only in Tailscale: the deploy hands the runner no choice of the network
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("private", [True, False])
-async def test_the_deploy_hands_the_projects_private_option_to_the_runner(db_session, private):
+async def test_the_deploy_hands_the_runner_no_choice_of_the_network(db_session):
     user = _make_user(db_session)
     project = _make_project(db_session, user=user)
-    project.private_network = private
     _make_version(db_session, project, "0.1.0")
     customer = _make_customer(db_session, project)
-    runner = _FakeRunner()
+    seen: dict = {}
 
-    await _deploy(db_session, customer, version_number="0.1.0", environment="uat", actor=user, runner=runner)
+    async def runner(**kwargs):
+        seen.update(kwargs)
+        return True, "OK", "https://uat-andros-uat.icc.sk"
 
-    assert runner.calls[0]["private_network"] is private
+    event, _url, _bumped = await _deploy(
+        db_session, customer, version_number="0.1.0", environment="uat", actor=user, runner=runner
+    )
+
+    assert event.status == "ok"
+    assert seen["uat_slug"] == "andros-uat"
+    assert not {"private", "private_network"} & set(seen), "the zone is the machine's, never the project's"
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +248,7 @@ async def test_uat_deploy_provisions_and_logs_event(db_session):
     assert event.project_id == project.id
     assert event.actor_id == user.id  # WHO
     assert event.created_at is not None  # WHEN
-    assert url == "https://uat-andros-uat.isnex.eu"
+    assert url == "https://uat-andros-uat.icc.sk"
     assert bumped is None
     # The runner was called for this customer's UAT instance slug.
     assert runner.calls[0]["uat_slug"] == "andros-uat"
@@ -688,7 +691,6 @@ def _fake_default_runner(monkeypatch):
         force_fresh,
         admin_password=None,
         deploy_host=None,
-        private_network=False,
         customer_name=None,
         source=None,
     ):
@@ -702,7 +704,7 @@ def _fake_default_runner(monkeypatch):
                 "deploy_host": deploy_host,
             }
         )
-        return True, "OK", f"https://uat-{uat_slug}.isnex.eu"
+        return True, "OK", f"https://uat-{uat_slug}.icc.sk"
 
     monkeypatch.setattr(deploy_service, "_default_deploy_runner", _runner)
     return calls

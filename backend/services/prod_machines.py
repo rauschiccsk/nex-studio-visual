@@ -15,13 +15,13 @@ from backend.config.settings import ProdMachine, settings
 
 def choices() -> list[tuple[str, str]]:
     """``(value, label)`` for every machine PROD may run on — this machine first, as the empty value."""
-    return [("", settings.this_machine_label), *((value, m.label) for value, m in settings.prod_machines.items())]
+    return [("", settings.this_machine.label), *((value, m.label) for value, m in settings.prod_machines.items())]
 
 
 def label(prod_host: Optional[str]) -> str:
     """How the machine of ``prod_host`` is named on screen; an unknown one is shown by its name, never hidden."""
     if not prod_host:
-        return settings.this_machine_label
+        return settings.this_machine.label
     known = settings.prod_machines.get(prod_host)
     return known.label if known else prod_host
 

@@ -150,7 +150,22 @@ class Settings(BaseSettings):
             address="100.109.5.21",
         )
     }
-    this_machine_label: str = "ANDROS"
+    #: DEV-658 — this machine (ANDROS) with the naming and routing of its own installations and Vizuál previews.
+    #: Every app is reached over Tailscale only, named in ``icc.sk`` on whichever machine it runs (Director
+    #: 07.12.2026: „všetko pod icc.sk“): a name gets its own ``A`` record to the machine in Tailscale (the zone's
+    #: catch-all leads to a web hosting), made by the cockpit like on MAGER (DEV-405). nginx ends TLS with
+    #: ``*.icc.sk`` and lets in Tailscale only; Traefik routes by ``Host`` on ``nex-proxy-net``, entrypoint ``web``.
+    this_machine: ProdMachine = ProdMachine(
+        label="ANDROS",
+        zone="icc.sk",
+        network="nex-proxy-net",
+        entrypoint="web",
+        address="100.107.134.104",
+    )
+    #: DEV-658 — the zones this machine named installations in before: ``isnex.eu`` (public, through Cloudflare) and
+    #: ``int.isnex.eu`` (Tailscale, DEV-42). A redeploy moves a routing the cockpit wrote in one of them to the zone
+    #: above.
+    this_machine_former_zones: tuple[str, ...] = ("int.isnex.eu", "isnex.eu")
     # DEV-405: the names of an installation on another machine. Public DNS is asked over HTTPS (a public resolver, not
     # this machine's, whose cache may still hold the zone's catch-all answer); a missing name is created in Cloudflare
     # with the cockpit's own key (DNS of the zone only — entered by the Director, never handed to an agent).

@@ -69,7 +69,7 @@ def _print_summary(result: uat_provisioner.ProvisionResult, *, version: str, dry
     mode = "[yellow]DRY-RUN[/yellow]" if dry_run else "[green]DEPLOYED[/green]"
     _uat_lib.console.print(f"\n=== UAT {mode} for slug={slug} (v{version}) ===")
     rows = {
-        "URL": f"https://uat-{slug}.isnex.eu",
+        "URL": _uat_lib.uat_url(slug),
         "Routing": "Traefik (nex-proxy-net) — no manual nginx step",
         "Services": ", ".join(result.services),
         "Compose": str(result.compose_path),

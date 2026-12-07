@@ -20,13 +20,13 @@ from tests.test_web_project_surfaces import _project, _user
 def test_tata_gets_the_address_of_its_own_installation(db_session):
     owner = _user(db_session)
     app = _project(db_session, owner, base=14910)
-    app.slug, app.private_network = "author-asistent", True  # as Author Asistent is: reached only inside
+    app.slug = "author-asistent"
     tata = Customer(project_id=app.id, name="TATA s.r.o.", slug="tata")
     db_session.add(tata)
     db_session.flush()
 
     assert uat_guide.addresses(deploy.uat_addresses(tata, app)) == {
-        "<adresa-inštalácie>": "https://uat-tata-author-asistent.int.isnex.eu"
+        "<adresa-inštalácie>": "https://uat-tata-author-asistent.icc.sk"
     }
 
 
@@ -39,9 +39,9 @@ def test_a_web_project_gets_the_address_of_each_frontend(db_session):
     db_session.flush()
 
     assert uat_guide.addresses(deploy.uat_addresses(icc, web)) == {
-        "<adresa-inštalácie>": "https://uat-icc-career-asistent.isnex.eu",
-        "<adresa-administrácie>": "https://uat-icc-career-asistent-admin.isnex.eu",
-        "<adresa-webu>": "https://uat-icc-career-asistent.isnex.eu",
+        "<adresa-inštalácie>": "https://uat-icc-career-asistent.icc.sk",
+        "<adresa-administrácie>": "https://uat-icc-career-asistent-admin.icc.sk",
+        "<adresa-webu>": "https://uat-icc-career-asistent.icc.sk",
     }
 
 

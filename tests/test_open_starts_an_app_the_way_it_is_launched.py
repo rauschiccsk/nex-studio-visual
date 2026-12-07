@@ -49,7 +49,7 @@ def test_a_token_app_opens_signed_in_in_uat_and_from_the_customers_manager_in_pr
     app = _app(I.list_installations(db_session, admin), inbox.slug, "ICC s.r.o.")
 
     assert (app["uat"]["opens"], app["uat"]["manager_url"]) == ("uat_launch", None)
-    assert (app["prod"]["opens"], app["prod"]["manager_url"]) == ("manager", "https://icc-manager.isnex.eu")
+    assert (app["prod"]["opens"], app["prod"]["manager_url"]) == ("manager", "https://icc-manager.icc.sk")
 
 
 def test_without_a_live_manager_the_live_token_app_says_where_it_opens_but_links_nowhere(db_session):

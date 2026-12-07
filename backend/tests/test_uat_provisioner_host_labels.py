@@ -57,8 +57,8 @@ def test_prod_traefik_host_is_the_public_vhost_not_extra_hosts() -> None:
     be_labels = _label_strings(result["services"]["backend"])
 
     # The FE + BE routers must route the clean public vhost.
-    assert any("Host(`andros-payables.isnex.eu`)" in lbl for lbl in web_labels), web_labels
-    assert any("Host(`andros-payables.isnex.eu`)" in lbl for lbl in be_labels), be_labels
+    assert any("Host(`andros-payables.icc.sk`)" in lbl for lbl in web_labels), web_labels
+    assert any("Host(`andros-payables.icc.sk`)" in lbl for lbl in be_labels), be_labels
 
     # And the extra_hosts value must NEVER leak into a Traefik Host() rule (the outage's exact shape).
     for lbl in web_labels + be_labels:
@@ -99,7 +99,7 @@ def test_percustomer_uat_traefik_host_is_per_project() -> None:
         app="payables",
     )
     web_labels = _label_strings(compose["services"]["web"])
-    assert any("Host(`uat-andros-payables.isnex.eu`)" in lbl for lbl in web_labels), web_labels
+    assert any("Host(`uat-andros-payables.icc.sk`)" in lbl for lbl in web_labels), web_labels
     for lbl in web_labels:
         assert "uat-andros-uat" not in lbl  # the old flat per-env name is gone
 
@@ -111,4 +111,4 @@ def test_instance_naming_percustomer_vs_project_level() -> None:
     # Project-level UAT (no customer_slug — the uat-deploy.py / MÁGERSTAV path) → flat ``uat-<slug>`` UNCHANGED.
     name_base, host = _instance_naming("uat", "inbox", None, None)
     assert name_base == "uat-inbox"
-    assert host == "uat-inbox.isnex.eu"
+    assert host == "uat-inbox.icc.sk"

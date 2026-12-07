@@ -39,7 +39,6 @@ function presets(withTemplates = true) {
     full_smoke: true,
     enable_branch_protection: false,
     custom_development_enabled: false,
-    private_network: false,
     branch_protection_available: true,
     branch_protection_note: null,
     web_available: true,

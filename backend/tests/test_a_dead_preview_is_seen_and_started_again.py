@@ -49,7 +49,7 @@ def test_a_running_preview_gives_its_address(monkeypatch) -> None:
     _docker(monkeypatch, running="true")
     assert vizual_sandbox.preview_state("nex-manager") == {
         "state": "running",
-        "url": "https://vizual-nex-manager.isnex.eu",
+        "url": "https://vizual-nex-manager.icc.sk",
         "reason": None,
     }
 
@@ -87,21 +87,21 @@ def _preview(monkeypatch, states: list[str], spins: list[str] | None = None, *, 
     """``preview_state`` answers the next of ``states``; ``spin_up`` records its slug (or raises ``fail``)."""
     answers = iter(states)
 
-    def _state(slug, *, private=False):
+    def _state(slug):
         state = next(answers)
         reason = "Error: konfigurácia náhľadu spadla" if state == "stopped" else None
         return {
             "state": state,
-            "url": f"https://vizual-{slug}.isnex.eu" if state == "running" else None,
+            "url": f"https://vizual-{slug}.icc.sk" if state == "running" else None,
             "reason": reason,
         }
 
-    def _spin(slug, frontend_path=None, *, private=False, fresh=False):
+    def _spin(slug, frontend_path=None, *, fresh=False):
         if spins is not None:
             spins.append(slug if fresh else f"{slug} (reused if running)")
         if fail:
             raise fail
-        return f"https://vizual-{slug}.isnex.eu"
+        return f"https://vizual-{slug}.icc.sk"
 
     monkeypatch.setattr(vizual_sandbox, "preview_state", _state)
     monkeypatch.setattr(vizual_sandbox, "spin_up", _spin)
@@ -164,7 +164,7 @@ async def test_start_again_brings_a_dead_preview_back(db_session, monkeypatch) -
     _preview(monkeypatch, ["running"], spins)
     after = await orchestrator.restart_vizual_preview(db_session, version.id)
     assert spins == [project.slug]
-    assert (after["state"], after["url"]) == ("running", f"https://vizual-{project.slug}.isnex.eu")
+    assert (after["state"], after["url"]) == ("running", f"https://vizual-{project.slug}.icc.sk")
 
 
 @pytest.mark.asyncio

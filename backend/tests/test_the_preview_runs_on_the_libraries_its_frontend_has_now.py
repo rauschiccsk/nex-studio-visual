@@ -196,14 +196,14 @@ def _cockpit(monkeypatch, *, current: list[bool], fail: Exception | None = None)
     answers = iter(current)
     spins: list[str] = []
 
-    def _state(slug, *, private=False):
-        return {"state": "running", "url": f"https://vizual-{slug}.isnex.eu", "reason": None}
+    def _state(slug):
+        return {"state": "running", "url": f"https://vizual-{slug}.icc.sk", "reason": None}
 
-    def _spin(slug, frontend_path=None, *, private=False, fresh=False):
+    def _spin(slug, frontend_path=None, *, fresh=False):
         spins.append(slug)
         if fail:
             raise fail
-        return f"https://vizual-{slug}.isnex.eu"
+        return f"https://vizual-{slug}.icc.sk"
 
     monkeypatch.setattr(vizual_sandbox, "preview_state", _state)
     monkeypatch.setattr(vizual_sandbox, "preview_is_current", lambda slug: next(answers))
@@ -220,7 +220,7 @@ async def test_looking_at_a_preview_on_old_libraries_builds_it_anew(db_session, 
     seen = await orchestrator.vizual_preview(db_session, version.id)
 
     assert spins == [project.slug]
-    assert (seen["state"], seen["url"]) == ("running", f"https://vizual-{project.slug}.isnex.eu")
+    assert (seen["state"], seen["url"]) == ("running", f"https://vizual-{project.slug}.icc.sk")
 
 
 @pytest.mark.asyncio
@@ -341,12 +341,12 @@ async def test_the_end_of_the_turn_starts_a_preview_that_does_not_run(db_session
     spins: list[str] = []
     states = iter([down])
 
-    def _state(slug, *, private=False):
-        return {"state": next(states, "running"), "url": f"https://vizual-{slug}.isnex.eu", "reason": None}
+    def _state(slug):
+        return {"state": next(states, "running"), "url": f"https://vizual-{slug}.icc.sk", "reason": None}
 
-    def _spin(slug, frontend_path=None, *, private=False, fresh=False):
+    def _spin(slug, frontend_path=None, *, fresh=False):
         spins.append(slug)
-        return f"https://vizual-{slug}.isnex.eu"
+        return f"https://vizual-{slug}.icc.sk"
 
     monkeypatch.setattr(vizual_sandbox, "preview_state", _state)
     monkeypatch.setattr(vizual_sandbox, "preview_is_current", lambda slug: True)
@@ -364,9 +364,7 @@ async def test_a_look_outside_the_turn_does_not_start_a_preview_that_does_not_ru
     version, _ = _make_version(db_session)
     _seed_state(db_session, version.id, stage="vizual", actor="ai_agent")
     spins: list[str] = []
-    monkeypatch.setattr(
-        vizual_sandbox, "preview_state", lambda slug, *, private=False: {"state": "stopped", "url": None, "reason": "x"}
-    )
+    monkeypatch.setattr(vizual_sandbox, "preview_state", lambda slug: {"state": "stopped", "url": None, "reason": "x"})
     monkeypatch.setattr(vizual_sandbox, "spin_up", lambda *a, **k: spins.append("spun"))
 
     await orchestrator.vizual_preview(db_session, version.id)

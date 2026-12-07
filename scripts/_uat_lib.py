@@ -77,6 +77,17 @@ def validate_slug(slug: str) -> None:
 # ---------- Path utilities ----------
 
 
+def uat_url(slug: str) -> str:
+    """The address of a project-level UAT installation — named by the provisioner, the one naming rule (DEV-658: in
+    this machine's zone, icc.sk, reached over Tailscale only)."""
+    root = str(NEX_STUDIO_ROOT)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from backend.services import uat_provisioner
+
+    return f"https://{uat_provisioner._instance_naming('uat', slug, None, None)[1]}"
+
+
 def uat_dir(slug: str) -> Path:
     validate_slug(slug)
     return Path("/opt/uat") / slug

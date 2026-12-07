@@ -7,6 +7,9 @@ listens on ``nex-proxy-net`` and ``web`` is bound to 127.0.0.1 only. Máger Dedo
 day: ``<customer>-<app>.icc.sk`` over Tailscale, the network ``nex-ts-net``, the entrypoint ``websecure``, certificates
 of the resolver ``cf``, routers ``<base>-sec`` and ``<base>-sec-api`` naming their services ``<base>`` and
 ``<base>-api``, no ports on the machine — as MÁGERSTAV's NEX Manager runs there.
+
+DEV-658: since 07.12.2026 this machine names its installations in ``icc.sk`` too (every app only in Tailscale); the two
+machines still route differently — network, entrypoint, certificates.
 """
 
 from __future__ import annotations
@@ -58,11 +61,12 @@ MAGER_BACKEND = [
     "traefik.http.routers.icc-manager-sec-api.tls.certresolver=cf",
     "traefik.http.services.icc-manager-api.loadbalancer.server.port=8000",
 ]
-#: What an installation on this machine has carried since the Phase-1 ledger migration — unchanged.
+#: What an installation on this machine carries — its routing as since the Phase-1 ledger migration, its name in icc.sk
+#: (DEV-658).
 HERE_FRONTEND = [
     "traefik.enable=true",
     "traefik.docker.network=nex-proxy-net",
-    "traefik.http.routers.icc-manager.rule=Host(`icc-manager.isnex.eu`)",
+    "traefik.http.routers.icc-manager.rule=Host(`icc-manager.icc.sk`)",
     "traefik.http.routers.icc-manager.entrypoints=web",
     "traefik.http.routers.icc-manager.priority=10",
     "traefik.http.services.icc-manager.loadbalancer.server.port=80",
@@ -92,7 +96,7 @@ class _Target:
         return None
 
 
-def _provision(tmp_path: Path, *, deploy_host=None, private=False, project="nex-manager", app="manager", **kw):
+def _provision(tmp_path: Path, *, deploy_host=None, project="nex-manager", app="manager", **kw):
     path = tmp_path / "projects" / project
     if not path.is_dir():
         path.mkdir(parents=True)
@@ -109,7 +113,6 @@ def _provision(tmp_path: Path, *, deploy_host=None, private=False, project="nex-
         app=app,
         full_project_slug=project,
         deploy_host=deploy_host,
-        private=private,
         **kw,
     )
 
@@ -144,27 +147,27 @@ def test_a_new_installation_on_mager_is_named_and_routed_like_magerstav(tmp_path
     assert "join the\n# external `nex-ts-net`" in header and "carries its OWN" not in header
 
 
-def test_the_same_installation_on_this_machine_is_routed_as_before(tmp_path):
+def test_the_same_installation_on_this_machine_is_routed_by_this_machine(tmp_path):
     result = _provision(tmp_path)
 
     compose = yaml.safe_load(result.compose_path.read_text(encoding="utf-8"))
     assert _labels(compose, "frontend") == sorted(HERE_FRONTEND)
     assert compose["networks"]["nex-proxy-net"] == {"external": True} and "nex-ts-net" not in compose["networks"]
-    assert _env(result.env_path.read_text(encoding="utf-8"))["PUBLIC_URL"] == "https://icc-manager.isnex.eu"
+    assert _env(result.env_path.read_text(encoding="utf-8"))["PUBLIC_URL"] == "https://icc-manager.icc.sk"
     header = result.compose_path.read_text(encoding="utf-8").split("\nname:", 1)[0]
     assert "join the\n# external `nex-proxy-net`" in header
 
 
-def test_a_private_project_on_mager_is_named_in_mager_s_zone(tmp_path, monkeypatch):
+def test_a_project_on_mager_is_named_in_mager_s_zone_and_here_in_this_machine_s(tmp_path, monkeypatch):
     target = _Target()
     monkeypatch.setattr(P, "remote_instance", target)
 
-    _provision(tmp_path, deploy_host="mager", private=True, project="career-asistent", app="career-asistent")
+    _provision(tmp_path, deploy_host="mager", project="career-asistent", app="career-asistent")
 
     assert _env(target.written[".env"])["PUBLIC_URL"] == "https://icc-career-asistent.icc.sk"
-    assert P._instance_naming("prod", "x", "icc", "career-asistent", private=True)[1] == (
-        "icc-career-asistent.int.isnex.eu"
-    ), "here a private project keeps the private zone"
+    assert P._instance_naming("prod", "x", "icc", "career-asistent")[1] == ("icc-career-asistent.icc.sk"), (
+        "here too every app is named in icc.sk (DEV-658)"
+    )
 
 
 def test_a_redeploy_on_mager_takes_the_installation_for_the_cockpits_and_writes_its_address(tmp_path, monkeypatch):
@@ -235,9 +238,8 @@ def test_the_prod_page_links_the_installation_by_the_name_it_has_there():
 
     class _Project:
         slug = "nex-manager"
-        private_network = False
 
     assert deploy_service._instance_url(_Customer(), "prod", _Project()) == "https://icc-manager.icc.sk"
-    assert deploy_service._instance_url(_Customer(), "uat", _Project()) == "https://uat-icc-manager.isnex.eu"
+    assert deploy_service._instance_url(_Customer(), "uat", _Project()) == "https://uat-icc-manager.icc.sk"
     _Customer.prod_host = None
-    assert deploy_service._instance_url(_Customer(), "prod", _Project()) == "https://icc-manager.isnex.eu"
+    assert deploy_service._instance_url(_Customer(), "prod", _Project()) == "https://icc-manager.icc.sk"

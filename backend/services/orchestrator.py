@@ -4450,17 +4450,6 @@ def _persist_priprava_spec(db: Session, state: PipelineState, block: PipelineSta
     return None
 
 
-def _project_private_network(db: Session, version_id: uuid.UUID) -> bool:
-    """DEV-42: is the version's project reachable only from the private network (Tailscale)?"""
-    return bool(
-        db.execute(
-            select(Project.private_network)
-            .join(Version, Version.project_id == Project.id)
-            .where(Version.id == version_id)
-        ).scalar_one_or_none()
-    )
-
-
 def _schema_checkout(db: Session, version_id: uuid.UUID) -> Optional[tuple[Project, Version, Path]]:
     """The project, version and checkout the version's schema document lives in — ``None`` without a checkout."""
     version = db.get(Version, version_id)
@@ -7697,7 +7686,6 @@ async def _run_uat_deploy(
     full_project_slug: Optional[str] = None,
     version_number: Optional[str] = None,
     deploy_host: Optional[str] = None,
-    private: bool = False,
     commit: Optional[str] = None,
 ) -> tuple[bool, str]:
     """Plain redeploy of an instance's EXISTING compose (``docker compose -f … up -d --build --force-recreate``).
@@ -7874,10 +7862,9 @@ async def _run_uat_deploy(
             app=app,
             full_project_slug=full_project_slug,
             deploy_host=deploy_host,
-            private=private,
         )
     else:
-        ok, detail = await _verify_uat_serves(project_slug, uat_slug, private=private)
+        ok, detail = await _verify_uat_serves(project_slug, uat_slug)
     if ok and environment == "uat" and not deploy_host:
         # ICCINT-167: read-only Poradca account in the UAT database — after each deployment, so the rights follow
         # the schema (a new column with a password must not stay readable). A deployment never fails because of it.
@@ -7902,7 +7889,6 @@ async def _run_prod_deploy(
     full_project_slug: str,
     version_number: Optional[str] = None,
     deploy_host: Optional[str] = None,
-    private: bool = False,
     commit: Optional[str] = None,
 ) -> tuple[bool, str]:
     """PROD sibling of :func:`_run_uat_deploy` — redeploy the customer's PROD compose (§2).
@@ -7924,7 +7910,6 @@ async def _run_prod_deploy(
         full_project_slug=full_project_slug,
         version_number=version_number,
         deploy_host=deploy_host,
-        private=private,
         commit=commit,
     )
 
@@ -8182,7 +8167,6 @@ async def _verify_uat_serves(
     app: Optional[str] = None,
     full_project_slug: Optional[str] = None,
     deploy_host: Optional[str] = None,
-    private: bool = False,
 ) -> tuple[bool, str]:
     """Post-``up`` readiness gate for a deploy (icc-deploy §5.6 #2): confirm the deployed app actually
     SERVES before :func:`_run_uat_deploy` reports success — every backend ``/api`` responds AND every
@@ -8231,10 +8215,10 @@ async def _verify_uat_serves(
     # does not). nginx ships no Python, so it cannot probe itself.
     fe_role = roles["frontend"]
     if fe_role is not None:
-        # DEV-102: names and the address come from the one naming rule — a private project (DEV-42) lives in the
-        # private zone; the check once built the public address itself and failed Career Asistent's good deploy.
+        # DEV-102: names and the address come from the one naming rule — the check once built the address itself
+        # and failed Career Asistent's good deploy.
         name_base, public_host = uat_provisioner._instance_naming(
-            environment, uat_slug, customer_slug, app, private=private, deploy_host=deploy_host
+            environment, uat_slug, customer_slug, app, deploy_host=deploy_host
         )
         # DEV-164: every frontend of the project with its own address — a Web project's web on the main one, its
         # administration on ``…-admin``; one frontend is the installation's frontend on its address, as before.
@@ -16348,7 +16332,6 @@ async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool 
     from backend.services import vizual_sandbox
 
     slug = _project_slug_for_version(db, version_id)
-    private = _project_private_network(db, version_id)
     surfaces = _surfaces_for_version(db, version_id)
     # DEV-505 — while the agent's turn runs it may install libraries into this frontend itself; an npm install of the
     # preview at the same time collided with it (ENOTEMPTY). The look at the END of the turn (``turn_over``) rebuilds
@@ -16359,7 +16342,6 @@ async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool 
         found = await run_blocking(
             vizual_sandbox.preview_state,
             slug,
-            private=private,
             **_preview_of(surface),
             cap=VIZUAL_PREVIEW_STATE_CAP,
         )
@@ -16367,11 +16349,11 @@ async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool 
             if not in_turn and not await run_blocking(
                 vizual_sandbox.preview_is_current, slug, **_preview_of(surface), cap=VIZUAL_PREVIEW_STATE_CAP
             ):
-                found = await _rebuild_preview_on_current_libraries(slug, private, surface)
+                found = await _rebuild_preview_on_current_libraries(slug, surface)
         elif turn_over and found["state"] in ("stopped", "missing", "failing"):
             # DEV-567: one that answers its app with an error does not mend by waiting — started again, as a stopped
             # one, at the end of the turn: the Staviteľ's own reinstall is what usually breaks it.
-            found = await _rebuild_preview_on_current_libraries(slug, private, surface)
+            found = await _rebuild_preview_on_current_libraries(slug, surface)
         frontends.append({"name": surface.name, "label": surface.label, "directory": surface.directory, **found})
     down = [f for f in frontends if f["state"] != "running"]
     # DEV-447: one that still prepares its libraries is „starting“ — unless another is down for good. DEV-567: one that
@@ -16395,20 +16377,18 @@ async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool 
     return {**found, "frontends": frontends} if len(frontends) > 1 else found
 
 
-async def _rebuild_preview_on_current_libraries(slug: str, private: bool, surface: project_surfaces.Surface) -> dict:
+async def _rebuild_preview_on_current_libraries(slug: str, surface: project_surfaces.Surface) -> dict:
     """DEV-241: a preview bundling libraries its frontend no longer has is built anew — the Manažér would otherwise walk
     the old app with no way to refresh it. ``spin_up`` sees the old fingerprint and recreates the container; a rebuild
     that fails reads as a preview that does not run (:data:`VIZUAL_PREVIEW_REBUILD_FAILED`)."""
     from backend.services import vizual_sandbox
 
     try:
-        await run_blocking(vizual_sandbox.spin_up, slug, private=private, **_preview_of(surface), cap=VIZUAL_SPINUP_CAP)
+        await run_blocking(vizual_sandbox.spin_up, slug, **_preview_of(surface), cap=VIZUAL_SPINUP_CAP)
     except Exception:  # noqa: BLE001 — a failed rebuild is a preview that does not run, never a failed state check
         logger.exception("vizual sandbox: rebuilding the preview of %s on its current libraries failed", slug)
         return {"state": "stopped", "url": None, "reason": VIZUAL_PREVIEW_REBUILD_FAILED}
-    return await run_blocking(
-        vizual_sandbox.preview_state, slug, private=private, **_preview_of(surface), cap=VIZUAL_PREVIEW_STATE_CAP
-    )
+    return await run_blocking(vizual_sandbox.preview_state, slug, **_preview_of(surface), cap=VIZUAL_PREVIEW_STATE_CAP)
 
 
 def _live_preview_needed(db: Session, version_id: uuid.UUID) -> bool:
@@ -16441,7 +16421,6 @@ async def restart_vizual_preview(db: Session, version_id: uuid.UUID) -> dict:
             await run_blocking(
                 vizual_sandbox.spin_up,
                 slug,
-                private=_project_private_network(db, version_id),
                 fresh=True,
                 **_preview_of(surface),
                 cap=VIZUAL_SPINUP_CAP,
@@ -16541,8 +16520,6 @@ async def _run_vizual_round(
                 urls[surface.directory] = await run_blocking(
                     vizual_sandbox.spin_up,
                     slug,
-                    # DEV-42: a project reachable only from the private network previews in the private zone too.
-                    private=_project_private_network(db, version_id),
                     **_preview_of(surface),
                     cap=VIZUAL_SPINUP_CAP,
                 )

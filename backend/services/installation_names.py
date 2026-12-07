@@ -1,4 +1,4 @@
-"""The names of an installation on another machine lead to that machine (DEV-405).
+"""The names of an installation lead to the machine it runs on (DEV-405, DEV-658).
 
 16.11.2026 the Manažér deployed NEX Manager 1.6.0 to PROD for SKIT o.z. on MAGER and the cockpit said „Nasadené“,
 yet the app did not open. Its name ``skit-manager.icc.sk`` had no record of its own in DNS, so the zone's catch-all
@@ -18,11 +18,17 @@ The zone is the truth, public resolvers only remember it. 16.11.2026 the redeplo
 TTL (300 s) — by 11:18 all of them showed MAGER, yet the deploy had been recorded as failed. So a name counts as
 leading to the machine when public DNS says so or the zone itself does; how long devices may still see the old
 answer is said, not waited for.
+
+DEV-658: 07.12.2026 the Director decided that every app — UAT, PROD and the Vizuál preview — is reached over Tailscale
+only and named in ``icc.sk`` on whichever machine it runs („všetko pod icc.sk“). So this machine's names are the
+cockpit's to look after too (:attr:`Settings.this_machine`), and a Vizuál preview's name gets its record like an
+installation's (:func:`ensure_names`).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Optional
 
@@ -49,11 +55,16 @@ class CloudflareRefused(Exception):
 
 
 def machine(deploy_host: Optional[str]) -> Optional[ProdMachine]:
-    """The machine of ``deploy_host`` when its names are the cockpit's to look after, else ``None``."""
-    try:
-        found = prod_machines.machine((deploy_host or "").strip() or None)
-    except ValueError:  # a machine the cockpit does not know — its installation is neither named nor routed by it
-        return None
+    """The machine of ``deploy_host`` (empty = this one, DEV-658) when its names are the cockpit's to look after, else
+    ``None``."""
+    host = (deploy_host or "").strip()
+    if not host:
+        found: Optional[ProdMachine] = settings.this_machine
+    else:
+        try:
+            found = prod_machines.machine(host)
+        except ValueError:  # a machine the cockpit does not know — its installation is neither named nor routed by it
+            return None
     return found if found and found.address else None
 
 
@@ -246,8 +257,20 @@ def ensure(compose_path: Path, deploy_host: Optional[str], owner: str) -> tuple[
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         return False, f"Predpis inštalácie sa nedá prečítať, mená v DNS sa nedajú overiť ({exc}) — nasadenie nezačalo."
+    return ensure_names(names(compose, target), deploy_host, owner)
+
+
+def ensure_names(wanted: Iterable[str], deploy_host: Optional[str], owner: str) -> tuple[bool, str]:
+    """``(every name in ``wanted`` leads to the machine of ``deploy_host``, sentence)`` — a name in the machine's zone
+    without a record gets one (DEV-658: a Vizuál preview's too). A machine whose names are not the cockpit's to look
+    after: ``(True, "")``."""
+    target = machine(deploy_host)
+    if target is None:
+        return True, ""
     done: list[str] = []
-    for name in names(compose, target):
+    for name in wanted:
+        if not name.endswith(f".{target.zone}"):
+            continue
         ok, sentence = _ensure_name(name, target, owner)
         if not ok:
             return False, sentence

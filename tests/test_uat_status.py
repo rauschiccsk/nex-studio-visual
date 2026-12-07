@@ -87,7 +87,7 @@ def test_running_status_when_compose_and_containers_up(monkeypatch, tmp_path, ca
     assert rc == 0
     captured = capsys.readouterr()
     assert "RUNNING" in captured.out
-    assert "uat-dev.isnex.eu" in captured.out
+    assert "https://uat-dev.icc.sk" in captured.out
 
 
 def test_status_lists_snapshots_count(monkeypatch, tmp_path, capsys):

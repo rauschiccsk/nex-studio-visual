@@ -4,6 +4,9 @@
 v kokpite nie. Chyba je zlá doména: https://icc-manager.isnex.eu/“. DEV-275 had taught the address of a PROD
 installation the zone of its machine with a parameter that defaulted to this machine; the link on the PROD table got
 it, the deploy runner and the adoption runner did not — the default hid that they were left behind.
+
+DEV-658: since 07.12.2026 this machine names its installations in ``icc.sk`` too, so both addresses read the same;
+what keeps the machine from being forgotten is the parameter without a default (the last test).
 """
 
 from __future__ import annotations
@@ -53,7 +56,7 @@ async def test_a_deploy_to_mager_answers_with_the_name_on_mager(deployed):
     here = await deploy_service._default_deploy_runner(**RUN)
 
     assert there[2] == "https://icc-manager.icc.sk"
-    assert here[2] == "https://icc-manager.isnex.eu"
+    assert here[2] == "https://icc-manager.icc.sk"
 
 
 async def test_an_adoption_on_mager_answers_with_the_name_on_mager(deployed):
@@ -61,7 +64,7 @@ async def test_an_adoption_on_mager_answers_with_the_name_on_mager(deployed):
     here = await instance_adoption.adopting_deploy_runner(**RUN)
 
     assert there[2] == "https://icc-manager.icc.sk"
-    assert here[2] == "https://icc-manager.isnex.eu"
+    assert here[2] == "https://icc-manager.icc.sk"
 
 
 def test_the_machine_cannot_be_left_out_of_a_prod_address():
@@ -69,4 +72,4 @@ def test_the_machine_cannot_be_left_out_of_a_prod_address():
 
     assert parameter.default is inspect.Parameter.empty, "a default lets a caller forget the machine unnoticed"
     with pytest.raises(TypeError):
-        deploy_service._prod_url("icc", "manager", private=False)  # type: ignore[call-arg]
+        deploy_service._prod_url("icc", "manager")  # type: ignore[call-arg]

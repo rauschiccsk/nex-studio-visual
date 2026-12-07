@@ -135,7 +135,7 @@ def test_a_room_nobody_could_measure_stops_the_deploy(tmp_path, monkeypatch):
     said = M.room_refusal(None, installation=tmp_path / "a.yml", built_here=tmp_path / "b.yml")
 
     assert said and said.startswith("Nasadenie sa nezačalo: NEX Studio Visual nevedelo zmerať voľné miesto")
-    assert settings.this_machine_label in said
+    assert settings.this_machine.label in said
 
 
 def test_a_full_disk_that_failed_a_deploy_is_said_in_a_sentence():

@@ -134,18 +134,18 @@ def _msgs(db_session, version_id):
 def _patch_spin_up(monkeypatch, calls=None):
     """Monkeypatch ``vizual_sandbox.spin_up`` (the module attribute the round references) — no real docker."""
 
-    def _fake(slug, frontend_path=None, *, private=False):
+    def _fake(slug, frontend_path=None, **kw):
         if calls is not None:
             calls["slug"] = slug
-            calls["private"] = private  # DEV-42: the round says which zone the preview belongs to
-        return f"https://vizual-{slug}.{'int.' if private else ''}isnex.eu"
+            calls["kw"] = kw  # DEV-658: the round names no zone — the preview is in this machine's, icc.sk
+        return vizual_sandbox.public_url(slug)
 
     monkeypatch.setattr(vizual_sandbox, "spin_up", _fake)
     # DEV-127: a preview this fake started is running — „Schváliť vizuál" is accepted only while it runs.
     monkeypatch.setattr(
         vizual_sandbox,
         "preview_state",
-        lambda slug, *, private=False: {"state": "running", "url": _fake(slug, private=private), "reason": None},
+        lambda slug, **kw: {"state": "running", "url": vizual_sandbox.public_url(slug), "reason": None},
     )
 
 
@@ -188,7 +188,7 @@ async def test_vizual_round_spins_up_and_awaits_manazer(db_session, monkeypatch)
     # The sandbox was spun up for THIS project's slug.
     assert calls["slug"] == project.slug
     # Exactly one system → manazer preview-URL notification, with the URL in content AND payload.
-    url = f"https://vizual-{project.slug}.isnex.eu"
+    url = f"https://vizual-{project.slug}.icc.sk"
     notes = [m for m in _msgs(db_session, version.id) if m.payload and m.payload.get("vizual_url")]
     assert len(notes) == 1
     note = notes[0]
@@ -382,7 +382,7 @@ async def test_board_surfaces_vizual_url_after_round(db_session, monkeypatch):
     # Fresh entry into the stage records the preview-URL notification.
     await orchestrator.run_dispatch(db_session, version.id)
 
-    url = f"https://vizual-{project.slug}.isnex.eu"
+    url = f"https://vizual-{project.slug}.icc.sk"
     assert _board(db_session, version.id).vizual_url == url
 
 

@@ -63,7 +63,8 @@ def test_a_deploy_recorded_on_andros_is_shown_there_and_says_the_customer_is_to_
 
     assert prod["machine"] == "ANDROS"
     assert prod["planned_machine"] == "MAGER"
-    assert prod["url"].endswith(".isnex.eu"), "the address on the machine it was deployed to"
+    # DEV-658: every machine names its installations in icc.sk — the machine is said beside the address, not by it.
+    assert prod["url"].endswith(".icc.sk"), "the address on the machine it was deployed to"
 
 
 def test_a_deploy_that_recorded_no_machine_says_so_and_guesses_nothing(db_session, career):
@@ -132,7 +133,7 @@ async def test_an_installation_that_answers_is_not_looked_for(
     result = await I.status(db_session, owner, customer.id, "prod")
 
     assert result.state == "up"
-    assert calls[0].endswith(".isnex.eu/api/v1/health"), "asked where it was deployed"
+    assert calls[0].endswith(".icc.sk/api/v1/health"), "asked where it was deployed"
 
 
 @pytest.mark.asyncio
@@ -145,7 +146,7 @@ async def test_a_deploy_records_the_machine_it_went_to(db_session, monkeypatch) 
     customer = _make_customer(db_session, project)
 
     async def _runner(**_kwargs):
-        return deploy_service.RunnerResult(True, "OK", "https://uat-andros-legal-watch.isnex.eu", [])
+        return deploy_service.RunnerResult(True, "OK", "https://uat-andros-legal-watch.icc.sk", [])
 
     event, _url, _bumped = await deploy_service.deploy(
         db_session, customer.id, version_number="0.1.0", environment="uat", actor_id=user.id, deploy_runner=_runner

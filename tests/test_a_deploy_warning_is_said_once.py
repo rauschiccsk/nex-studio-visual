@@ -83,7 +83,7 @@ async def test_the_adopting_runner_keeps_the_warnings_out_of_its_report(provisio
 
 def _runner(*warnings: str):
     async def run(**_kwargs):
-        return deploy_service.RunnerResult(True, "OK", "https://uat-andros-demo.isnex.eu", list(warnings))
+        return deploy_service.RunnerResult(True, "OK", "https://uat-andros-demo.icc.sk", list(warnings))
 
     return run
 

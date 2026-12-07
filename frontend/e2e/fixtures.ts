@@ -71,7 +71,6 @@ export const PROJECT: S["ProjectRead"] = {
   setup_warnings: [],
   adopted: false,
   custom_development_enabled: false,
-  private_network: false,
   created_by: USER.id,
   owner_id: USER.id,
   has_prod_deploy: true,
@@ -1327,7 +1326,6 @@ export function registerFixtures(): void {
       "Ochrana hlavnej vetvy potrebuje platený plán GitHubu pre súkromné repozitáre.",
     full_smoke: true,
     custom_development_enabled: false,
-    private_network: false,
     // DEV-164: the cockpit builds and deploys a Web project — the choice is open, with no note under it.
     web_available: true,
     web_note: null,

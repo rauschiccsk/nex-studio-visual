@@ -73,7 +73,7 @@ def teardown(
             f"\n[yellow]POZOR:[/yellow] Demontuje sa UAT prostredie pre [bold]{slug}[/bold]:\n"
             f"  - DB snapshot bude uložený do {uat_dir / 'snapshots'}/\n"
             "  - Stack down + volumes removed\n"
-            f"  - URL https://uat-{slug}.isnex.eu nedostupný\n"
+            f"  - URL {_uat_lib.uat_url(slug)} nedostupný\n"
             "  - Zachované: snapshots/, customer-test-data/, logs/\n"
         )
         if not _uat_lib.confirm("Pokračovať?", default=False):

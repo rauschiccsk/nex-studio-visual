@@ -64,6 +64,7 @@ import httpx
 import jinja2
 import yaml
 
+from backend.config.settings import settings
 from backend.services import (
     app_languages,
     env_contract,
@@ -101,17 +102,15 @@ PROJECTS_ROOT = Path("/opt/projects")
 PORT_STATE_FILE = NEX_STUDIO_ROOT / ".uat-ports.json"
 TEARDOWN_TIMEOUT = 180
 
-# Phase-1 infra: the external Traefik docker network + the public UAT domain suffix.
-PROXY_NETWORK = "nex-proxy-net"
-UAT_DOMAIN_SUFFIX = "isnex.eu"
-#: DEV-42: the private zone. ``*.int.isnex.eu`` points at ANDROS in Tailscale with no Cloudflare proxy, and nginx
-#: lets only Tailscale in (ICCINT-213) — a project with ``private_network`` gets its names here and none above.
-PRIVATE_DOMAIN_SUFFIX = "int.isnex.eu"
+# Phase-1 infra: the external Traefik docker network of this machine.
+PROXY_NETWORK = settings.this_machine.network
 
 
-def domain_suffix(private: bool) -> str:
-    """The zone an installation's and a Vizuál preview's names live in on this machine (DEV-42)."""
-    return PRIVATE_DOMAIN_SUFFIX if private else UAT_DOMAIN_SUFFIX
+def this_zone() -> str:
+    """The zone of every installation's and Vizuál preview's names on this machine — ``icc.sk``, reached over
+    Tailscale only (DEV-658). Before it a project chose between ``isnex.eu`` through Cloudflare and ``int.isnex.eu``
+    (DEV-42); no app is named publicly any more."""
+    return settings.this_machine.zone
 
 
 #: This machine's Traefik entrypoint: plain http, TLS ends before it (Cloudflare, nginx).
@@ -135,13 +134,13 @@ class Routing:
     data_in_installation: bool = False
 
 
-def routing_for(deploy_host: Optional[str] = None, *, private: bool = False) -> Routing:
+def routing_for(deploy_host: Optional[str] = None, *, zone: Optional[str] = None) -> Routing:
     """The routing of the machine ``deploy_host`` (``None`` = this one) — the ONE place that decides an installation's
-    zone and Traefik routing. On another machine the zone is that machine's, private project or not: MAGER is reached
+    zone and Traefik routing. On another machine the zone is that machine's: MAGER is reached
     over Tailscale only."""
     machine = prod_machines.machine(deploy_host)
     if machine is None:
-        return Routing(zone=domain_suffix(private), network=PROXY_NETWORK)
+        return Routing(zone=zone or this_zone(), network=PROXY_NETWORK)
     return Routing(
         zone=machine.zone,
         network=machine.network,
@@ -2896,16 +2895,16 @@ def _instance_naming(
     customer_slug: Optional[str],
     app: Optional[str],
     *,
-    private: bool = False,
     deploy_host: Optional[str] = None,
+    zone: Optional[str] = None,
 ) -> tuple[str, str]:
     """The ``(name_base, host)`` for an instance's compose/container/image/router ids + public vhost.
 
     Per-customer (customer_slug + app given): PROD → ``<customer>-<app>``, UAT → ``uat-<customer>-<app>``
     (audit fix 2026-07-11 — the per-customer UAT is per-PROJECT, not the old flat ``uat-<customer>-uat``).
     Project-level UAT (no customer_slug, the uat-deploy.py path) → ``uat-<uat_slug>`` (unchanged). The host is
-    always ``<name_base>.<suffix>``, so both route via Traefik on the clean host — the suffix is the private zone
-    for a ``private`` project (DEV-42), else the public one; on another machine (``deploy_host``) its own (DEV-275).
+    always ``<name_base>.<zone>``, so both route via Traefik on the clean host — the zone of the machine it runs on
+    (DEV-275, DEV-658); ``zone`` names it in a former zone of this machine, only to recognise an old routing.
     """
     if customer_slug and app:
         base = f"{customer_slug}-{app}"
@@ -2914,7 +2913,7 @@ def _instance_naming(
         raise ValueError("prod instance naming requires customer_slug + app")
     else:
         name_base = f"uat-{uat_slug}"
-    return name_base, f"{name_base}.{routing_for(deploy_host, private=private).zone}"
+    return name_base, f"{name_base}.{routing_for(deploy_host, zone=zone).zone}"
 
 
 def _route_labels(router: str, service: str, rule: str, priority: int, port: int, routing: Routing) -> list[str]:
@@ -3159,10 +3158,11 @@ def web_frontends_into_installation(
     return missing, []
 
 
-#: DEV-423 — what a redeploy says when it moved the cockpit's routing to the project's zone.
-ZONE_MOVED = "Smerovanie: {why} — inštalácia je odteraz na adrese {host}; doterajšie meno {former} už do nej nevedie."
-ZONE_PRIVATE = "projekt má prístup len zo súkromnej siete"
-ZONE_PUBLIC = "projekt už nemá prístup len zo súkromnej siete"
+#: DEV-423, DEV-658 — what a redeploy says when it moved the cockpit's routing from a former zone of this machine.
+ZONE_MOVED = (
+    "Smerovanie: aplikácie sú dostupné len cez Tailscale pod menom v {zone} — inštalácia je odteraz na adrese {host}; "
+    "doterajšie meno {former} už do nej nevedie."
+)
 
 
 def cockpits_routing_into_the_projects_zone(
@@ -3176,10 +3176,10 @@ def cockpits_routing_into_the_projects_zone(
     the check after the deploy got 404. The routing was the cockpit's own: exactly what it writes in the public zone.
 
     ``bumped`` is the installation's compose as the redeploy raised it, ``cockpits_render`` what the cockpit writes into
-    a new installation of the project now, ``former_render`` the same in the machine's other zone. Only an installation
-    routed exactly as ``former_render`` is moved: the Traefik labels of its routed services become the cockpit's now
-    (the others of their labels stay), on ``network``. A routing of its own (adopted, hand-written, a name changed by
-    hand) matches neither and stays. Nothing else of the installation changes.
+    a new installation of the project now, ``former_render`` the same in a former zone of the machine. Only an
+    installation routed exactly as ``former_render`` is moved: the Traefik labels of its routed services become the
+    cockpit's now (the others of their labels stay), on ``network``. A routing of its own (adopted, hand-written, a
+    name changed by hand) matches neither and stays. Nothing else of the installation changes.
 
     Returns whether it moved."""
     routed = _routing_of(bumped)
@@ -3777,7 +3777,7 @@ def build_uat_compose(
     app: Optional[str] = None,
     version: Optional[str] = None,
     preserved_facts: Optional["InstanceFacts"] = None,
-    private: bool = False,
+    zone: Optional[str] = None,
     surfaces: tuple[project_surfaces.Surface, ...] = (),
     deploy_host: Optional[str] = None,
 ) -> dict[str, Any]:
@@ -3798,8 +3798,8 @@ def build_uat_compose(
     fe_name, be_name, db_name_svc = roles["frontend"], roles["backend"], roles["db"]
     src_services: dict[str, Any] = source["services"]
 
-    routing = routing_for(deploy_host, private=private)
-    name_base, host = _instance_naming(environment, slug, customer_slug, app, private=private, deploy_host=deploy_host)
+    routing = routing_for(deploy_host, zone=zone)
+    name_base, host = _instance_naming(environment, slug, customer_slug, app, deploy_host=deploy_host, zone=zone)
 
     services: dict[str, Any] = {}
     for name, src_svc in src_services.items():
@@ -4268,7 +4268,7 @@ def build_compose_for_instance(
     existing_compose_text: Optional[str] = None,
     preserve_extra_hosts: bool = True,
     loopback_base_port: Optional[int] = None,
-    private: bool = False,
+    zone: Optional[str] = None,
     deploy_host: Optional[str] = None,
 ) -> dict[str, Any]:
     """Predpis, ktorý by kokpit do tejto inštalácie zapísal — **bez toho, aby čokoľvek zapísal**.
@@ -4307,7 +4307,7 @@ def build_compose_for_instance(
         environment=environment,
         customer_slug=customer_slug,
         app=app,
-        private=private,
+        zone=zone,
         # DEV-164: the frontends of the project the installation is built from (its directory is the project slug).
         surfaces=project_surfaces.surfaces_of_slug(project_path.name),
         deploy_host=deploy_host,
@@ -4320,7 +4320,6 @@ def _further_public_urls(
     uat_slug: str,
     customer_slug: Optional[str],
     app: Optional[str],
-    private: bool,
     project_slug: str,
     deploy_host: Optional[str] = None,
 ) -> dict[str, str]:
@@ -4329,9 +4328,7 @@ def _further_public_urls(
     surfaces = project_surfaces.surfaces_of_slug(project_slug)
     if len(surfaces) < 2 or not contract.public_url_admin_keys:
         return {}
-    name_base, host = _instance_naming(
-        environment, uat_slug, customer_slug, app, private=private, deploy_host=deploy_host
-    )
+    name_base, host = _instance_naming(environment, uat_slug, customer_slug, app, deploy_host=deploy_host)
     admin = next(
         fe_host for surface, _router, fe_host in frontend_routes(name_base, host, surfaces) if surface.name == "admin"
     )
@@ -4392,7 +4389,6 @@ def provision_uat(
     admin_password: Optional[str] = None,
     allow_overwrite: bool = False,
     deploy_host: Optional[str] = None,
-    private: bool = False,
     customer_values: Optional[dict[str, str]] = None,
     customer_name: Optional[str] = None,
     installation_language: Optional[str] = None,
@@ -4542,7 +4538,6 @@ def provision_uat(
         existing_compose_text=existing_compose_text,
         preserve_extra_hosts=is_redeploy,
         loopback_base_port=loopback_base_port,
-        private=private,
         deploy_host=deploy_host,
     )
 
@@ -4562,12 +4557,10 @@ def provision_uat(
     # from the one place that also names the Traefik route.
     contract = env_contract.for_project(project_path)
     # DEV-275: the machine the installation runs on names it and routes it.
-    routing = routing_for(deploy_host, private=private)
-    _nb_public, public_host = _instance_naming(
-        environment, uat_slug, customer_slug, app, private=private, deploy_host=deploy_host
-    )
+    routing = routing_for(deploy_host)
+    _nb_public, public_host = _instance_naming(environment, uat_slug, customer_slug, app, deploy_host=deploy_host)
     further_public_urls = _further_public_urls(
-        contract, environment, uat_slug, customer_slug, app, private, project_slug, deploy_host
+        contract, environment, uat_slug, customer_slug, app, project_slug, deploy_host
     )
     # DEV-410 — an app that reads its customer's NEX Knowledge gets its address, written by the cockpit like the
     # Manager's: the knowledge installation of the same customer and environment on the same machine.
@@ -4603,11 +4596,9 @@ def provision_uat(
         # where it can reach the Manager (DEV-278).
         manager_base_url = paired_manager.internal_url()
         if manager_base_url:
-            _nb, app_host = _instance_naming(
-                environment, uat_slug, customer_slug, app, private=private, deploy_host=deploy_host
-            )
-            # On another machine an installation that stands keeps the address its own routers give it: MÁGERSTAV's
-            # NEX Inbox is opened at magerstav-inbox.icc.sk, not at the name the cockpit would give it (DEV-278).
+            _nb, app_host = _instance_naming(environment, uat_slug, customer_slug, app, deploy_host=deploy_host)
+            # On another machine an installation that stands keeps the address its own routers give it — an adopted
+            # one may carry names of its own, not the one the cockpit would give it (DEV-278).
             own = _own_https_addresses(existing_compose_text) if deploy_host else []
             manager_api_key, registration_warning = ensure_module_registered(
                 paired_manager,
@@ -4794,13 +4785,12 @@ def provision_uat(
             version=version,
             preserve_extra_hosts=False,
             loopback_base_port=loopback_base_port,
-            private=private,
             deploy_host=deploy_host,
         )
-        # DEV-423: the project's zone changed since the cockpit routed this installation (the private network switched
-        # on or off) — the cockpit's own routing moves with it; the installation's own routing stays.
-        former_zone = not private
-        if routing_for(deploy_host, private=former_zone).zone != routing.zone:
+        # DEV-423, DEV-658: the cockpit routed this installation in a zone this machine no longer names installations
+        # in (``isnex.eu`` through Cloudflare, ``int.isnex.eu``) — the cockpit's own routing moves to the machine's
+        # zone; the installation's own routing stays. An installation on another machine keeps that machine's zone.
+        for former_zone in () if deploy_host else settings.this_machine_former_zones:
             former_render = build_compose_for_instance(
                 project_path=project_path,
                 slug=uat_slug,
@@ -4811,29 +4801,24 @@ def provision_uat(
                 version=version,
                 preserve_extra_hosts=False,
                 loopback_base_port=loopback_base_port,
-                private=former_zone,
+                zone=former_zone,
                 deploy_host=deploy_host,
             )
             if cockpits_routing_into_the_projects_zone(
                 povysene, cockpits_render, former_render, network=routing.network
             ):
                 _nb_former, former_host = _instance_naming(
-                    environment, uat_slug, customer_slug, app, private=former_zone, deploy_host=deploy_host
+                    environment, uat_slug, customer_slug, app, deploy_host=deploy_host, zone=former_zone
                 )
-                warnings.append(
-                    ZONE_MOVED.format(
-                        why=ZONE_PRIVATE if private else ZONE_PUBLIC, host=public_host, former=former_host
-                    )
-                )
+                warnings.append(ZONE_MOVED.format(zone=routing.zone, host=public_host, former=former_host))
+                break
         # DEV-164: a project switched to Web after this installation was made gets its frontends now — the one
         # thing a redeploy adds besides the version, and only where the cockpit wrote the routing itself.
         surfaces = project_surfaces.surfaces_of_slug(project_dir.name)
         pridane: list[str] = []
         vynechane: list[str] = []
         if len(surfaces) > 1:
-            name_base, host = _instance_naming(
-                environment, uat_slug, customer_slug, app, private=private, deploy_host=deploy_host
-            )
+            name_base, host = _instance_naming(environment, uat_slug, customer_slug, app, deploy_host=deploy_host)
             pridane, vynechane = web_frontends_into_installation(
                 povysene,
                 cockpits_render,
@@ -5078,9 +5063,7 @@ def provision_uat(
         if chyba:
             raise ValueError(chyba)
 
-    _name_base, host = _instance_naming(
-        environment, uat_slug, customer_slug, app, private=private, deploy_host=deploy_host
-    )
+    _name_base, host = _instance_naming(environment, uat_slug, customer_slug, app, deploy_host=deploy_host)
     if roles["frontend"] is None:
         warnings.append(
             f"no frontend service detected in {project_slug}'s compose — Traefik has no default "

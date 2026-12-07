@@ -1053,7 +1053,6 @@ async def _default_deploy_runner(
     force_fresh: bool,
     admin_password: Optional[str] = None,
     deploy_host: Optional[str] = None,
-    private_network: bool = False,
     customer_values: Optional[dict[str, str]] = None,
     customer_name: Optional[str] = None,
     installation_language: Optional[str] = None,
@@ -1118,7 +1117,6 @@ async def _default_deploy_runner(
             # ICCINT-151 — predpis a nastavenia sa zapíšu aj na stroj, kde inštalácia beží. Pri
             # testovacej inštalácii nikdy: tá býva vždy tu.
             deploy_host=deploy_host if is_prod else None,
-            private=private_network,
             source_path=source.path if source else None,
         )
 
@@ -1138,18 +1136,18 @@ async def _default_deploy_runner(
     except (FileNotFoundError, ValueError) as exc:
         return RunnerResult(False, f"provision failed: {exc}", None)
 
-    # DEV-405 — on a machine reached by names of its own (MAGER in Tailscale) every name of the installation must lead
-    # there before it starts: a missing one is created in the zone's DNS, a wrong one stops the deploy before anything
-    # is replaced. 16.11.2026 SKIT o.z.'s first PROD was reported „Nasadené“ while its name led to a web hosting.
-    names_note = ""
-    if is_prod and deploy_host:
-        named, names_note = await asyncio.to_thread(
-            installation_names.ensure, result.compose_path, deploy_host, f"{customer_name or customer_slug} / {app}"
+    # DEV-405 — every name of the installation must lead to the machine it runs on, in Tailscale, before it starts: a
+    # missing one is created in the zone's DNS, a wrong one stops the deploy before anything is replaced. 16.11.2026
+    # SKIT o.z.'s first PROD was reported „Nasadené“ while its name led to a web hosting. DEV-658: on this machine too —
+    # every app is named in icc.sk, whose catch-all record leads to a web hosting.
+    here_or_there = deploy_host if is_prod else None
+    named, names_note = await asyncio.to_thread(
+        installation_names.ensure, result.compose_path, here_or_there, f"{customer_name or customer_slug} / {app}"
+    )
+    if not named:
+        return RunnerResult(
+            False, _vrat_predpis_po_zlyhani(False, names_note, result, here_or_there), None, list(result.warnings)
         )
-        if not named:
-            return RunnerResult(
-                False, _vrat_predpis_po_zlyhani(False, names_note, result, deploy_host), None, list(result.warnings)
-            )
 
     # DEV-67: how the running installation reports its health BEFORE the new version replaces it — after the deploy
     # a check that was working and is not any more is said out loud, not hidden behind „Nasadené“.
@@ -1166,7 +1164,6 @@ async def _default_deploy_runner(
             project_slug,
             version_number=version_number,
             deploy_host=deploy_host,
-            private=private_network,
             commit=source.commit if source else None,
         )
         ok, detail = outcome
@@ -1180,17 +1177,12 @@ async def _default_deploy_runner(
                 customer_slug=customer_slug,
                 app=app,
                 deploy_host=deploy_host,
-                private=private_network,
             )
             detail = f"{detail} {sentence}"
         if not returned:
             detail = _vrat_predpis_po_zlyhani(ok, detail, result, deploy_host, new_version_started=_started(outcome))
-        if ok and names_note:
-            detail = f"{detail} {names_note}"
         # DEV-283 — the address on the machine it was deployed to.
-        url = (
-            _prod_url(customer_slug, app, private=private_network, prod_host=deploy_host) if result.fe_service else None
-        )
+        url = _prod_url(customer_slug, app, prod_host=deploy_host) if result.fe_service else None
     else:
         # ⚠️ Testovacia inštalácia beží VŽDY na stroji kokpitu — ``deploy_host`` sa sem zámerne
         # neposiela. Údaj pri zákazníkovi sa volá ``prod_host`` a týka sa ostrej prevádzky; keby ho
@@ -1204,19 +1196,20 @@ async def _default_deploy_runner(
             app=app,
             full_project_slug=project_slug,
             version_number=version_number,
-            private=private_network,
             commit=source.commit if source else None,
         )
         ok, detail = outcome
-        url = _url_for_instance_slug(f"{customer_slug}-{app}", private=private_network) if result.fe_service else None
+        url = _url_for_instance_slug(f"{customer_slug}-{app}") if result.fe_service else None
+    if ok and names_note:
+        detail = f"{detail} {names_note}"
     # The provisioner's warnings travel beside the report, never inside it (DEV-129): the event keeps them in a field
     # of their own, and the deploy screen says each once.
     warnings = list(result.warnings)
-    # DEV-42: a private project's installation must not be reachable from outside Tailscale — checked on what
-    # was written and on the live server, after every deploy that brought it up here. An installation on
-    # another machine (``deploy_host``) is routed by that machine; this check speaks only for ANDROS.
-    if ok and private_network and not (is_prod and deploy_host):
-        _nb, host = uat_provisioner._instance_naming(environment, uat_slug, customer_slug, app, private=True)
+    # DEV-42, DEV-658: no installation may be reachable from outside Tailscale — checked on what was written and on
+    # the live server, after every deploy that brought it up here. An installation on another machine
+    # (``deploy_host``) is routed by that machine; this check speaks only for this one.
+    if ok and not (is_prod and deploy_host):
+        _nb, host = uat_provisioner._instance_naming(environment, uat_slug, customer_slug, app)
         warnings.extend(await asyncio.to_thread(private_access.check, result.compose_path, host))
     if ok:
         worse = await orchestrator.health_regressions(
@@ -1633,7 +1626,6 @@ async def _deploy_from(
             force_fresh=force_fresh,
             admin_password=admin_password,
             deploy_host=deploy_host,
-            private_network=bool(project.private_network),
             customer_name=customer.name,  # DEV-377
             source=source,  # DEV-420: the project as the version has it — its files and the commit its images come from
             # Only when the app declares customer settings: every runner written before DEV-72 (and its fakes) keeps
@@ -1886,14 +1878,14 @@ def _instance_slug(customer: Customer, environment: str) -> str:
     return f"{_customer_dir_slug(customer)}-{environment}"
 
 
-def _url_for_instance_slug(instance_slug: str, *, private: bool = False) -> str:
-    """The public URL for a provisioned instance slug (single source of truth).
+def _url_for_instance_slug(instance_slug: str) -> str:
+    """The URL of a provisioned UAT instance slug (single source of truth).
 
-    ``https://uat-<instance_slug>.<UAT_DOMAIN_SUFFIX>`` — used by BOTH the deploy
+    ``https://uat-<instance_slug>.<this machine's zone>`` — used by BOTH the deploy
     runner (post-provision URL) and the matrix (the UAT tab's link), so they can
     never drift (§3.4/§3.5).
     """
-    return f"https://uat-{instance_slug}.{uat_provisioner.domain_suffix(private)}"
+    return f"https://uat-{instance_slug}.{uat_provisioner.this_zone()}"
 
 
 def instance_url_on(customer: Customer, environment: str, project: Project, machine: Optional[str]) -> str:
@@ -1902,26 +1894,25 @@ def instance_url_on(customer: Customer, environment: str, project: Project, mach
     if environment != "prod" or machine is None:
         return _instance_url(customer, environment, project)
     base, app = _customer_dir_slug(customer), uat_provisioner.derive_uat_slug(project.slug)
-    return _prod_url(base, app, private=bool(project.private_network), prod_host=machine or None)
+    return _prod_url(base, app, prod_host=machine or None)
 
 
 def _instance_url(customer: Customer, environment: str, project: Project) -> str:
-    """The public URL of a customer's per-environment instance (design §3.5 link) — UAT
-    ``uat-<customer>-<app>.isnex.eu`` / PROD the clean ``<customer>-<app>.isnex.eu`` (via :func:`_prod_url`,
+    """The URL of a customer's per-environment instance (design §3.5 link) — UAT
+    ``uat-<customer>-<app>.icc.sk`` / PROD the clean ``<customer>-<app>.icc.sk`` (via :func:`_prod_url`,
     NOT the ``uat-`` prefixed builder — a Theme-4 slip previously pointed the PROD matrix link at a
     non-existent ``uat-<customer>-prod`` host)."""
     base = _customer_dir_slug(customer)
     app = uat_provisioner.derive_uat_slug(project.slug)
-    private = bool(project.private_network)  # DEV-42: the link shows the name the installation really has
     if environment == "prod":
         # DEV-275: PROD on another machine is named in that machine's zone.
-        return _prod_url(base, app, private=private, prod_host=customer.prod_host)
-    return _url_for_instance_slug(f"{base}-{app}", private=private)
+        return _prod_url(base, app, prod_host=customer.prod_host)
+    return _url_for_instance_slug(f"{base}-{app}")
 
 
 def _frontend_urls(main_url: str, project: Project) -> list[dict[str, str]]:
     """DEV-164: ``[{label, url}]`` for every frontend of a Web project's installation — the address suffix goes after
-    the installation's name (``https://uat-k-app-admin.isnex.eu`` beside ``https://uat-k-app.isnex.eu``). Empty for a
+    the installation's name (``https://uat-k-app-admin.icc.sk`` beside ``https://uat-k-app.icc.sk``). Empty for a
     project with one frontend: its one link is ``main_url``."""
     surfaces = project_surfaces.surfaces_of(project)
     if len(surfaces) < 2:
@@ -1962,8 +1953,8 @@ def installation_addresses(db: Session, project: Project) -> list[str]:
     return lines
 
 
-def _prod_url(customer_slug: str, app: str, *, private: bool = False, prod_host: Optional[str]) -> str:
-    """The public URL for a PROD instance — the clean ``https://<customer>-<app>.isnex.eu`` host (§2).
+def _prod_url(customer_slug: str, app: str, *, prod_host: Optional[str]) -> str:
+    """The URL of a PROD instance — the clean ``https://<customer>-<app>.<zone>`` host (§2).
 
     ``customer_slug`` = ``(subdomain or slug).lower()`` (the base :func:`_instance_slug` uses); ``app``
     = the project slug with a leading ``nex-`` stripped (``uat_provisioner.derive_uat_slug``). The
@@ -1973,7 +1964,7 @@ def _prod_url(customer_slug: str, app: str, *, private: bool = False, prod_host:
     ``prod_host`` is the machine PROD runs on (DEV-275) — its zone, the name the installation gets there. It has no
     default on purpose (DEV-283): with one, the address after a deploy to MAGER silently got ANDROS's zone.
     """
-    return f"https://{customer_slug}-{app}.{uat_provisioner.routing_for(prod_host, private=private).zone}"
+    return f"https://{customer_slug}-{app}.{uat_provisioner.routing_for(prod_host).zone}"
 
 
 #: DEV-418: a version's release note — the main one, or its translation into one of the app's languages.

@@ -57,15 +57,18 @@ pri potrebe zmeny zapíše upravenú schému a vráti otázku s `database_schema
 `block_reason=schema_approval`, Ri schváli akciou `schvalit_schemu` (zápis do Znalostnej bázy, potom pokračuje);
 zmena schémy bez schválenia sa zastaví po úlohe a pri štarte Programovania (zmena pri Vizuáli).
 
-**Len súkromná sieť (v4.43.14, DEV-42).** Voľba projektu `private_network` („Prístup len zo súkromnej siete
-(Tailscale)“). Zóna sa rozhoduje na jednom mieste (`uat_provisioner.domain_suffix`): verejná `isnex.eu`, súkromná
-`int.isnex.eu` — tú berú mená inštalácií (`_instance_naming`, UAT aj PROD), odkazy na obrazovke nasadenia
-(`deploy._instance_url`) aj náhľad Vizuálu (`vizual_sandbox.public_host`; bežiaci náhľad pod menom druhej zóny sa
-prestaví). Zóna `*.int.isnex.eu` smeruje v Cloudflare bez proxy na ANDROS v Tailscale (ICCINT-213); nginx
-`int.isnex.eu.conf` pustí len Tailscale a odovzdá smerovaču Traefik. Po nasadení súkromného projektu na ANDROSe
-`private_access.check` overí: v predpise inštalácie nie je verejné meno, meno ukazuje do rozsahov Tailscale
-a server pre to meno odinakiaľ odpovedá 403; čo nesedí, ide Manažérovi ako upozornenie nasadenia. Ostrá inštalácia
-na inom stroji (`deploy_host`) sa riadi smerovaním toho stroja a táto kontrola ju neoveruje.
+**Každá aplikácia len cez Tailscale, pod menom v icc.sk (v5.24.0, DEV-658; predtým voľba DEV-42).** Projekt nemá
+voľbu siete. Zónu mena určuje len stroj, kde inštalácia beží (`settings.this_machine`, `settings.prod_machines`):
+ANDROS aj MAGER `icc.sk`; na ANDROSe ju vracia `uat_provisioner.this_zone()` a berú ju mená inštalácií
+(`_instance_naming`, UAT aj PROD), odkazy na obrazovke nasadenia (`deploy._instance_url`) aj náhľad Vizuálu
+(`vizual_sandbox.public_host`). Každé meno má vlastný záznam `A` na stroj v Tailscale bez proxy Cloudflare (zastrešujúci
+`*.icc.sk` vedie na webhosting) — kokpit ho založí pred štartom inštalácie aj náhľadu (`installation_names.ensure`,
+`ensure_names`, DEV-405). nginx `icc.sk-tailnet.conf` (certifikát `*.icc.sk`) pustí len Tailscale a odovzdá smerovaču
+Traefik. Po každom nasadení na ANDROSe `private_access.check` overí: v predpise inštalácie nie je meno mimo `icc.sk`,
+meno ukazuje do rozsahov Tailscale (alebo to už hovorí zóna) a server pre to meno odinakiaľ odpovedá 403; čo nesedí,
+ide Manažérovi ako upozornenie nasadenia. Inštaláciu, ktorej smerovanie kokpit zapísal v staršej zóne (`isnex.eu`,
+`int.isnex.eu`; `settings.this_machine_former_zones`), nové nasadenie presunie do `icc.sk`; vlastné smerovanie
+inštalácie ostáva. Ostrá inštalácia na inom stroji (`deploy_host`) sa riadi smerovaním toho stroja.
 
 **Prepínač náhľadu zo šablóny (v4.43.14, DEV-2 a DEV-43).** O živom náhľade rozhoduje v aplikácii len pomocník
 `isPreviewEnabled()` zo šablóny (`frontend/src/preview/isPreview.ts`, porovnanie so zoznamom zapínacích hodnôt).

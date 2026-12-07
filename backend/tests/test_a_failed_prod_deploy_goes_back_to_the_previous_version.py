@@ -90,7 +90,6 @@ def _return(provisioned, revision_before="026_v190", deploy_host="mager"):
             customer_slug="icc",
             app="manager",
             deploy_host=deploy_host,
-            private=True,
         )
     )
 

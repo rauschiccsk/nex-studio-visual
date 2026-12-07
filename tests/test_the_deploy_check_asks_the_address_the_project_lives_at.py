@@ -1,10 +1,12 @@
-"""DEV-102 — the check after a deploy asks the address the project really lives at, private or public.
+"""DEV-102 — the check after a deploy asks the address the project really lives at.
 
 13.10.2026, Career Asistent 0.1.1 on UAT for ICC: the app ran and answered at its private address
 ``uat-icc-career-asistent.int.isnex.eu`` (a project reachable only from the private network, DEV-42), yet the deploy
 was reported failed — „verejná adresa uat-icc-career-asistent.isnex.eu nie je dostupná — smerovanie zlyhalo: 404“.
-The check built the address itself, always in the public zone; every other place takes it from
-``uat_provisioner.domain_suffix`` — „the ONE place that decides (DEV-42)“.
+The check built the address itself, always in the public zone; every other place takes it from the one naming rule.
+
+DEV-658: since 07.12.2026 every app is named in ``icc.sk`` and reached over Tailscale only — there is no choice of the
+zone any more, so no deploy passes one; the address still comes from the naming rule (``uat_provisioner``) alone.
 
 The expected address is still derived from the naming rule, never read off the router's label: a wrong label is exactly
 what the check exists to catch (andros-payables, 10.07.2026).
@@ -70,29 +72,24 @@ def career_on_uat(monkeypatch, tmp_path) -> _Containers:
     return containers
 
 
-@pytest.mark.parametrize(
-    ("private", "address"),
-    [(True, "uat-icc-career-asistent.int.isnex.eu"), (False, "uat-icc-career-asistent.isnex.eu")],
-)
-async def test_the_route_is_asked_at_the_projects_own_address(career_on_uat, private, address):
+async def test_the_route_is_asked_at_the_installations_own_address(career_on_uat):
     ok, detail = await orchestrator._verify_uat_serves(
         "career-asistent",
         "icc-career-asistent",
         customer_slug="icc",
         app="career-asistent",
         full_project_slug="career-asistent",
-        private=private,
     )
 
     assert (ok, detail) == (True, "OK")
-    assert career_on_uat.hosts and set(career_on_uat.hosts) == {address}
+    assert career_on_uat.hosts and set(career_on_uat.hosts) == {"uat-icc-career-asistent.icc.sk"}
 
 
-async def test_a_deploy_hands_the_projects_choice_to_the_check(monkeypatch):
-    seen: list[bool] = []
+async def test_a_prod_deploy_asks_the_check_about_the_installation_it_deployed(monkeypatch):
+    seen: list[dict] = []
 
-    async def _check(*_a, private=False, **_k):
-        seen.append(private)
+    async def _check(*_a, **kwargs):
+        seen.append(kwargs)
         return False, "stop here"
 
     async def _step(*_a, **_k):
@@ -118,34 +115,38 @@ async def test_a_deploy_hands_the_projects_choice_to_the_check(monkeypatch):
 
     monkeypatch.setattr(orchestrator.predeploy_backup, "back_up", _backed_up)
 
-    await orchestrator._run_prod_deploy("career-asistent", "icc", "career-asistent", "career-asistent", private=True)
+    await orchestrator._run_prod_deploy("career-asistent", "icc", "career-asistent", "career-asistent")
 
-    assert seen == [True]
+    [asked] = seen
+    assert (asked["environment"], asked["customer_slug"], asked["app"]) == ("prod", "icc", "career-asistent")
+    assert not {"private", "private_network"} & set(asked), "the zone is the machine's, never the project's"
 
 
 def _python_sources() -> list[Path]:
     return [p for p in BACKEND.rglob("*.py") if "tests" not in p.relative_to(BACKEND).parts]
 
 
-def test_only_the_naming_rule_composes_an_address_in_the_public_zone():
-    """A host in the public zone built anywhere else skips the private choice — the very bug of 13.10.2026."""
-    users = []
+def test_no_address_is_composed_with_a_zone_written_in_the_code():
+    """A host built with its zone written into the code skips the naming rule — the very bug of 13.10.2026. The zone
+    comes from the machine (``settings.this_machine``, ``settings.prod_machines``) through ``uat_provisioner``."""
+    composed = []
     for path in _python_sources():
-        if path.name == "uat_provisioner.py":
-            continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
-            if name == "UAT_DOMAIN_SUFFIX":
-                users.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
+            if not isinstance(node, ast.JoinedStr):
+                continue
+            for part in node.values:
+                text = part.value if isinstance(part, ast.Constant) and isinstance(part.value, str) else ""
+                if ".isnex.eu" in text or ".icc.sk" in text:
+                    composed.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
 
-    assert users == []
+    assert composed == []
 
 
-def test_every_deploy_tells_the_check_whether_the_project_is_private():
-    """Every call of the deploy runners and of the check outside tests passes ``private=`` — a forgotten one falls back
-    to the public zone without a word."""
+def test_no_deploy_hands_the_check_a_choice_of_the_zone():
+    """DEV-658: no call of the deploy runners or of the check outside tests passes ``private=`` — the zone is the
+    machine's alone."""
     names = {"_run_uat_deploy", "_run_prod_deploy", "_verify_uat_serves"}
-    calls, silent = 0, []
+    calls, chosen = 0, []
     for path in _python_sources():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call):
@@ -154,8 +155,8 @@ def test_every_deploy_tells_the_check_whether_the_project_is_private():
             name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else None
             if name in names:
                 calls += 1
-                if not any(kw.arg == "private" for kw in node.keywords):
-                    silent.append(f"{path.relative_to(BACKEND)}:{node.lineno} {name}")
+                if any(kw.arg in ("private", "private_network") for kw in node.keywords):
+                    chosen.append(f"{path.relative_to(BACKEND)}:{node.lineno} {name}")
 
     assert calls >= 6, "the rule found no deploy calls — it would measure nothing"
-    assert silent == []
+    assert chosen == []

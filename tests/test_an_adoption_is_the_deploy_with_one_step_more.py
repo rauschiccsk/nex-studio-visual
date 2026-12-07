@@ -35,20 +35,19 @@ def _comparable(handed: dict) -> dict:
 
 @pytest.fixture
 def handed(db_session, monkeypatch):
-    """One customer of a private project with a verified version; ``deploy(runner)`` deploys it to UAT through
+    """One customer of a project with a verified version; ``deploy(runner)`` deploys it to UAT through
     ``runner`` and returns what reached the deploy runner."""
     reached: dict = {}
 
     async def the_deploy_runner(**kwargs):
         reached.clear()
         reached.update(kwargs)
-        return deploy_service.RunnerResult(True, "OK", "https://uat-andros-manager.int.isnex.eu", [])
+        return deploy_service.RunnerResult(True, "OK", "https://uat-andros-manager.icc.sk", [])
 
     monkeypatch.setattr(deploy_service, "_default_deploy_runner", the_deploy_runner)
     monkeypatch.setattr(instance_adoption, "set_aside_hand_authored", lambda *a, **k: list(SET_ASIDE))
     user = _make_user(db_session)
     project = _make_project(db_session, user=user)
-    project.private_network = True
     _make_version(db_session, project, "0.1.0")
     customer = _make_customer(db_session, project)
 
@@ -64,7 +63,7 @@ async def test_the_adoption_hands_the_deploy_runner_everything_the_deploy_hands_
     plain = await handed(lambda **kwargs: deploy_service._default_deploy_runner(**kwargs))
     adopted = await handed(instance_adoption.adopting_deploy_runner)
 
-    assert {"customer_name", "source", "private_network"} <= set(plain), "the deploy hands less than it did"
+    assert {"customer_name", "source", "deploy_host"} <= set(plain), "the deploy hands less than it did"
     expected = {**plain, "provision": instance_adoption.provision_over_hand_written}
     assert adopted == expected
 

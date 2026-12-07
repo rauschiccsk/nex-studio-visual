@@ -63,7 +63,6 @@ def fake_deploy_runner(monkeypatch):
         force_fresh,
         admin_password=None,
         deploy_host=None,
-        private_network=False,
         customer_name=None,
         source=None,
     ):
@@ -78,7 +77,7 @@ def fake_deploy_runner(monkeypatch):
                 "deploy_host": deploy_host,
             }
         )
-        return True, "OK (faked)", f"https://uat-{uat_slug}.isnex.eu"
+        return True, "OK (faked)", f"https://uat-{uat_slug}.icc.sk"
 
     monkeypatch.setattr(deploy_service, "_default_deploy_runner", _runner)
     return calls
@@ -102,7 +101,6 @@ def prod_failing_deploy_runner(monkeypatch):
         force_fresh,
         admin_password=None,
         deploy_host=None,
-        private_network=False,
         customer_name=None,
         source=None,
     ):
@@ -119,7 +117,7 @@ def prod_failing_deploy_runner(monkeypatch):
         )
         if uat_slug.endswith("-prod"):
             return False, "provision failed (faked)", None
-        return True, "OK (faked)", f"https://uat-{uat_slug}.isnex.eu"
+        return True, "OK (faked)", f"https://uat-{uat_slug}.icc.sk"
 
     monkeypatch.setattr(deploy_service, "_default_deploy_runner", _runner)
     return calls
@@ -709,7 +707,7 @@ class TestMatrixServiceHelpers:
         assert deploy_service._instance_url(customer, "uat", project) == deploy_service._url_for_instance_slug(
             f"{base}-{app}"
         )
-        assert deploy_service._instance_url(customer, "uat", project) == f"https://uat-{base}-{app}.isnex.eu"
+        assert deploy_service._instance_url(customer, "uat", project) == f"https://uat-{base}-{app}.icc.sk"
         # The env-carrying slug (used only to detect prod + recover the customer) stays <customer>-<env>.
         assert deploy_service._instance_slug(customer, "uat") == f"{base}-uat"
 

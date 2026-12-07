@@ -96,7 +96,6 @@ async def return_to_previous(
     customer_slug: str,
     app: str,
     deploy_host: Optional[str],
-    private: bool,
 ) -> tuple[bool, str]:
     """After a PROD deploy failed with its new version started: the previous version again, when the database allows.
 
@@ -169,7 +168,6 @@ async def return_to_previous(
         app=app,
         full_project_slug=project_slug,
         deploy_host=deploy_host,
-        private=private,
     )
     if not serves:
         return True, f"Predošlá verzia{named} sa znova spustila, ale neodpovedá: {why}"

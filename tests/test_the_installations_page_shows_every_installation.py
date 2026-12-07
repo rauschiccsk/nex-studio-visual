@@ -216,12 +216,12 @@ async def test_a_stranger_may_not_ask_and_an_undeployed_environment_is_not_asked
     assert calls == []
 
 
-GATE = _Answer(403, None, "text/html")  # the private gate on ANDROS refuses the cockpit's container
+GATE = _Answer(403, None, "text/html")  # the Tailscale gate on ANDROS refuses the cockpit's container
 
 
 @pytest.fixture
 def inside(monkeypatch, tmp_path):
-    """The private installation's compose, and what its backend answers when asked inside its container."""
+    """The installation's compose, and what its backend answers when asked inside its container."""
     compose = tmp_path / "docker-compose.yml"
     compose.write_text("services:\n  backend:\n    image: x\n  frontend:\n    image: y\n", encoding="utf-8")
     seen = []
@@ -244,16 +244,15 @@ def inside(monkeypatch, tmp_path):
         (1, "", "down", "zvnútra inštalácie neodpovedá"),
     ],
 )
-async def test_a_private_installation_the_gate_refuses_is_asked_inside(
+async def test_an_installation_the_gate_refuses_is_asked_inside(
     db_session, world, asked, inside, rc, out, state, detail
 ):
     """DEV-378: 14.11.2026 three private UATs (…int.isnex.eu) read „neodpovedá“ on the live page — the private gate
-    refused the cockpit's container with 403. Then the backend is asked inside, on its own health path."""
+    refused the cockpit's container with 403. Then the backend is asked inside, on its own health path. DEV-658: every
+    installation is behind that gate now — there is no project flag to ask first."""
     calls, answers = asked
     seen, answer = inside
     answers["next"], answer["rc"], answer["out"] = GATE, rc, out
-    world["manager"].private_network = True
-    db_session.flush()
 
     result = await I.status(db_session, world["rausch"], _icc_manager(db_session, world).id, "uat")
 
@@ -262,26 +261,12 @@ async def test_a_private_installation_the_gate_refuses_is_asked_inside(
     assert seen[0][:7] == ["docker", "compose", "-f", seen[0][3], "exec", "-T", "backend"]
 
 
-async def test_a_private_installation_that_answers_at_its_address_is_not_asked_inside(db_session, world, asked, inside):
-    """PROD on MAGER: the private names answer the cockpit — the address proves the whole way, nothing more is asked."""
+async def test_an_installation_that_answers_at_its_address_is_not_asked_inside(db_session, world, asked, inside):
+    """PROD on MAGER: the names answer the cockpit — the address proves the whole way, nothing more is asked."""
     calls, answers = asked
     seen, _ = inside
     answers["next"] = _Answer(200, {"status": "ok", "version": "1.0.1"})
-    world["manager"].private_network = True
-    db_session.flush()
 
     result = await I.status(db_session, world["rausch"], _icc_manager(db_session, world).id, "uat")
 
     assert result.state == "up" and seen == []
-
-
-async def test_a_public_installation_refused_at_its_address_is_down_and_never_asked_inside(
-    db_session, world, asked, inside
-):
-    calls, answers = asked
-    seen, _ = inside
-    answers["next"] = GATE
-
-    result = await I.status(db_session, world["rausch"], _icc_manager(db_session, world).id, "uat")
-
-    assert (result.state, result.detail) == ("down", I.GATE_REFUSED) and seen == []

@@ -116,7 +116,7 @@ def status(slug: str) -> int:
     _uat_lib.console.print(
         _uat_lib.status_table(
             {
-                "URL": f"https://uat-{slug}.isnex.eu",
+                "URL": _uat_lib.uat_url(slug),
                 "Frontend port (local)": str(port) if port else "not allocated",
                 "Containers": (
                     "\n".join(f"  {c['name']:<30} {c['status']}" for c in containers) if containers else "(none)"

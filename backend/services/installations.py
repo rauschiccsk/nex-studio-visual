@@ -9,10 +9,10 @@ The list is read from the cockpit's own deploy records with the deploy matrix's 
 so it cannot go stale and needs no register of its own: an installation appears with its first deploy. A person sees
 the installations of the projects they may see (the owner theirs, the admin all); archived projects stay out, and an
 installation the cockpit never deployed is not known to it. Whether an installation lives is asked one installation at
-a time (:func:`status`) — the address is the cockpit's, never the caller's — and shared for a while. A project on the
-private network (DEV-42) whose gate refuses the cockpit at the address (403 — the gate on ANDROS lets in the private
-network, not the cockpit's container) is asked inside: whether its backend answers on its health path, the deploy's
-own rule for where that is (``uat_provisioner.resolve_be_health_path``).
+a time (:func:`status`) — the address is the cockpit's, never the caller's — and shared for a while. An installation
+whose gate refuses the cockpit at the address (403 — every app is in Tailscale only, DEV-42, DEV-658, and the gate
+on ANDROS lets in Tailscale, not the cockpit's container) is asked inside: whether its backend answers on its health
+path, the deploy's own rule for where that is (``uat_provisioner.resolve_be_health_path``).
 
 DEV-391 — 15.11.2026 the Director: „Otvoriť“ did not work for the apps NEX Manager launches with a token — the button
 was a plain link, and such an app lets nobody in without the Manager's ticket. Each installation now says how it opens
@@ -212,8 +212,8 @@ def _ask(url: str) -> Status:
 
 
 async def _ask_inside(customer: Customer, project: Project, environment: str, machine: str) -> Status:
-    """A private installation, asked inside its backend's container on the machine it runs on: does the backend answer
-    on its own health path (the deploy's rule for where that is) with 200."""
+    """An installation behind the Tailscale gate, asked inside its backend's container on the machine it runs on: does
+    the backend answer on its own health path (the deploy's rule for where that is) with 200."""
     compose = orchestrator._uat_compose_path(
         deploy._instance_slug(customer, environment),
         environment=environment,
@@ -287,7 +287,7 @@ async def status(db: Session, user: User, customer_id: UUID, environment: str) -
     if cached is not None and now - cached[0] < settings.installation_status_cache_seconds:
         return cached[1]
     answer = await asyncio.to_thread(_ask, url)
-    if project.private_network and answer.detail == GATE_REFUSED:
+    if answer.detail == GATE_REFUSED:
         answer = await _ask_inside(customer, project, environment, where)
     if answer.state != UP and await asyncio.to_thread(_present, customer, project, environment, where) is False:
         answer = Status(DOWN, None, NOT_THERE.format(machine=prod_machines.label(where or None)))

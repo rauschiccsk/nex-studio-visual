@@ -159,7 +159,7 @@ def test_dry_run_prints_summary(monkeypatch, tmp_path, capsys):
     rc = mod.deploy("dev", project=None, dry_run=True)
     assert rc == 0
     out = capsys.readouterr().out
-    assert "uat-dev.isnex.eu" in out
+    assert "https://uat-dev.icc.sk" in out
 
 
 def test_dry_run_fails_when_no_source_compose(monkeypatch, tmp_path):
@@ -202,7 +202,7 @@ def test_deploy_delegates_render_to_provisioner(monkeypatch, tmp_path):
     assert compose.exists()
     content = compose.read_text()
     assert "uat-dev-backend" in content
-    assert "traefik.http.routers.uat-dev.rule=Host(`uat-dev.isnex.eu`)" in content
+    assert "traefik.http.routers.uat-dev.rule=Host(`uat-dev.icc.sk`)" in content
     assert mock_dc.called  # build + up invoked
 
 

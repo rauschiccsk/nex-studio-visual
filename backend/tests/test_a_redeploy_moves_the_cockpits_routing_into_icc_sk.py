@@ -1,10 +1,12 @@
-"""DEV-423 — a redeploy moves the routing the cockpit wrote to the project's zone; an installation's own stays.
+"""DEV-423, DEV-658 — a redeploy moves the routing the cockpit wrote in a former zone into icc.sk; an own one stays.
 
-17.11.2026 NEX Manager 1.7.0 was deployed to the UAT of SKIT o.z. The project had been switched to the private network
-the day before, so the cockpit named and checked the installation ``uat-skit-manager.int.isnex.eu`` — but a redeploy
-kept the installation's routing, which the cockpit itself had written in the public zone. The installation answered
-at ``uat-skit-manager.isnex.eu`` only, the check got 404 and the deploy ended „neoverené“. Director 17.11.2026:
-„Súhlasím“.
+17.11.2026 (DEV-423) NEX Manager 1.7.0 was deployed to the UAT of SKIT o.z. after the project had been switched to the
+private network: a redeploy kept the routing the cockpit itself had written in the public zone, the installation
+answered at ``uat-skit-manager.isnex.eu`` only and the check after the deploy got 404.
+
+07.12.2026 (DEV-658) the Director decided that every app is reached over Tailscale only and named in ``icc.sk`` on
+whichever machine it runs: „Súhlasím, všetko pod icc.sk, pokračuj.“ This machine's installations stood in two zones,
+``isnex.eu`` (public, through Cloudflare) and ``int.isnex.eu`` (Tailscale) — a redeploy moves both into ``icc.sk``.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from backend.config.settings import settings
 from backend.services import uat_provisioner as P
 
 PROJECT = {
@@ -23,8 +26,7 @@ PROJECT = {
         "frontend": {"build": {"context": "./frontend"}, "depends_on": ["backend"]},
     }
 }
-PUBLIC = "uat-skit-manager.isnex.eu"
-PRIVATE = "uat-skit-manager.int.isnex.eu"
+NOW = "uat-skit-manager.icc.sk"
 
 
 @pytest.fixture
@@ -39,7 +41,7 @@ def manager(tmp_path, monkeypatch) -> tuple[Path, Path]:
     return projects, uat
 
 
-def _deploy(manager: tuple[Path, Path], version: str, *, private: bool) -> P.ProvisionResult:
+def _deploy(manager: tuple[Path, Path], version: str) -> P.ProvisionResult:
     projects, uat = manager
     return P.provision_uat(
         "nex-manager",
@@ -50,8 +52,14 @@ def _deploy(manager: tuple[Path, Path], version: str, *, private: bool) -> P.Pro
         customer_slug="skit",
         app="manager",
         full_project_slug="nex-manager",
-        private=private,
     )
+
+
+def _deployed_in(manager: tuple[Path, Path], zone: str, version: str = "1.6.0") -> None:
+    """An installation the cockpit made while this machine named installations in ``zone``."""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(P, "this_zone", lambda: zone)
+        _deploy(manager, version)
 
 
 def _compose_path(manager: tuple[Path, Path]) -> Path:
@@ -71,54 +79,49 @@ def _env(manager: tuple[Path, Path]) -> dict[str, str]:
     return P._parse_env_file(manager[1] / "skit" / "nex-manager" / ".env")
 
 
-def test_the_private_network_switched_on_moves_the_installation_to_the_private_zone(manager) -> None:
-    _deploy(manager, "1.6.0", private=False)
-    password = _env(manager)["POSTGRES_PASSWORD"]
+def test_this_machine_names_its_installations_in_icc_sk_and_knows_its_former_zones() -> None:
+    assert P.this_zone() == "icc.sk"
+    assert settings.this_machine_former_zones == ("int.isnex.eu", "isnex.eu")
 
-    result = _deploy(manager, "1.7.0", private=True)
+
+@pytest.mark.parametrize("former", ["isnex.eu", "int.isnex.eu"])
+def test_an_installation_in_a_former_zone_moves_into_icc_sk(manager, former) -> None:
+    _deployed_in(manager, former)
+    password = _env(manager)["POSTGRES_PASSWORD"]
+    old = f"uat-skit-manager.{former}"
+
+    result = _deploy(manager, "1.7.0")
 
     assert _hosts(manager) == {
-        "backend": [f"Host(`{PRIVATE}`) && PathPrefix(`/api`)"],
-        "frontend": [f"Host(`{PRIVATE}`)"],
+        "backend": [f"Host(`{NOW}`) && PathPrefix(`/api`)"],
+        "frontend": [f"Host(`{NOW}`)"],
     }
-    assert _env(manager)["APP_PUBLIC_URL"] == f"https://{PRIVATE}"
+    assert _env(manager)["APP_PUBLIC_URL"] == f"https://{NOW}"
     assert _env(manager)["POSTGRES_PASSWORD"] == password, "the installation's database password changed"
     assert (
-        "Smerovanie: projekt má prístup len zo súkromnej siete — inštalácia je odteraz na adrese "
-        f"{PRIVATE}; doterajšie meno {PUBLIC} už do nej nevedie."
-    ) in result.warnings
-
-
-def test_the_private_network_switched_off_moves_it_back(manager) -> None:
-    _deploy(manager, "1.6.0", private=True)
-
-    result = _deploy(manager, "1.7.0", private=False)
-
-    assert _hosts(manager)["frontend"] == [f"Host(`{PUBLIC}`)"]
-    assert _env(manager)["APP_PUBLIC_URL"] == f"https://{PUBLIC}"
-    assert (
-        "Smerovanie: projekt už nemá prístup len zo súkromnej siete — inštalácia je odteraz na adrese "
-        f"{PUBLIC}; doterajšie meno {PRIVATE} už do nej nevedie."
+        "Smerovanie: aplikácie sú dostupné len cez Tailscale pod menom v icc.sk — inštalácia je odteraz na adrese "
+        f"{NOW}; doterajšie meno {old} už do nej nevedie."
     ) in result.warnings
 
 
 def test_a_routing_of_its_own_stays_in_place(manager) -> None:
-    _deploy(manager, "1.6.0", private=False)
+    _deployed_in(manager, "isnex.eu")
     path = _compose_path(manager)
-    path.write_text(path.read_text(encoding="utf-8").replace(PUBLIC, "manager.skit.sk"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("uat-skit-manager.isnex.eu", "manager.skit.sk"))
 
-    result = _deploy(manager, "1.7.0", private=True)
+    result = _deploy(manager, "1.7.0")
 
     assert _hosts(manager)["frontend"] == ["Host(`manager.skit.sk`)"]
     assert not [w for w in result.warnings if w.startswith("Smerovanie:")]
 
 
-def test_a_redeploy_in_the_same_zone_changes_nothing_of_the_routing(manager) -> None:
-    _deploy(manager, "1.6.0", private=True)
+def test_a_redeploy_in_icc_sk_changes_nothing_of_the_routing(manager) -> None:
+    _deploy(manager, "1.6.0")
     before = _hosts(manager)
 
-    result = _deploy(manager, "1.7.0", private=True)
+    result = _deploy(manager, "1.7.0")
 
+    assert before["frontend"] == [f"Host(`{NOW}`)"]
     assert _hosts(manager) == before
     assert not [w for w in result.warnings if w.startswith("Smerovanie:")]
 

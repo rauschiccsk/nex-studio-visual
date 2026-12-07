@@ -4,7 +4,7 @@ Mirrors the UAT provisioner tests (``tests/test_uat_provisioner.py``) for the PR
 ``docs/specs/provisioner-environment-aware.md`` (Approach B — PROD routes via Traefik exactly like
 UAT). Asserts a ``environment='prod'`` render produces the clean per-customer layout:
 ``<customer>-<app>-*`` names, compose name ``<customer>-<app>``, Traefik host
-``<customer>-<app>.isnex.eu`` with router ids WITHOUT the ``uat-`` prefix, root
+``<customer>-<app>.icc.sk`` (DEV-658) with router ids WITHOUT the ``uat-`` prefix, root
 ``/opt/customers/<customer>/<full-project-slug>``, ``restart: unless-stopped``, and the backend on
 BOTH the compose ``default`` net (db reachability, §3) AND ``nex-proxy-net``. Also re-asserts that
 ``environment='uat'`` (default) still yields ``uat-`` names — byte-identical to today.
@@ -135,7 +135,7 @@ def test_prod_restart_policy_long_lived_vs_oneshot(tmp_path):
 
 
 def test_prod_traefik_host_and_router_ids_without_uat_prefix(tmp_path):
-    """FE catch-all + BE ``/api`` split route the clean ``<customer>-<app>.isnex.eu`` host; router/service
+    """FE catch-all + BE ``/api`` split route the clean ``<customer>-<app>.icc.sk`` host; router/service
     ids are ``<customer>-<app>`` / ``-api`` — WITHOUT the ``uat-`` prefix. Traefik stays enabled."""
     res = _provision_prod(tmp_path)
     data = yaml.safe_load(res.compose_path.read_text())
@@ -143,7 +143,7 @@ def test_prod_traefik_host_and_router_ids_without_uat_prefix(tmp_path):
     assert data["services"]["frontend"]["labels"] == [
         "traefik.enable=true",
         "traefik.docker.network=nex-proxy-net",
-        "traefik.http.routers.andros-payables.rule=Host(`andros-payables.isnex.eu`)",
+        "traefik.http.routers.andros-payables.rule=Host(`andros-payables.icc.sk`)",
         "traefik.http.routers.andros-payables.entrypoints=web",
         "traefik.http.routers.andros-payables.priority=10",
         "traefik.http.services.andros-payables.loadbalancer.server.port=80",
@@ -151,7 +151,7 @@ def test_prod_traefik_host_and_router_ids_without_uat_prefix(tmp_path):
     assert data["services"]["backend"]["labels"] == [
         "traefik.enable=true",
         "traefik.docker.network=nex-proxy-net",
-        "traefik.http.routers.andros-payables-api.rule=Host(`andros-payables.isnex.eu`) && PathPrefix(`/api`)",
+        "traefik.http.routers.andros-payables-api.rule=Host(`andros-payables.icc.sk`) && PathPrefix(`/api`)",
         "traefik.http.routers.andros-payables-api.entrypoints=web",
         "traefik.http.routers.andros-payables-api.priority=20",
         "traefik.http.services.andros-payables-api.loadbalancer.server.port=8000",
@@ -213,7 +213,7 @@ def test_unknown_environment_rejected(tmp_path):
 
 def test_uat_default_still_yields_uat_names_and_host(tmp_path):
     """The default ``environment='uat'`` render is byte-identical to today: ``uat-<slug>-*`` names,
-    compose name ``uat-<slug>``, host ``uat-<slug>.isnex.eu`` — and lands under ``/opt/uat``, not
+    compose name ``uat-<slug>``, host ``uat-<slug>.icc.sk`` — and lands under ``/opt/uat``, not
     ``/opt/customers``."""
     _make_project(tmp_path, "nex-payables", PROD_COMPOSE)
     res = P.provision_uat(
@@ -230,7 +230,7 @@ def test_uat_default_still_yields_uat_names_and_host(tmp_path):
     assert data["services"]["backend"]["container_name"] == "uat-andros-uat-backend"
     assert data["services"]["backend"]["restart"] == "unless-stopped"  # DEV-11: UAT comes back like PROD
     assert (
-        "traefik.http.routers.uat-andros-uat.rule=Host(`uat-andros-uat.isnex.eu`)"
+        "traefik.http.routers.uat-andros-uat.rule=Host(`uat-andros-uat.icc.sk`)"
         in (data["services"]["frontend"]["labels"])
     )
     # The networking fix applies to uat too (no-explicit-networks source → backend on default + proxy).
@@ -267,7 +267,6 @@ def test_default_deploy_runner_prod_derives_layout(monkeypatch):
         full_project_slug,
         version_number=None,
         deploy_host=None,
-        private=False,
         commit=None,
     ):
         captured["prod_deploy"] = (project_slug, customer_slug, app, full_project_slug)
@@ -290,7 +289,7 @@ def test_default_deploy_runner_prod_derives_layout(monkeypatch):
     assert captured["provision"]["app"] == "payables"
     assert captured["provision"]["full_project_slug"] == "nex-payables"
     assert captured["prod_deploy"] == ("nex-payables", "andros", "payables", "nex-payables")
-    assert url == "https://andros-payables.isnex.eu"
+    assert url == "https://andros-payables.icc.sk"
 
 
 def test_default_deploy_runner_uat_passes_no_prod_kwargs(monkeypatch):
@@ -331,7 +330,7 @@ def test_default_deploy_runner_uat_passes_no_prod_kwargs(monkeypatch):
     assert ok is True
     assert captured["provision"]["environment"] == "uat"  # the UAT branch, never prod
     assert captured["uat_deploy"] == ("nex-payables", "andros-uat")
-    assert url == "https://uat-andros-payables.isnex.eu"
+    assert url == "https://uat-andros-payables.icc.sk"
 
 
 # ---------- orchestrator: PROD deploy compose path + serve-verify container names ----------

@@ -64,8 +64,6 @@ export interface ProjectCreate {
   /** STEP 6 (R9): "Vývoj na zákazku" — the only switch that later permits deviating from the unified
    *  company design. Set at creation only (like ``type``/``auth_mode``), never in ProjectUpdate. Default false. */
   custom_development_enabled?: boolean;
-  /** DEV-42: installations and the Vizuál preview only in the private network (Tailscale). Default false. */
-  private_network?: boolean;
   /** DEV-253: the app template (nex-app-kit) the project is founded on, e.g. ``nsv-standard``; ``null`` = none.
    *  Only for a ``standard`` project. */
   template?: string | null;
@@ -93,8 +91,6 @@ export interface ProjectUpdate {
   source_path?: string | null;
   kb_path?: string | null;
   guardian_enabled?: boolean;
-  /** DEV-42: applies from the next deploy. */
-  private_network?: boolean;
   /** DEV-395: the languages the app speaks, the main one first; applies from the next build turn. */
   languages?: string[];
 }
@@ -126,8 +122,6 @@ export interface ProjectRead {
   adopted?: boolean;
   /** STEP 6 (R9): "Vývoj na zákazku" — permits deviating from the unified company design. Fixed at creation. */
   custom_development_enabled: boolean;
-  /** DEV-42: installations and the Vizuál preview named in *.int.isnex.eu — reachable only via Tailscale. */
-  private_network: boolean;
   /** DEV-253: the app template (nex-app-kit) the project was founded on; ``null`` = none. */
   template?: string | null;
   /** DEV-395: the languages the app speaks, the main one first. */

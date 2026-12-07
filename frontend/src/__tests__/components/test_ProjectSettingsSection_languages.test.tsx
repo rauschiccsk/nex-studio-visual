@@ -35,7 +35,6 @@ const PROJECT = {
   guardian_enabled: false,
   setup_warnings: [],
   custom_development_enabled: false,
-  private_network: true,
   template: "nsv-standard",
   languages: ["sk"],
   created_by: "u1",

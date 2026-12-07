@@ -1,11 +1,11 @@
-"""After a private project's deploy, the cockpit checks the installation cannot be reached from outside (DEV-42).
+"""After every deploy on this machine, the cockpit checks the installation cannot be reached from outside (DEV-42).
 
-A project with ``private_network`` gets names only in the private zone ``*.int.isnex.eu``: the zone points at
-ANDROS in Tailscale with no Cloudflare proxy, and nginx lets only Tailscale in (ICCINT-213). Those are three
-independent facts, and each can break on its own — a hand edit adds a public router to the compose, a DNS record
-moves, the nginx block loses its ``deny``. So each is checked after every deploy, on what was actually written:
+DEV-658: every app is reached over Tailscale only, named in this machine's zone (``icc.sk``): each name has its own
+record to the machine in Tailscale, never proxied by Cloudflare, and nginx lets only Tailscale in. Those are three
+independent facts, and each can break on its own — a hand edit adds a router on another name to the compose, a DNS
+record moves, the nginx block loses its ``deny``. So each is checked after every deploy, on what was actually written:
 
-* **no public name** — every Traefik router rule in the installation's compose names only private hosts;
+* **no name outside the zone** — every Traefik router rule in the installation's compose names only hosts in it;
 * **the name points into Tailscale** — what the name resolves to lies in Tailscale's address ranges;
 * **outside Tailscale the server refuses** — a request from the cockpit's own container (not a Tailscale
   address) to the host's web server, for that name, is answered 403.
@@ -26,7 +26,8 @@ from typing import Any, Optional
 
 import yaml
 
-from backend.services.uat_provisioner import PRIVATE_DOMAIN_SUFFIX
+from backend.config.settings import settings
+from backend.services.uat_provisioner import this_zone
 
 #: Tailscale's address ranges (CGNAT IPv4 and the ULA IPv6 prefix) — the same ones nginx allows.
 TAILSCALE_NETWORKS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
@@ -49,14 +50,22 @@ def _router_hosts(compose: dict[str, Any]) -> list[str]:
 
 
 def public_hosts(compose: dict[str, Any]) -> list[str]:
-    """Router hosts outside the private zone — for a private project there must be none."""
-    return sorted({h for h in _router_hosts(compose) if not h.endswith("." + PRIVATE_DOMAIN_SUFFIX)})
+    """Router hosts outside this machine's zone — there must be none (DEV-658)."""
+    return sorted({h for h in _router_hosts(compose) if not h.endswith("." + this_zone())})
 
 
 def addresses_outside_tailscale(host: str) -> list[str]:
     """What ``host`` resolves to outside Tailscale's ranges. Raises ``OSError`` when it does not resolve."""
     found = {info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)}
     return sorted(a for a in found if not any(ipaddress.ip_address(a) in net for net in TAILSCALE_NETWORKS))
+
+
+def _zone_leads_here(host: str) -> bool:
+    """The zone itself says ``host`` leads to this machine in Tailscale — a resolver may still remember the zone's
+    catch-all for a name the deploy has just created (DEV-405); it follows within the record's TTL."""
+    from backend.services import installation_names  # it imports this module through public_route
+
+    return installation_names._zone_leads_there(host, settings.this_machine)
 
 
 def default_gateway() -> Optional[str]:
@@ -98,10 +107,13 @@ def check(compose_path: Path, host: str, *, via: Optional[str] = None) -> list[s
     except (OSError, yaml.YAMLError) as exc:
         return [f"Súkromný prístup sa nedal overiť — predpis inštalácie sa nedal prečítať ({exc.__class__.__name__})."]
     for public in public_hosts(compose):
-        problems.append(f"Inštalácia má aj verejné meno {public} — mala byť len v súkromnej sieti.")
+        problems.append(
+            f"Inštalácia má aj meno {public} mimo {this_zone()} — aplikácie sú dostupné len cez Tailscale pod menom "
+            f"v {this_zone()}."
+        )
     try:
         outside = addresses_outside_tailscale(host)
-        if outside:
+        if outside and not _zone_leads_here(host):
             problems.append(f"Meno {host} ukazuje mimo Tailscale ({', '.join(outside)}).")
     except OSError as exc:
         problems.append(f"Meno {host} sa nepodarilo preložiť ({exc.__class__.__name__}) — súkromný prístup neoverený.")

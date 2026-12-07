@@ -246,7 +246,7 @@ def test_provision_adds_proxy_network_and_exact_traefik_labels(tmp_path):
     assert data["services"]["frontend"]["labels"] == [
         "traefik.enable=true",
         "traefik.docker.network=nex-proxy-net",
-        "traefik.http.routers.uat-asistent.rule=Host(`uat-asistent.isnex.eu`)",
+        "traefik.http.routers.uat-asistent.rule=Host(`uat-asistent.icc.sk`)",
         "traefik.http.routers.uat-asistent.entrypoints=web",
         "traefik.http.routers.uat-asistent.priority=10",
         "traefik.http.services.uat-asistent.loadbalancer.server.port=80",
@@ -255,7 +255,7 @@ def test_provision_adds_proxy_network_and_exact_traefik_labels(tmp_path):
     assert data["services"]["backend"]["labels"] == [
         "traefik.enable=true",
         "traefik.docker.network=nex-proxy-net",
-        "traefik.http.routers.uat-asistent-api.rule=Host(`uat-asistent.isnex.eu`) && PathPrefix(`/api`)",
+        "traefik.http.routers.uat-asistent-api.rule=Host(`uat-asistent.icc.sk`) && PathPrefix(`/api`)",
         "traefik.http.routers.uat-asistent-api.entrypoints=web",
         "traefik.http.routers.uat-asistent-api.priority=20",
         "traefik.http.services.uat-asistent-api.loadbalancer.server.port=8000",
@@ -470,9 +470,9 @@ def test_three_service_render_is_valid_and_labelled(tmp_path):
     data = yaml.safe_load(res.compose_path.read_text())  # parses → valid compose YAML
     assert set(data["services"]) == {"db", "backend", "frontend"}
     assert res.db_service == "db"
-    assert "traefik.http.routers.uat-dev.rule=Host(`uat-dev.isnex.eu`)" in data["services"]["frontend"]["labels"]
+    assert "traefik.http.routers.uat-dev.rule=Host(`uat-dev.icc.sk`)" in data["services"]["frontend"]["labels"]
     assert (
-        "traefik.http.routers.uat-dev-api.rule=Host(`uat-dev.isnex.eu`) && PathPrefix(`/api`)"
+        "traefik.http.routers.uat-dev-api.rule=Host(`uat-dev.icc.sk`) && PathPrefix(`/api`)"
         in data["services"]["backend"]["labels"]
     )
 

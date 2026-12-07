@@ -32,7 +32,6 @@ const PROJECT = {
   guardian_enabled: false,
   setup_warnings: [],
   custom_development_enabled: false,
-  private_network: false,
   created_by: "u1",
 } as unknown as ProjectRead;
 
@@ -123,19 +122,17 @@ describe("ProjectSettingsSection", () => {
   });
 });
 
-describe("DEV-42 — „Prístup len zo súkromnej siete“ in the project settings", () => {
-  const privateNet = () => screen.getByRole("checkbox", { name: /Prístup len zo súkromnej siete \(Tailscale\)/ });
-
-  it("is read-only until Upraviť, says when it applies, and saves only itself", async () => {
+describe("DEV-658 — every app only in Tailscale: the project settings offer no public name", () => {
+  it("has no choice of the network, and a save sends none", async () => {
     renderSection();
-    expect(privateNet()).toBeDisabled();
-    expect(screen.getByText(/Zmena platí od najbližšieho nasadenia\./)).toBeInTheDocument();
+    expect(screen.queryByText(/súkromnej siete/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Upraviť/ }));
-    fireEvent.click(privateNet());
+    expect(screen.queryByText(/súkromnej siete/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue("NEX ProductCatalogs"), { target: { value: "NEX ProductCatalogs 2" } });
     fireEvent.click(screen.getByRole("button", { name: /Uložiť/ }));
 
-    await waitFor(() => expect(updateProjectApi).toHaveBeenCalledWith("p1", { private_network: true }));
+    await waitFor(() => expect(updateProjectApi).toHaveBeenCalledWith("p1", { name: "NEX ProductCatalogs 2" }));
   });
 
   // DEV-324 — an assigned port is never emptied: the server refuses it (the projects table is the port ledger),

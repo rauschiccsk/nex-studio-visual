@@ -24,11 +24,9 @@ from tests.test_project_router import _payload, creator, router_client, uat_root
 
 def test_the_main_preview_keeps_its_name_and_the_web_gets_its_own():
     assert vizual_sandbox.container_name("kariera") == "vizual-kariera"
-    assert vizual_sandbox.public_url("kariera") == "https://vizual-kariera.isnex.eu"
+    assert vizual_sandbox.public_url("kariera") == "https://vizual-kariera.icc.sk"
     assert vizual_sandbox.container_name("kariera", "web") == "vizualweb-kariera"
-    assert (
-        vizual_sandbox.public_url("kariera", private=True, directory="web") == "https://vizualweb-kariera.int.isnex.eu"
-    )
+    assert vizual_sandbox.public_url("kariera", directory="web") == "https://vizualweb-kariera.icc.sk"
 
 
 @pytest.mark.parametrize("slug", ["kariera", "kariera-web", "web-kariera", "a-web-b"])
@@ -54,8 +52,8 @@ def test_the_web_preview_mounts_web_and_answers_on_its_own_host(tmp_path):
 
     assert argv[argv.index("--name") + 1] == "vizualweb-kariera"
     assert f"{web}:/app" in argv
-    assert "traefik.http.routers.vizualweb-kariera.rule=Host(`vizualweb-kariera.isnex.eu`)" in argv
-    assert "VIZUAL_PUBLIC_HOST=vizualweb-kariera.isnex.eu" in argv
+    assert "traefik.http.routers.vizualweb-kariera.rule=Host(`vizualweb-kariera.icc.sk`)" in argv
+    assert "VIZUAL_PUBLIC_HOST=vizualweb-kariera.icc.sk" in argv
 
 
 def test_the_webs_preview_config_stays_out_of_git(tmp_path):
@@ -112,7 +110,7 @@ def test_the_approved_vizual_commits_the_webs_screens_too(tmp_path):
 def test_each_checked_screen_links_to_the_preview_of_its_frontend(db_session):
     version, project = _web_version(db_session)
     surfaces = orchestrator._surfaces_for_version(db_session, version.id)
-    urls = {"frontend": "https://vizual-k.isnex.eu", "web": "https://vizualweb-k.isnex.eu"}
+    urls = {"frontend": "https://vizual-k.icc.sk", "web": "https://vizualweb-k.icc.sk"}
     checklist = VizualChecklist(
         items=[
             VizualCheckItem(screen="Registrácia", path="/register", action="Vyplň.", expected="Účet.", frontend="web"),
@@ -123,8 +121,8 @@ def test_each_checked_screen_links_to_the_preview_of_its_frontend(db_session):
     shown = orchestrator._vizual_checklist_payload(checklist, urls, "first", surfaces)
 
     assert [(i["screen"], i["url"], i["frontend"]) for i in shown["items"]] == [
-        ("Registrácia", "https://vizualweb-k.isnex.eu/register", "Web"),
-        ("Prehľad", "https://vizual-k.isnex.eu/", "Administrácia"),
+        ("Registrácia", "https://vizualweb-k.icc.sk/register", "Web"),
+        ("Prehľad", "https://vizual-k.icc.sk/", "Administrácia"),
     ]
 
 
@@ -132,10 +130,10 @@ def test_a_standard_projects_checklist_is_as_it_was(db_session):
     version, _project = _make_version(db_session)
     checklist = VizualChecklist(items=[VizualCheckItem(screen="Prehľad", path="/", action="Pozri.", expected="Karty.")])
 
-    shown = orchestrator._vizual_checklist_payload(checklist, {"frontend": "https://vizual-p.isnex.eu"}, "first")
+    shown = orchestrator._vizual_checklist_payload(checklist, {"frontend": "https://vizual-p.icc.sk"}, "first")
 
     assert shown["items"] == [
-        {"screen": "Prehľad", "action": "Pozri.", "expected": "Karty.", "url": "https://vizual-p.isnex.eu/"}
+        {"screen": "Prehľad", "action": "Pozri.", "expected": "Karty.", "url": "https://vizual-p.icc.sk/"}
     ]
 
 
@@ -169,7 +167,7 @@ def _previews(monkeypatch, states: dict[str, str]) -> list[str]:
     """Fake previews: *states* by directory; returns the directories spin_up was asked to start."""
     started: list[str] = []
 
-    def _state(slug, *, private=False, directory="frontend"):
+    def _state(slug, *, directory="frontend"):
         state = states[directory]
         return {
             "state": state,
@@ -177,7 +175,7 @@ def _previews(monkeypatch, states: dict[str, str]) -> list[str]:
             "reason": "Error: port 5173 is in use" if state == "stopped" else None,
         }
 
-    def _spin(slug, frontend_path=None, *, private=False, directory="frontend", fresh=False):
+    def _spin(slug, frontend_path=None, *, directory="frontend", fresh=False):
         started.append(directory)
         states[directory] = "running"
         return vizual_sandbox.public_url(slug, directory=directory)
@@ -198,7 +196,7 @@ async def test_a_web_project_sees_each_preview_and_which_one_is_down(db_session,
 
     assert (preview["state"], preview["reason"]) == ("stopped", "Web: Error: port 5173 is in use")
     assert [(f["label"], f["state"], f["url"]) for f in preview["frontends"]] == [
-        ("Administrácia", "running", f"https://vizual-{project.slug}.isnex.eu"),
+        ("Administrácia", "running", f"https://vizual-{project.slug}.icc.sk"),
         ("Web", "stopped", None),
     ]
 
@@ -215,8 +213,8 @@ async def test_start_again_builds_every_preview_anew(db_session, monkeypatch):
     assert started == ["frontend", "web"]
     assert preview["state"] == "running"
     assert [f["url"] for f in preview["frontends"]] == [
-        f"https://vizual-{project.slug}.isnex.eu",
-        f"https://vizualweb-{project.slug}.isnex.eu",
+        f"https://vizual-{project.slug}.icc.sk",
+        f"https://vizualweb-{project.slug}.icc.sk",
     ]
 
 
@@ -231,7 +229,7 @@ async def test_a_standard_projects_preview_reads_as_before(db_session, monkeypat
     assert preview == {
         "needed": True,
         "state": "running",
-        "url": f"https://vizual-{project.slug}.isnex.eu",
+        "url": f"https://vizual-{project.slug}.icc.sk",
         "reason": None,
     }
 
@@ -250,7 +248,7 @@ async def test_the_vizual_round_starts_the_preview_of_both_frontends_and_names_b
     assert state.status == "awaiting_manazer"
     assert started == ["frontend", "web"]
     (note,) = [m for m in _msgs(db_session, version.id) if m.payload and m.payload.get("vizual_url")]
-    admin, web = f"https://vizual-{project.slug}.isnex.eu", f"https://vizualweb-{project.slug}.isnex.eu"
+    admin, web = f"https://vizual-{project.slug}.icc.sk", f"https://vizualweb-{project.slug}.icc.sk"
     assert note.payload["vizual_url"] == admin
     assert note.payload["vizual_urls"] == [{"label": "Administrácia", "url": admin}, {"label": "Web", "url": web}]
     assert note.content == f"Vizuál je pripravený — otvor si ho: Administrácia {admin}, Web {web}"

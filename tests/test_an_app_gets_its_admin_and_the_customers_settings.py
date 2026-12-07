@@ -146,7 +146,7 @@ def _render(contract_text: str, values=None, existing=None, preserved=None) -> d
         customer_keys=frozenset(contract.customer_keys),
         customer_values=values,
         public_url_keys=frozenset(contract.public_url_keys),
-        public_url="https://uat-icc-career-asistent.isnex.eu",
+        public_url="https://uat-icc-career-asistent.icc.sk",
     )
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith("#"))
 
@@ -162,7 +162,7 @@ def test_the_customers_values_and_the_public_address_reach_the_installation():
 
     assert env["BOOTSTRAP_ADMIN_EMAIL"] == "spravca@icc.sk"
     assert env["BOOTSTRAP_ADMIN_PASSWORD"] == "Heslo-1"
-    assert env["APP_PUBLIC_URL"] == "https://uat-icc-career-asistent.isnex.eu"
+    assert env["APP_PUBLIC_URL"] == "https://uat-icc-career-asistent.icc.sk"
     assert len(env["SESSION_SECRET"]) >= 32, "a machine secret nobody enters stays random"
 
 
@@ -204,7 +204,7 @@ def test_the_whole_render_writes_them_where_the_route_points(tmp_path):
     compose = (tmp_path / "uat" / "icc" / "career-asistent" / "docker-compose.yml").read_text(encoding="utf-8")
     url = next(line.split("=", 1)[1] for line in env if line.startswith("APP_PUBLIC_URL="))
     assert "BOOTSTRAP_ADMIN_EMAIL=spravca@icc.sk" in env and "BOOTSTRAP_ADMIN_PASSWORD=Heslo-1" in env
-    assert url == "https://uat-icc-career-asistent.isnex.eu"
+    assert url == "https://uat-icc-career-asistent.icc.sk"
     assert f"Host(`{url.removeprefix('https://')}`)" in compose, "the app's address is the one Traefik routes"
     assert result is not None
 

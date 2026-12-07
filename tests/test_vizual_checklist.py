@@ -86,7 +86,7 @@ async def test_every_vizual_turn_asks_for_the_list(db_session, monkeypatch):
 async def test_the_link_message_carries_the_list_with_a_link_to_each_screen(db_session, monkeypatch):
     version, project, settled, _ = await _first_draft(db_session, monkeypatch, [_done])
 
-    base = f"https://vizual-{project.slug}.isnex.eu"
+    base = f"https://vizual-{project.slug}.icc.sk"
     [note] = _checklist_notes(db_session, version.id)
     assert note.payload["vizual_url"] == base and base in note.content
     assert note.payload["vizual_checklist"] == {
@@ -139,7 +139,7 @@ async def test_still_no_list_the_manager_is_told_next_to_the_link(db_session, mo
     [note] = [m for m in _msgs(db_session, version.id) if m.payload and m.payload.get("vizual_url")]
     assert note.payload["vizual_checklist_missing"] is True
     assert note.content == (
-        f"Vizuál je pripravený — otvor si ho: https://vizual-{project.slug}.isnex.eu\n\n"
+        f"Vizuál je pripravený — otvor si ho: https://vizual-{project.slug}.icc.sk\n\n"
         "AI partner nedodal zoznam, čo vo Vizuáli skontrolovať. Prezri si Vizuál podľa jeho hlásenia vyššie."
     )
     assert settled.status == "awaiting_manazer"
@@ -163,7 +163,7 @@ async def test_a_change_round_gets_its_own_list_without_a_second_link_announceme
     [change] = _checklist_notes(db_session, version.id)
     assert change.content == "Zmena je vo Vizuáli — čo po nej skontrolovať:"
     assert change.payload["vizual_checklist"]["round"] == "change"
-    assert change.payload["vizual_checklist"]["items"][0]["url"] == f"https://vizual-{project.slug}.isnex.eu/"
+    assert change.payload["vizual_checklist"]["items"][0]["url"] == f"https://vizual-{project.slug}.icc.sk/"
 
 
 async def test_the_board_carries_every_list_even_past_the_message_tail(db_session, monkeypatch):
@@ -211,7 +211,7 @@ async def test_poradca_sees_the_same_list(db_session, monkeypatch):
     assert "Čo má Manažér vo Vizuáli skontrolovať (prvý návrh):" in out
     assert (
         "2. Detail faktúry INB-I-000114 — Otvor faktúru, ktorá čaká na doručenie. → Pokojný modrý pruh "
-        f"„Čaká na doručenie do Genesisu“. (https://vizual-{project.slug}.isnex.eu/invoices/INB-I-000114)"
+        f"„Čaká na doručenie do Genesisu“. (https://vizual-{project.slug}.icc.sk/invoices/INB-I-000114)"
     ) in out
     assert "Vo Vizuáli sa overiť nedá: E-mail o výpadku zdieľania príde až s naprogramovaným doručovateľom." in out
 

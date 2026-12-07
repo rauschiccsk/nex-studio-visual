@@ -18,8 +18,9 @@ the two disciplines the real thing needs:
     NO ``/opt/uat``, NO ``/opt/infra``, NO credentials store, NO knowledge mount, NO extra network.
 
   * **Traefik routing** (mirrors :mod:`backend.services.uat_provisioner`): the container carries the
-    exact Traefik labels routing ``Host(vizual-<slug>.isnex.eu)`` → the internal Vite port on the
-    external :data:`~backend.services.uat_provisioner.PROXY_NETWORK`.
+    exact Traefik labels routing ``Host(vizual-<slug>.icc.sk)`` → the internal Vite port on the
+    external :data:`~backend.services.uat_provisioner.PROXY_NETWORK`. DEV-658: the name is in this machine's zone
+    (Tailscale only, like every app) and gets its own DNS record before the preview starts.
 
 **HMR through the reverse proxy** — the load-bearing detail. A Vite dev-server behind a reverse proxy
 on a *different* public host must be told the PUBLIC origin for its HMR WebSocket, or the browser's
@@ -29,7 +30,7 @@ config (:func:`_render_override_config`) that **extends the project's own ``vite
 ``mergeConfig`` — so react/tailwind/aliases stay intact and the manager sees the REAL app) and injects
 ``server.hmr`` + ``server.allowedHosts`` for the public host. The public origin is HTTPS/443 (TLS is
 terminated by the host edge proxy in front of Traefik's cleartext ``web`` entrypoint, exactly as UAT
-``*.isnex.eu`` routes work), so HMR is ``wss`` on client port ``443``. Traefik forwards the WebSocket
+``*.icc.sk`` routes work), so HMR is ``wss`` on client port ``443``. Traefik forwards the WebSocket
 upgrade for the matched router by default, so no extra label is required.
 """
 
@@ -46,13 +47,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+#: Traefik/infra constants — single source of truth in the UAT provisioner (DRY).
+from backend.services import installation_names
+
 #: The ICC-canonical kebab-case project-slug rule, reused verbatim (DRY) — identical to the rule
 #: :mod:`backend.services.sandbox_paths` guards every bind source with. Rejects ``..`` / ``/`` / empty /
 #: anything non-slug BEFORE it is composed into a ``-v`` bind source.
 from backend.services.project_specs import _SLUG_RE as _PROJECT_SLUG_RE
-
-#: Traefik/infra constants — single source of truth in the UAT provisioner (DRY).
-from backend.services.uat_provisioner import PROXY_NETWORK, domain_suffix
+from backend.services.uat_provisioner import PROXY_NETWORK, this_zone
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +99,7 @@ _CONTAINER_PREFIX = "vizual-"
 #: Public origin scheme + the derived HMR transport. TLS is terminated by the host edge proxy in front of
 #: Traefik's cleartext ``web`` entrypoint, so the browser sees ``https://<host>`` on 443 and the HMR
 #: WebSocket must be ``wss`` on client port 443 (a plain ``ws``/80 client would be blocked as mixed-content
-#: and never connect). Matches how every UAT ``*.isnex.eu`` route is reached.
+#: and never connect). Matches how every UAT ``*.icc.sk`` route is reached.
 _PUBLIC_SCHEME = "https"
 _HMR_PROTOCOL = "wss"
 _HMR_CLIENT_PORT = 443
@@ -210,26 +212,26 @@ def container_name(slug: str, directory: str = MAIN_FRONTEND) -> str:
     return f"{prefix}{slug}"
 
 
-def public_host(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> str:
-    """The vhost Traefik routes to the sandbox — ``vizual-<slug>.isnex.eu``, or ``vizual-<slug>.int.isnex.eu`` for a
-    project reachable only from the private network (DEV-42); a further frontend's in its own name (DEV-162)."""
-    return f"{container_name(slug, directory)}.{domain_suffix(private)}"
+def public_host(slug: str, *, directory: str = MAIN_FRONTEND) -> str:
+    """The vhost Traefik routes to the sandbox — ``vizual-<slug>.icc.sk``, in this machine's zone like every app
+    (DEV-658); a further frontend's in its own name (DEV-162)."""
+    return f"{container_name(slug, directory)}.{this_zone()}"
 
 
-def public_url(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> str:
-    """The URL of the sandbox (``https://vizual-<slug>.isnex.eu`` or its private-zone twin)."""
-    return f"{_PUBLIC_SCHEME}://{public_host(slug, private=private, directory=directory)}"
+def public_url(slug: str, *, directory: str = MAIN_FRONTEND) -> str:
+    """The URL of the sandbox (``https://vizual-<slug>.icc.sk``)."""
+    return f"{_PUBLIC_SCHEME}://{public_host(slug, directory=directory)}"
 
 
-def _traefik_labels(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> list[str]:
-    """The Traefik labels routing ``Host(vizual-<slug>.isnex.eu)`` → the internal Vite port.
+def _traefik_labels(slug: str, *, directory: str = MAIN_FRONTEND) -> list[str]:
+    """The Traefik labels routing ``Host(vizual-<slug>.icc.sk)`` → the internal Vite port.
 
     Exact pattern of :func:`backend.services.uat_provisioner.frontend_traefik_labels` (cleartext ``web``
     entrypoint on ``nex-proxy-net``; TLS is terminated upstream). No websocket label is needed — Traefik
     forwards the HMR WebSocket upgrade for the matched router by default.
     """
     name = container_name(slug, directory)
-    host = public_host(slug, private=private, directory=directory)
+    host = public_host(slug, directory=directory)
     return [
         "traefik.enable=true",
         f"traefik.docker.network={PROXY_NETWORK}",
@@ -460,7 +462,6 @@ def build_run_argv(
     *,
     slug: str,
     frontend_host_path: Path,
-    private: bool = False,
     directory: str = MAIN_FRONTEND,
     dependencies: Optional[str] = None,
 ) -> list[str]:
@@ -474,7 +475,7 @@ def build_run_argv(
     store, NO knowledge mount, NO extra network. The sandbox can reach only ``nex-proxy-net``.
     """
     name = container_name(slug, directory)
-    host = public_host(slug, private=private, directory=directory)
+    host = public_host(slug, directory=directory)
     argv: list[str] = [
         "docker",
         "run",
@@ -488,7 +489,7 @@ def build_run_argv(
         "--network",
         PROXY_NETWORK,
     ]
-    for label in _traefik_labels(slug, private=private, directory=directory):
+    for label in _traefik_labels(slug, directory=directory):
         argv += ["--label", label]
     # DEV-241: the libraries this preview bundles — compared with its frontend's by spin_up / preview_is_current.
     if dependencies is None:
@@ -727,7 +728,6 @@ def spin_up(
     slug: str,
     frontend_path: Optional[str] = None,
     *,
-    private: bool = False,
     directory: str = MAIN_FRONTEND,
     fresh: bool = False,
 ) -> str:
@@ -735,28 +735,29 @@ def spin_up(
 
     Starts container ``vizual-<slug>`` for ``/opt/projects/<slug>/frontend`` (or the explicit
     ``frontend_path``), on ``nex-proxy-net``, with Traefik labels routing
-    ``Host(vizual-<slug>.isnex.eu)`` → the internal Vite port. If a container of that name is already
+    ``Host(vizual-<slug>.icc.sk)`` → the internal Vite port. If a container of that name is already
     RUNNING under the expected name and on the libraries its frontend has now, returns the URL without recreating; a
-    leftover STOPPED container — a running one under the other zone's name, after the project's private-network
-    option changed (DEV-42), or one started with other libraries (DEV-241) — is removed and recreated. One spin-up
-    of a preview runs at a time. Returns ``https://vizual-<slug>.isnex.eu`` (``.int.isnex.eu`` when ``private``).
+    leftover STOPPED container — a running one under a former zone's name (``isnex.eu``, ``int.isnex.eu``; DEV-658),
+    or one started with other libraries (DEV-241) — is removed and recreated, after its name got its DNS record.
+    One spin-up of a preview runs at a time. Returns ``https://vizual-<slug>.icc.sk``.
 
     Raises:
         ValueError: unsafe slug / frontend path escaping the projects root.
         FileNotFoundError: the frontend dir does not exist.
-        RuntimeError: node_modules install failed, or the container died immediately after start.
+        RuntimeError: node_modules install failed, the name does not lead to this machine in Tailscale (and its record
+            could not be made), or the container died immediately after start.
     """
     _validate_project_slug(slug)
     frontend_host_path = _resolve_frontend_path(slug, frontend_path, directory)
     name = container_name(slug, directory)
 
-    host = public_host(slug, private=private, directory=directory)
+    host = public_host(slug, directory=directory)
     with _spin_lock(name):
-        return _spin_up_locked(slug, name, host, frontend_host_path, private=private, directory=directory, fresh=fresh)
+        return _spin_up_locked(slug, name, host, frontend_host_path, directory=directory, fresh=fresh)
 
 
 def _spin_up_locked(
-    slug: str, name: str, host: str, frontend_host_path: Path, *, private: bool, directory: str, fresh: bool = False
+    slug: str, name: str, host: str, frontend_host_path: Path, *, directory: str, fresh: bool = False
 ) -> str:
     state = _inspect_state(name)
     # DEV-419: ``fresh`` — the Manažér asked for the preview anew („Spustiť náhľad znova“): a running one is replaced,
@@ -768,16 +769,24 @@ def _spin_up_locked(
             and not reinstalled_since_start(name, frontend_host_path)  # DEV-628
         ):
             logger.info("vizual sandbox: %s already running — reusing", name)
-            return public_url(slug, private=private, directory=directory)
+            return public_url(slug, directory=directory)
         logger.info(
             "vizual sandbox: %s runs on other libraries, on libraries installed anew under it or on an older preview "
             "config of the cockpit — building it anew",
             name,
         )
     if state["exists"]:
-        # A stopped/crashed leftover, one still answering under the other zone's name (DEV-42: a preview of a
-        # private project must not keep its public name), or one bundling old libraries (DEV-241) — recreate clean.
+        # A stopped/crashed leftover, one still answering under a former zone's name (DEV-658: no app keeps a public
+        # name), or one bundling old libraries (DEV-241) — recreate clean.
         _force_remove(name)
+
+    # DEV-658: the preview's name leads to this machine in Tailscale before the preview starts — like an installation's,
+    # its record is made in the zone when it has none (DEV-405); the zone's catch-all leads to a web hosting.
+    named, said = installation_names.ensure_names([host], None, f"náhľad Vizuálu {slug}")
+    if not named:
+        raise RuntimeError(f"vizual sandbox: {said}")
+    if said:
+        logger.info("vizual sandbox: %s", said)
 
     _ensure_node_modules(frontend_host_path, slug=slug)
     _write_override_config(frontend_host_path)
@@ -786,7 +795,6 @@ def _spin_up_locked(
     argv = build_run_argv(
         slug=slug,
         frontend_host_path=frontend_host_path,
-        private=private,
         directory=directory,
         dependencies=dependencies_fingerprint(frontend_host_path),
     )
@@ -803,7 +811,7 @@ def _spin_up_locked(
     # (Vite finished booting) is the caller's poll — the cockpit shows a "sandbox is starting" state.
     if not _inspect_state(name)["running"]:
         raise RuntimeError(f"vizual sandbox: container {name} exited immediately after start")
-    return public_url(slug, private=private, directory=directory)
+    return public_url(slug, directory=directory)
 
 
 def teardown(slug: str, frontend_path: Optional[str] = None, *, directory: str = MAIN_FRONTEND) -> None:
@@ -888,7 +896,7 @@ def preview_answer(name: str) -> tuple[bool, Optional[str]]:
     return proc.returncode == 0, None
 
 
-def preview_state(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> dict:
+def preview_state(slug: str, *, directory: str = MAIN_FRONTEND) -> dict:
     """DEV-127: ``{"state": "running" | "starting" | "failing" | "stopped" | "missing", "url", "reason"}``.
 
     DEV-447: ``starting`` — the container runs, the preview does not answer yet (Vite prepares its libraries); its
@@ -908,14 +916,15 @@ def preview_state(slug: str, *, private: bool = False, directory: str = MAIN_FRO
             return {"state": "failing", "url": None, "reason": failure}
         if not answers:
             return {"state": "starting", "url": None, "reason": None}
-        return {"state": "running", "url": public_url(slug, private=private, directory=directory), "reason": None}
+        return {"state": "running", "url": public_url(slug, directory=directory), "reason": None}
     if seen["exists"]:
         return {"state": "stopped", "url": None, "reason": _stopped_reason(name)}
     return {"state": "missing", "url": None, "reason": None}
 
 
 def preview_is_current(slug: str, *, directory: str = MAIN_FRONTEND) -> bool:
-    """DEV-241: does the preview of ``slug`` bundle the libraries its frontend has now?
+    """DEV-241: does the preview of ``slug`` bundle the libraries its frontend has now — and, DEV-658, answer at the
+    name it has now?
 
     ``True`` when it cannot be told — no such frontend, or docker cannot be asked: a preview is never rebuilt on a
     guess. A preview started before the fingerprint existed has none and is not current; nor — DEV-628 — is one whose
@@ -933,13 +942,16 @@ def preview_is_current(slug: str, *, directory: str = MAIN_FRONTEND) -> bool:
     config = _running_config(name)  # DEV-521 — the cockpit's preview config it started with
     if config is not None and config != PREVIEW_CONFIG_VERSION:
         return False
+    routed = _running_public_host(name)  # DEV-658 — one started under a former zone's name does not open at its link
+    if routed is not None and routed != public_host(slug, directory=directory):
+        return False
     return started_with == dependencies_fingerprint(frontend_host_path) and not reinstalled_since_start(
         name, frontend_host_path
     )
 
 
-def status(slug: str, *, private: bool = False, directory: str = MAIN_FRONTEND) -> dict:
+def status(slug: str, *, directory: str = MAIN_FRONTEND) -> dict:
     """Return ``{"running": bool, "url": str | None}`` for the sandbox of ``slug`` (its ``directory`` frontend)."""
     _validate_project_slug(slug)
     running = _inspect_state(container_name(slug, directory))["running"]
-    return {"running": running, "url": public_url(slug, private=private, directory=directory) if running else None}
+    return {"running": running, "url": public_url(slug, directory=directory) if running else None}

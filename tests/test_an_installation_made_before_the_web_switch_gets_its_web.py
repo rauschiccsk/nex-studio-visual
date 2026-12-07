@@ -29,8 +29,8 @@ STANDARD = {
 }
 WEB_SERVICE = {"build": {"context": "./web"}, "ports": ["10255:443"], "depends_on": ["backend"]}
 
-HOST = "uat-icc-career-asistent.int.isnex.eu"
-ADMIN_HOST = "uat-icc-career-asistent-admin.int.isnex.eu"
+HOST = "uat-icc-career-asistent.icc.sk"
+ADMIN_HOST = "uat-icc-career-asistent-admin.icc.sk"
 
 
 @pytest.fixture
@@ -59,7 +59,6 @@ def _deploy(projects: Path, uat: Path, version: str) -> P.ProvisionResult:
         customer_slug="icc",
         app="career-asistent",
         full_project_slug="career-asistent",
-        private=True,
     )
 
 

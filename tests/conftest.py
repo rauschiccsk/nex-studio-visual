@@ -571,21 +571,36 @@ def _names_that_lead_to_their_machine(monkeypatch):
     """DEV-405: before and after a deploy to another machine the cockpit asks public DNS where the installation's names
     lead, and creates a missing one in Cloudflare.
 
-    By DEFAULT every name in a machine's zone leads to that machine and Cloudflare is never reached — no test asks the
-    real DNS or writes into the real zone. A test about the names sets its own
+    By DEFAULT every name leads to the machine it is deployed to and Cloudflare is never reached — no test asks the
+    real DNS or writes into the real zone. DEV-658: this machine names its installations in ``icc.sk`` like MAGER, so
+    a name alone no longer tells the machine; the zone (``_zone_leads_there``) and the record of a name
+    (``_ensure_name``) answer for the machine asked about. A test about the names sets its own
     (``backend/tests/test_a_deploy_elsewhere_names_its_installation.py``).
     """
-    from backend.config.settings import settings
     from backend.services import installation_names
 
-    def _leads_to_its_machine(name: str) -> tuple[list[str], int]:
-        return [m.address for m in settings.prod_machines.values() if m.address and name.endswith(f".{m.zone}")][:1], 0
+    def _nothing_public(name: str) -> tuple[list[str], int]:
+        return [], 0
 
     def _no_cloudflare(*args, **kwargs):
         raise AssertionError("a test reached Cloudflare — fake it (DEV-405)")
 
-    monkeypatch.setattr(installation_names, "public_answer", _leads_to_its_machine)
+    monkeypatch.setattr(installation_names, "public_answer", _nothing_public)
     monkeypatch.setattr(installation_names, "_cloudflare", _no_cloudflare)
+    monkeypatch.setattr(installation_names, "_zone_leads_there", lambda name, target: True)
+    monkeypatch.setattr(installation_names, "_ensure_name", lambda name, target, owner: (True, ""))
+    monkeypatch.setattr(installation_names, "ensure", lambda compose_path, deploy_host, owner: (True, ""))
+
+
+@pytest.fixture(autouse=True)
+def _a_gate_that_lets_only_tailscale_in(monkeypatch):
+    """DEV-42, DEV-658: after every deploy on this machine the cockpit checks the installation cannot be reached from
+    outside Tailscale — it resolves the name and asks the live server. By DEFAULT the suite's installations are as
+    promised and nothing is asked. A test about the check sets its own (``tests/test_every_app_only_in_tailscale.py``).
+    """
+    from backend.services import private_access
+
+    monkeypatch.setattr(private_access, "check", lambda compose_path, host, via=None: [])
 
 
 @pytest.fixture(autouse=True)

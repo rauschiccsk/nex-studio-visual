@@ -39,7 +39,6 @@ def _project(db, project_type: str, auth_mode: str = "password", customer: str |
         frontend_port=10251,
         db_port=10252,
         web_port=10255 if project_type == "web" else None,
-        private_network=True,
     )
     db.add(project)
     db.flush()
@@ -70,8 +69,8 @@ def test_the_context_names_a_web_projects_type_frontends_and_ports(db_session):
         "frontend, prihlásenie menom a heslom, port 10251; Web: priečinok web/, služba web, prihlásenie e-mailom a "
         "heslom, registrácia, port 10255. Backend port 10250, databáza 10252." + PORTS_NOTE + "\n"
         "Adresy inštalácií (NEX Studio Visual ich dá pri nasadení):\n"
-        f"- UAT ICC: Administrácia https://uat-icc-{app}-admin.int.isnex.eu, Web https://uat-icc-{app}.int.isnex.eu\n"
-        f"- PROD ICC: Administrácia https://icc-{app}-admin.int.isnex.eu, Web https://icc-{app}.int.isnex.eu"
+        f"- UAT ICC: Administrácia https://uat-icc-{app}-admin.icc.sk, Web https://uat-icc-{app}.icc.sk\n"
+        f"- PROD ICC: Administrácia https://icc-{app}-admin.icc.sk, Web https://icc-{app}.icc.sk"
     )
 
 
@@ -84,8 +83,8 @@ def test_the_context_names_a_standard_projects_one_frontend(db_session):
         "Typ projektu: Štandardný. Frontendy — Aplikácia: priečinok frontend/, služba frontend, spúšťa ho NEX "
         "Manager tokenom, port 10251. Backend port 10250, databáza 10252." + PORTS_NOTE,
         "Adresy inštalácií (NEX Studio Visual ich dá pri nasadení):",
-        f"- UAT ICC: Aplikácia https://uat-icc-{project.slug}.int.isnex.eu",
-        f"- PROD ICC: Aplikácia https://icc-{project.slug}.int.isnex.eu",
+        f"- UAT ICC: Aplikácia https://uat-icc-{project.slug}.icc.sk",
+        f"- PROD ICC: Aplikácia https://icc-{project.slug}.icc.sk",
     ]
 
 

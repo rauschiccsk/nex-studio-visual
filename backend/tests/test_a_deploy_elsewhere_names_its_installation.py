@@ -27,8 +27,12 @@ from backend.tests.test_a_deploy_elsewhere_leaves_the_target_consistent import _
 #: The real lookups, taken before the suite's default (every name leads to its machine) replaces them.
 REAL_PUBLIC_ANSWER = installation_names.public_answer
 REAL_CLOUDFLARE = installation_names._cloudflare
+REAL_ENSURE_NAME = installation_names._ensure_name
+REAL_ENSURE = installation_names.ensure
+REAL_ZONE_LEADS_THERE = installation_names._zone_leads_there
 
 MAGER = settings.prod_machines["mager"].address
+ANDROS = settings.this_machine.address
 CATCH_ALL = ["104.21.7.140", "172.67.187.149"]
 NAME = "skit-manager.icc.sk"
 ZONE_ID = "zone-icc"
@@ -101,6 +105,9 @@ def zone(monkeypatch):
     world = _Zone({})
     monkeypatch.setattr(installation_names, "public_answer", world.answer)
     monkeypatch.setattr(installation_names, "_cloudflare", REAL_CLOUDFLARE)
+    monkeypatch.setattr(installation_names, "_ensure_name", REAL_ENSURE_NAME)
+    monkeypatch.setattr(installation_names, "ensure", REAL_ENSURE)
+    monkeypatch.setattr(installation_names, "_zone_leads_there", REAL_ZONE_LEADS_THERE)
     monkeypatch.setattr(
         installation_names, "httpx", types.SimpleNamespace(request=world.request, HTTPError=httpx.HTTPError)
     )
@@ -240,10 +247,22 @@ def test_public_dns_not_answering_stops_the_deploy(zone, tmp_path, monkeypatch):
     )
 
 
-def test_a_machine_whose_names_are_not_the_cockpits_is_not_touched(zone, tmp_path):
-    assert installation_names.ensure(tmp_path / "missing.yml", None, "x") == (True, "")
-    assert installation_names.ensure(tmp_path / "missing.yml", "", "x") == (True, "")
+def test_a_machine_the_cockpit_does_not_know_is_not_touched(zone, tmp_path):
+    assert installation_names.ensure(tmp_path / "missing.yml", "neznamy-stroj", "x") == (True, "")
     assert zone.calls == []
+
+
+def test_the_names_on_this_machine_are_the_cockpits_too(zone, tmp_path):
+    """DEV-658: every app is named in icc.sk on whichever machine it runs — a UAT installation here gets its record."""
+    here = "uat-skit-manager.icc.sk"
+    path = _written(tmp_path, _compose(here))
+
+    assert installation_names.ensure(path, None, "SKIT o.z. / manager") == (
+        True,
+        f"Meno {here} dostalo v Cloudflare záznam na stroj ANDROS v Tailscale ({ANDROS})." + NOTE,
+    )
+    [write] = zone.writes()
+    assert write[3]["name"] == here and write[3]["content"] == ANDROS and write[3]["proxied"] is False
 
 
 # --- public DNS ------------------------------------------------------------------------------------------------
@@ -309,7 +328,8 @@ def test_the_check_says_where_a_wrong_name_leads(zone):
     )
     zone.dns[NAME] = [MAGER]
     assert installation_names.check(_compose(NAME), "mager") == (public_route.STATE_OK, "")
-    assert installation_names.check(_compose(NAME), None) == (public_route.STATE_OK, "")
+    # DEV-658: a name of this machine is asked about this machine — MAGER is not where it belongs.
+    assert installation_names.check(_compose(NAME), None)[0] == public_route.STATE_DOWN
 
 
 def test_skit_reported_deployed_while_its_name_led_to_a_web_hosting(tmp_path, monkeypatch, zone):

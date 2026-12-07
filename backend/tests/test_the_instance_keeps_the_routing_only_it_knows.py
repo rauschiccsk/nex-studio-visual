@@ -140,7 +140,8 @@ def test_our_own_routing_is_not_added_on_top(projekt) -> None:
     """⚠️ Dve smerovania na jednej službe si odporujú a to naše by ukazovalo na cudziu sieť."""
     text = yaml.safe_dump(_vykresli(projekt, MAGERSTAV))
 
-    assert "isnex.eu" not in text, "generátor pridal svoje meno k menám zákazníka"
+    # DEV-658: the generator's own name is ``mager-manager.icc.sk`` — the customer's are other names in icc.sk.
+    assert "mager-manager.icc.sk" not in text, "generátor pridal svoje meno k menám zákazníka"
     assert uat_provisioner.PROXY_NETWORK not in text, (
         "generátor pridal sieť, ktorá na serveri zákazníka nemusí existovať — `up` by spadol na štarte"
     )
@@ -185,7 +186,7 @@ def test_an_instance_without_its_own_routing_still_gets_ours(projekt) -> None:
     text = yaml.safe_dump(_vykresli(projekt, None))
 
     assert uat_provisioner.PROXY_NETWORK in text, "nová inštalácia zostala bez smerovania"
-    assert "mager-manager.isnex.eu" in text
+    assert "mager-manager.icc.sk" in text
 
 
 def test_a_plain_instance_without_labels_is_not_mistaken_for_one(projekt) -> None:

@@ -503,7 +503,7 @@ class TestWarningsChannel:
         assert ok is True
         assert result.warnings == ["chýba spárovaný NEX Manager"]
         assert detail == "OK"
-        assert url == "https://uat-andros-shopify.isnex.eu"
+        assert url == "https://uat-andros-shopify.icc.sk"
 
 
 # ── ICCINT-69: the deploy REPORTS a door it could not open ───────────────────
