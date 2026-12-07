@@ -70,8 +70,9 @@ describe("the status strip under the bar of Sprievodca", () => {
       />,
     );
 
-    expect(screen.getByText("Čaká na kontroly na GitHube — NEX Studio Visual pokračuje samo")).toBeInTheDocument();
-    expect(screen.getByText("Čaká sa na kontroly.")).toBeInTheDocument();
+    // DEV-663: the state's name only — the bar below says what comes next.
+    expect(screen.getByText("Čaká na kontroly na GitHube")).toBeInTheDocument();
+    expect(screen.queryByText("Čaká sa na kontroly.")).not.toBeInTheDocument(); // DEV-663: said in the bar below
   });
 });
 

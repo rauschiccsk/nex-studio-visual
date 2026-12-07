@@ -2039,9 +2039,12 @@ async def test_a_ci_that_never_finishes_in_the_wait_leaves_the_version_waiting(d
     assert orchestrator._verifikacia_passed(db_session, last.version_id) is False, (
         "beh, ktorý ešte beží, nič nepotvrdil"
     )
-    notes = [m for m in _msgs(db_session, last.version_id) if (m.payload or {}).get("ci_pending")]
-    assert notes, "o kontrolách musí ostať zápis aj vtedy, keď sa výsledku zatiaľ nedočkáme"
-    assert "ešte bežia" in notes[-1].content, "zápis musí povedať, že sa na výsledok čaká — nie mlčať ako pri zelenom"
+    # DEV-663: the wait is recorded once — the turn's announcement, or the hand-off to the watcher when there was none.
+    notes = [m for m in _msgs(db_session, last.version_id) if (m.payload or {}).keys() & {"ci_pending", "ci_waiting"}]
+    assert len(notes) == 1, "o kontrolách musí ostať zápis aj vtedy, keď sa výsledku zatiaľ nedočkáme — práve jeden"
+    assert notes[0].content.startswith(("Čaká sa na kontroly projektu", "Kontroly projektu ešte bežia")), (
+        "zápis musí povedať, že sa na výsledok čaká — nie mlčať ako pri zelenom"
+    )
 
 
 def test_the_remote_url_is_read_in_both_shapes():

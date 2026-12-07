@@ -75,7 +75,8 @@ describe("Riadiace centrum — the strip while the checks on GitHub run (DEV-308
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("Čaká na kontroly na GitHube — NEX Studio Visual pokračuje samo")).toBeInTheDocument();
+    // DEV-663: the state's name only — the bar below says what comes next.
+    expect(screen.getByText("Čaká na kontroly na GitHube")).toBeInTheDocument();
     expect(screen.queryByText("Čaká na súhlas")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Schváliť na Hotovo" })).toBeDisabled();
   });

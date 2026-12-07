@@ -124,7 +124,9 @@ describe("ControlCenterPage — the step to Verifikácia waits for CI (DEV-261)"
 
     render(<ControlCenterPage />);
 
-    expect(await screen.findByText("Čakám na kontroly na GitHube")).toBeInTheDocument();
+    // DEV-663: the bar says the wait by its sentence — no title row repeating the strip above.
+    expect(await screen.findByText("Programovanie je hotové — čaká sa na kontroly na GitHube.")).toBeInTheDocument();
+    expect(screen.queryByText("Čakám na kontroly na GitHube")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Prejsť na overenie" })).toBeDisabled();
   });
 });

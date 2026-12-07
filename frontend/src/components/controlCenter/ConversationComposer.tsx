@@ -111,6 +111,8 @@ interface Props {
   /** DEV-351: the version has not started — the box is locked until „Spustiť tvorbu špecifikácie“ above is pressed;
    *  a message never starts it (it used to start it as a conversation, without the five phases). */
   notStarted?: boolean;
+  /** DEV-663: the version waits for its checks on GitHub — nobody's turn; the box is closed and says why. */
+  checksPending?: boolean;
 }
 
 function ConversationComposer({
@@ -126,6 +128,7 @@ function ConversationComposer({
   onUprav,
   upravLabel,
   notStarted = false,
+  checksPending = false,
 }: Props) {
   // ICCINT-30: the box the Director lost a message from. Persisted per build, cleared on a real send.
   const { text, setText, clear: clearDraft, restored } = useDraft(draftKey("rozhovor", versionId));
@@ -136,7 +139,7 @@ function ConversationComposer({
   const growRef = useAutoGrowTextarea(text);
 
   // A framework_issue escalation hard-disables the whole composer (Manažér has no recovery move here).
-  const locked = disabled || frameworkBlocked || notStarted;
+  const locked = disabled || frameworkBlocked || notStarted || checksPending;
   // Category I: a recovery bar above owns the input — COLLAPSE the composer to a pointer (framework_issue keeps
   // its own locked banner below, so it is excluded here).
   const collapsed = !!blockedAbove && !frameworkBlocked;
@@ -313,7 +316,9 @@ function ConversationComposer({
               ? "Zablokované — túto chybu rieši náš technický tím."
               : notStarted
                 ? "Verzia ešte nebeží — spusti tvorbu špecifikácie tlačidlom vyššie."
-                : atVizual
+                : checksPending
+                  ? "Kontroly na GitHube ešte bežia — Staviteľovi napíšeš, keď dobehnú."
+                  : atVizual
                   ? "Napíš požiadavku na zmenu vizuálu… (Enter odošle, Shift+Enter nový riadok, Ctrl+V vloží snímku)"
                   : "Napíš Staviteľovi… (Enter odošle, Shift+Enter nový riadok, Ctrl+V vloží snímku)"
           }

@@ -56,7 +56,7 @@ from backend.core.local_time import local_time
 from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.db.models.foundation import User, UserAgentSettings
 from backend.db.models.orchestrator import OrchestratorSession
-from backend.db.models.pipeline import PipelineMessage, PipelineState
+from backend.db.models.pipeline import PipelineMessage, PipelineState, waits_on_checks
 from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.version_tickets import VersionTicket
@@ -828,6 +828,10 @@ def determine_available_actions(state: PipelineState) -> set[str]:
         # Once the pause is asked for there is nothing left to press until the loop lands it (ICCINT-163).
         return {"pause"} if stage == "programovanie" and not pause_pending(state) else set()
     if status == "done":
+        return set()
+    # DEV-663: the version waits for its checks on GitHub — nobody's turn. The cockpit goes on by itself once they
+    # finish, so nothing is offered beside the wait: not the fast fix's move to a regular version, not „Uprav“.
+    if waits_on_checks(state):
         return set()
     if status == "paused":
         # A paused Programovanie loop: only the resume verb (CR-V2-009 collapses end_build away — a
@@ -8360,9 +8364,15 @@ CI_PENDING_REFUSAL = (
     "vráti na opravu."
 )
 #: DEV-308 — what the board's CI gate says beside the held „Schváliť na Hotovo“ while the version waits for its checks.
+#: DEV-663: the one place the wait is said — what comes when they pass and what when they fail.
 VERIFIKACIA_CI_PENDING_GATE = (
-    f"Verifikácia prešla — {_press('schvalit')} sa ponúkne, keď kontroly na GitHube dobehnú. NEX Studio Visual to "
-    "dorieši samo."
+    f"Verifikácia prešla. Keď kontroly na GitHube prejdú, ponúkne sa {_press('schvalit')}; keď zlyhajú, verzia pôjde "
+    "na opravu ako pri chybe z Verifikácie. NEX Studio Visual to dorieši samo."
+)
+#: DEV-663 — every action and message is refused while the version waits for its checks on GitHub.
+CHECKS_WAIT_REFUSAL = (
+    "Kontroly na GitHube ešte bežia — kým dobehnú, stavba nič neprijíma. Potom NEX Studio Visual ponúkne ďalší krok "
+    "samo."
 )
 
 # DEV-261 — the step from Programovanie to Verifikácia waits for the CI of the commit the cockpit pushed after the last
@@ -8370,13 +8380,13 @@ VERIFIKACIA_CI_PENDING_GATE = (
 # red CI would have cost a whole Auditor round to learn what the cockpit knew minutes later.
 PROGRAMOVANIE_NEXT_ACTION = f"Manažér: posúdiť výsledok Programovania ({_press('schvalit')} / {_press('uprav')})."
 PROGRAMOVANIE_CI_PENDING_NEXT_ACTION = (
-    f"Programovanie je hotové — čaká sa na kontroly na GitHube; {_press('schvalit')} sa ponúkne, keď dobehnú. "
-    "NEX Studio Visual to dorieši samo."
+    f"Programovanie je hotové. Keď kontroly na GitHube prejdú, ponúkne sa {_press('schvalit')}; keď zlyhajú, "
+    f"ponúkne sa {_press('opravit_podla_ci')}. NEX Studio Visual to dorieši samo."
 )
 #: DEV-570 — with the agreement the cockpit takes the step to Verifikácia itself once CI is green.
 PROGRAMOVANIE_CI_PENDING_BY_AGREEMENT = (
-    "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, NEX Studio Visual spustí overenie samo. "
-    "Staviteľ a Poradca pracujú v dohode."
+    "Programovanie je hotové. Keď kontroly na GitHube prejdú, NEX Studio Visual spustí overenie samo; keď zlyhajú, "
+    f"ponúkne sa {_press('opravit_podla_ci')}. Staviteľ a Poradca pracujú v dohode."
 )
 PROGRAMOVANIE_CI_RED_NEXT_ACTION = (
     f"Kontroly na GitHube po Programovaní zlyhali — vráť prácu na opravu tlačidlom {_press('opravit_podla_ci')}."
@@ -13764,10 +13774,13 @@ async def _settle_verifikacia_verdict(
     # DEV-201: the wait of an earlier round says nothing about this one.
     state.ci_pending_since = None
     if verdict == "PASS" and not runtime_floor_red and not preview_red:
+        # DEV-663: the wait is said once in the conversation — the turn's announcement, or the hand-off to the watcher.
+        announced: list[str] = []
 
         async def _announce_ci_wait(which: str) -> None:
             # ICCINT-70: the wait can run into minutes. Without this the build looks frozen at the last step
             # and the Manažér has no way to tell "checking" from "stuck" — the honest-status rule.
+            announced.append(which)
             waiting = _record_message(
                 db,
                 version_id=version_id,
@@ -13797,19 +13810,20 @@ async def _settle_verifikacia_verdict(
             # DEV-201: the runs are still going after the wait — the version waits for them in its state, not in this
             # turn, and the CI watcher settles it (:func:`settle_ci_waits`). No PASS counts meanwhile.
             state.ci_pending_since = datetime.now(timezone.utc)
-            waiting = _record_message(
-                db,
-                version_id=version_id,
-                stage="verifikacia",
-                author="system",
-                recipient="manazer",
-                kind="notification",
-                content=f"Kontroly projektu ešte bežia ({ci_detail}) — verzia nedostane Hotovo, kým nedobehnú; "
-                "NEX Studio Visual ich výsledok dorieši samo.",
-                payload={"phase": "verifikacia", "ci": ci_detail, "ci_pending": True},
-            )
-            if on_message is not None:
-                await on_message(waiting)
+            if not announced:
+                waiting = _record_message(
+                    db,
+                    version_id=version_id,
+                    stage="verifikacia",
+                    author="system",
+                    recipient="manazer",
+                    kind="notification",
+                    content=f"Kontroly projektu ešte bežia ({ci_detail}) — verzia nedostane Hotovo, kým nedobehnú; "
+                    "NEX Studio Visual ich výsledok dorieši samo.",
+                    payload={"phase": "verifikacia", "ci": ci_detail, "ci_pending": True},
+                )
+                if on_message is not None:
+                    await on_message(waiting)
         elif ci_detail:
             # Green (or a run still going) — record WHAT was checked. The 0.1.6 verdict carried no CI evidence
             # at all, which is why nobody could tell the check had never run.
@@ -17818,6 +17832,10 @@ async def apply_action(
         raise OrchestratorError(cockpit_fault_refusal())
     if state.status == "blocked" and state.block_reason == "framework_issue" and action != "nahlasit_znova":
         raise OrchestratorError(FRAMEWORK_BLOCK_REFUSAL)
+    # DEV-663: while the version waits for its checks on GitHub nothing moves it — the board offers nothing, and this is
+    # the engine saying the same, so a stale screen cannot slip past. „Schváliť“ keeps its own sentence (DEV-201/261).
+    if waits_on_checks(state) and action != "schvalit":
+        raise OrchestratorError(CHECKS_WAIT_REFUSAL)
 
     # Status guard (CR-NS-018): never act on / advance past an agent that is still working. The advancing
     # actions need a SETTLED agent (awaiting_manazer or a blocked ratify-out-of-a-question); answer needs

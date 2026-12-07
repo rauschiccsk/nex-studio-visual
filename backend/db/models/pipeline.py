@@ -320,6 +320,15 @@ class PipelineState(Base, UUIDMixin, TimestampMixin):
     )
 
 
+def waits_on_checks(state: PipelineState) -> bool:
+    """DEV-663 — the version waits for its checks on GitHub (after Programovanie or Verifikácia): nobody's turn.
+
+    The cockpit goes on by itself once they finish, so the screen says that one thing and offers nothing beside it.
+    Director 07.12.2026: „…ešte beží CI ale paralelne systém ponúka niečo iné.“ The status is read first, so a state
+    that is not settled needs no ``ci_pending_since``."""
+    return state.status == "awaiting_manazer" and state.ci_pending_since is not None
+
+
 class PipelineMessage(Base, UUIDMixin):
     """Append-only typed message in a version's pipeline (F-007 §4.2).
 

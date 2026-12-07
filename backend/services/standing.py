@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from backend.core import authz
 from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
-from backend.db.models.pipeline import PipelineState
+from backend.db.models.pipeline import PipelineState, waits_on_checks
 from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.versions import Version
@@ -61,6 +61,7 @@ def _open_versions(db: Session, project_id) -> list[OpenVersionStanding]:
                 tasks_total=total,
                 fast_fix=state.flow_type == "fast_fix",
                 waits_on=project_wait.waits_on(db, version.id) if state.block_reason == "other_project" else None,
+                waits_on_checks=waits_on_checks(state),
             )
         )
     return out
@@ -82,8 +83,9 @@ def _prod_version(db: Session, project_id) -> Optional[str]:
 
 
 def _order(version: OpenVersionStanding) -> int:
-    """DEV-571: a build waiting on another project waits on no person — it goes with the builds at work."""
-    return _ORDER["agent_working"] if version.waits_on else _ORDER.get(version.status, 3)
+    """DEV-571: a build waiting on another project waits on no person — it goes with the builds at work; DEV-663: so
+    does a build waiting for its checks on GitHub."""
+    return _ORDER["agent_working"] if version.waits_on or version.waits_on_checks else _ORDER.get(version.status, 3)
 
 
 def _rank(project: ProjectStanding) -> tuple:

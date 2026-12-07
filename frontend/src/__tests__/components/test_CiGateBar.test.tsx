@@ -50,7 +50,8 @@ describe("CiGateBar — the step to Verifikácia waits for CI (DEV-261)", () => 
 
   it("while CI runs shows „Prejsť na overenie“ greyed out with the backend's reason", () => {
     render(<CiGateBar board={boardWith({ state: "pending", message: PENDING })} versionId="v-1" onBoard={vi.fn()} />);
-    expect(screen.getByText("Čakám na kontroly na GitHube")).toBeInTheDocument();
+    // DEV-663: no title row of its own while the checks run — it would repeat the strip above.
+    expect(screen.queryByText("Čakám na kontroly na GitHube")).not.toBeInTheDocument();
     expect(screen.getByText(PENDING)).toBeInTheDocument();
     const step = screen.getByRole("button", { name: "Prejsť na overenie" });
     expect(step).toBeDisabled();

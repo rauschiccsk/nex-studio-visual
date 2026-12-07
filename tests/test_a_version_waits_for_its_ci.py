@@ -80,8 +80,9 @@ async def test_a_ci_still_running_after_the_wait_leaves_the_version_waiting(db_s
     assert "schvalit" not in orchestrator.determine_available_actions(state)
     assert orchestrator._verifikacia_passed(db_session, version.id) is False
     assert "kontrolu na GitHube" in state.next_action
-    waiting = [m for m in _msgs(db_session, version.id) if (m.payload or {}).get("ci_pending")]
-    assert waiting and "CI" in waiting[-1].content
+    # DEV-663: the wait is said once in the conversation — the turn's announcement or the hand-off, not both.
+    waiting = [m for m in _msgs(db_session, version.id) if (m.payload or {}).keys() & {"ci_pending", "ci_waiting"}]
+    assert len(waiting) == 1 and "CI" in waiting[0].content
 
 
 async def test_the_fast_fix_does_not_sign_off_while_its_ci_runs(db_session, monkeypatch):

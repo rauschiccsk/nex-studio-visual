@@ -25,6 +25,8 @@ class OpenVersionStanding(BaseModel):
     fast_fix: bool = False
     #: DEV-571: the other project the build waits on while there is nothing for the person to press.
     waits_on: Optional[str] = None
+    #: DEV-663: the build waits for its checks on GitHub — nothing for the person to press either.
+    waits_on_checks: bool = False
 
 
 class ProjectStanding(BaseModel):

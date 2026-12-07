@@ -55,9 +55,9 @@ async def test_the_step_waits_while_the_ci_of_the_pushed_commit_runs(db_session,
     board = _board(db_session, version.id)
     assert "schvalit" not in board.available_actions
     assert board.ci_gate is not None and board.ci_gate.state == "pending"
-    held = (
-        "Programovanie je hotové — čaká sa na kontroly na GitHube; „Prejsť na overenie“ sa ponúkne, keď dobehnú. "
-        "NEX Studio Visual to dorieši samo."
+    held = (  # DEV-663: what comes when the checks pass, and what when they fail
+        "Programovanie je hotové. Keď kontroly na GitHube prejdú, ponúkne sa „Prejsť na overenie“; keď zlyhajú, "
+        "ponúkne sa „Vrátiť Staviteľovi na opravu“. NEX Studio Visual to dorieši samo."
     )
     assert board.ci_gate.message == held and board.state.next_action == held
 

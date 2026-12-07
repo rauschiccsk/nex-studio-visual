@@ -249,12 +249,15 @@ async def test_while_the_ci_runs_the_screen_says_the_cockpit_takes_the_step(db_s
     _with_agreement(db_session, version)
     board = _board(db_session, version.id)
 
-    said = (
-        "Programovanie je hotové — čaká sa na kontroly na GitHube; keď prejdú, NEX Studio Visual spustí overenie samo. "
-        "Staviteľ a Poradca pracujú v dohode."
+    said = (  # DEV-663: what comes when the checks pass, and what when they fail
+        "Programovanie je hotové. Keď kontroly na GitHube prejdú, NEX Studio Visual spustí overenie samo; keď zlyhajú, "
+        "ponúkne sa „Vrátiť Staviteľovi na opravu“. Staviteľ a Poradca pracujú v dohode."
     )
     assert board.ci_gate is not None and board.ci_gate.message == said
-    assert orchestrator.programovanie_ci_pending_sentence(db_session, version.id) == said
+    # The engine's sentence carries the button by its action; the board names it (DEV-376).
+    assert orchestrator.programovanie_ci_pending_sentence(db_session, version.id) == (
+        orchestrator.PROGRAMOVANIE_CI_PENDING_BY_AGREEMENT
+    )
 
 
 async def test_the_end_of_programovanie_says_it_for_an_account_with_the_agreement(db_session, monkeypatch):

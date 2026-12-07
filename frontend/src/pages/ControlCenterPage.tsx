@@ -245,6 +245,8 @@ export default function ControlCenterPage() {
   const frameworkBlocked =
     board?.state?.status === "blocked" &&
     board?.state?.block_reason === "framework_issue";
+  // DEV-663: the version waits for its checks on GitHub — said once, in the bar beside the held step; nothing else.
+  const checksPending = board?.ci_gate?.state === "pending";
   // Category I: when a BlockRecoveryBar (a blocked QUESTION / ERROR) owns the input above, de-emphasise the
   // always-open composer so there is ONE obvious input. Mirrors BlockRecoveryBar's own render gate (question +
   // the three error reasons); framework_issue / decision_needed have their own dedicated bars, excluded here.
@@ -293,7 +295,8 @@ export default function ControlCenterPage() {
             DEV-151); the note at a pause stays, and Prehľad shows the last one. */}
         {/* DEV-601: the build's CI decides from Verifikácia on — its gate, then the deploy (ICCINT-129). Before, the
             Staviteľ commits all the time and the row only said „CI ešte beží“; a red gate says the status strip. */}
-        {ciDecides(board?.state ?? null) && <BuildStatus stav={ci} />}
+        {/* DEV-663: while the checks run, the bar beside the held step names them (CiGateBar) — not this row too. */}
+        {ciDecides(board?.state ?? null) && !checksPending && <BuildStatus stav={ci} />}
         {/* DEV-120: the live preview in its own window, during the Vizuál step — the Vizuál tab is gone. */}
         <LivePreviewBar
           board={board ?? null}
@@ -413,7 +416,7 @@ export default function ControlCenterPage() {
         <StartBuildBar board={board} versionId={versionId} onBoard={setBoard} />
         {/* DEV-261: after Programovanie the step to Verifikácia waits for the CI of the pushed commit — the reason, or the
             fix of a red one, stands where „Prejsť na overenie" would. */}
-        <CiGateBar board={board} versionId={versionId} onBoard={setBoard} />
+        <CiGateBar board={board} versionId={versionId} onBoard={setBoard} ci={ci} />
         <ReverifyBar board={board} versionId={versionId} onBoard={setBoard} />
         {/* ICCINT-139: rýchla oprava, ktorá tam nepatrí, sa dá preniesť do riadnej verzie. */}
         <MoveToRegularVersionBar board={board} versionId={versionId} onBoard={setBoard} />
@@ -447,6 +450,7 @@ export default function ControlCenterPage() {
             onUprav={handleUprav}
             upravLabel={actionLabel(board, "uprav")}
             notStarted={!!board && !board.state}
+            checksPending={checksPending}
           />
         )}
       </div>

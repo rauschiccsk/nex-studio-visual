@@ -6899,6 +6899,11 @@ export interface components {
             waiting_since?: string | null;
             /** Waits On */
             waits_on?: string | null;
+            /**
+             * Waits On Checks
+             * @default false
+             */
+            waits_on_checks: boolean;
         };
         /**
          * OwnChecksRead

@@ -63,8 +63,9 @@ function statusText(
   // DEV-308: a version held by its checks on GitHub (after Programovanie DEV-261, after Verifikácia DEV-201) waits for
   // nobody's approval — nothing can be approved until they finish, and the cockpit goes on by itself. NEX Knowledge
   // 1.0.1, 05.11.2026: „Čaká na súhlas“ here, „… Kokpit to dorieši sám.“ below it. MUST precede the generic branch.
+  // DEV-663: only the state's name — what comes next is said once, in the bar beside the held step (CiGateBar).
   if (state.status === "awaiting_manazer" && ciGate?.state === "pending") {
-    return "Čaká na kontroly na GitHube — NEX Studio Visual pokračuje samo";
+    return "Čaká na kontroly na GitHube";
   }
   if (state.status === "awaiting_manazer" && ciGate?.state === "red") {
     return "Kontroly na GitHube zlyhali — vráť verziu Staviteľovi na opravu";
@@ -165,8 +166,10 @@ function HonestStatusStrip({
   // DEV-603: plain work under the bar of Sprievodca — the bar says who works and where; only how long stays here.
   // A pause that is landing is not plain work: the bar does not say it.
   const repeatsGuide = guided && working && state?.pause_reason !== "manazer";
+  // DEV-663: while the checks on GitHub run, the bar beside the held step says what comes — not this line again.
+  const repeatsCiGate = state?.status === "awaiting_manazer" && ciGate?.state === "pending";
   const guidance =
-    !repeatsGuide && (state?.status === "awaiting_manazer" || state?.status === "agent_working")
+    !repeatsGuide && !repeatsCiGate && (state?.status === "awaiting_manazer" || state?.status === "agent_working")
       ? (state.next_action || "").trim()
       : "";
   // …a odkedy. „Pracuje sa“ bez toho, odkedy, je polovičná odpoveď: inak sa nedá rozoznať ťah spustený

@@ -311,7 +311,7 @@ def test_the_boards_ci_gate_names_the_held_step(db_session, built):
 
     gate = _board(db_session, state.version_id).ci_gate
 
-    assert gate is not None and "„Prejsť na overenie“ sa ponúkne" in gate.message and _MARKER not in gate.message
+    assert gate is not None and "ponúkne sa „Prejsť na overenie“" in gate.message and _MARKER not in gate.message
 
 
 def test_a_restart_names_the_resume_as_the_screen_draws_it_after_the_restart(db_session, monkeypatch):
