@@ -27,6 +27,18 @@ def _world(project):  # noqa: F811
     other = Customer(project_id=v010.project_id, name="ICC s.r.o.", slug="icc")
     db.add_all([customer, other])
     db.flush()
+    # DEV-655: ICC accepted 0.1.1, so MÁGERSTAV's first UAT tries 0.2.0 alone — without it, 0.1.0 and 0.1.1, which no
+    # customer ever tried, would be MÁGERSTAV's to try too (and the record would name each change with its version).
+    db.add(
+        DeployEvent(
+            customer_id=other.id,
+            project_id=other.project_id,
+            version_number="0.1.1",
+            environment="uat",
+            event_type="accept",
+            status="ok",
+        )
+    )
     # DEV-595: a check is recorded only for a version the customer's UAT runs — MÁGERSTAV's runs 0.2.0.
     on_uat(db, customer, "0.2.0")
     _as(db, owner)

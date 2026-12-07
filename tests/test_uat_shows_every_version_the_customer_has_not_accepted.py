@@ -6,8 +6,9 @@ version on UAT: „Nie je čo skúšať: na obrazovkách NEX Managera sa nič ne
 groups to PROD without one try. Director: „Áno, súhlasím, založ tiket a oprav to“.
 
 Pinned: the versions to try run from the newest the customer accepted or runs on PROD (exclusive) to the one on UAT
-(inclusive), oldest first, finished builds only; a customer with nothing accepted and nothing on PROD tries the
-version on UAT alone (a new customer gets the app whole — twenty old versions' walkthroughs would help nobody).
+(inclusive), oldest first, finished builds only. A customer with nothing accepted and nothing on PROD tried the version
+on UAT alone until DEV-655 (07.12.2026, Director: „Súhlasím, implementuj.“): now it counts from what any customer of
+the app accepted or runs on PROD — ``tests/test_DEV655_a_first_uat_tries_what_no_customer_has_tried.py``.
 """
 
 from __future__ import annotations
@@ -81,11 +82,12 @@ def test_a_version_on_prod_counts_even_without_an_acceptance_on_record(db_sessio
     assert _to_test(db_session, project, customer) == ["1.4.1"]
 
 
-def test_a_customer_with_nothing_accepted_and_nothing_on_prod_tries_the_version_on_uat(db_session) -> None:
+def test_a_customer_with_nothing_accepted_where_nobody_accepted_tries_every_finished_version(db_session) -> None:
+    """DEV-655 — before it, the version on UAT alone."""
     project, customer, user = _world(db_session)
     _event(db_session, project, customer, user, "1.4.1", "uat")
 
-    assert _to_test(db_session, project, customer) == ["1.4.1"]
+    assert _to_test(db_session, project, customer) == ["1.2.2", "1.3.0", "1.4.0", "1.4.1"]
 
 
 def test_a_build_that_never_finished_is_not_a_version_to_try(db_session) -> None:

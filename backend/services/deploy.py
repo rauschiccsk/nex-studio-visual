@@ -813,17 +813,22 @@ def uat_versions_to_test(db: Session, project: Project, customer_id: UUID) -> li
 
     28.10.2026, NEX Manager for MÁGERSTAV: PROD ran 1.2.2, UAT got 1.4.1 — a fast fix carrying the never-accepted
     1.3.0 and 1.4.0 — and the guide showed 1.4.1 alone („Nie je čo skúšať“). The range runs from the newest version
-    the customer accepted or runs on PROD (exclusive) to the one on UAT (inclusive), finished builds only. A customer
-    with nothing accepted and nothing on PROD tries the version on UAT alone: it gets the app whole, and the
-    walkthroughs of every earlier version would help nobody. No UAT installation — nothing to try.
+    the customer accepted or runs on PROD (exclusive) to the one on UAT (inclusive), finished builds only. No UAT
+    installation — nothing to try.
+
+    DEV-655 — a customer with nothing accepted and nothing on PROD counts from what any customer of the project
+    accepted or runs on PROD (:func:`_tried_at_any_customer`), and from the first finished version when nobody has
+    either. 07.12.2026: NEX DualBook and NEX Finance, never accepted anywhere, showed MÁGERSTAV 3 changes of the
+    version on UAT and none of the app's 69 and 17 before it; a new customer of NEX Inbox (20 versions, 9 accepted at
+    MÁGERSTAV) still tries only what came after them. Director: „Súhlasím, implementuj.“
     """
     on_uat = current_version(db, customer_id, "uat")
     if on_uat is None:
         return []
     known = [v for v in (*accepted_versions(db, customer_id), current_version(db, customer_id, "prod")) if v]
     if not known:
-        return [on_uat]
-    base = max(number_order_key(v) for v in known)
+        known = _tried_at_any_customer(db, project)
+    base = max((number_order_key(v) for v in known), default=None)
     top = number_order_key(on_uat)
     finished = db.execute(
         select(Version.version_number)
@@ -831,10 +836,22 @@ def uat_versions_to_test(db: Session, project: Project, customer_id: UUID) -> li
         .where(Version.project_id == project.id, PipelineState.current_stage == VERIFIED_STAGE)
     ).scalars()
     between = sorted(
-        (v for v in finished if base < number_order_key(v) < top),
+        (v for v in finished if (base is None or base < number_order_key(v)) and number_order_key(v) < top),
         key=number_order_key,
     )
     return [*between, on_uat]
+
+
+def _tried_at_any_customer(db: Session, project: Project) -> list[str]:
+    """DEV-655 — the versions some customer of the project accepted or runs on PROD: what was tried before."""
+    customers = db.execute(select(Customer.id).where(Customer.project_id == project.id)).scalars().all()
+    tried: list[str] = []
+    for customer_id in customers:
+        tried.extend(accepted_versions(db, customer_id))
+        on_prod = current_version(db, customer_id, "prod")
+        if on_prod:
+            tried.append(on_prod)
+    return tried
 
 
 def build_matrix(
