@@ -14,7 +14,7 @@ const kt = formatKiloTokens;
 const pct = (v: string) => `${Number(v).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} %`;
 const rate = (v: string) => `${Number(v).toLocaleString("sk-SK", { maximumFractionDigits: 4 })} €`;
 /** DEV-265 — a number column: its figure and unit stay on one line, apart from the column before it. */
-// DEV-643 — an amount is a number: its own colour in „Živá“, the colour of its row in „Základná“.
+// DEV-643 — an amount is a number: its own colour in „Tlmené“ and „Ostré“, the colour of its row in „Šedé“.
 const NUM = "py-1 pl-3 text-right whitespace-nowrap text-[var(--color-role-number,currentColor)]";
 /** DEV-265 — how many tasks a line names before „… a ďalších N“; NEX Knowledge 0.1.0 named 31 and broke the table. */
 const TASKS_SHOWN = 6;

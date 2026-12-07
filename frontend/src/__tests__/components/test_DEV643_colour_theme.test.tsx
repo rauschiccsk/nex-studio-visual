@@ -1,7 +1,7 @@
 /**
  * DEV-643 — the cockpit offers a colour theme on top of light and dark: beside the light/dark switch in the top bar and
  * in Nastavenia → Moje konto, the same choice, kept with the person's layout. Text is coloured by what it is; in the
- * theme „Základná“ every such place keeps the colour it had.
+ * theme „Základná“ (since DEV-656 „Šedé“) every such place keeps the colour it had.
  *
  * The Director, 06.12.2026: „chcel by som mať aj v kokpite ale aj v našich aplikáciach toršku živšie farby … nechcem
  * zahodiť túto farebnú kombináciu čo máme, len by som chcel pridať ako ďaľšie nastavenie (theme)“, „aby "tmavé" a
@@ -55,25 +55,25 @@ describe("the colour theme beside the light/dark switch", () => {
       </MemoryRouter>,
     );
     const picker = screen.getByRole("combobox", { name: "Téma" });
-    expect(picker).toHaveValue("zakladna");
+    expect(picker).toHaveValue("sede");
     // Beside the switch; on a phone the top bar keeps its room for the name of the page (Moje konto has the choice).
     expect(picker.parentElement?.nextElementSibling).toBe(screen.getByRole("button", { name: "Prepnúť na svetlý režim" }));
     expect(picker.parentElement?.className).toBe("hidden sm:inline-flex");
 
-    fireEvent.change(picker, { target: { value: "ziva" } });
+    fireEvent.change(picker, { target: { value: "tlmene" } });
 
-    await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "ziva" }));
-    await waitFor(() => expect(useUserLayoutStore.getState().layout?.theme).toBe("ziva"));
+    await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "tlmene" }));
+    await waitFor(() => expect(useUserLayoutStore.getState().layout?.theme).toBe("tlmene"));
   });
 
-  it("the person's theme goes on the page; none chosen is „Základná“", () => {
+  it("the person's theme goes on the page; none chosen is „Šedé“", () => {
     renderHook(() => usePersonTheme());
-    expect(document.documentElement.dataset.theme).toBe("zakladna");
+    expect(document.documentElement.dataset.theme).toBe("sede");
 
-    useUserLayoutStore.setState({ layout: layout({ theme: "ziva" }) });
+    useUserLayoutStore.setState({ layout: layout({ theme: "tlmene" }) });
     renderHook(() => usePersonTheme());
 
-    expect(document.documentElement.dataset.theme).toBe("ziva");
+    expect(document.documentElement.dataset.theme).toBe("tlmene");
   });
 
   it("the frame of every page puts the theme on the page", () => {
@@ -90,20 +90,20 @@ describe("Nastavenia → Moje konto", () => {
       getAccentColorsApi: vi.fn().mockResolvedValue([]),
     }));
     const { default: SettingsPage } = await import("@/pages/SettingsPage");
-    useUserLayoutStore.setState({ layout: layout({ theme: "ziva" }) });
+    useUserLayoutStore.setState({ layout: layout({ theme: "tlmene" }) });
     render(<SettingsPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Moje konto" }));
 
     const card = (await screen.findByRole("heading", { name: "Téma" })).parentElement as HTMLElement;
     const picker = within(card).getByRole("combobox", { name: "Téma" });
-    expect(picker).toHaveValue("ziva");
-    fireEvent.change(picker, { target: { value: "zakladna" } });
+    expect(picker).toHaveValue("tlmene");
+    fireEvent.change(picker, { target: { value: "sede" } });
 
-    await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "zakladna" }));
+    await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "sede" }));
   });
 });
 
-// ── „Základná“ stays as it was ─────────────────────────────────────────────────────────────────────────────────────
+// ── „Šedé“ (until DEV-656 „Základná“) stays as it was ─────────────────────────────────────────────────────────────────────────────────────
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const ROLES = ["name", "version", "time", "code", "number", "heading", "link"];
@@ -117,7 +117,7 @@ function sources(dir: string): string[] {
 }
 
 describe("text coloured by what it is", () => {
-  it("⚠️ every role in the cockpit falls back to the colour its place had — „Základná“ defines no role", () => {
+  it("⚠️ every role in the cockpit falls back to the colour its place had — „Šedé“ defines no role", () => {
     const uses = sources(SRC).flatMap((file) =>
       [...readFileSync(file, "utf8").matchAll(/var\(--color-role-([a-z]+)([,)])/g)].map((m) => ({ file, role: m[1], next: m[2] })),
     );

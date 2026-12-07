@@ -102,7 +102,7 @@ ona alebo pod ňou.
    `TEST_DATABASE_URL`; ako ich spustiť, hovorí zručnosť `backend-tests`.
 
 ## Farba textu podľa úlohy (štandard ICC, DEV-642; `nex-shared` od v0.47.0, `nex-app-kit` od v0.30.0)
-Text sa farbí podľa toho, čo je. V téme Základná vyzerá ako doteraz, v téme Živá má každý druh vlastnú farbu:
+Text sa farbí podľa toho, čo je. V téme Šedé vyzerá ako doteraz, v témach Tlmené a Ostré má každý druh vlastnú farbu:
 
 | trieda | text |
 |---|---|
