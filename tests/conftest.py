@@ -46,7 +46,7 @@ from backend.db.models.projects import Project  # noqa: F401
 from backend.db.models.system_settings import SystemSetting  # noqa: F401
 from backend.db.models.tasks import Epic  # noqa: F401
 from backend.db.models.versions import Version  # noqa: F401
-from backend.db.session import _ensure_pg8000_driver, get_db
+from backend.db.session import _ensure_pg8000_driver, build_engine, get_db
 from backend.main import app
 from tests._db_guard import assert_test_db_distinct, run_scoped_url
 
@@ -239,7 +239,8 @@ def test_engine():
     # from the migration chain, not ``create_all``.
     _reset_test_schema_to_head(url)
 
-    engine = create_engine(url, pool_pre_ping=True)
+    # DEV-660: built like the cockpit's own engine — the suite runs on the same pool (it never makes a checkout wait).
+    engine = build_engine(url)
 
     yield engine
 

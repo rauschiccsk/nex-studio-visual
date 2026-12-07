@@ -35,12 +35,26 @@ def _ensure_pg8000_driver(url: str) -> str:
     return url
 
 
-engine = create_engine(
-    _ensure_pg8000_driver(settings.database_url),
-    pool_pre_ping=True,
-    pool_size=5,
-    max_overflow=10,
-)
+def build_engine(url: str, **overrides) -> Engine:
+    """The cockpit's engine — the one place that decides how connections are pooled (DEV-660).
+
+    07.12.2026 the cockpit stood still for twelve minutes: it uses synchronous sessions on the asyncio loop (the
+    background loops of ``backend/main.py`` and async routes). With a bounded pool (5 + 10), once coroutines held
+    every connection, a query on the loop's thread waited for one — up to 30 s, again and again — while the
+    connections could only come back through that very loop. So the pool never makes a checkout wait: connections
+    beyond ``db_pool_size`` are opened at once (``db_max_overflow`` −1 = no cap of the pool) and closed when returned.
+    The bound that stays is the database's own ``max_connections``, which answers at once with an error, not a hang."""
+    options = {
+        "pool_pre_ping": True,
+        "pool_size": settings.db_pool_size,
+        "max_overflow": settings.db_max_overflow,
+        "pool_timeout": settings.db_pool_timeout_seconds,
+        **overrides,
+    }
+    return create_engine(_ensure_pg8000_driver(url), **options)
+
+
+engine = build_engine(settings.database_url)
 
 SessionLocal = sessionmaker(bind=engine, class_=Session, expire_on_commit=False)
 

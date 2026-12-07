@@ -74,6 +74,13 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     database_url: str = "postgresql+pg8000://nexstudiovisual:nexstudiovisual@localhost:9215/nexstudiovisual"
+    #: DEV-660 — the pool of the cockpit's engine (``backend.db.session.build_engine``). It never makes a checkout wait:
+    #: the cockpit queries synchronously on the asyncio loop, and a wait there froze the whole cockpit on 07.12.2026
+    #: while coroutines held every connection. Beyond the kept connections it opens more at once (−1 = no cap); the
+    #: database's max_connections (100) is the bound, and it refuses at once. The timeout applies only to a capped pool.
+    db_pool_size: int = 10
+    db_max_overflow: int = -1
+    db_pool_timeout_seconds: float = 30.0
     test_database_url: str = "postgresql+pg8000://nexstudiovisual:nexstudiovisual@localhost:9215/nexstudiovisual_test"
     secret_key: str = "change-me-in-production"
     # DECLARED, NOT HONOURED — read this before wiring anything to them. The container images
