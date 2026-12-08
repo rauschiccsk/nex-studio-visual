@@ -9,6 +9,6 @@ predtým prišla pred kontrolami a po nich už nie. To isté pravidlo platí pre
 **Každá téma farieb je celá paleta.** Tlmené a Ostré už nemenia len pár slov: každá má vlastné plochy, text, tlačidlá,
 vybranú položku ponuky, stavy aj farby podľa významu. Tlmené má jemne indigové plochy a mäkký indigový akcent, Ostré
 čiernu a bielu so sýtym modrým akcentom. Úrovne plánu úloh, rozhodnutie Manažéra, farby projektov, varovania a
-upozornenia na všetkých obrazovkách berú farbu z témy — v NEX Studio Visual nezostala žiadna farba zapísaná napevno.
+upozornenia na všetkých obrazovkách berú farbu z témy.
 Šedé vyzerá ako doteraz; len varovania a upozornenia, ktoré mali vlastný odtieň, majú teraz jednotné farby stavov. Je to súčasť nex-shared 0.50.0: aplikácie postavené na šablóne ju dostanú vo svojej
 najbližšej verzii, keď NEX Studio Visual pri jej založení povýši nex-shared.

@@ -55,6 +55,13 @@ describe("every colour of the cockpit comes from the theme (DEV-684)", () => {
     expect(found).toEqual([]);
   });
 
+  it("no part of nex-shared on the cockpit's screens writes a colour of the palette either", () => {
+    // 5.28.0 live: the danger button of nex-shared (`Button` variant `danger`) still carried `bg-red-600` — the screens
+    // are the cockpit's code and the library's parts together (nex-shared 0.50.1).
+    const library = readFileSync(resolve(SRC, "../node_modules/nex-shared/dist/index.js"), "utf8");
+    expect(paletteColours(library)).toEqual([]);
+  });
+
   it("a word in the accent takes the accent's word colour, not the button's (readable on a dark surface)", () => {
     // The independent review of the themes (08.12.2026): the active menu item in the button's accent read 2.4 : 1 in
     // „Tlmené“ dark and 2.9 : 1 in „Ostré“ dark; `--color-accent-text` is held at 4.5 : 1 by nex-shared's tests.
