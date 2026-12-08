@@ -118,12 +118,11 @@ describe("the agreement in Riadiace centrum", () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
 
-    expect(await screen.findByRole("note")).toHaveTextContent(
-      "Karty pre Manažéra: karta 2.",
-    );
-    expect(screen.getByTestId("cards")).toHaveTextContent(
+    expect(await screen.findByTestId("cards")).toHaveTextContent(
       "oznamenie: Len správcovi systému — Týka sa peňazí zákazníka.",
     );
+    // DEV-680 — the cards say on each card that the Manažér decides it; the sentence stays once, in the conversation.
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   // DEV-640: while Poradca assesses, the board offers nothing — the bar is drawn from the state.
@@ -182,5 +181,22 @@ describe("the agreement in Riadiace centrum", () => {
     );
 
     expect(api.getAgreementApi).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("DEV-680 — the sentence about the Manažér's cards is on the screen once", () => {
+  it("an agreement the Manažér decides for another reason still says why", async () => {
+    api.getAgreementApi.mockResolvedValue({
+      kind: "specification",
+      round: 5,
+      rounds: 5,
+      outcome: "escalated",
+      reason: "Staviteľ a Poradca sa nedohodli ani v piatom kole.",
+      proposals: [],
+    });
+    render(<AgreementBar board={board(["schvalit"])} versionId="v1" onBoard={vi.fn()} />);
+
+    expect(await screen.findByRole("note")).toHaveTextContent("Staviteľ a Poradca sa nedohodli ani v piatom kole.");
   });
 });

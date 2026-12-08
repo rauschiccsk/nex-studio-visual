@@ -129,7 +129,7 @@ describe("DecisionCardsBar — karta, ktorú dohoda nechala Manažérovi", () =>
       "Poradca navrhuje: Vlastné rozhodnutie: najprv sklad — Sklad určuje, čo sa dá predať.",
     );
     expect(screen.getByTestId("poradca-instruction")).toHaveTextContent("Pokyn Poradcu pre Staviteľa: Over aj vrátenie tovaru.");
-    expect(screen.getByTestId("manazer-only")).toHaveTextContent("Rozhoduje len Manažér: Týka sa obchodných pravidiel zákazníka.");
+    expect(screen.getByTestId("manazer-only")).toHaveTextContent("Rozhoduješ ty, lebo ide o: Týka sa obchodných pravidiel zákazníka.");
   });
 });
 

@@ -77,9 +77,9 @@ describe("the Manažér's card (DEV-548)", () => {
     bar("a");
     const block = screen.getByTestId("manazer-only");
 
-    expect(block).toHaveTextContent("Rozhoduje len Manažér: Peniaze — cena licencie po roku");
+    expect(block).toHaveTextContent("Rozhoduješ ty, lebo ide o: Peniaze — cena licencie po roku"); // DEV-680
     expect(block.className).toContain("purple");
-    fireEvent.click(within(block).getByRole("button", { name: "Schváliť: Rovnako ako prvý rok" }));
+    fireEvent.click(within(block).getByRole("button", { name: "Schváliť dohodnuté riešenie" })); // DEV-680
 
     await waitFor(() =>
       expect(postPipelineActionApi).toHaveBeenCalledWith("v1", {
@@ -94,8 +94,11 @@ describe("the Manažér's card (DEV-548)", () => {
     bar("b");
     const block = screen.getByTestId("manazer-only");
 
-    expect(within(block).getByRole("button", { name: "Schváliť návrh Poradcu: O 10 % menej" })).toBeInTheDocument();
-    fireEvent.click(within(block).getByRole("button", { name: "Schváliť návrh Staviteľa: Rovnako ako prvý rok" }));
+    // DEV-680 — each proposal stands with who made it; the buttons name whose proposal they approve.
+    expect(block).toHaveTextContent("Poradca navrhuje: O 10 % menej");
+    expect(block).toHaveTextContent("Staviteľ navrhuje: Rovnako ako prvý rok");
+    expect(within(block).getByRole("button", { name: "Schváliť návrh Poradcu" })).toBeInTheDocument();
+    fireEvent.click(within(block).getByRole("button", { name: "Schváliť návrh Staviteľa" }));
 
     await waitFor(() =>
       expect(postPipelineActionApi).toHaveBeenCalledWith("v1", {

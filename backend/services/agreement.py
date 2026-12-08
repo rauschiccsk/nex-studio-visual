@@ -400,6 +400,18 @@ def _norm(text: str) -> str:
     return " ".join((text or "").split()).casefold().strip(" .")
 
 
+#: The mark the question to Poradca puts beside the option the Staviteľ recommends (:func:`_card_lines`).
+RECOMMENDED_MARK = " (odporúča Staviteľ)"
+
+
+def _matches(label: str, choice: str) -> bool:
+    """DEV-680 — Poradca's choice is the option when it is the option's text, also with the mark he was shown beside it
+    (08.12.2026 „Áno, zaradiť do tejto verzie (odporúča Staviteľ)“ became his own wording and the agreement was not
+    seen)."""
+    wanted = _norm(label)
+    return _norm(choice) == wanted or _norm(choice.replace(RECOMMENDED_MARK.strip(), "")) == wanted
+
+
 def _own_decision(choice: str) -> str:
     text = choice.strip()
     if text.casefold().startswith(OWN_DECISION.casefold()):
@@ -410,9 +422,7 @@ def _own_decision(choice: str) -> str:
 def decision_payload(decision: dict[str, Any], assessment: Assessment) -> dict[str, Any]:
     """The ``decide`` payload of Poradca's proposal for one card: one of its options, or his own decision word for
     word; his instruction is the card's note."""
-    option = next(
-        (o for o in decision.get("options", []) if _norm(o.get("label", "")) == _norm(assessment.choice)), None
-    )
+    option = next((o for o in decision.get("options", []) if _matches(o.get("label", ""), assessment.choice)), None)
     payload: dict[str, Any] = {"decision_key": decision.get("key"), "via": VIA}
     if option is not None:
         payload["option_id"] = option.get("id")
@@ -421,6 +431,16 @@ def decision_payload(decision: dict[str, Any], assessment: Assessment) -> dict[s
     if assessment.instruction:
         payload["note"] = assessment.instruction
     return payload
+
+
+def proposal_label(decision: dict[str, Any], assessment: Assessment, payload: dict[str, Any]) -> str:
+    """DEV-680 — what the card says Poradca proposes: the option's own text when his choice is an option (without the
+    mark he was shown beside it), else his own wording."""
+    option_id = payload.get("option_id")
+    for option in decision.get("options", []):
+        if option_id is not None and option.get("id") == option_id:
+            return str(option.get("label") or assessment.choice)
+    return assessment.choice
 
 
 def held_back(decisions: list[dict[str, Any]], for_manazer: set[str]) -> set[str]:
@@ -534,7 +554,7 @@ def _card_lines(cards: list[dict[str, Any]]) -> list[str]:
         if str(card.get("objection") or "").strip():
             lines.append(f"Staviteľ nesúhlasí s tvojím návrhom z predošlého kola: {card['objection']}")
         for option in card.get("options", []):
-            mark = " (odporúča Staviteľ)" if option.get("recommended") else ""
+            mark = RECOMMENDED_MARK if option.get("recommended") else ""
             detail = f" — {option['detail']}" if option.get("detail") else ""
             lines.append(f"- {option.get('label', '')}{mark}{detail}")
     return lines
@@ -1072,7 +1092,7 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
                 {
                     "key": str(decision.get("key")),
                     "number": number,
-                    "label": found.choice,
+                    "label": proposal_label(decision, found, payload),
                     "why": found.why,
                     "instruction": found.instruction,
                     "option_id": payload.get("option_id"),

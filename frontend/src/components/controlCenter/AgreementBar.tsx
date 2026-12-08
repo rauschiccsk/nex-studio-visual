@@ -193,7 +193,9 @@ export default function AgreementBar({ board, versionId, onBoard }: Props) {
       {agreement && DECIDES.has(agreement.outcome) && agreement.advice && (
         <NextStep agreement={agreement} board={board} versionId={versionId} onBoard={onBoard} />
       )}
-      {agreement && DECIDES.has(agreement.outcome) && !agreement.advice && agreement.reason && (
+      {/* DEV-680 — the cards the Manažér decides say it on each card; the sentence stays in the conversation once. */}
+      {agreement && DECIDES.has(agreement.outcome) && !agreement.advice && agreement.reason &&
+        !(agreement.kind === "cards" && agreement.outcome === "manazer") && (
         <div
           role="note"
           className="border-t border-[var(--color-border-default)] bg-[var(--color-state-warning-bg)] px-4 py-2 text-xs text-[var(--color-state-warning-fg)]"

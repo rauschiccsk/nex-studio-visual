@@ -238,8 +238,17 @@ const MANAZER_TONE = "border-purple-600/30 bg-purple-600/10 text-purple-700 dark
 const APPROVE_BUTTON =
   "rounded bg-purple-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-purple-500 disabled:opacity-40";
 
+/** DEV-680 — agreement in green: the Staviteľ and Poradca agree on the card the Manažér decides. */
+const AGREED_TONE =
+  "border-[var(--color-state-success-fg)] bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]";
+
 /** DEV-548 — a card only the Manažér decides: why (the topic of the fixed list), and „Schváliť“ for what the Staviteľ
- *  and Poradca recommend — one button when they agree, both proposals when they do not. Deciding otherwise stays below. */
+ *  and Poradca recommend. Deciding otherwise stays below.
+ *
+ *  DEV-680 — when they agree, the agreement is said in green above and one purple „Schváliť dohodnuté riešenie“ approves
+ *  it; when they do not, each proposal stands with who made it. 08.12.2026 the card showed two purple buttons with the
+ *  same answer. Director: „…treba zelenou farbou uviesť, že agenti sa dohodli a podtým umiestniť fialovou, že je to
+ *  otázka, čo musím ja schváliť.“ */
 function ManazerApproval({
   proposal,
   builder,
@@ -259,34 +268,51 @@ function ManazerApproval({
     : { decision_key: decisionKey, free_text: proposal.free_text ?? proposal.label, note };
   const agree = builder !== null && proposal.option_id === builder.id;
   return (
-    <div className={`mt-2 rounded border px-3 py-2 text-xs ${MANAZER_TONE}`} data-testid="manazer-only">
-      <p>
-        <span className="font-medium">Rozhoduje len Manažér:</span> {proposal.manazer}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2">
+    <div className="mt-2 space-y-2">
+      {agree && (
+        <p data-testid="agents-agreed" className={`rounded border px-3 py-2 text-xs ${AGREED_TONE}`}>
+          <span className="font-medium">Staviteľ a Poradca sa zhodli:</span> {proposal.label}
+        </p>
+      )}
+      <div className={`rounded border px-3 py-2 text-xs ${MANAZER_TONE}`} data-testid="manazer-only">
+        <p>
+          <span className="font-medium">Rozhoduješ ty, lebo ide o:</span> {proposal.manazer}
+        </p>
         {agree ? (
-          <button type="button" disabled={busy} className={APPROVE_BUTTON} onClick={() => onApprove(poradcas)}>
-            Schváliť: {proposal.label}
-          </button>
-        ) : (
-          <>
-            {builder && (
-              <button
-                type="button"
-                disabled={busy}
-                className={APPROVE_BUTTON}
-                onClick={() => onApprove({ decision_key: decisionKey, option_id: builder.id })}
-              >
-                Schváliť návrh Staviteľa: {builder.label}
-              </button>
-            )}
+          <div className="mt-2">
             <button type="button" disabled={busy} className={APPROVE_BUTTON} onClick={() => onApprove(poradcas)}>
-              Schváliť návrh Poradcu: {proposal.label}
+              Schváliť dohodnuté riešenie
             </button>
-          </>
+          </div>
+        ) : (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {builder && (
+              <div className="space-y-1">
+                <p>
+                  <span className="font-medium">Staviteľ navrhuje:</span> {builder.label}
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={APPROVE_BUTTON}
+                  onClick={() => onApprove({ decision_key: decisionKey, option_id: builder.id })}
+                >
+                  Schváliť návrh Staviteľa
+                </button>
+              </div>
+            )}
+            <div className="space-y-1">
+              <p>
+                <span className="font-medium">Poradca navrhuje:</span> {proposal.label}
+              </p>
+              <button type="button" disabled={busy} className={APPROVE_BUTTON} onClick={() => onApprove(poradcas)}>
+                Schváliť návrh Poradcu
+              </button>
+            </div>
+          </div>
         )}
+        <p className="mt-1 text-[11px] opacity-80">Inak rozhodneš nižšie, ako pri každej karte.</p>
       </div>
-      <p className="mt-1 text-[11px] opacity-80">Inak rozhodneš nižšie, ako pri každej karte.</p>
     </div>
   );
 }
