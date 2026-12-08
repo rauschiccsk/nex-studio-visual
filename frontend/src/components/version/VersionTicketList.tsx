@@ -35,7 +35,7 @@ export default function VersionTicketList({ slug, tickets, error, empty, emptyTo
                 href={t.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-xs text-[var(--color-accent-primary)]"
+                className="inline-flex items-center gap-1 font-mono text-xs text-[var(--color-accent-text)]"
               >
                 {t.identifier}
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />

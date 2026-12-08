@@ -375,7 +375,7 @@ export default function IdeasPage() {
           <header className="flex flex-shrink-0 flex-wrap items-center gap-3 border-b border-[var(--color-border-default)] px-4 py-2">
             <div className="min-w-0 flex-1">
               {/* DEV-580: what the talk is about comes first — the talk's own name is free text. */}
-              <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-[var(--color-accent-primary)]">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-[var(--color-accent-text)]">
                 <span data-testid="idea-subject">{ideaSubject(current)}</span>
                 {!concluded && !changingProject && (
                   <button

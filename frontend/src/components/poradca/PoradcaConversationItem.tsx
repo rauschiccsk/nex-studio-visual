@@ -154,7 +154,7 @@ export default function PoradcaConversationItem({
               type="button"
               onClick={() => void confirmDelete()}
               disabled={working}
-              className="inline-flex items-center gap-1 rounded bg-red-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded bg-[var(--color-danger-solid)] px-2 py-0.5 text-[11px] font-medium text-white hover:bg-[var(--color-danger-solid-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {working ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
               {asked.action}

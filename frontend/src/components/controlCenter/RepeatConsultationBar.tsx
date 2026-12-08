@@ -50,7 +50,7 @@ export default function RepeatConsultationBar({ board, versionId, onBoard }: Pro
 
   return (
     <div className="border-t border-[var(--color-border-default)] bg-[var(--color-surface)]">
-      <div className="flex items-center gap-2 border-l-4 border-l-[var(--color-accent-primary)] bg-[var(--color-accent-primary)]/10 px-4 py-2.5 text-sm font-semibold text-[var(--color-accent-primary)]">
+      <div className="flex items-center gap-2 border-l-4 border-l-[var(--color-accent-primary)] bg-[var(--color-accent-primary)]/10 px-4 py-2.5 text-sm font-semibold text-[var(--color-accent-text)]">
         <Layers className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span>Rozhodnutia sa nepodarilo pripraviť</span>
       </div>

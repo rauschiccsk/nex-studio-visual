@@ -97,7 +97,7 @@ function reasonOf(asked: Asked | undefined): string {
 }
 
 const OPEN_CLASS =
-  "inline-flex items-center rounded-md border border-[var(--color-border-default)] px-2 py-0.5 text-xs font-medium text-[var(--color-accent-primary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50 pointer-coarse:min-h-11";
+  "inline-flex items-center rounded-md border border-[var(--color-border-default)] px-2 py-0.5 text-xs font-medium text-[var(--color-accent-text)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50 pointer-coarse:min-h-11";
 
 /** DEV-391: why a live token app opens from NEX Manager — the cockpit does not start it with a ticket of its own. */
 const FROM_MANAGER =
@@ -340,7 +340,7 @@ export default function InstallationsPage() {
                         <button
                           type="button"
                           onClick={() => openDeployPage(target)}
-                          className="text-left text-sm font-medium text-[var(--color-role-name,var(--color-text-primary))] hover:text-[var(--color-accent-primary)] hover:underline"
+                          className="text-left text-sm font-medium text-[var(--color-role-name,var(--color-text-primary))] hover:text-[var(--color-accent-text)] hover:underline"
                         >
                           {target.project_name}
                         </button>

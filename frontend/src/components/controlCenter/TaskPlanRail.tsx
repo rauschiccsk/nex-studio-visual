@@ -81,11 +81,12 @@ interface Props {
   focusTask?: string | null;
 }
 
-// Level colour-coding (design §4.5, salvaged): EPIC = purple, FEAT = yellow, TASK = blue, on the node TITLE
-// (the status dot keeps the unified palette). Light-readable + dark-readable via -700/-300 (CR-NS-067c).
-const EPIC_LEVEL_COLOR = "text-purple-700 dark:text-purple-300";
-const FEAT_LEVEL_COLOR = "text-yellow-700 dark:text-yellow-300";
-const TASK_LEVEL_COLOR = "text-blue-700 dark:text-blue-300";
+// Level colour-coding (design §4.5, salvaged): EPIC, FEAT and TASK each its level colour of the theme, on the node TITLE
+// (the status dot keeps the unified palette). DEV-684: from nex-shared's `--color-level-1..3` — in „Šedé“ the purple,
+// yellow and blue it had (-700 light, -300 dark), in „Tlmené“ and „Ostré“ their own.
+const EPIC_LEVEL_COLOR = "text-[var(--color-level-1)]";
+const FEAT_LEVEL_COLOR = "text-[var(--color-level-2)]";
+const TASK_LEVEL_COLOR = "text-[var(--color-level-3)]";
 
 // localStorage key for the EXPANDED-node set (which nodes show their L2 technical detail), scoped per version.
 // Distinct prefix from the cockpit panel's `nex_taskplan_collapsed_*` — different semantics, no collision.
@@ -685,7 +686,7 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
                naživo: poslal agentovi opravu, stavba čakala na jeho potvrdenie, a on ohlásil poruchu,
                lebo mu aplikácia povedala, že došli tokeny. Prázdny ``next_action`` NEDOPĹŇAME dôvodom —
                radšej povieme len to, čo vieme. */
-            <p className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mb-2 rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
               {board?.state?.next_action?.trim() || "Stavba je pozastavená — pokračuj tlačidlom nižšie."}
             </p>
           )}
@@ -707,7 +708,7 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
         </div>
       ) : pausePending ? (
         <div className="flex-shrink-0 border-b border-[var(--color-border-default)] px-4 py-3">
-          <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+          <p className="rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
             {board?.state?.next_action?.trim() || "Pozastavujem — Staviteľ dokončí rozrobenú úlohu a potom zastane."}
           </p>
         </div>
@@ -718,7 +719,7 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
             type="button"
             onClick={() => void runTrigger("pause", "Pozastavenie stavby zlyhalo")}
             disabled={triggering}
-            className="w-full rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300"
+            className="w-full rounded-lg border border-[var(--color-state-warning-fg)]/50 bg-[var(--color-state-warning-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-state-warning-fg)] transition-colors hover:bg-[var(--color-state-warning-fg)]/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {triggering ? "Pozastavujem…" : actionLabel(board, "pause")}
           </button>
@@ -762,7 +763,7 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
           {/* Honest #6: a `done` version whose verification could NOT be confirmed (repo unreadable / never
               anchored) warns AMBER before the manager deploys — never a silent green "pripravená". */}
           {verificationUnconfirmed(board?.verified_provenance) && (
-            <p className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mb-2 rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
               Overenie sa nedá potvrdiť — pred nasadením ho over.
             </p>
           )}
@@ -773,24 +774,24 @@ function TaskPlanRail({ versionId, messages, board, onBoard, ci, focusTask }: Pr
               card says that the verified state is what goes out. */}
           {verificationSuperseded(board?.verified_provenance) ? (
             // DEV-416 + DEV-420: the code holds a newer version's work — no "Over znova", but its own code deploys.
-            <p className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mb-2 rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
               V projekte už pribudla práca na novšej verzii — túto verziu už znova overiť nejde. Nasadiť sa dá
               s kódom, s ktorým bola overená.
             </p>
           ) : verificationDrifted(board?.verified_provenance) ? (
             // DEV-420: a deploy builds the commit the check is bound to — later changes go out once re-checked.
-            <p className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mb-2 rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
               Kód sa po označení za hotové zmenil — nasadí sa stav, ktorý bol overený. Aby išli k zákazníkovi aj
               novšie úpravy, over ich tlačidlom „Over znova" nižšie na tejto obrazovke.
             </p>
           ) : ciDeployBlock(ci) === "red" ? (
             // DEV-51: the deploy screen refuses this version — the card must not promise otherwise.
-            <p className="mb-2 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-xs text-red-700 dark:text-red-300">
+            <p className="mb-2 rounded border border-[var(--color-state-error-fg)]/40 bg-[var(--color-state-error-bg)] px-2 py-1 text-xs text-[var(--color-state-error-fg)]">
               Kontroly projektu na kóde, ktorý by sa nasadil, zlyhali — nasadenie je zastavené. Na obrazovke
               nasadenia uvidíš, ktorá kontrola to bola a čo s tým.
             </p>
           ) : ciDeployBlock(ci) === "running" ? (
-            <p className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mb-2 rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
               Kontroly projektu ešte bežia — nasadenie sa odomkne, keď dobehnú a prejdú.
             </p>
           ) : (

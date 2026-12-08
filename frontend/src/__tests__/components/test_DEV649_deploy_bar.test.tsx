@@ -68,7 +68,7 @@ describe("the bar of a running deploy", () => {
 
     const bar = screen.getByRole("progressbar", { name: "Priebeh nasadenia" });
     expect(bar).toHaveAttribute("aria-valuenow", "27"); // 271 s of 1 000 s
-    expect(bar.firstElementChild!.className).toContain("from-emerald-500 to-emerald-400");
+    expect(bar.firstElementChild!.className).toContain("from-[var(--color-status-success)]"); // DEV-684: the theme's green
     expect(screen.getByText("27 %")).toBeInTheDocument();
   });
 

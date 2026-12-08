@@ -332,7 +332,7 @@ function RunRow({ run, onTask }: { run: CiRun; onTask: () => void }) {
                 type="button"
                 onClick={onTask}
                 title={run.task.title}
-                className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-primary)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
+                className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-text)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
               >
                 Úloha {run.task.label} · verzia <span className="text-[var(--color-role-version,currentColor)]">{run.task.version_number}</span>
               </button>

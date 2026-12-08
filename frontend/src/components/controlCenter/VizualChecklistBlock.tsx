@@ -29,7 +29,7 @@ export default function VizualChecklistBlock({ versionId, seq, checklist }: Prop
       aria-label={heading}
       className="my-2 rounded-md border-l-2 border-[var(--color-accent-primary)] bg-[var(--color-accent-primary)]/5 px-3 py-2"
     >
-      <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-primary)]">
+      <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
         {heading}
       </div>
       <ol className="space-y-1.5">
@@ -57,7 +57,7 @@ export default function VizualChecklistBlock({ versionId, seq, checklist }: Prop
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="whitespace-nowrap text-xs font-medium text-[var(--color-accent-primary)] underline hover:no-underline"
+                      className="whitespace-nowrap text-xs font-medium text-[var(--color-accent-text)] underline hover:no-underline"
                     >
                       Otvoriť obrazovku
                     </a>

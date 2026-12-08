@@ -13,11 +13,11 @@ import DeletedProjectNotice from "@/components/project/DeletedProjectNotice";
 
 const SLUG_COLORS = [
   "bg-primary-600/20 border-primary-600/30 text-primary-700 dark:text-primary-400",
-  "bg-amber-600/20 border-amber-600/30 text-amber-700 dark:text-amber-400",
-  "bg-green-600/20 border-green-600/30 text-green-700 dark:text-green-400",
-  "bg-purple-600/20 border-purple-600/30 text-purple-700 dark:text-purple-400",
-  "bg-rose-600/20 border-rose-600/30 text-rose-700 dark:text-rose-400",
-  "bg-cyan-600/20 border-cyan-600/30 text-cyan-700 dark:text-cyan-400",
+  "bg-[var(--color-category-1-solid)]/20 border-[var(--color-category-1-solid)]/30 text-[var(--color-category-1)]",
+  "bg-[var(--color-category-2-solid)]/20 border-[var(--color-category-2-solid)]/30 text-[var(--color-category-2)]",
+  "bg-[var(--color-category-3-solid)]/20 border-[var(--color-category-3-solid)]/30 text-[var(--color-category-3)]",
+  "bg-[var(--color-category-4-solid)]/20 border-[var(--color-category-4-solid)]/30 text-[var(--color-category-4)]",
+  "bg-[var(--color-category-5-solid)]/20 border-[var(--color-category-5-solid)]/30 text-[var(--color-category-5)]",
 ];
 
 function slugColor(index: number) {

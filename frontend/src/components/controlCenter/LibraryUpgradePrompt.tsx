@@ -43,7 +43,7 @@ export function LibraryUpgradePrompt({
   return (
     <div className="rounded-lg border border-[var(--color-accent-primary)]/40 bg-[var(--color-surface)] overflow-hidden">
       <div className="px-4 pt-3.5 pb-3 border-b border-[var(--color-border-default)]">
-        <span className="inline-block font-mono text-[10px] tracking-wider uppercase px-2 py-0.5 rounded-full border border-[var(--color-accent-primary)]/40 text-[var(--color-accent-primary)]">
+        <span className="inline-block font-mono text-[10px] tracking-wider uppercase px-2 py-0.5 rounded-full border border-[var(--color-accent-primary)]/40 text-[var(--color-accent-text)]">
           {words.badge}
         </span>
         <h3 className="mt-2 text-[15px] font-semibold text-[var(--color-text-primary)]">
@@ -66,7 +66,7 @@ export function LibraryUpgradePrompt({
           <span className="text-[var(--color-text-muted)]">→</span>
           <div className="flex flex-col">
             <span className="text-[10px] uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">Najnovšia</span>
-            <span className="font-mono text-sm font-semibold text-[var(--color-accent-primary)]">v{target}</span>
+            <span className="font-mono text-sm font-semibold text-[var(--color-accent-text)]">v{target}</span>
           </div>
           <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)] whitespace-nowrap">
             {status.behind} {status.behind === 1 ? "verzia" : status.behind < 5 ? "verzie" : "verzií"} pozadu

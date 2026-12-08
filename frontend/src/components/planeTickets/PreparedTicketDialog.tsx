@@ -79,7 +79,7 @@ export default function PreparedTicketDialog({ slug, prepared, onClose }: Props)
     >
       <div className="m-auto w-full max-w-lg rounded-xl border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-5 shadow-xl">
         <div className="mb-1 flex items-center gap-2">
-          <Ticket className="h-4 w-4 text-[var(--color-accent-primary)]" aria-hidden="true" />
+          <Ticket className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
           <h3 id="prepared-ticket-title" className="text-sm font-bold text-[var(--color-text-primary)]">
             Založiť tiket
           </h3>
@@ -88,7 +88,7 @@ export default function PreparedTicketDialog({ slug, prepared, onClose }: Props)
           <>
             <p role="status" className="mt-2 text-sm text-[var(--color-text-secondary)]">
               Tiket{" "}
-              <a href={filed.url} target="_blank" rel="noreferrer" className="font-mono text-[var(--color-accent-primary)]">
+              <a href={filed.url} target="_blank" rel="noreferrer" className="font-mono text-[var(--color-accent-text)]">
                 {filed.identifier}
               </a>{" "}
               je založený. Zaraď ho do verzie alebo do rýchlej opravy na karte „Plane tikety“.

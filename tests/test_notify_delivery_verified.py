@@ -27,6 +27,13 @@ NOTIFY = REPO_ROOT / "scripts" / "notify_telegram.sh"
 TOKEN = "SECRET-bot-token-123456:should-never-appear"
 
 
+@pytest.fixture(autouse=True)
+def _the_stop_is_the_manazers(monkeypatch):
+    """DEV-681, DEV-682 — these tests ask who is told and in which words, not whether the stop is the Manažér's yet: the
+    stub state carries neither checks on GitHub nor a round with Poradca (that rule: test_DEV681_DEV682_…)."""
+    monkeypatch.setattr(pipeline_runner, "waits_on_others", lambda db, state: False)
+
+
 def _run_script(tmp_path: Path, *args: str, check_mode: bool, with_token: bool) -> subprocess.CompletedProcess:
     central = tmp_path / "central.env"
     central.write_text(f"TELEGRAM_ICC_BOT_TOKEN={TOKEN}\n" if with_token else "# empty\n")

@@ -58,7 +58,7 @@ export function AppTemplateConversionPrompt({
   return (
     <div className="rounded-lg border border-[var(--color-accent-primary)]/40 bg-[var(--color-surface)] overflow-hidden">
       <div className="px-4 pt-3.5 pb-3 border-b border-[var(--color-border-default)]">
-        <span className="inline-block font-mono text-[10px] tracking-wider uppercase px-2 py-0.5 rounded-full border border-[var(--color-accent-primary)]/40 text-[var(--color-accent-primary)]">
+        <span className="inline-block font-mono text-[10px] tracking-wider uppercase px-2 py-0.5 rounded-full border border-[var(--color-accent-primary)]/40 text-[var(--color-accent-text)]">
           nex-app-kit
         </span>
         <h3 className="mt-2 text-[15px] font-semibold text-[var(--color-text-primary)]">

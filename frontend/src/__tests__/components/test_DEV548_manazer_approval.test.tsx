@@ -78,7 +78,7 @@ describe("the Manažér's card (DEV-548)", () => {
     const block = screen.getByTestId("manazer-only");
 
     expect(block).toHaveTextContent("Rozhoduješ ty, lebo ide o: Peniaze — cena licencie po roku"); // DEV-680
-    expect(block.className).toContain("purple");
+    expect(block.className).toContain("var(--color-decision)"); // DEV-684: the theme's colour of the Manažér's decision (purple in Šedé)
     fireEvent.click(within(block).getByRole("button", { name: "Schváliť dohodnuté riešenie" })); // DEV-680
 
     await waitFor(() =>

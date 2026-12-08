@@ -132,7 +132,7 @@ export default function ApproveBar({
 
       {schema && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
-          <Database className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-accent-primary)]" aria-hidden="true" />
+          <Database className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
           <span className="flex-1">
             Návrh mení štruktúru databázy. {schemaChangeSentence(schema)} Schválením Návrhu sa schváli aj ona a
             NEX Studio Visual ju zapíše do Znalostnej bázy.

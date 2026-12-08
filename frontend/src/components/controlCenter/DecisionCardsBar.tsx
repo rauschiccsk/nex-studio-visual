@@ -234,9 +234,9 @@ function choiceClass(selected: boolean): string {
 }
 
 /** The look of the Manažér's decision in the cockpit — the purple the Overview and Projects use (DEV-547, DEV-548). */
-const MANAZER_TONE = "border-purple-600/30 bg-purple-600/10 text-purple-700 dark:text-purple-400";
+const MANAZER_TONE = "border-[var(--color-decision-solid)]/30 bg-[var(--color-decision-solid)]/10 text-[var(--color-decision)]";
 const APPROVE_BUTTON =
-  "rounded bg-purple-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-purple-500 disabled:opacity-40";
+  "rounded bg-[var(--color-decision-solid)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--color-decision-solid-hover)] disabled:opacity-40";
 
 /** DEV-680 — agreement in green: the Staviteľ and Poradca agree on the card the Manažér decides. */
 const AGREED_TONE =
@@ -533,7 +533,7 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals 
           >
             <span className="font-medium text-[var(--color-text-primary)]">{o.label}</span>
             {o.recommended && (
-              <span className="ml-2 rounded bg-[var(--color-status-success)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+              <span className="ml-2 rounded bg-[var(--color-success-solid)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
                 Odporúčané
               </span>
             )}
@@ -574,7 +574,7 @@ export default function DecisionCardsBar({ board, versionId, onBoard, proposals 
       )}
 
       {fromPoradca && (
-        <p className="mt-2 text-[11px] font-medium text-[var(--color-accent-primary)]">{FROM_PORADCA_LABEL}</p>
+        <p className="mt-2 text-[11px] font-medium text-[var(--color-accent-text)]">{FROM_PORADCA_LABEL}</p>
       )}
       {held && note.trim() && (
         <p className="mt-2 text-[11px] text-[var(--color-text-muted)]">Text v poli sa neposlal — ostáva tu na neskôr.</p>

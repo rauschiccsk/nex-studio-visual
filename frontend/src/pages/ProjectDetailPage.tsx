@@ -853,7 +853,7 @@ export default function ProjectDetailPage() {
               <button
                 onClick={handleDelete}
                 disabled={deleteConfirmText !== "ZMAZAŤ" || deleting}
-                className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 bg-[var(--color-danger-solid)] hover:bg-[var(--color-danger-solid-hover)] text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                 Zmazať natrvalo

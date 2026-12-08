@@ -25,7 +25,7 @@ const SECONDARY =
   "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40";
 // DEV-493: cancelling takes the whole version away — the button says so by its colour, before the dialog does.
 const DANGER =
-  "rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 " +
+  "rounded-lg bg-[var(--color-danger-solid)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--color-danger-solid-hover)] " +
   "disabled:cursor-not-allowed disabled:bg-[var(--color-surface-hover)] disabled:text-[var(--color-text-muted)]";
 
 export default function CancelVersion({ version, onCancelled }: Props) {

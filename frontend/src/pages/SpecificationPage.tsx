@@ -280,12 +280,12 @@ export default function SpecificationPage() {
           )}
         </span>
         {specBadge === "schvalena" && (
-          <span className="ml-auto flex-shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+          <span className="ml-auto flex-shrink-0 rounded-full border border-[var(--color-state-success-fg)]/40 bg-[var(--color-state-success-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-state-success-fg)]">
             Schválená
           </span>
         )}
         {specBadge === "rozpracovane" && (
-          <span className="ml-auto flex-shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-[var(--color-state-warning-fg)]">
+          <span className="ml-auto flex-shrink-0 rounded-full border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-state-warning-fg)]">
             Rozpracované
           </span>
         )}

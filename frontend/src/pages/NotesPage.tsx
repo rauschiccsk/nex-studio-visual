@@ -189,7 +189,7 @@ export default function NotesPage() {
           aria-current={active ? "true" : undefined}
           className={`w-full rounded-lg px-3 py-2 text-left transition-colors ${
             active
-              ? "bg-primary-600/10 text-[var(--color-accent-primary)]"
+              ? "bg-primary-600/10 text-[var(--color-accent-text)]"
               : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]"
           }`}
         >
@@ -256,7 +256,7 @@ export default function NotesPage() {
                 {conflict?.id === selected.id && (
                   <div
                     role="alert"
-                    className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200"
+                    className="mb-2 rounded-lg border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] p-3 text-xs text-[var(--color-state-warning-fg)]"
                   >
                     <p className="mb-1 font-medium">
                       Poznámka sa medzitým zmenila na inom zariadení (<span className="text-[var(--color-role-time,currentColor)]">{clock(conflict.theirs.updated_at)}</span>). Tvoj text

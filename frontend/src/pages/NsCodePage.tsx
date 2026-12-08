@@ -78,12 +78,12 @@ function Mark({ mark }: { mark?: string }) {
 type Comparison = { original: CodeOriginal } | { error: HumanError };
 
 const KIND_ICON: Record<FileKind, { icon: typeof File; tone: string }> = {
-  code: { icon: FileCode, tone: "text-sky-600 dark:text-sky-400" },
-  data: { icon: FileJson, tone: "text-amber-600 dark:text-amber-400" },
+  code: { icon: FileCode, tone: "text-[var(--color-category-5)]" },
+  data: { icon: FileJson, tone: "text-[var(--color-category-1)]" },
   text: { icon: FileText, tone: "text-[var(--color-text-secondary)]" },
-  image: { icon: FileImage, tone: "text-fuchsia-600 dark:text-fuchsia-400" },
+  image: { icon: FileImage, tone: "text-[var(--color-category-3)]" },
   config: { icon: FileCog, tone: "text-[var(--color-text-muted)]" },
-  shell: { icon: FileTerminal, tone: "text-emerald-600 dark:text-emerald-400" },
+  shell: { icon: FileTerminal, tone: "text-[var(--color-category-2)]" },
   other: { icon: File, tone: "text-[var(--color-text-muted)]" },
 };
 
@@ -513,7 +513,7 @@ function TreeItem(props: {
           ) : (
             <ChevronRight className="h-3 w-3 flex-shrink-0" />
           )}
-          <Icon className="h-3.5 w-3.5 flex-shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+          <Icon className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-category-1)]" aria-hidden />
           <span
             className={`truncate ${changedFolders.has(node.path) ? "text-[var(--color-state-warning-fg)]" : "text-[var(--color-text-secondary)]"}`}
           >
@@ -523,7 +523,7 @@ function TreeItem(props: {
             <span
               aria-label="Obsahuje zmeny"
               title="Obsahuje zmenené alebo nové súbory"
-              className="ml-auto h-1.5 w-1.5 flex-shrink-0 rounded-full bg-amber-500"
+              className="ml-auto h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--color-status-warning)]"
             />
           )}
         </button>
@@ -544,7 +544,7 @@ function TreeItem(props: {
         type="button"
         onClick={() => onOpen(node.path)}
         aria-current={node.path === active ? "true" : undefined}
-        className={`${ROW} ${node.path === active ? "bg-primary-600/10 text-[var(--color-accent-primary)]" : ""}`}
+        className={`${ROW} ${node.path === active ? "bg-primary-600/10 text-[var(--color-accent-text)]" : ""}`}
         style={{ paddingLeft: `${depth * 12 + 19}px` }}
       >
         <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${tone}`} aria-hidden />
@@ -570,7 +570,7 @@ function SearchResults(props: {
   }, [found]);
   return (
     <div>
-      <button type="button" onClick={onBack} className={`${ROW} mb-1 text-[var(--color-accent-primary)]`}>
+      <button type="button" onClick={onBack} className={`${ROW} mb-1 text-[var(--color-accent-text)]`}>
         <ChevronRight className="h-3 w-3 rotate-180" /> Späť na súbory
       </button>
       {busy && (
@@ -691,7 +691,7 @@ function FileHeader(props: {
   const toggle = "flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] pointer-coarse:min-h-11";
   const pressed = (on: boolean) =>
     on
-      ? "border-[var(--color-accent-primary)] text-[var(--color-accent-primary)]"
+      ? "border-[var(--color-accent-primary)] text-[var(--color-accent-text)]"
       : "border-[var(--color-border-default)] text-[var(--color-text-secondary)]";
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-1 text-[11px] text-[var(--color-text-muted)]">
@@ -710,7 +710,7 @@ function FileHeader(props: {
           type="button"
           onClick={() => onTask(last.task!)}
           title={last.task.title}
-          className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-primary)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
+          className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-text)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
         >
           Úloha {last.task.label} · verzia <span className="text-[var(--color-role-version,currentColor)]">{last.task.version_number}</span>
         </button>

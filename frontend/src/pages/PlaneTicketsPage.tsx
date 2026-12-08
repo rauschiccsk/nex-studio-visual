@@ -162,7 +162,7 @@ export default function PlaneTicketsPage() {
                   href={t.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center text-xs font-mono text-[var(--color-accent-primary)] underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  className="inline-flex items-center text-xs font-mono text-[var(--color-accent-text)] underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
                   {t.identifier}
                 </a>
@@ -180,13 +180,13 @@ export default function PlaneTicketsPage() {
                   </span>
                 )}
                 {t.fix_version && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-primary)]">
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-text)]">
                     Rýchla oprava {t.fix_version}
                   </span>
                 )}
                 {/* DEV-455: the version the Manažér put the ticket into — it solves the ticket, no other way is offered. */}
                 {t.in_version && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-primary)]">
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-text)]">
                     Vo verzii {t.in_version}
                   </span>
                 )}

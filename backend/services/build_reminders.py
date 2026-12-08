@@ -29,7 +29,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import notify, project_wait, system_setting
-from backend.services.pipeline_runner import _cockpit_link, _notify_chat_ids
+from backend.services.pipeline_runner import _cockpit_link, _notify_chat_ids, waits_on_others
 from backend.services.pipeline_ws import registry
 
 logger = logging.getLogger(__name__)
@@ -118,6 +118,8 @@ async def remind_once(db: Session, now: Optional[datetime] = None, send: Sender 
             continue
         if project_wait.waits_on(db, state.version_id) is not None:
             continue  # DEV-571: it waits on another project's version — nothing for the Manažér to press
+        if waits_on_others(db, state):
+            continue  # DEV-681, DEV-682: GitHub runs its checks or Poradca assesses the stop — not his yet
         if registry.active_director_ids(state.version_id) and not registry.away_director_ids(state.version_id):
             continue  # someone has the build open and nobody stepped away — they see it there
         chat_ids = _notify_chat_ids(db, state.version_id)

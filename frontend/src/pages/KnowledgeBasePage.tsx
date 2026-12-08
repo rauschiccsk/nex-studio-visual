@@ -822,7 +822,7 @@ export default function KnowledgeBasePage() {
                               <button
                                 onClick={handleDelete}
                                 disabled={deleting}
-                                className="flex items-center gap-1 px-2 py-1 bg-red-600 text-white rounded text-xs hover:bg-red-500 disabled:opacity-50"
+                                className="flex items-center gap-1 px-2 py-1 bg-[var(--color-danger-solid)] text-white rounded text-xs hover:bg-[var(--color-danger-solid-hover)] disabled:opacity-50"
                               >
                                 {deleting ? (
                                   <Loader2 size={12} className="animate-spin" />

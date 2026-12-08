@@ -354,7 +354,7 @@ export default function DeliveryStatementPanel({
           {p.cannot_issue.map((why) => (
             <p
               key={why}
-              className="mb-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300"
+              className="mb-1 rounded border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]"
             >
               {why}
             </p>
@@ -410,7 +410,7 @@ export default function DeliveryStatementPanel({
                   {s.replaced_at ? (
                     <span className="mr-1.5">nahradený <span className="text-[var(--color-role-time,currentColor)]">{when(s.replaced_at)}</span> ·</span>
                   ) : (
-                    <span className="mr-1.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <span className="mr-1.5 rounded bg-[var(--color-state-success-bg)] px-1 py-0.5 text-[10px] font-medium text-[var(--color-state-success-fg)]">
                       platný
                     </span>
                   )}

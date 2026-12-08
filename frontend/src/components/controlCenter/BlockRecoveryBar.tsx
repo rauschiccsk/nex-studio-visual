@@ -135,7 +135,7 @@ export default function BlockRecoveryBar({ board, versionId, onBoard }: Props) {
             ? "border-l-[var(--color-status-error)] bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]"
             : isCheck
               ? "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]"
-              : "border-l-[var(--color-accent-primary)] bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)]"
+              : "border-l-[var(--color-accent-primary)] bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-text)]"
         }`}
       >
         {isError || isCheck ? (
@@ -166,7 +166,7 @@ export default function BlockRecoveryBar({ board, versionId, onBoard }: Props) {
           </p>
         )}
         {fromPoradca && (
-          <p className="text-[11px] font-medium text-[var(--color-accent-primary)]">{FROM_PORADCA_LABEL}</p>
+          <p className="text-[11px] font-medium text-[var(--color-accent-text)]">{FROM_PORADCA_LABEL}</p>
         )}
         <div className="flex items-center gap-2">
           <textarea

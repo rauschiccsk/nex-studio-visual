@@ -65,9 +65,9 @@ function NextStep({
   return (
     <section
       aria-label="Ďalší krok"
-      className="border-t border-l-4 border-[var(--color-border-default)] border-l-purple-600 bg-purple-600/10 px-4 py-2.5 text-sm"
+      className="border-t border-l-4 border-[var(--color-border-default)] border-l-[var(--color-decision-solid)] bg-[var(--color-decision-solid)]/10 px-4 py-2.5 text-sm"
     >
-      <p className="font-semibold text-purple-700 dark:text-purple-300">Ďalší krok je tvoj</p>
+      <p className="font-semibold text-[var(--color-decision)]">Ďalší krok je tvoj</p>
       <p className="mt-0.5 text-[var(--color-text-primary)]">
         {back
           ? `Poradca odporúča ${work} zatiaľ neschvaľovať a vrátiť ho Staviteľovi na doplnenie.`
@@ -84,7 +84,7 @@ function NextStep({
           type="button"
           disabled={busy}
           onClick={() => void sendBack()}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50 pointer-coarse:min-h-11"
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-decision-solid)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-decision-solid-hover)] disabled:opacity-50 pointer-coarse:min-h-11"
         >
           <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
           {busy ? "Vraciam…" : "Vrátiť Staviteľovi s bodmi Poradcu"}

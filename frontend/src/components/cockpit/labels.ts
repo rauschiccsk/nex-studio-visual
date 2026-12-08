@@ -146,20 +146,20 @@ export const PIPELINE_STATUS_TONE: Record<string, StatusTone> = {
 // Tone → class shape. Centralising the colour VALUES too (not just the semantic
 // assignment) keeps "blue" the same blue everywhere.
 export const TONE_DOT: Record<StatusTone, string> = {
-  green: "bg-emerald-500",
-  blue: "bg-sky-500",
-  amber: "bg-amber-400",
-  red: "bg-red-500",
-  neutral: "bg-slate-500",
+  green: "bg-[var(--color-status-success)]",
+  blue: "bg-[var(--color-status-info)]",
+  amber: "bg-[var(--color-status-warning)]",
+  red: "bg-[var(--color-status-error)]",
+  neutral: "bg-[var(--color-text-muted)]",
 };
 
 // CR-NS-067c: light-readable + dark-identical (`text-X-600 dark:text-X-400`); the -400
 // status colors were too faint on a white surface in light mode.
 export const TONE_TEXT: Record<StatusTone, string> = {
-  green: "text-emerald-600 dark:text-emerald-400",
-  blue: "text-sky-600 dark:text-sky-400",
-  amber: "text-amber-600 dark:text-amber-400",
-  red: "text-red-600 dark:text-red-400",
+  green: "text-[var(--color-status-success)]",
+  blue: "text-[var(--color-status-info)]",
+  amber: "text-[var(--color-status-warning)]",
+  red: "text-[var(--color-status-error)]",
   neutral: "text-[var(--color-text-muted)]",
 };
 
@@ -171,11 +171,11 @@ export const TONE_TEXT: Record<StatusTone, string> = {
 // banner text was near-white and unreadable on the pale tint in light mode.
 export const TONE_BANNER: Record<StatusTone, string> = {
   green:
-    "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200",
-  blue: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-200",
+    "border-[var(--color-state-success-fg)]/40 bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]",
+  blue: "border-[var(--color-state-info-fg)]/40 bg-[var(--color-state-info-bg)] text-[var(--color-state-info-fg)]",
   amber:
-    "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-200",
-  red: "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-200",
+    "border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]",
+  red: "border-[var(--color-state-error-fg)]/40 bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]",
   neutral:
     "border-[var(--color-border-default)] bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]",
 };

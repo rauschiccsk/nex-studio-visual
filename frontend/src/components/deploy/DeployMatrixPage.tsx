@@ -677,14 +677,14 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           <span className="text-xs text-[var(--color-text-muted)]">—</span>
                         )}
                         {accepted && (
-                          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-state-success-fg)]">
+                          <span className="rounded-full border border-[var(--color-state-success-fg)]/40 bg-[var(--color-state-success-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-state-success-fg)]">
                             Akceptované ✓
                           </span>
                         )}
                         {lastAttemptFailed && (
                           <span
                             title="Najnovší pokus o nasadenie zlyhal — beží stále predošlá verzia (alebo žiadna). Skús nasadiť znova."
-                            className="rounded-full border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400"
+                            className="rounded-full border border-[var(--color-state-error-fg)]/40 bg-[var(--color-state-error-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-state-error-fg)]"
                           >
                             Posledný pokus zlyhal
                           </span>

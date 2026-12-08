@@ -46,7 +46,7 @@ beforeEach(() => {
 describe("„Zrušiť verziu“ is red", () => {
   it("the button that opens it says by its colour that the version goes away", () => {
     render(<CancelVersion version={{ id: "v", version_number: "2.0.0", status: "planned", cancellable: true } as Version} onCancelled={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Zrušiť verziu" })).toHaveClass("bg-red-600");
+    expect(screen.getByRole("button", { name: "Zrušiť verziu" })).toHaveClass("bg-[var(--color-danger-solid)]"); // DEV-684: the danger red of the theme
   });
 
   it("greyed when it cannot be cancelled — no red promise of a cancel that is refused", () => {

@@ -124,7 +124,7 @@ export default function GuideBar() {
                   step.state === "current"
                     ? "bg-primary-600 font-semibold text-white"
                     : step.state === "done"
-                      ? "border border-green-600/40 text-[var(--color-state-success-fg)]"
+                      ? "border border-[var(--color-state-success-fg)]/40 text-[var(--color-state-success-fg)]"
                       : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
                 }`}
               >

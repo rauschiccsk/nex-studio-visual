@@ -233,14 +233,14 @@ function ConversationThread({ messages, activity, working, versionId, topics, pr
                   {isKontrola && (solidCount !== null || shakyCount !== null) && (
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       {solidCount !== null && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-state-success-fg)]/40 bg-[var(--color-state-success-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-state-success-fg)]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-success)]" />
                           Pevné · {solidCount}
                         </span>
                       )}
                       {shakyCount !== null && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-state-warning-fg)]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-warning)]" />
                           Vratké · {shakyCount}
                         </span>
                       )}
@@ -264,7 +264,7 @@ function ConversationThread({ messages, activity, working, versionId, topics, pr
                   )}
                   {question.trim() && (
                     <div className="mt-2 rounded-md border-l-2 border-[var(--color-accent-primary)] bg-[var(--color-accent-primary)]/5 px-3 py-2">
-                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-primary)]">
+                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
                         Otázka — na rade si ty
                       </div>
                       <SpecMarkdown

@@ -233,7 +233,7 @@ export default function DedoBriefBar({ projectId, hasTemplate, proposal, onPropo
                       href={t.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-mono text-[var(--color-accent-primary)] underline pointer-coarse:min-h-11"
+                      className="font-mono text-[var(--color-accent-text)] underline pointer-coarse:min-h-11"
                     >
                       {t.identifier}
                     </a>

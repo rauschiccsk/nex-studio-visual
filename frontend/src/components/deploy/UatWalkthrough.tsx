@@ -259,9 +259,9 @@ export default function UatWalkthrough({
                   i === at
                     ? "bg-primary-600 font-semibold text-white"
                     : s === "tested"
-                      ? "bg-green-600/15 text-[var(--color-state-success-fg)]"
+                      ? "bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]"
                       : s === "broken"
-                        ? "bg-red-600/15 text-[var(--color-state-error-fg)]"
+                        ? "bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]"
                         : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
                 }`}
               >
@@ -297,7 +297,7 @@ export default function UatWalkthrough({
             {change.expected.map((e, i) => (
               <p
                 key={i}
-                className="rounded-lg bg-green-600/10 px-3 py-2 text-sm text-[var(--color-state-success-fg)]"
+                className="rounded-lg bg-[var(--color-state-success-bg)] px-3 py-2 text-sm text-[var(--color-state-success-fg)]"
               >
                 Očakávané:{" "}
                 <Linked text={e} addresses={addresses} opening={opening} />
@@ -321,7 +321,7 @@ export default function UatWalkthrough({
                   setNoting(false);
                   setClarifying(true);
                 }}
-                className="rounded-lg bg-green-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-green-600 disabled:opacity-50"
+                className="rounded-lg bg-[var(--color-success-solid)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-success-solid-hover)] disabled:opacity-50"
               >
                 Funguje
               </button>
@@ -333,7 +333,7 @@ export default function UatWalkthrough({
                   setUnclearNoting(false);
                   setNoting(true);
                 }}
-                className="rounded-lg border border-red-600/40 px-4 py-1.5 text-xs font-semibold text-[var(--color-state-error-fg)] hover:bg-red-600/10 disabled:opacity-50"
+                className="rounded-lg border border-[var(--color-state-error-fg)]/40 px-4 py-1.5 text-xs font-semibold text-[var(--color-state-error-fg)] hover:bg-[var(--color-state-error-bg)] disabled:opacity-50"
               >
                 Nefunguje
               </button>
@@ -361,7 +361,7 @@ export default function UatWalkthrough({
                     type="button"
                     disabled={busy}
                     onClick={() => void reportClear()}
-                    className="rounded-lg bg-green-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-green-600 disabled:opacity-50"
+                    className="rounded-lg bg-[var(--color-success-solid)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-success-solid-hover)] disabled:opacity-50"
                   >
                     Áno, bolo to jasné
                   </button>

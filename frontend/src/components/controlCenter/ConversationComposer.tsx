@@ -280,7 +280,7 @@ function ConversationComposer({
         <p className="mb-1 text-[11px] text-[var(--color-text-muted)]">{RESTORED_DRAFT_LABEL}</p>
       )}
       {fromPoradca && (
-        <p className="mb-1 text-[11px] font-medium text-[var(--color-accent-primary)]">{FROM_PORADCA_LABEL}</p>
+        <p className="mb-1 text-[11px] font-medium text-[var(--color-accent-text)]">{FROM_PORADCA_LABEL}</p>
       )}
       {showUprav && (
         <p className="mb-1 text-[11px] text-[var(--color-text-muted)]">

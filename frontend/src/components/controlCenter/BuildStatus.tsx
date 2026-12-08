@@ -31,12 +31,12 @@ const NEVIEME: Podoba = {
 const PODOBA: Record<string, Podoba> = {
   green: {
     znak: "●",
-    trieda: "text-emerald-600 dark:text-emerald-400",
+    trieda: "text-[var(--color-status-success)]",
     nadpis: "Zostavenie prešlo",
   },
   red: {
     znak: "●",
-    trieda: "text-red-600 dark:text-red-400",
+    trieda: "text-[var(--color-status-error)]",
     nadpis: "Zostavenie zlyhalo",
   },
   unknown: NEVIEME,

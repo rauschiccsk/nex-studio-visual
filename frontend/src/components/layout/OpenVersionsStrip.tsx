@@ -20,15 +20,15 @@ const STRIP_POLL_MS = 15000;
 
 type Light = { label: string; dot: string };
 const LIGHTS: Record<string, Light> = {
-  agent_working: { label: "agent pracuje", dot: "bg-green-600" },
-  awaiting_manazer: { label: "čaká na teba", dot: "bg-amber-500" },
-  blocked: { label: "zastavená", dot: "bg-red-600" },
-  paused: { label: "pozastavená", dot: "bg-slate-400" },
+  agent_working: { label: "agent pracuje", dot: "bg-[var(--color-status-success)]" },
+  awaiting_manazer: { label: "čaká na teba", dot: "bg-[var(--color-status-warning)]" },
+  blocked: { label: "zastavená", dot: "bg-[var(--color-status-error)]" },
+  paused: { label: "pozastavená", dot: "bg-[var(--color-text-muted)]" },
 };
 /** DEV-571: a build waiting on another project's version — nothing for the person to press, so not „čaká na teba“. */
-const waitsOn = (project: string): Light => ({ label: `čaká na ${project}`, dot: "bg-sky-500" });
+const waitsOn = (project: string): Light => ({ label: `čaká na ${project}`, dot: "bg-[var(--color-status-info)]" });
 /** DEV-663: a build waiting for its checks on GitHub — the cockpit goes on by itself, so not „čaká na teba“ either. */
-const WAITS_ON_CHECKS: Light = { label: "čaká na GitHub", dot: "bg-sky-500" };
+const WAITS_ON_CHECKS: Light = { label: "čaká na GitHub", dot: "bg-[var(--color-status-info)]" };
 /** Whom the build waits on, when it is not a person. */
 const waitsOnNoPerson = (version: OpenVersionStanding): Light | null =>
   version.waits_on ? waitsOn(version.waits_on) : version.waits_on_checks ? WAITS_ON_CHECKS : null;
@@ -97,7 +97,7 @@ export default function OpenVersionsStrip() {
         Rozpracované
       </span>
       {chips.map(({ project, version }) => {
-        const light = waitsOnNoPerson(version) ?? LIGHTS[version.status] ?? { label: version.status, dot: "bg-slate-400" };
+        const light = waitsOnNoPerson(version) ?? LIGHTS[version.status] ?? { label: version.status, dot: "bg-[var(--color-text-muted)]" };
         const active = selectedVersion?.versionId === version.version_id;
         return (
           <button
@@ -139,7 +139,7 @@ export default function OpenVersionsStrip() {
               : "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]"
           }`}
         >
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-text-muted)]" aria-hidden="true" />
           <span className="flex flex-col leading-tight">
             <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">{journey.title}</span>
             <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
@@ -152,9 +152,9 @@ export default function OpenVersionsStrip() {
       {waiting > 0 && (
         <span
           role="status"
-          className="flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-[var(--color-state-warning-fg)]"
+          className="flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-state-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-state-warning-fg)]"
         >
-          <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-status-warning)]" aria-hidden="true" />
           {waiting} čaká na teba
         </span>
       )}

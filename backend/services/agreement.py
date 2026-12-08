@@ -741,6 +741,7 @@ async def settle_in(db: Session, answer_id: uuid.UUID) -> None:
         _close(db, state, record, rows.FAILED, NO_ANSWER)
         db.commit()
         await pipeline_publish.announce(db, record.version_id, before)
+        await _tell_the_manazer(db, record)
         return
     rounds = max_rounds(db)
     _say(db, state, record, message.content, rounds)
@@ -781,6 +782,30 @@ async def settle_in(db: Session, answer_id: uuid.UUID) -> None:
         _close(db, state, record, rows.FAILED, NOT_APPLIED.format(why=str(exc)[:160] or type(exc).__name__))
     db.commit()
     await _announce_notices(db, record.version_id, known)
+    await _tell_the_manazer(db, record)
+
+
+#: DEV-681 — the outcomes that leave the stop to the Manažér. Only these call him on Telegram: agreed and returned go on
+#: without him, and a fault of the cockpit is told to the technical team by its own escalation.
+MANAZERS_TURN = (rows.MANAZER, rows.ESCALATED, rows.FAILED)
+
+
+async def _tell_the_manazer(db: Session, record: Agreement) -> None:
+    """DEV-681 — the round left the stop to the Manažér: he is told now, as the stop itself would have told him (the
+    runner held the Telegram back while Poradca assessed — :func:`pipeline_runner.waits_on_others`). The same nudge
+    with its presence and recipients (:func:`pipeline_runner._maybe_notify`); nothing here raises into the agreement."""
+    if record.outcome not in MANAZERS_TURN:
+        return
+    from backend.services import pipeline_runner
+
+    try:
+        state = db.execute(
+            select(PipelineState).where(PipelineState.version_id == record.version_id)
+        ).scalar_one_or_none()
+        if state is not None:
+            await pipeline_runner._maybe_notify(db, record.version_id, state)
+    except Exception:  # noqa: BLE001 — a Telegram never sinks the round
+        logger.exception("version %s: the Manažér could not be told the stop is his", record.version_id)
 
 
 def _say(db: Session, state: PipelineState, record: Agreement, content: str, rounds: int) -> None:

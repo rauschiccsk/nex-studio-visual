@@ -11,11 +11,12 @@ type Tone = "stavitel" | "poradca" | "agreed" | "disagreed" | "manazer" | "cockp
 
 /** The cockpit's palette — warning (yellow), info (blue), success (green), error (red), and the purple of the Overview. */
 const TONE: Record<Tone, string> = {
-  stavitel: "border-[var(--color-state-warning-fg)]/30 bg-[var(--color-state-warning-bg)]",
-  poradca: "border-[var(--color-state-info-fg)]/30 bg-[var(--color-state-info-bg)]",
+  // DEV-684: the two speakers by a colour of their own, not of a state — in „Ostré“ a solid warning band read as a warning.
+  stavitel: "border-[var(--color-category-1-solid)]/40 bg-[var(--color-category-1-solid)]/10",
+  poradca: "border-[var(--color-category-5-solid)]/40 bg-[var(--color-category-5-solid)]/10",
   agreed: "border-[var(--color-state-success-fg)]/30 bg-[var(--color-state-success-bg)]",
   disagreed: "border-[var(--color-state-error-fg)]/30 bg-[var(--color-state-error-bg)]",
-  manazer: "border-purple-600/30 bg-purple-600/10 text-purple-700 dark:text-purple-400",
+  manazer: "border-[var(--color-decision-solid)]/30 bg-[var(--color-decision-solid)]/10 text-[var(--color-decision)]",
   cockpit: "border-[var(--color-state-error-fg)]/30 bg-[var(--color-state-error-bg)]",
 };
 /** The colour a topic ends in; a topic still on the way has no end yet. */
@@ -48,8 +49,8 @@ function Step({ tone, who, text, detail }: { tone: Tone; who: string; text: stri
         <span className="font-semibold">{who}:</span> {text}
       </p>
       {more && more !== text.trim() && (
-        <details className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-          <summary className="cursor-pointer select-none hover:text-[var(--color-text-secondary)] pointer-coarse:min-h-11">
+        <details className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
+          <summary className="cursor-pointer select-none hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11">
             Podrobnosti
           </summary>
           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1.5 font-sans text-[11px] leading-relaxed text-[var(--color-text-secondary)]">

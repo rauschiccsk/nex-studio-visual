@@ -207,7 +207,7 @@ const SETTINGS_KIT_CONFIG: SettingsKitConfig = {
 };
 
 function roleCls(role: string) {
-  if (role === "ri") return "text-[var(--color-accent-primary)]";
+  if (role === "ri") return "text-[var(--color-accent-text)]";
   if (role === "ha") return "text-[var(--color-status-success)]";
   return "text-[var(--color-status-warning)]";
 }

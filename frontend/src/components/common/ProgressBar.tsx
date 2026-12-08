@@ -36,7 +36,7 @@ export function ProgressBar({ percent, label, name, fillTestId }: ProgressBarPro
       >
         <div
           data-testid={fillTestId}
-          className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-[width] duration-500 ease-out"
+          className="h-full rounded-full bg-gradient-to-r from-[var(--color-status-success)] to-[var(--color-state-success-fg)] transition-[width] duration-500 ease-out"
           style={{ width: `${value}%` }}
         />
       </div>

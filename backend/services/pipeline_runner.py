@@ -171,9 +171,12 @@ async def settle_ci_waits(db) -> None:
         await _broadcast_state(db, state.version_id, state)
         if state.status == "agent_working":
             schedule_dispatch(state.version_id)
-        else:
+        elif not await agreement.step_to_verification(db, state.version_id):
             # DEV-570: a green CI after Programovanie — with the agreement the cockpit steps to Verifikácia itself.
-            await agreement.step_to_verification(db, state.version_id)
+            # DEV-682: otherwise the step is the Manažér's now — the checks ended, so now he hears it (the stop that
+            # began the wait did not tell him: :func:`waits_on_others`).
+            db.refresh(state)
+            await _maybe_notify(db, state.version_id, state)
 
 
 async def settle_project_waits(db) -> None:
@@ -521,19 +524,40 @@ def _cockpit_link() -> str:
     return _NO_LINK_NOTE
 
 
+def waits_on_others(db, state: PipelineState) -> bool:
+    """DEV-681, DEV-682 — the stop is not the Manažér's yet, so nothing calls him to the cockpit.
+
+    * GitHub still runs the checks of the last commit (``ci_pending_since``): the CI watcher goes on when they end
+      (:func:`settle_ci_waits`) and tells him then, if the next step is his.
+    * Poradca assesses the stop with the Staviteľ (:func:`agreement.assessing`): the round's end tells him when it
+      leaves the stop to him (:func:`agreement.settle_in`); when they agree the build goes on without him.
+
+    08.12.2026 eleven nudges in an hour and a half went out, six of them to a screen with nothing to press — five
+    stops Poradca settled within two minutes, one end of Programovanie whose checks the cockpit waited for and then
+    went on by itself. Director: „…len ak skutočne je potrebné aby som išiel k počítaču.“ — „…hlásenie potrebujem
+    vtedy ak už daná úloha je hotová“."""
+    if state.ci_pending_since is not None:
+        return True
+    from backend.services import agreement
+
+    return agreement.assessing(db, state) is not None
+
+
 async def _maybe_notify(db, version_id: uuid.UUID, state: PipelineState) -> None:
     """Presence-aware Telegram nudge (F-007 §9). Never blocks dispatch.
 
     Fires only when the pipeline settled to a Director-actionable state AND no
     Director is actively watching the board (E6: an "away" Director counts as not
     watching). Recipient = the away Director(s) on the board → project owner fallback
-    (see :func:`_notify_chat_ids`).
+    (see :func:`_notify_chat_ids`). A stop GitHub or Poradca still works on is not his yet (:func:`waits_on_others`).
     """
     if state.status not in _NOTIFY_STATUSES:
         return
     # Spine STEP 1: a ``paused`` settle nudges ONLY for the automatic token-stop pause — a Manažér who
     # paused the build themselves just acted, so pinging them about their own pause would be spurious noise.
     if state.status == "paused" and not _is_token_stop_pause(db, version_id):
+        return
+    if waits_on_others(db, state):
         return
     # E6 (CR-NS-038; multi-user fix v4.0.51): ping the AWAY user(s) even if OTHER non-away directors are
     # watching — an away user explicitly asked for the nudge (a Junior who OWNS the project stepped away
