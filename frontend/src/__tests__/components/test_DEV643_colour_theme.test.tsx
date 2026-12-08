@@ -60,20 +60,20 @@ describe("the colour theme beside the light/dark switch", () => {
     expect(picker.parentElement?.nextElementSibling).toBe(screen.getByRole("button", { name: "Prepnúť na svetlý režim" }));
     expect(picker.parentElement?.className).toBe("hidden sm:inline-flex");
 
-    fireEvent.change(picker, { target: { value: "tlmene" } });
+    fireEvent.change(picker, { target: { value: "ostre" } });
 
-    await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "tlmene" }));
-    await waitFor(() => expect(useUserLayoutStore.getState().layout?.theme).toBe("tlmene"));
+    await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "ostre" }));
+    await waitFor(() => expect(useUserLayoutStore.getState().layout?.theme).toBe("ostre"));
   });
 
   it("the person's theme goes on the page; none chosen is „Šedé“", () => {
     renderHook(() => usePersonTheme());
     expect(document.documentElement.dataset.theme).toBe("sede");
 
-    useUserLayoutStore.setState({ layout: layout({ theme: "tlmene" }) });
+    useUserLayoutStore.setState({ layout: layout({ theme: "ostre" }) });
     renderHook(() => usePersonTheme());
 
-    expect(document.documentElement.dataset.theme).toBe("tlmene");
+    expect(document.documentElement.dataset.theme).toBe("ostre");
   });
 
   it("the frame of every page puts the theme on the page", () => {
@@ -90,13 +90,13 @@ describe("Nastavenia → Moje konto", () => {
       getAccentColorsApi: vi.fn().mockResolvedValue([]),
     }));
     const { default: SettingsPage } = await import("@/pages/SettingsPage");
-    useUserLayoutStore.setState({ layout: layout({ theme: "tlmene" }) });
+    useUserLayoutStore.setState({ layout: layout({ theme: "ostre" }) });
     render(<SettingsPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Moje konto" }));
 
     const card = (await screen.findByRole("heading", { name: "Téma" })).parentElement as HTMLElement;
     const picker = within(card).getByRole("combobox", { name: "Téma" });
-    expect(picker).toHaveValue("tlmene");
+    expect(picker).toHaveValue("ostre");
     fireEvent.change(picker, { target: { value: "sede" } });
 
     await waitFor(() => expect(saveUserLayout).toHaveBeenCalledWith({ theme: "sede" }));

@@ -61,9 +61,10 @@ function bubbleClass(author: PipelineParticipant, frameworkIssue = false): strin
   // with the neutral `system` notice, the amber Auditor or the indigo Manažér.
   if (author === "dedo")
     return "bg-[var(--color-state-success-bg)] border-[var(--color-state-success-fg)]/40";
-  // DEV-540: Poradca's answers in the agreement with the Staviteľ — blue, his colour in the cockpit's info palette.
+  // DEV-540: Poradca's answers in the agreement with the Staviteľ — blue, his colour. DEV-685: the blue of category 6 in
+  // every theme (the info colour is cyan in „Ostré“).
   if (author === "poradca")
-    return "bg-[var(--color-state-info-bg)] border-[var(--color-state-info-fg)]/30";
+    return "bg-[var(--color-category-6-solid)]/10 border-[var(--color-category-6-solid)]/40";
   if (author === "system")
     return "bg-[var(--color-surface-hover)] border-[var(--color-border-default)]";
   // AI Agent (the doer) — the default surface.

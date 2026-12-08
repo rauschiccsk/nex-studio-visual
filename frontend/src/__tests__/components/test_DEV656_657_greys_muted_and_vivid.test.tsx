@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -52,23 +52,27 @@ beforeEach(() => {
 });
 
 describe("the colour themes", () => {
-  it("⚠️ are „Šedé“, „Tlmené“ and „Ostré“, in that order, „Šedé“ for whoever chose none", () => {
+  // DEV-686 — the Director, 08.12.2026: „Nastavenie Tlmené je zle čitateľné, prosím vyhodiť nevidím v tom zmysel. Zostane
+  // Šedé a Ostré“ (nex-shared 0.51.0).
+  it("⚠️ are „Šedé“ and „Ostré“, in that order, „Šedé“ for whoever chose none", () => {
     const picker = topbar();
 
     expect(within(picker).getAllByRole("option").map((o) => [o.getAttribute("value"), o.textContent])).toEqual([
       ["sede", "Šedé"],
-      ["tlmene", "Tlmené"],
       ["ostre", "Ostré"],
     ]);
     expect(picker).toHaveValue("sede");
   });
 
-  it("⚠️ a person who chose „Živá“ before the rename keeps its colours — as „Tlmené“", () => {
-    useUserLayoutStore.setState({ layout: layout({ theme: "ziva" }) });
+  it("⚠️ a person who chose „Tlmené“ — or „Živá“ before the rename — has „Šedé“ now that it is gone", () => {
+    for (const word of ["tlmene", "ziva"]) {
+      useUserLayoutStore.setState({ layout: layout({ theme: word }) });
 
-    expect(topbar()).toHaveValue("tlmene");
-    renderHook(() => usePersonTheme());
-    expect(document.documentElement.dataset.theme).toBe("tlmene");
+      expect(topbar()).toHaveValue("sede");
+      renderHook(() => usePersonTheme());
+      expect(document.documentElement.dataset.theme).toBe("sede");
+      cleanup();
+    }
   });
 
   it("a person who chose „Základná“ keeps it — as „Šedé“", () => {

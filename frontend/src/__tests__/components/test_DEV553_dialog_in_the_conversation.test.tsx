@@ -97,6 +97,19 @@ describe("the dialog in the conversation", () => {
     expect(topic).toHaveTextContent("1 kolo · dohodnuté");
   });
 
+  // DEV-685 — the Director, 08.12.2026, beside Riadiace centrum after 5.28.1: „Poradca z modrej farby sa stal zelený prosím
+  // dať tam modrú farbu.“ Poradca is the blue of category 6 in every theme — his row in the dialog and his bubble.
+  it("⚠️ Poradca is blue — his row of the dialog and his bubble in the conversation, the Staviteľ amber", () => {
+    thread([message(2), message(9, { author: "poradca", content: "Odpoveď Poradcu." })], [TOPIC]);
+    const topic = screen.getByTestId("agreement-topic");
+
+    const row = topic.querySelector('[data-tone="poradca"]') as HTMLElement;
+    expect(row.className).toContain("bg-[var(--color-category-6-solid)]/10");
+    expect((topic.querySelector('[data-tone="stavitel"]') as HTMLElement).className).toContain("var(--color-category-1-solid)");
+    const bubble = screen.getByText("Odpoveď Poradcu.").closest("div.rounded-lg") as HTMLElement;
+    expect(bubble.className).toContain("bg-[var(--color-category-6-solid)]/10");
+  });
+
   it("draws Poradca's raw words of the agreement once — in the topic, not again as bubbles", () => {
     thread([message(2), ...SHOWN_BY_THE_DIALOG], [TOPIC]);
 

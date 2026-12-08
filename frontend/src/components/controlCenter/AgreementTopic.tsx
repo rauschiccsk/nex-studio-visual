@@ -13,7 +13,9 @@ type Tone = "stavitel" | "poradca" | "agreed" | "disagreed" | "manazer" | "cockp
 const TONE: Record<Tone, string> = {
   // DEV-684: the two speakers by a colour of their own, not of a state — in „Ostré“ a solid warning band read as a warning.
   stavitel: "border-[var(--color-category-1-solid)]/40 bg-[var(--color-category-1-solid)]/10",
-  poradca: "border-[var(--color-category-5-solid)]/40 bg-[var(--color-category-5-solid)]/10",
+  // DEV-685 — Poradca is blue in every theme (category 6): the Director, 08.12.2026: „Poradca z modrej farby sa stal
+  // zelený prosím dať tam modrú farbu.“ (category 5, cyan, read green beside „Dohodli sa“).
+  poradca: "border-[var(--color-category-6-solid)]/40 bg-[var(--color-category-6-solid)]/10",
   agreed: "border-[var(--color-state-success-fg)]/30 bg-[var(--color-state-success-bg)]",
   disagreed: "border-[var(--color-state-error-fg)]/30 bg-[var(--color-state-error-bg)]",
   manazer: "border-[var(--color-decision-solid)]/30 bg-[var(--color-decision-solid)]/10 text-[var(--color-decision)]",

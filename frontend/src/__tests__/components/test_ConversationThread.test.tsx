@@ -215,6 +215,7 @@ describe("ConversationThread — full body + question (CR-V2-032)", () => {
     expect(screen.getByText("Poradca")).toBeInTheDocument();
     expect(screen.getByText(/Karta 1: Voľba B1 — A1 by rozbila export\./)).toBeInTheDocument();
     const bubbles = [...container.querySelectorAll("[class*='border']")].map((el) => el.className);
-    expect(bubbles.some((c) => c.includes("color-state-info-bg"))).toBe(true);
+    // DEV-685: his blue — category 6 of the theme (the info colour is cyan in „Ostré“).
+    expect(bubbles.some((c) => c.includes("color-category-6-solid"))).toBe(true);
   });
 });

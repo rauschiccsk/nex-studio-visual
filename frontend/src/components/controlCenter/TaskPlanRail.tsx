@@ -83,7 +83,7 @@ interface Props {
 
 // Level colour-coding (design §4.5, salvaged): EPIC, FEAT and TASK each its level colour of the theme, on the node TITLE
 // (the status dot keeps the unified palette). DEV-684: from nex-shared's `--color-level-1..3` — in „Šedé“ the purple,
-// yellow and blue it had (-700 light, -300 dark), in „Tlmené“ and „Ostré“ their own.
+// yellow and blue it had (-700 light, -300 dark), in „Ostré“ its own.
 const EPIC_LEVEL_COLOR = "text-[var(--color-level-1)]";
 const FEAT_LEVEL_COLOR = "text-[var(--color-level-2)]";
 const TASK_LEVEL_COLOR = "text-[var(--color-level-3)]";
