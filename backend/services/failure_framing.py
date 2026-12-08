@@ -41,7 +41,9 @@ def failed_services(detail: str) -> list[str]:
 #: boot check composes them from these very words.
 TEMPLATE_FRAME_INCOMPLETE = "Rám šablóny aplikácie nie je celý: "
 GUIDE_CATALOG_INCOMPLETE = "Katalóg krokov Sprievodcu nie je úplný: "
-SOURCE_CHECKS = (TEMPLATE_FRAME_INCOMPLETE, GUIDE_CATALOG_INCOMPLETE)
+#: DEV-672 — a setting of the customer the Manažér would read as a bare variable (no Slovak name, no group).
+CUSTOMER_SETTINGS_UNNAMED = "Nastavenia zákazníka v .env.example nemajú názov či skupinu: "
+SOURCE_CHECKS = (TEMPLATE_FRAME_INCOMPLETE, GUIDE_CATALOG_INCOMPLETE, CUSTOMER_SETTINGS_UNNAMED)
 
 
 def is_source_check(raw: str) -> bool:

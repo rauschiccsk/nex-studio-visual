@@ -9,11 +9,19 @@
  * DEV-590 — the heading names the app and the customer and says the settings hold in UAT and PROD alike: a company is a
  * customer of each app apart (MÁGERSTAV of four). Director 01.12.2026: „…nie je mi jasné pre ktorú aplikáciu treba
  * vytvoriť Claude token“.
+ *
+ * DEV-672 — read by names in groups, the state in colour. 08.12.2026 the twelve addresses of the NEX Genesis servers for
+ * NEX DualBook stood as one grey list of variables, each named twice. Director: „Je to neprehladné monotónne, prosím
+ * spraviť živšie s fabami.“ A group is the app's `# @group`; an app that names none is grouped by the first word of its
+ * variables and says so. Each field: its name, its sentence (`# @hint`), its state — missing (required, empty), filled,
+ * stored (a secret), optional — and the variable once, small.
  */
+
+import { CircleAlert, CircleCheck, Circle, Lock } from "lucide-react";
 
 import SecretInput from "@/components/customers/SecretInput";
 import { customerSettings } from "@/lib/customerSettings";
-import type { CustomerSettingsContract } from "@/types/customer";
+import type { CustomerSetting, CustomerSettingsContract } from "@/types/customer";
 
 const INPUT =
   "mt-1 w-full rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text-primary)]";
@@ -32,6 +40,65 @@ interface Props {
   storedSecrets: string[];
   /** DEV-437 — for the Administrator only: fetches a stored secret for the eye. */
   onReveal?: (key: string) => Promise<string>;
+}
+
+/** DEV-672 — the four states of a field, each with its colour and its word. */
+type FieldState = "missing" | "filled" | "stored" | "optional";
+
+const STATE: Record<FieldState, { word: string; tone: string; edge: string }> = {
+  missing: {
+    word: "chýba",
+    tone: "bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]",
+    edge: "border-l-[var(--color-state-error-fg)]",
+  },
+  filled: {
+    word: "vyplnené",
+    tone: "bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]",
+    edge: "border-l-[var(--color-state-success-fg)]",
+  },
+  stored: {
+    word: "uložené",
+    tone: "bg-[var(--color-state-info-bg)] text-[var(--color-state-info-fg)]",
+    edge: "border-l-[var(--color-state-info-fg)]",
+  },
+  optional: {
+    word: "nepovinné",
+    tone: "bg-[var(--color-state-muted-bg,var(--color-surface))] text-[var(--color-text-muted)]",
+    edge: "border-l-[var(--color-border-default)]",
+  },
+};
+
+function StateIcon({ state }: { state: FieldState }) {
+  const cls = "h-3 w-3";
+  if (state === "missing") return <CircleAlert className={cls} aria-hidden="true" />;
+  if (state === "filled") return <CircleCheck className={cls} aria-hidden="true" />;
+  if (state === "stored") return <Lock className={cls} aria-hidden="true" />;
+  return <Circle className={cls} aria-hidden="true" />;
+}
+
+interface Group {
+  title: string;
+  /** The app named it (`# @group`) — otherwise the family of variables it was gathered by. */
+  named: boolean;
+  fields: CustomerSetting[];
+}
+
+/** DEV-672 — the app's groups in file order; settings without one are gathered by the first word of their variable. */
+function groupsOf(fields: CustomerSetting[]): Group[] {
+  const groups: Group[] = [];
+  const at = new Map<string, Group>();
+  for (const s of fields) {
+    const named = !!s.group;
+    const id = named ? `g:${s.group}` : `v:${s.key.split("_")[0]}`;
+    let group = at.get(id);
+    if (!group) {
+      group = { title: named ? (s.group as string) : `${s.key.split("_")[0]}_…`, named, fields: [] };
+      at.set(id, group);
+      groups.push(group);
+    }
+    group.fields.push(s);
+  }
+  return groups;
 }
 
 export default function CustomerSettingsFields({
@@ -56,6 +123,19 @@ export default function CustomerSettingsFields({
   if (fields.length === 0 && publicUrl.length === 0 && ingress.length === 0 && links.length === 0 && problems.length === 0)
     return null;
 
+  const stateOf = (s: CustomerSetting): FieldState => {
+    if (s.kind === "customer_secret") {
+      if ((secrets[s.key] ?? "").trim()) return "filled";
+      if (storedSecrets.includes(s.key)) return "stored";
+    } else if ((values[s.key] ?? "").trim()) {
+      return "filled";
+    }
+    return s.required ? "missing" : "optional";
+  };
+  const groups = groupsOf(fields);
+  const missing = fields.filter((s) => stateOf(s) === "missing");
+  const unnamedGroups = groups.some((g) => !g.named);
+
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border-default)] p-3">
       <legend className="px-1 text-xs font-semibold text-[var(--color-text-secondary)]">
@@ -66,46 +146,103 @@ export default function CustomerSettingsFields({
           Aplikácia má v nastaveniach chybu, nasadenie sa nespustí, kým ju neopraví: {problems.join("; ")}.
         </p>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {fields.map((s) => {
-          const secret = s.kind === "customer_secret";
-          const stored = secret && storedSecrets.includes(s.key);
-          return (
-            <label key={s.key} className="block text-xs">
-              <span className="text-[var(--color-text-secondary)]">
-                {s.label}
-                {s.required && (
-                  <span className="text-[var(--color-state-error-fg)]" title="Povinné — bez neho sa nasadenie nespustí">
-                    {" "}
-                    *
-                  </span>
-                )}
+      {fields.length > 0 && (
+        <p
+          data-testid="settings-summary"
+          className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
+            missing.length > 0 ? STATE.missing.tone : STATE.filled.tone
+          }`}
+        >
+          <StateIcon state={missing.length > 0 ? "missing" : "filled"} />
+          {missing.length > 0
+            ? `Chýba ${missing.length} z ${fields.filter((s) => s.required).length} povinných nastavení — bez nich sa nasadenie nespustí.`
+            : "Všetky povinné nastavenia sú vyplnené."}
+        </p>
+      )}
+      {groups.map((group) => {
+        const done = group.fields.filter((s) => ["filled", "stored"].includes(stateOf(s))).length;
+        const lacking = group.fields.some((s) => stateOf(s) === "missing");
+        const tone = lacking ? STATE.missing : done === group.fields.length ? STATE.filled : STATE.optional;
+        return (
+          <section
+            key={group.title}
+            aria-label={`Skupina ${group.title}`}
+            className="overflow-hidden rounded-md border border-[var(--color-border-default)]"
+          >
+            <header className={`flex items-center justify-between gap-2 px-3 py-1.5 ${tone.tone}`}>
+              <span className={`text-xs font-semibold ${group.named ? "" : "font-mono"}`}>{group.title}</span>
+              <span data-testid="group-count" className="flex items-center gap-1 text-[11px] font-medium">
+                <StateIcon state={lacking ? "missing" : done === group.fields.length ? "filled" : "optional"} />
+                {`vyplnené ${done} / ${group.fields.length}`}
               </span>
-              {secret ? (
-                <SecretInput
-                  value={secrets[s.key] ?? ""}
-                  onChange={(value) => onSecret(s.key, value)}
-                  stored={stored}
-                  newPlaceholder="uloží sa bezpečne"
-                  reveal={onReveal ? () => onReveal(s.key) : undefined}
-                  label={s.label}
-                  className={INPUT}
-                />
-              ) : (
-                <input
-                  spellCheck={false}
-                  type="text"
-                  autoComplete="off"
-                  value={values[s.key] ?? ""}
-                  onChange={(e) => onValue(s.key, e.target.value)}
-                  className={INPUT}
-                />
-              )}
-              <span className="mt-1 block font-mono text-[10px] text-[var(--color-role-code,var(--color-text-muted))]">{s.key}</span>
-            </label>
-          );
-        })}
-      </div>
+            </header>
+            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+              {group.fields.map((s) => {
+                const secret = s.kind === "customer_secret";
+                const state = stateOf(s);
+                return (
+                  <label
+                    key={s.key}
+                    data-state={state}
+                    className={`block border-l-2 pl-2 text-xs ${STATE[state].edge}`}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[var(--color-text-primary)]">
+                        {s.label}
+                        {s.required && (
+                          <span className="text-[var(--color-state-error-fg)]" title="Povinné — bez neho sa nasadenie nespustí">
+                            {" "}
+                            *
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${STATE[state].tone}`}
+                      >
+                        <StateIcon state={state} />
+                        {STATE[state].word}
+                      </span>
+                    </span>
+                    {s.hint && <span className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">{s.hint}</span>}
+                    {secret ? (
+                      <SecretInput
+                        value={secrets[s.key] ?? ""}
+                        onChange={(value) => onSecret(s.key, value)}
+                        stored={storedSecrets.includes(s.key)}
+                        newPlaceholder="uloží sa bezpečne"
+                        reveal={onReveal ? () => onReveal(s.key) : undefined}
+                        label={s.label}
+                        className={INPUT}
+                      />
+                    ) : (
+                      <input
+                        aria-label={s.label}
+                        spellCheck={false}
+                        type="text"
+                        autoComplete="off"
+                        value={values[s.key] ?? ""}
+                        onChange={(e) => onValue(s.key, e.target.value)}
+                        className={INPUT}
+                      />
+                    )}
+                    {s.labelled !== false && (
+                      <span className="mt-1 block font-mono text-[10px] text-[var(--color-role-code,var(--color-text-muted))]">
+                        {s.key}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      {unnamedGroups && (
+        <p className="text-[11px] text-[var(--color-text-muted)]">
+          Skupiny označené menom premenných aplikácia ešte nepomenovala — slovenské názvy a skupiny doplní jej najbližšia
+          verzia.
+        </p>
+      )}
       {publicUrl.length > 0 && (
         <p className="text-[11px] text-[var(--color-text-muted)]">
           Adresu aplikácie ({publicUrl.map((s) => s.key).join(", ")}) dopĺňa NEX Studio Visual samo pri nasadení — presne tú, na

@@ -1841,6 +1841,25 @@ def _check_template_frame_standard(proj_root: Path) -> Optional[str]:
     return "; ".join(problems) or None
 
 
+def _check_customer_settings_standard(proj_root: Path) -> Optional[str]:
+    """DEV-672: every setting the app asks of the customer has a Slovak name and stands in a group (``@group``), so the
+    customer form reads by names in groups, not by variables. An app that asks the customer for nothing has nothing
+    to name."""
+    return "; ".join(env_contract.unnamed_settings(env_contract.for_project(Path(proj_root)))) or None
+
+
+def customer_settings_check(proj_root: Path) -> Optional[str]:
+    """DEV-672 — the check before the start: an app that took the groups up (at least one ``@group``) has every setting
+    of the customer named and grouped; the sentence why not, else ``None``. An app without groups passes — the standard
+    puts them into the scope of its next version (:data:`ICC_STANDARDS`), and a version already past its Príprava is
+    not stopped by a rule it was never given."""
+    contract = env_contract.for_project(Path(proj_root))
+    if not env_contract.groups_declared(contract):
+        return None
+    unnamed = env_contract.unnamed_settings(contract)
+    return failure_framing.CUSTOMER_SETTINGS_UNNAMED + "; ".join(unnamed) + "." if unnamed else None
+
+
 def _check_guide_standard(proj_root: Path) -> Optional[str]:
     """DEV-536: aplikácia na šablóne so zapnutým Sprievodcom (nex-app-kit 0.24.0+) má úplný katalóg krokov. Projekt bez
     šablóny, s vypnutým Sprievodcom alebo na staršej šablóne nemá čo dopĺňať."""
@@ -1899,6 +1918,19 @@ ICC_STANDARDS: tuple[IccStandard, ...] = (
             "sablona-aplikacie. NEX Studio Visual pred Overením overí, že katalóg je úplný."
         ),
         check=_check_guide_standard,
+    ),
+    IccStandard(
+        key="nastavenia_zakaznika",
+        name="Nastavenia zákazníka s názvami a v skupinách",
+        scope_sentence=(
+            "Nastavenia zákazníka v .env.example — každé nastavenie, ktoré aplikácia pýta od zákazníka (@customer, "
+            "@customer-secret), má v značke slovenský názov v úvodzovkách a stojí v skupine: nad skupinou nastavení "
+            "značka # @group: „Názov skupiny“ (platí po ďalšiu @group) a pri nastavení, ktoré treba vysvetliť, riadok "
+            "# @hint: „Jedna veta, napr. príklad hodnoty“ tesne nad premennou. Manažér ich tak vo formulári zákazníka "
+            "číta po názvoch v skupinách, nie ako premenné. Je to RIADNA POLOŽKA tejto verzie; NEX Studio Visual pred "
+            "Overením overí, že nič neostalo bez názvu či skupiny."
+        ),
+        check=_check_customer_settings_standard,
     ),
 )
 
@@ -10866,6 +10898,11 @@ def _smoke_compose_target(
                     + ". Pri špeciálnej aplikácii sa Sprievodca dá vypnúť na stránke projektu.",
                 ),
             )
+    # DEV-672: an app that took the groups of the customer's settings up has every one of them named and grouped.
+    unnamed = customer_settings_check(claude_agent.PROJECTS_ROOT / project_slug)
+    if unnamed:
+        logger.warning("smoke FAIL (slug=%s) — settings of the customer without a name or a group", project_slug)
+        return compose, uat_provisioner.identify_service_roles(services), (False, unnamed)
     # DEV-163: a Web project has a service for every frontend (the charter's contract: `frontend` and `web`). One
     # that is missing is said by its name before anything is built — the web would otherwise be skipped silently.
     surfaces = _project_frontends(project_slug)

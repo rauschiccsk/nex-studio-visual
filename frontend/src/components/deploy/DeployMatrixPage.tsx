@@ -810,6 +810,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           customerName={row.customer_name}
                           environment={environment}
                           missing={missingOf(row) as DeployMissing}
+                          onProposalApplied={() => load(true)}
                           onSaved={async () => {
                             // „Uložiť a nasadiť“: when nothing but the settings held the deploy, it starts now — the
                             // backend checks everything again; otherwise the row is read anew and says what is left.

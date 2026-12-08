@@ -367,6 +367,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{customer_id}/dedo-settings-proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dedo Settings Proposal
+         * @description DEV-673 — the values Dedo proposes for this customer, or ``null`` when he proposes none.
+         */
+        get: operations["get_dedo_settings_proposal_api_v1_customers__customer_id__dedo_settings_proposal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customer_id}/dedo-settings-proposal/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Dedo Settings Proposal
+         * @description DEV-673 — „Použiť“: the proposed values join the customer's settings, under the Manažér's account.
+         */
+        post: operations["apply_dedo_settings_proposal_api_v1_customers__customer_id__dedo_settings_proposal_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customer_id}/dedo-settings-proposal/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Dedo Settings Proposal
+         * @description DEV-673 — „Zamietnuť“: nothing of the customer changes.
+         */
+        post: operations["reject_dedo_settings_proposal_api_v1_customers__customer_id__dedo_settings_proposal_reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{customer_id}/deploy": {
         parameters: {
             query?: never;
@@ -603,6 +663,37 @@ export interface paths {
          *     with a single "Pokračovať". The human keeps the last word; Dedo only reports the repair.
          */
         post: operations["unblock_build_api_v1_dedo_builds__version_id__unblock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dedo/customers/{customer_id}/settings-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Customer Settings
+         * @description Values of a customer's settings for the Manažér to take with one click (DEV-673) — the eighth door.
+         *
+         *     08.12.2026 Dedo handed twelve addresses of the NEX Genesis servers as a table and the Manažér copied them one by
+         *     one.
+         *     Director: „Navrhni niečo aby som to nemusel takto po jednom copy-paste prenášať.“ — „Súhlasím, implementuj DEV-672
+         *     a DEV-673.“
+         *
+         *     ⚠️ **It does not widen what Dedo may do**, by the argument of the two proposals above: it delivers NOTHING. The row
+         *     lands ``status='proposed'`` at the customer and waits; the values reach the customer only when the Manažér presses
+         *     „Použiť“ — under HIS account, through the same update his form makes. Only plain ``@customer`` settings: a secret,
+         *     a variable the app does not ask for and an empty value are refused (409) with the sentence why — a secret is
+         *     entered by the Manažér himself, never by Dedo. An unknown customer is 404.
+         */
+        post: operations["propose_customer_settings_api_v1_dedo_customers__customer_id__settings_proposals_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5123,6 +5214,16 @@ export interface components {
          * @description One setting an app marks in its ``.env.example`` (DEV-72).
          */
         CustomerSettingRead: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
             /** Key */
             key: string;
             /**
@@ -5132,6 +5233,11 @@ export interface components {
             kind: "customer" | "customer_secret" | "public_url" | "public_url_admin" | "public_ingress" | "app_url" | "app_secret";
             /** Label */
             label: string;
+            /**
+             * Labelled
+             * @default true
+             */
+            labelled: boolean;
             /** Required */
             required: boolean;
         };
@@ -5538,6 +5644,94 @@ export interface components {
             text: string;
         };
         /**
+         * DedoSettingsProposalCreate
+         * @description DEV-673 — values of a customer's settings Dedo proposes: only ``@customer`` ones, never a secret.
+         */
+        DedoSettingsProposalCreate: {
+            /** Settings */
+            settings: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * DedoSettingsProposalDecision
+         * @description DEV-673 — the proposal the Manažér had in front of him; a newer one is not taken in its place.
+         */
+        DedoSettingsProposalDecision: {
+            /**
+             * Proposal Id
+             * Format: uuid
+             */
+            proposal_id: string;
+        };
+        /**
+         * DedoSettingsProposalItem
+         * @description DEV-673 — one setting of the proposal as the Manažér decides on it: its name, today's value, the proposed one.
+         */
+        DedoSettingsProposalItem: {
+            /**
+             * Current
+             * @default
+             */
+            current: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Proposed */
+            proposed: string;
+        };
+        /**
+         * DedoSettingsProposalRead
+         * @description DEV-673 — the proposal as it was written.
+         */
+        DedoSettingsProposalRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Settings */
+            settings: {
+                [key: string]: string;
+            };
+            /** Status */
+            status: string;
+        };
+        /**
+         * DedoSettingsProposalView
+         * @description DEV-673 — the open proposal in the customer form and in the row of UAT and PROD.
+         */
+        DedoSettingsProposalView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["DedoSettingsProposalItem"][];
+        };
+        /**
          * DedoUnblockRequest
          * @description Release a build stuck on a NEX Studio bug. The reason is mandatory, not paperwork.
          *
@@ -5909,6 +6103,16 @@ export interface components {
          * @description DEV-584 — one setting the customer's row asks for before the deploy (never its value).
          */
         DeployMissingSetting: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
             /** Key */
             key: string;
             /** Kind */
@@ -10720,6 +10924,105 @@ export interface operations {
             };
         };
     };
+    get_dedo_settings_proposal_api_v1_customers__customer_id__dedo_settings_proposal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedoSettingsProposalView"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_dedo_settings_proposal_api_v1_customers__customer_id__dedo_settings_proposal_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DedoSettingsProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_dedo_settings_proposal_api_v1_customers__customer_id__dedo_settings_proposal_reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DedoSettingsProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     deploy_customer_api_v1_customers__customer_id__deploy_post: {
         parameters: {
             query?: never;
@@ -11079,6 +11382,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DedoBuildRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_customer_settings_api_v1_dedo_customers__customer_id__settings_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DedoSettingsProposalCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedoSettingsProposalRead"];
                 };
             };
             /** @description Validation Error */

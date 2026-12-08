@@ -898,7 +898,10 @@ def build_matrix(
             db, settings_contract, customer, environment, legacy_admin=legacy_admin
         )
         return {
-            "settings": [{"key": s.key, "kind": s.kind, "label": s.label} for s in readiness.settings],
+            "settings": [
+                {"key": s.key, "kind": s.kind, "label": s.label, "group": s.group, "hint": s.hint}
+                for s in readiness.settings
+            ],
             "admin_password": readiness.admin_password,
             "apps": [{"slug": a.slug, "name": a.name} for a in readiness.apps],
             "said": deploy_readiness.sentences(

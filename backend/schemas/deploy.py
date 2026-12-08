@@ -133,6 +133,9 @@ class DeployMissingSetting(BaseModel):
     #: ``customer`` or ``customer_secret`` — a secret is entered hidden and never shown back.
     kind: str
     label: str
+    #: DEV-672 — its group and sentence, as the customer form shows them.
+    group: str = ""
+    hint: str = ""
 
 
 class DeployMissingApp(BaseModel):

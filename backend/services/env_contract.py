@@ -20,6 +20,9 @@ The app says it in its own ``.env.example``, in a comment of the block right abo
   the network of the machine, from its installation in the same environment — UAT from UAT, PROD from PROD.
 * ``# @app-secret: <project> <VARIABLE>`` — a value of that installation's ``.env`` (DEV-585): the key that app made
   for this one. ``required`` after either: no deploy until that app is deployed for the customer there.
+* ``# @group: „text“`` — DEV-672: the name of the group the settings below it belong to, until the next ``@group``
+  (blank lines do not end it); the customer form shows them together under it.
+* ``# @hint: „text“`` — DEV-672: one sentence about the setting right below it, shown at its field.
 
 The text is in quotes because it is shown to a person (the cockpit's language rule: Slovak only in displayed text).
 """
@@ -60,6 +63,10 @@ APP_PROJECT = re.compile(r"^[a-z][a-z0-9-]*[a-z0-9]$")
 #: DEV-409: a path prefix of the narrow entry — absolute, ending in ``/``, plain path characters only.
 INGRESS_PREFIX = re.compile(r"^/[A-Za-z0-9._~/-]*/$")
 
+#: DEV-672 — markers that describe the form, not a setting: the group of the settings below, a setting's sentence.
+GROUP = "group"
+HINT = "hint"
+
 #: ``# @<word> [required][: text]`` — any ``# @word`` is a marker, so a misspelt one is reported, not ignored.
 _MARKER = re.compile(r"^#\s*@([\w-]+)(?:\s+(required))?\s*(?::\s*(.*?))?\s*$")
 #: A variable's line — also what Poradca's copy of the template keeps of it (``secret_files.names_only``, DEV-177).
@@ -95,6 +102,11 @@ class Setting:
     #: DEV-585 — a link's app (its project's slug) and, for ``@app-secret``, the variable of its installation.
     project: str = ""
     variable: str = ""
+    #: DEV-672 — the group it stands in (``@group``), its sentence (``@hint``), and whether its label is the app's own
+    #: words (``False`` = the marker had no text and the label is the variable itself).
+    group: str = ""
+    hint: str = ""
+    labelled: bool = True
 
 
 @dataclass(frozen=True)
@@ -156,17 +168,28 @@ def parse(text: str) -> Contract:
     settings: list[Setting] = []
     problems: list[str] = []
     pending: list[tuple[int, str, bool, str]] = []  # (line, kind, required, label) waiting for their variable
+    group = ""  # DEV-672 — holds until the next @group
+    hint: tuple[int, str] | None = None  # DEV-672 — (line, sentence) waiting for its variable
     for number, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line:
-            problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n, *_ in pending)
-            pending = []
+            waiting = [n for n, *_ in pending] + ([hint[0]] if hint else [])
+            problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n in sorted(waiting))
+            pending, hint = [], None
             continue
         if line.startswith("#"):
             marker = _MARKER.match(line)
             if marker:
                 word, required, label = marker.group(1), bool(marker.group(2)), marker.group(3)
-                if word not in _KINDS:
+                if word == GROUP:
+                    group = _label(label, "")
+                    if not group:
+                        problems.append(
+                            f"značka @group na riadku {number} potrebuje názov skupiny, napr. „Servery NEX Genesis“"
+                        )
+                elif word == HINT:
+                    hint = (number, _label(label, ""))
+                elif word not in _KINDS:
                     problems.append(f"neznáma značka „@{word}“ na riadku {number}")
                 else:
                     pending.append((number, _KINDS[word], required, label or ""))
@@ -175,6 +198,8 @@ def parse(text: str) -> Contract:
         if not variable:
             continue
         key = variable.group(1)
+        sentence = hint[1] if hint else ""
+        hint = None
         if key in COCKPIT_WRITTEN:
             pending = []  # DEV-508 — no one's to enter: the card does not ask for it, the deploy does not wait for it
             continue
@@ -189,12 +214,40 @@ def parse(text: str) -> Contract:
                 else:
                     settings.append(link)
                 continue
-            settings.append(Setting(key=key, kind=kind, required=required, label=_label(label, key)))
+            settings.append(
+                Setting(
+                    key=key,
+                    kind=kind,
+                    required=required,
+                    label=_label(label, key),
+                    group=group,
+                    hint=sentence,
+                    labelled=bool(_label(label, "")),
+                )
+            )
         if len(pending) > 1:
             problems.append(f"premenná {key} má viac značiek naraz")
         pending = []
-    problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n, *_ in pending)
+    waiting = [n for n, *_ in pending] + ([hint[0]] if hint else [])
+    problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n in sorted(waiting))
     return Contract(settings=tuple(settings), problems=tuple(problems))
+
+
+def unnamed_settings(contract: Contract) -> list[str]:
+    """DEV-672 — the settings the customer is asked for that the Manažér would read as a bare variable: without a
+    Slovak name of their own (``@customer`` with no text) or outside any ``@group``. One sentence each, in file
+    order."""
+    said = []
+    for s in contract.of_kind(CUSTOMER, CUSTOMER_SECRET):
+        lacks = [what for what, missing in (("slovenský názov", not s.labelled), ("skupinu", not s.group)) if missing]
+        if lacks:
+            said.append(f"{s.key} nemá {' ani '.join(lacks)}")
+    return said
+
+
+def groups_declared(contract: Contract) -> bool:
+    """DEV-672 — the app took the groups up: from then on every setting of the customer has to stand in one."""
+    return any(s.group for s in contract.settings)
 
 
 def for_project(project_path: Path) -> Contract:

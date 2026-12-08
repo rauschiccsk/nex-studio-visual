@@ -43,6 +43,11 @@ export interface CustomerSetting {
   required: boolean;
   /** What the manager is told about it — the app's own words. */
   label: string;
+  /** DEV-672 — the group it stands in (`# @group`) and its one sentence (`# @hint`); empty when the app names none. */
+  group?: string;
+  hint?: string;
+  /** DEV-672 — `false` when the app gave no name of its own and `label` is the variable itself. */
+  labelled?: boolean;
 }
 
 /** DEV-72: what a project asks of each customer. */

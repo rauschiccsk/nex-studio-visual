@@ -11,6 +11,7 @@ import { Loader2, Save } from "lucide-react";
 
 import ErrorNote from "@/components/common/ErrorNote";
 import CustomerSettingsFields from "@/components/customers/CustomerSettingsFields";
+import DedoSettingsProposalBar from "@/components/customers/DedoSettingsProposalBar";
 import SecretInput from "@/components/customers/SecretInput";
 import { listCustomers, updateCustomer } from "@/services/api/customers";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
@@ -29,6 +30,7 @@ export default function DeployMissingPanel({
   environment,
   missing,
   onSaved,
+  onProposalApplied,
 }: {
   projectSlug: string;
   /** DEV-590 — the app and the customer the settings are for, named above the fields. */
@@ -39,6 +41,8 @@ export default function DeployMissingPanel({
   missing: DeployMissing;
   /** The settings are stored — the page reads the matrix again and deploys. */
   onSaved: () => Promise<void>;
+  /** DEV-673 — Dedo's proposed values were taken: the page reads the row again; nothing is deployed. */
+  onProposalApplied: () => void;
 }) {
   const navigate = useNavigate();
   const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
@@ -108,6 +112,8 @@ export default function DeployMissingPanel({
       ))}
       {asks && (
         <>
+          {/* DEV-673 — values Dedo proposes for this customer: taken, the row reads the matrix again. */}
+          <DedoSettingsProposalBar customerId={customerId} onApplied={() => onProposalApplied()} />
           {missing.admin_password && (
             <SecretInput
               label={ADMIN_PASSWORD_LABEL}

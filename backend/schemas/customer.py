@@ -261,6 +261,11 @@ class CustomerSettingRead(BaseModel):
     ]
     required: bool
     label: str
+    #: DEV-672 — the group it stands in (``@group``) and its sentence (``@hint``); empty when the app names none.
+    group: str = ""
+    hint: str = ""
+    #: DEV-672 — ``False`` when the app gave no name of its own and ``label`` is the variable.
+    labelled: bool = True
 
 
 class CustomerLanguageOption(BaseModel):

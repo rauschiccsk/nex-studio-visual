@@ -86,3 +86,50 @@ class DedoProjectProposal(Base, UUIDMixin, TimestampMixin):
             postgresql_where=Column("status") == PROPOSED,
         ),
     )
+
+
+#: DEV-673 — the Manažér took the proposed values into the customer's settings.
+APPLIED = "applied"
+SETTINGS_PROPOSAL_STATUSES = (PROPOSED, APPLIED, REJECTED, SUPERSEDED)
+
+
+class DedoSettingsProposal(Base, UUIDMixin, TimestampMixin):
+    """DEV-673 — values of a customer's settings Dedo proposes; the Manažér takes them with one click or not.
+
+    08.12.2026 Dedo handed twelve addresses of the NEX Genesis servers as a table and the Manažér copied them one by one
+    into Zákazníci → Upraviť zákazníka. Director: „Navrhni niečo aby som to nemusel takto po jednom copy-paste
+    prenášať.“ — on the proposal: „Súhlasím, založ tikety.“ — „Súhlasím, implementuj DEV-672 a DEV-673.“
+
+    Only the plain settings the app marks ``@customer``; a secret never comes this way — the Manažér enters it himself.
+    Like every proposal of Dedo it delivers nothing: the values reach the customer only by the Manažér's click, under
+    his account, through the same update the form makes."""
+
+    __tablename__ = "dedo_settings_proposal"
+
+    customer_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    #: ``{VARIABLE: value}`` — only ``@customer`` settings of the customer's app, each with a value.
+    settings = Column(JSONB, nullable=False)
+    status = Column(String(16), nullable=False, server_default=PROPOSED)
+    #: Who decided; empty while open and when superseded (nobody decided then).
+    resolved_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    customer = relationship("Customer")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('proposed', 'applied', 'rejected', 'superseded')",
+            name="ck_dedo_settings_proposal_status",
+        ),
+        # At most ONE open proposal per customer, held by the database (as for the project brief above).
+        Index(
+            "uq_dedo_settings_proposal_open",
+            "customer_id",
+            unique=True,
+            postgresql_where=Column("status") == PROPOSED,
+        ),
+    )

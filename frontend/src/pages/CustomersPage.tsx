@@ -16,6 +16,7 @@ import { humanizeApiError } from "@/services/apiError";
 import { draftKey, useDraft } from "@/hooks/useDraft";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import CustomerSettingsFields from "@/components/customers/CustomerSettingsFields";
+import DedoSettingsProposalBar from "@/components/customers/DedoSettingsProposalBar";
 import SecretInput from "@/components/customers/SecretInput";
 import { isAdminAccount } from "@/services/permissions";
 import { useAuthStore } from "@/store/authStore";
@@ -467,6 +468,17 @@ export default function CustomersPage() {
               nedajú sa tu vyplniť a nasadenie, ktoré ich potrebuje, sa nespustí. Obnov stránku; keď chyba trvá, je v
               NEX Studio Visual.
             </p>
+          )}
+          {/* DEV-673 — values Dedo proposes for this customer, taken with one click. */}
+          {editingCustomerId && (
+            <DedoSettingsProposalBar
+              key={`proposal-${editingCustomerId}`}
+              customerId={editingCustomerId}
+              onApplied={(c) => {
+                setSettingValues((v) => ({ ...v, ...(c.settings ?? {}) }));
+                setItems((list) => list.map((x) => (x.id === c.id ? c : x)));
+              }}
+            />
           )}
           <CustomerSettingsFields
             key={editingCustomerId ?? "new"}

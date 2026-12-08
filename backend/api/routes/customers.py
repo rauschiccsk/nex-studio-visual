@@ -19,6 +19,7 @@ project-scoped FE pages can address customers by the pinned project's slug.
 from __future__ import annotations
 
 import logging
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -40,6 +41,7 @@ from backend.schemas.customer import (
     CustomerUpdate,
     ProdMachineRead,
 )
+from backend.schemas.dedo import DedoSettingsProposalDecision, DedoSettingsProposalView
 from backend.services import app_languages, prod_machines
 from backend.services import customer as customer_service
 
@@ -108,7 +110,16 @@ def customer_settings_contract(
     contract = env_contract.for_project(claude_agent.PROJECTS_ROOT / project.slug)
     return CustomerSettingsContractRead(
         settings=[
-            CustomerSettingRead(key=s.key, kind=s.kind, required=s.required, label=s.label) for s in contract.settings
+            CustomerSettingRead(
+                key=s.key,
+                kind=s.kind,
+                required=s.required,
+                label=s.label,
+                group=s.group,
+                hint=s.hint,
+                labelled=s.labelled,
+            )
+            for s in contract.settings
         ],
         problems=list(contract.problems),
         legacy_admin=env_contract.declares_legacy_admin(claude_agent.PROJECTS_ROOT / project.slug),
@@ -232,4 +243,95 @@ def delete_customer(
     except ValueError as exc:
         db.rollback()
         raise http_error(exc) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ── DEV-673: settings of the customer Dedo proposes — the Manažér takes them with one click ─────────────────────────
+
+
+def _settings_proposal_view(db: Session, row) -> DedoSettingsProposalView:
+    """The open proposal as the Manažér decides on it: each setting's name in the app's words, today's value and the
+    proposed one."""
+    from backend.schemas.dedo import DedoSettingsProposalItem
+
+    customer = db.get(Customer, row.customer_id)
+    declared = customer_service.project_contract(db, customer.project_id).settings
+    labels = {s.key: s.label for s in declared}
+    # In the order the form shows them — the app's .env.example (a JSONB object keeps no order of its own).
+    order = {s.key: n for n, s in enumerate(declared)}
+    current = customer.settings or {}
+    return DedoSettingsProposalView(
+        id=row.id,
+        customer_id=row.customer_id,
+        created_at=row.created_at,
+        items=[
+            DedoSettingsProposalItem(key=k, label=labels.get(k, k), current=current.get(k, ""), proposed=v)
+            for k, v in sorted(row.settings.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))
+        ],
+    )
+
+
+def _decided(action, db: Session, current_user: User, customer_id: UUID, proposal_id: UUID):
+    from backend.services import dedo_settings_proposal as proposals
+
+    authz.assert_customer_access(db, current_user, customer_id)
+    try:
+        result = action(db, customer_id=customer_id, proposal_id=proposal_id, user=current_user)
+        db.commit()
+    except proposals.SettingsProposalNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except proposals.SettingsProposalError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise http_error(exc) from exc
+    return result
+
+
+@router.get("/customers/{customer_id}/dedo-settings-proposal")
+def get_dedo_settings_proposal(
+    customer_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> Optional[DedoSettingsProposalView]:
+    """DEV-673 — the values Dedo proposes for this customer, or ``null`` when he proposes none."""
+    from backend.services import dedo_settings_proposal as proposals
+
+    authz.assert_customer_access(db, current_user, customer_id)
+    row = proposals.open_for_customer(db, customer_id)
+    return _settings_proposal_view(db, row) if row is not None else None
+
+
+@router.post("/customers/{customer_id}/dedo-settings-proposal/apply", response_model=CustomerRead)
+def apply_dedo_settings_proposal(
+    customer_id: UUID,
+    payload: DedoSettingsProposalDecision,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> CustomerRead:
+    """DEV-673 — „Použiť“: the proposed values join the customer's settings, under the Manažér's account."""
+    from backend.services import dedo_settings_proposal as proposals
+
+    customer = _decided(proposals.apply, db, current_user, customer_id, payload.proposal_id)
+    db.refresh(customer)
+    return _to_read(customer, db)
+
+
+@router.post(
+    "/customers/{customer_id}/dedo-settings-proposal/reject",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def reject_dedo_settings_proposal(
+    customer_id: UUID,
+    payload: DedoSettingsProposalDecision,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> Response:
+    """DEV-673 — „Zamietnuť“: nothing of the customer changes."""
+    from backend.services import dedo_settings_proposal as proposals
+
+    _decided(proposals.reject, db, current_user, customer_id, payload.proposal_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -588,6 +588,16 @@ class TestNothingBeyondTheCharter:
         # to work that has not started yet, where the old door could not reach at all. Pinned by
         # ``tests/test_dedo_proposal_before_the_work_starts.py``.
         ("POST", "/projects/{project_id}/proposals", "propose_project_brief"),
+        # GRANTED by the Director 08.12.2026 (DEV-673). WHERE THE DECISION IS RECORDED: ticket DEV-673 in the DEV
+        # register — „Navrhni niečo aby som to nemusel takto po jednom copy-paste prenášať.“, on Dedo's proposal
+        # (Dedo proposes the values, the Manažér takes them with one click, never a secret) „Súhlasím, založ tikety.“
+        # and „Súhlasím, implementuj DEV-672 a DEV-673.“ Read it with `icc_ticket.py citaj 673 --projekt dev`.
+        #
+        # NOT A WIDENING, by the argument of the two proposals above: it delivers NOTHING. The row lands
+        # ``status='proposed'`` at the CUSTOMER; the values reach the customer only when the Manažér presses „Použiť“,
+        # under HIS account, through the same update his form makes. Plain ``@customer`` settings only — a secret is
+        # refused. Pinned by ``tests/test_DEV673_dedo_proposes_the_customers_settings.py``.
+        ("POST", "/customers/{customer_id}/settings-proposals", "propose_customer_settings"),
     }
 
     #: MOUNTED BUT NOT YET GRANTED — kept in its own set so the difference is impossible to overlook.

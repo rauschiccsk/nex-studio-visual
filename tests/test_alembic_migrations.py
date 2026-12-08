@@ -61,6 +61,7 @@ def test_expected_domain_tables_present() -> None:
     ``pipeline_message`` (migration 051).
     """
     expected_tables = {
+        "dedo_settings_proposal",
         "epics",
         "feats",
         "projects",

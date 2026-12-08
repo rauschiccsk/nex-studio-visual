@@ -72,12 +72,15 @@ from backend.schemas.dedo import (
     DedoProjectProposalCreate,
     DedoProjectProposalRead,
     DedoProposalCreate,
+    DedoSettingsProposalCreate,
+    DedoSettingsProposalRead,
     DedoUnblockRequest,
 )
 from backend.schemas.pipeline import PipelineMessageRead
 from backend.services import action_labels as action_labels_service
 from backend.services import dedo_message as dedo_message_service
 from backend.services import dedo_project_proposal as dedo_project_proposal_service
+from backend.services import dedo_settings_proposal as dedo_settings_proposal_service
 from backend.services import dedo_unblock as dedo_unblock_service
 from backend.services import plane_tickets
 from backend.services.dedo_message import DedoMessageError
@@ -362,6 +365,42 @@ def propose_project_brief(
     db.commit()
     logger.info("Dedo (API) pripravil zadanie pre projekt %s (návrh %s)", project_id, row.id)
     return row
+
+
+@router.post(
+    "/customers/{customer_id}/settings-proposals",
+    response_model=DedoSettingsProposalRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def propose_customer_settings(
+    customer_id: uuid.UUID,
+    body: DedoSettingsProposalCreate,
+    db: Session = Depends(get_db),
+) -> DedoSettingsProposalRead:
+    """Values of a customer's settings for the Manažér to take with one click (DEV-673) — the eighth door.
+
+    08.12.2026 Dedo handed twelve addresses of the NEX Genesis servers as a table and the Manažér copied them one by
+    one.
+    Director: „Navrhni niečo aby som to nemusel takto po jednom copy-paste prenášať.“ — „Súhlasím, implementuj DEV-672
+    a DEV-673.“
+
+    ⚠️ **It does not widen what Dedo may do**, by the argument of the two proposals above: it delivers NOTHING. The row
+    lands ``status='proposed'`` at the customer and waits; the values reach the customer only when the Manažér presses
+    „Použiť“ — under HIS account, through the same update his form makes. Only plain ``@customer`` settings: a secret,
+    a variable the app does not ask for and an empty value are refused (409) with the sentence why — a secret is
+    entered by the Manažér himself, never by Dedo. An unknown customer is 404.
+    """
+    try:
+        row = dedo_settings_proposal_service.record(db, customer_id=customer_id, settings=body.settings)
+    except dedo_settings_proposal_service.SettingsProposalNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except dedo_settings_proposal_service.SettingsProposalError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    db.commit()
+    logger.info("Dedo (API) proposed settings for customer %s (proposal %s)", customer_id, row.id)
+    return DedoSettingsProposalRead.model_validate(row)
 
 
 @router.post("/builds/{version_id}/unblock", response_model=DedoBuildRead)

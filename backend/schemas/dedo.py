@@ -156,3 +156,46 @@ class DedoUnblockRequest(BaseModel):
     """
 
     reason: str = Field(min_length=1)
+
+
+class DedoSettingsProposalCreate(BaseModel):
+    """DEV-673 — values of a customer's settings Dedo proposes: only ``@customer`` ones, never a secret."""
+
+    #: ``{VARIABLE: value}`` — checked against the app's ``.env.example`` in the service (409 with the reason).
+    settings: dict[str, str] = Field(min_length=1)
+
+
+class DedoSettingsProposalRead(BaseModel):
+    """DEV-673 — the proposal as it was written."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    customer_id: UUID
+    settings: dict[str, str]
+    status: str
+    created_at: datetime
+
+
+class DedoSettingsProposalItem(BaseModel):
+    """DEV-673 — one setting of the proposal as the Manažér decides on it: its name, today's value, the proposed one."""
+
+    key: str
+    label: str
+    current: str = ""
+    proposed: str
+
+
+class DedoSettingsProposalView(BaseModel):
+    """DEV-673 — the open proposal in the customer form and in the row of UAT and PROD."""
+
+    id: UUID
+    customer_id: UUID
+    created_at: datetime
+    items: list[DedoSettingsProposalItem]
+
+
+class DedoSettingsProposalDecision(BaseModel):
+    """DEV-673 — the proposal the Manažér had in front of him; a newer one is not taken in its place."""
+
+    proposal_id: UUID
