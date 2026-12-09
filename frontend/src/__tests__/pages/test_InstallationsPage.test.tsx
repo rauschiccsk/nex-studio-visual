@@ -17,6 +17,7 @@ vi.mock("@/services/api/installations", () => ({ listInstallationsApi, getInstal
 const { uatLaunch } = vi.hoisted(() => ({ uatLaunch: vi.fn() }));
 vi.mock("@/services/api/deploy", () => ({ uatLaunch }));
 
+import { appTabName } from "@/lib/appTab";
 import InstallationsPage from "@/pages/InstallationsPage";
 import { SETTINGS } from "@/config/settings";
 import { useActiveContextStore } from "@/store/activeContextStore";
@@ -116,8 +117,8 @@ describe("Inštalácie (DEV-378)", () => {
 
     const open = within(section("ICC s.r.o.")).getAllByRole("link", { name: "Otvoriť" })[0];
     expect(open).toHaveAttribute("href", "https://uat-icc-manager.isnex.eu");
-    expect(open).toHaveAttribute("target", "_blank");
-    expect(open).toHaveAttribute("rel", "noopener noreferrer");
+    // DEV-702: in the app's own tab — a second opening reuses it.
+    expect(open).toHaveAttribute("target", appTabName("https://uat-icc-manager.isnex.eu"));
     const mager = section("MÁGERSTAV s.r.o.");
     expect(within(mager).getByRole("link", { name: "Otvoriť: Web" })).toHaveAttribute(
       "href",
@@ -276,7 +277,10 @@ describe("„Otvoriť“ the way the app is really started (DEV-391)", () => {
       fireEvent.click(within(row).getByRole("button", { name: "Otvoriť" }));
 
       await waitFor(() =>
-        expect(opened).toHaveBeenCalledWith("https://uat-icc-inbox.isnex.eu/api/v1/launch?lt=listok", "_blank", "noopener"),
+        expect(opened).toHaveBeenCalledWith(
+          "https://uat-icc-inbox.isnex.eu/api/v1/launch?lt=listok",
+          appTabName("https://uat-icc-inbox.isnex.eu"),
+        ),
       );
       expect(uatLaunch).toHaveBeenCalledWith("c-icc-inbox", "nex-inbox");
       expect(within(row).queryByRole("link", { name: "Otvoriť" })).toBeNull();
@@ -305,7 +309,10 @@ describe("„Otvoriť“ the way the app is really started (DEV-391)", () => {
     const icc = within(await screen.findByRole("region", { name: "ICC s.r.o." })).getAllByRole("row")[1]!;
 
     const manager = within(icc).getByRole("link", { name: "Otvoriť v NEX Manageri" });
-    expect([manager.getAttribute("href"), manager.getAttribute("target")]).toEqual(["https://icc-manager.icc.sk", "_blank"]);
+    expect([manager.getAttribute("href"), manager.getAttribute("target")]).toEqual([
+      "https://icc-manager.icc.sk",
+      appTabName("https://icc-manager.icc.sk"),
+    ]);
     expect(within(icc).queryByRole("link", { name: "Otvoriť" })).toBeNull();
     const skit = within(section("SKIT o.z.")).getAllByRole("row")[1]!;
     expect(within(skit).getByText("spúšťa sa z NEX Managera zákazníka")).toBeInTheDocument();

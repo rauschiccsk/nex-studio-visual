@@ -7073,6 +7073,8 @@ export interface components {
         OpenVersionStanding: {
             /** Block Reason */
             block_reason?: string | null;
+            /** Created At */
+            created_at?: string | null;
             /**
              * Fast Fix
              * @default false
@@ -8904,6 +8906,8 @@ export interface components {
         StandingRead: {
             /** Projects */
             projects: components["schemas"]["ProjectStanding"][];
+            /** Uat Tests */
+            uat_tests?: components["schemas"]["UatTestStanding"][];
         };
         /**
          * StatementLineRead
@@ -9380,6 +9384,35 @@ export interface components {
             waiting?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * UatTestStanding
+         * @description DEV-694 — a UAT test the Manažér has begun and not finished at one customer: what is tried of everything the
+         *     customer's UAT carries. The strip „Rozpracované“ leads back to it.
+         */
+        UatTestStanding: {
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /** Project Slug */
+            project_slug: string;
+            /** Tested */
+            tested: number;
+            /** Total */
+            total: number;
+            /** Version Number */
+            version_number: string;
         };
         /**
          * UnpricedRead

@@ -27,7 +27,7 @@ from backend.db.models.versions import Version
 from backend.db.session import SessionLocal
 from backend.schemas.pipeline import PipelineMessageRead
 from backend.services import action_labels, agreement, notify, orchestrator, turn_survival
-from backend.services.pipeline_activity import HelperTracker, activity_line
+from backend.services.pipeline_activity import RESULT, HelperTracker, activity_line, turn_line
 from backend.services.pipeline_ws import registry
 
 logger = logging.getLogger(__name__)
@@ -238,6 +238,8 @@ def _activity_callback(version_id: uuid.UUID, stage: str, fallback_actor: str):
 
     helpers = HelperTracker()
 
+    purpose: dict[str, str] = {}
+
     async def _cb(evt: dict) -> None:
         role = (evt.get("_role") if isinstance(evt, dict) else None) or fallback_actor
         # Auditor exclusion (independence): only the AI Agent's events feed the helper tracker.
@@ -255,12 +257,17 @@ def _activity_callback(version_id: uuid.UUID, stage: str, fallback_actor: str):
                     },
                 )
         if isinstance(evt, dict) and evt.get("type") == "active_role":
-            line, kind = "pracuje…", "status"
+            # DEV-692: what the turn does — the engine says it („plánuje úlohy funkcie …“), else its role and phase.
+            line, kind = str(evt.get("line") or "") or turn_line(role, stage), "status"
+            purpose["turn"] = line
         elif isinstance(evt, dict) and evt.get("type") == orchestrator.COCKPIT_STEP:
             # DEV-551: a step of the cockpit's own work (the start check) — said as the cockpit's, not an agent's.
             line, kind = str(evt.get("line") or ""), "cockpit"
         else:
             line, kind = activity_line(evt)
+            # DEV-692: a hand-in whose content says nothing known names the turn it ends.
+            if line == RESULT and purpose.get("turn"):
+                line = f"{RESULT} — {purpose['turn']}"
         if not line:
             return
         await registry.broadcast(

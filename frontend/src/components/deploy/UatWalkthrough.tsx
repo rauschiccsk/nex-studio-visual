@@ -31,6 +31,7 @@ import {
 import { usePoradcaConversation } from "@/hooks/usePoradcaConversation";
 import { toUpload } from "@/lib/poradcaAttachments";
 import { addressesOf } from "@/lib/uatAddresses";
+import { forgetWalkthrough, rememberWalkthrough, rememberedWalkthrough } from "@/lib/uatWalkthroughMemory";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import {
@@ -680,10 +681,16 @@ export function UatWalkthroughSection({
   const onUat = rows.filter((r) => r.uat_version);
   // Picked by the Manažér, else the first not accepted yet — chosen from the rows as they are now, also when they
   // arrive after the first draw (the matrix loads after the page).
-  const [customerId, setCustomerId] = useState<string>("");
-  const [open, setOpen] = useState(false);
+  // DEV-694: a walkthrough left open (the strip „Rozpracované“ leads back to it) opens again at its customer.
+  const [customerId, setCustomerId] = useState<string>(() => rememberedWalkthrough(slug) ?? "");
+  const [open, setOpenState] = useState(() => rememberedWalkthrough(slug) !== null);
   const row =
     onUat.find((r) => r.customer_id === customerId) ?? onUat.find((r) => !isAccepted(r)) ?? onUat[0];
+  const setOpen = (next: boolean) => {
+    if (next && row) rememberWalkthrough(slug, row.customer_id);
+    else forgetWalkthrough(slug);
+    setOpenState(next);
+  };
   const progress = useUatProgress(row);
   if (!row?.uat_version) return null;
   const standing = uatStanding(row, progress);
@@ -702,7 +709,10 @@ export function UatWalkthroughSection({
             Zákazník
             <select
               value={row.customer_id}
-              onChange={(e) => setCustomerId(e.target.value)}
+              onChange={(e) => {
+                setCustomerId(e.target.value);
+                if (open) rememberWalkthrough(slug, e.target.value);
+              }}
               className="rounded-md border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
             >
               {onUat.map((r) => (
@@ -732,6 +742,11 @@ export function UatWalkthroughSection({
         {!open && standing !== "testing" && (
           <button type="button" onClick={() => setOpen(true)} className={quiet}>
             Skúšať znova
+          </button>
+        )}
+        {open && (
+          <button type="button" onClick={() => setOpen(false)} className={quiet}>
+            Zavrieť skúšku
           </button>
         )}
       </div>

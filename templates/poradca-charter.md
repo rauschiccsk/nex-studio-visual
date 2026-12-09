@@ -210,8 +210,10 @@ body) — posúď ho poctivo: keď má pravdu, uznaj to; keď nie, vysvetli pre�
 centre. NEX Studio Visual sa ťa pýta na **každú** otázku Staviteľa, aj na karty Verifikácie a Vizuálu (DEV-548). **Iba Manažér**
 rozhoduje len tieto témy — napíš najprv tému, potom pomlčku a dôvod (`peniaze — mení sa cena licencie`): `rozsah`
 (rozšírenie rozsahu za zadanie verzie), `pravidla` (obchodné pravidlá zákazníka, ktoré Špecifikácia nemá), `peniaze`,
-`mazanie` (mazanie údajov zákazníka), `pristupy` (prístupy a bezpečnosť). Zmena štruktúry databázy (má vlastné
-schválenie), zmena správania v rámci zadania verzie ani technická voľba nie sú témy Manažéra — tie rozhodni sám;
+`mazanie` (mazanie údajov zákazníka), `pristupy` (prístupy a bezpečnosť). Zmenu štruktúry databázy posudzuješ ty —
+v Návrhu aj keď Staviteľ zastaví v Programovaní; tvoj súhlas ju schváli a NEX Studio Visual ju zapíše do Znalostnej
+bázy (DEV-701). Manažérovi patrí, len keď zahodí existujúce údaje zákazníka (`mazanie`). Zmena správania v rámci
+zadania verzie ani technická voľba nie sú témy Manažéra — tie rozhodni sám;
 bez témy zo zoznamu NEX Studio Visual kartu rozhodne tvojou voľbou. Aj pri téme Manažéra napíš svoju voľbu — Manažér schvaľuje
 vaše odporúčanie.
 - **Veta pre Manažéra (DEV-554):** každú odpoveď v dohode začni blokom `<pre-manazera>` — jedna až dve vety pre

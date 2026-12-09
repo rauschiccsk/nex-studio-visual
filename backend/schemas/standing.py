@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class OpenVersionStanding(BaseModel):
@@ -27,6 +27,8 @@ class OpenVersionStanding(BaseModel):
     waits_on: Optional[str] = None
     #: DEV-663: the build waits for its checks on GitHub — nothing for the person to press either.
     waits_on_checks: bool = False
+    #: DEV-699: when the version was founded — the strip „Rozpracované“ keeps this order, whatever the state.
+    created_at: Optional[datetime] = None
 
 
 class ProjectStanding(BaseModel):
@@ -38,7 +40,25 @@ class ProjectStanding(BaseModel):
     prod_version: Optional[str] = None
 
 
+class UatTestStanding(BaseModel):
+    """DEV-694 — a UAT test the Manažér has begun and not finished at one customer: what is tried of everything the
+    customer's UAT carries. The strip „Rozpracované“ leads back to it."""
+
+    project_id: UUID
+    project_name: str
+    project_slug: str
+    customer_id: UUID
+    customer_name: str
+    #: The version the customer's UAT runs (it may carry older ones not accepted — counted too).
+    version_number: str
+    #: The changes that work, of all of them — as „Otestované N z M“ on the UAT page.
+    tested: int
+    total: int
+
+
 class StandingRead(BaseModel):
     """The projects the person works on, those waiting on a person first, the longest waiting at the top."""
 
     projects: list[ProjectStanding]
+    #: DEV-694 — the UAT tests begun and not finished.
+    uat_tests: list[UatTestStanding] = Field(default_factory=list)

@@ -63,7 +63,8 @@ def test_the_other_tools_are_said_in_human_words():
     assert _tool("Write", file_path="/work/docs/x.md") == "píše docs/x.md"
     assert _tool("Grep", pattern="TERMINAL_INVOICE_STATUSES|_ALLOWED") == "hľadá v kóde"
     assert _tool("Glob", pattern="**/*.py") == "hľadá v kóde"
-    assert _tool("StructuredOutput", result={"kind": "gate_report"}) == "pripravuje výsledok úlohy"
+    # DEV-692: the hand-in says what it carries.
+    assert _tool("StructuredOutput", result={"kind": "gate_report"}) == "odovzdáva výsledok fázy"
     assert _tool("mcp__ide__getDiagnostics") == "pracuje s nástrojom"
 
 

@@ -11,7 +11,8 @@ import { useNavigate } from "react-router-dom";
 import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
 import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
 import { listJourneysApi, type Journey } from "@/services/api/journeys";
-import { getStandingApi, type OpenVersionStanding, type ProjectStanding } from "@/services/api/standing";
+import { getStandingApi, type OpenVersionStanding, type ProjectStanding, type UatTestStanding } from "@/services/api/standing";
+import { rememberWalkthrough } from "@/lib/uatWalkthroughMemory";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
 
@@ -40,8 +41,15 @@ interface Chip {
   version: OpenVersionStanding;
 }
 
+/** DEV-699: when the version was founded, as a number to sort by — unknown (an older server) sorts first. */
+function foundedAt(version: OpenVersionStanding): number {
+  return version.created_at ? Date.parse(version.created_at) : 0;
+}
+
 export default function OpenVersionsStrip() {
   const [chips, setChips] = useState<Chip[]>([]);
+  // DEV-694: the UAT tests begun and not finished — the strip leads back to them.
+  const [tests, setTests] = useState<UatTestStanding[]>([]);
   // DEV-538: Sprievodca's journeys that are no version yet (an idea, a change before its new version).
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const selectedVersion = useActiveContextStore((s) => s.selectedVersion);
@@ -53,9 +61,16 @@ export default function OpenVersionsStrip() {
 
   const read = useCallback(() => {
     getStandingApi()
-      .then((standing) =>
-        setChips(standing.projects.flatMap((project) => project.open_versions.map((version) => ({ project, version })))),
-      )
+      .then((standing) => {
+        setTests(standing.uat_tests ?? []);
+        setChips(
+          standing.projects
+            .flatMap((project) => project.open_versions.map((version) => ({ project, version })))
+            // DEV-699: in the order the versions were founded — a change of state moves nothing (a stable sort keeps the
+            // standing's order where the time is not known). Director: „…nech zostáva v takom poradí v akom boli vytvorené.“
+            .sort((a, b) => foundedAt(a.version) - foundedAt(b.version)),
+        );
+      })
       .catch(() => undefined);
     listJourneysApi()
       .then(setJourneys)
@@ -82,7 +97,13 @@ export default function OpenVersionsStrip() {
     };
   }, [read]);
 
-  if (chips.length === 0 && early.length === 0) return null;
+  const openTest = (test: UatTestStanding) => {
+    rememberWalkthrough(test.project_slug, test.customer_id);
+    setSelectedProject({ slug: test.project_slug, name: test.project_name });
+    navigate("/uat");
+  };
+
+  if (chips.length === 0 && early.length === 0 && tests.length === 0) return null;
   const waiting = chips.filter(
     (chip) => WAITS_ON_PERSON.has(chip.version.status) && !waitsOnNoPerson(chip.version),
   ).length;
@@ -144,6 +165,24 @@ export default function OpenVersionsStrip() {
             <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">{journey.title}</span>
             <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
               {journey.steps.find((step) => step.state === "current")?.label ?? ""} · rozpracovaný
+            </span>
+          </span>
+        </button>
+      ))}
+      {tests.map((test) => (
+        <button
+          key={`${test.project_slug}:${test.customer_id}`}
+          type="button"
+          onClick={() => openTest(test)}
+          className="flex shrink-0 items-center gap-2 rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-1.5 text-left hover:bg-[var(--color-surface-hover)]"
+        >
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-status-info)]" aria-hidden="true" />
+          <span className="flex flex-col leading-tight">
+            <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
+              <span className="text-[var(--color-role-name,currentColor)]">{test.project_name}</span> <span className="text-[var(--color-role-version,currentColor)]">{test.version_number}</span>
+            </span>
+            <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
+              Skúška {test.customer_name} · otestované {test.tested} z {test.total}
             </span>
           </span>
         </button>

@@ -98,6 +98,7 @@ from backend.services import (
     instance_data_dirs,
     library_upgrades,
     nexshared,
+    pipeline_activity,
     predeploy_backup,
     preview_switch,
     project_surfaces,
@@ -4545,6 +4546,10 @@ def _schema_publish_cap() -> int:
     return SCHEMA_PUBLISH_CAP + 2 * settings.kb_publish_timeout_seconds
 
 
+#: DEV-701: what the Manažér reads when the agreement of the Staviteľ and Poradca approved the database change.
+SCHEMA_APPROVED_BY_AGREEMENT = "Štruktúru databázy schválila dohoda Staviteľa a Poradcu"
+#: DEV-701: who approves a database change — the agreement, else Ri (an account without the agreement).
+SCHEMA_WHO_APPROVES = "Schváli ju dohoda Staviteľa a Poradcu; kde dohoda nie je zapnutá, Ri."
 #: DEV-7: what the Manažér is told when a database change waits for an approval he cannot give.
 SCHEMA_APPROVER_ONLY = (
     "Štruktúru databázy schvaľuje len Ri (SCHEMA_GOVERNANCE) — tento krok musí schváliť účet s rolou Ri."
@@ -4584,7 +4589,7 @@ async def _ensure_navrh_schema_document(
 
 
 async def _publish_approved_schema(
-    db: Session, state: PipelineState, acting_user: Optional[User]
+    db: Session, state: PipelineState, acting_user: Optional[User], *, by_agreement: bool = False
 ) -> Optional[database_schema.PublishResult]:
     """DEV-7: before a database change counts as approved, Ri approves it and the Knowledge Base holds it.
 
@@ -4593,8 +4598,10 @@ async def _publish_approved_schema(
     cmp = _schema_comparison(db, state.version_id)
     if cmp is None or not cmp.changes:
         return None
-    if acting_user is None or not database_schema.may_approve(acting_user.role):
+    # DEV-701: the agreement of the Staviteľ and Poradca approves it as Ri does; a person still needs Ri.
+    if not by_agreement and (acting_user is None or not database_schema.may_approve(acting_user.role)):
         raise OrchestratorError(SCHEMA_APPROVER_ONLY)
+    approver = "dohoda Staviteľa a Poradcu" if by_agreement else acting_user.username  # type: ignore[union-attr]
     project, version, _ = _schema_checkout(db, state.version_id)  # type: ignore[misc]  # cmp implies a checkout
     publisher = database_schema.KnowledgeBaseSchemaPublisher(database_schema.kb_root())
     try:
@@ -4607,7 +4614,7 @@ async def _publish_approved_schema(
             source_path=project.source_path or str(claude_agent.PROJECTS_ROOT / project.slug),
             content=cmp.version_doc or "",
             version_number=version.version_number,
-            approved_by=acting_user.username,
+            approved_by=approver,
             cap=_schema_publish_cap(),
         )
     except database_schema.SchemaPublishRefused as exc:
@@ -4617,10 +4624,8 @@ async def _publish_approved_schema(
             "Zápis štruktúry databázy do Znalostnej bázy neskončil včas — schválenie sa nezapísalo, skús ho znova."
         ) from exc
     saved = f", uložené ako {result.commit[:7]}" if result.commit else ""
-    content = (
-        f"Štruktúru databázy schválil {acting_user.username} (Ri) — NEX Studio Visual ju zapísalo do Znalostnej bázy "
-        f"({result.kb_path}{saved})."
-    )
+    who = SCHEMA_APPROVED_BY_AGREEMENT if by_agreement else f"Štruktúru databázy schválil {approver} (Ri)"
+    content = f"{who} — NEX Studio Visual ju zapísalo do Znalostnej bázy ({result.kb_path}{saved})."
     if result.unpublished:
         # DEV-94: the copy on MAGER reads GitHub — a write that stayed on ANDROS is not passed off as done.
         content += (
@@ -4692,7 +4697,7 @@ def _block_for_schema_approval(db: Session, state: PipelineState, why: str) -> P
         )
     state.status = "blocked"
     state.block_reason = "schema_approval"
-    state.next_action = f"{why} Schváliť ju smie len Ri."
+    state.next_action = f"{why} {SCHEMA_WHO_APPROVES}"
     db.flush()
     return state
 
@@ -5498,6 +5503,11 @@ async def drain_relay_turn(
 # ---------------------------------------------------------------------------
 
 
+def _turn_event(role: str, stage: str, activity: Optional[str]) -> dict[str, Any]:
+    """DEV-692 — the announcement of a turn: what it does (*activity*, else its role and phase), never a bare one."""
+    return {"type": "active_role", "line": activity or pipeline_activity.turn_line(role, stage)}
+
+
 async def invoke_agent(
     db: Session,
     *,
@@ -5512,6 +5522,7 @@ async def invoke_agent(
     extra_payload: Optional[dict[str, Any]] = None,
     metrics: Optional["_DispatchMetrics"] = None,
     metrics_phase: Optional[str] = None,
+    activity: Optional[str] = None,
 ) -> PipelineStatusBlock | ParseFailure:
     """Drive one agent turn headless and record its message.
 
@@ -5578,7 +5589,7 @@ async def invoke_agent(
         async def tagged_on_event(evt: dict) -> None:
             await on_event({**evt, "_role": role} if isinstance(evt, dict) else evt)
 
-        await tagged_on_event({"type": "active_role"})  # per-turn rail signal (steps Z→N→K)
+        await tagged_on_event(_turn_event(role, stage, activity))  # per-turn rail signal (steps Z→N→K)
 
     # CR-V2-031: append the exact status-block enum values for THIS stage so the agent emits them verbatim
     # instead of guessing/translating (Opus emitted stage='preparation' → 'unknown stage' ParseFailure).
@@ -5844,6 +5855,7 @@ async def invoke_agent_with_parse_retry(
     extra_payload: Optional[dict[str, Any]] = None,
     metrics: Optional["_DispatchMetrics"] = None,
     metrics_phase: Optional[str] = None,
+    activity: Optional[str] = None,
 ) -> PipelineStatusBlock | ParseFailure:
     """Invoke the actor; on a status-block ``ParseFailure``, re-invoke (bounded).
 
@@ -5913,6 +5925,7 @@ async def invoke_agent_with_parse_retry(
         extra_payload=extra_payload,
         metrics=turn_metrics,
         metrics_phase=metrics_phase,
+        activity=activity,
     )
     # ICCINT-12 delivery receipt. Marked delivered ONLY when an envelope actually came back from the CLI —
     # i.e. the prompt provably reached the model. ``invoke_agent`` does NOT raise on a lost envelope: it
@@ -5960,6 +5973,7 @@ async def invoke_agent_with_parse_retry(
             extra_payload=extra_payload,
             metrics=turn_metrics,
             metrics_phase=metrics_phase,
+            activity=activity,
         )
     return result
 
@@ -5981,6 +5995,7 @@ async def _plan_pass_once(
     on_message: Optional[MessageCallback],
     metrics: "_DispatchMetrics",
     stage: str = "navrh",
+    activity: Optional[str] = None,
 ) -> Any:
     """One ``claude`` invocation for a task_plan generation pass (v0.7.3, CR-1).
 
@@ -6016,7 +6031,7 @@ async def _plan_pass_once(
         async def tagged_on_event(evt: dict) -> None:
             await on_event({**evt, "_role": AI_AGENT_ROLE} if isinstance(evt, dict) else evt)
 
-        await tagged_on_event({"type": "active_role"})
+        await tagged_on_event(_turn_event(AI_AGENT_ROLE, stage, activity))
 
     _started = perf_counter()
     try:
@@ -6117,6 +6132,7 @@ async def _invoke_plan_pass(
     on_message: Optional[MessageCallback] = None,
     stage: str = "navrh",
     metrics_phase: Optional[str] = None,
+    activity: Optional[str] = None,
 ) -> Any:
     """One bounded task_plan generation pass with per-pass parse-retry (v0.7.3, CR-1; v2 CR-V2-011).
 
@@ -6141,6 +6157,7 @@ async def _invoke_plan_pass(
     result = await _plan_pass_once(
         db,
         state,
+        activity=activity,
         prompt=prompt,
         json_schema=json_schema,
         parser=parser,
@@ -6172,6 +6189,7 @@ async def _invoke_plan_pass(
         result = await _plan_pass_once(
             db,
             state,
+            activity=activity,
             prompt=retry_prompt,
             json_schema=json_schema,
             parser=parser,
@@ -12550,6 +12568,7 @@ async def _generate_incremental_plan(
         prompt=_task_plan_skeleton_directive(directive, languages),
         json_schema=TASK_PLAN_SKELETON_JSON_SCHEMA,
         parser=skeleton_parser,
+        activity="zostavuje kostru plánu úloh",
         label_fn=lambda s: (
             f"Plán — kostra: {len(s.epics)} epík, "
             f"{sum(len(e.feats) for e in s.epics)} funkcií; úlohy sa dopĺňajú per funkcia."
@@ -12607,10 +12626,12 @@ async def _generate_incremental_plan(
 
     # Passes 2..N — per-feat tasks, accumulated in skeleton order.
     feat_tasks: dict[tuple[int, int], list] = {}
-    for ei, fi, feat in feat_refs:
+    for number, (ei, fi, feat) in enumerate(feat_refs, start=1):
         pass_result = await _invoke_plan_pass(
             db,
             state,
+            # DEV-692: the live activity says which feature, and where in the plan.
+            activity=pipeline_activity.plan_feat_activity(feat.title, number, len(feat_refs)),
             prompt=_task_plan_feat_directive(feat.title, notes_by_feat.get(feat.title, ())),
             json_schema=TASK_PLAN_FEAT_TASKS_JSON_SCHEMA,
             parser=parse_task_plan_feat_tasks,
@@ -13197,8 +13218,8 @@ async def _run_navrh_round(
             content=(
                 "Návrh mení štruktúru databázy. "
                 + _schema_change_sentence(schema)  # type: ignore[arg-type]
-                + " Schváliť ju smie len Ri — spolu s Návrhom; NEX Studio Visual ju potom samo zapíše do "
-                "Znalostnej bázy."
+                + " Schváli ju dohoda Staviteľa a Poradcu spolu s Návrhom (kde dohoda nie je zapnutá, Ri); NEX Studio "
+                "Visual ju potom samo zapíše do Znalostnej bázy."
             ),
             payload={"phase": "navrh", "database_schema": _schema_payload(project, version, schema)},  # type: ignore[arg-type]
         )
@@ -13209,7 +13230,7 @@ async def _run_navrh_round(
     if state.status != "done":
         state.status = "awaiting_manazer"
         state.next_action = (
-            "Manažér: posúdiť návrh — mení aj štruktúru databázy, ktorú schvaľuje len Ri "
+            "Manažér: posúdiť návrh — mení aj štruktúru databázy (schváli ju dohoda Staviteľa a Poradcu, inak Ri) "
             f"({_press('schvalit')} / {_press('uprav')})."
             if schema_changes
             else f"Manažér: posúdiť návrhový dokument ({_press('schvalit')} / {_press('uprav')})."
@@ -16130,6 +16151,8 @@ async def _dispatch_build_turn(
         # 'programovanie' via the stage fallback — this is robustness). Only for the conversation flow;
         # the legacy automaton (mode NULL) passes None so its payload stays byte-for-byte unchanged.
         metrics_phase="programovanie" if mode == "conversation" else None,
+        # DEV-692: the live activity says which task the turn builds.
+        activity=pipeline_activity.build_task_activity(task),
     )
 
 
@@ -18279,7 +18302,9 @@ async def apply_action(
         # DEV-7: a Návrh that changes the database is approved by Ri, and the approval counts only once the
         # Knowledge Base holds the schema — a refused write leaves the Návrh unapproved, nothing recorded.
         if state.current_stage == "navrh":
-            await _publish_approved_schema(db, state, acting_user)
+            # DEV-701: approved by the agreement — the engine's own call, no person behind it (``_speaker``).
+            by_agreement = payload.get("via") == agreement.VIA and acting_user is None
+            await _publish_approved_schema(db, state, acting_user, by_agreement=by_agreement)
         _record_message(
             db,
             version_id=version_id,
@@ -18627,9 +18652,12 @@ async def apply_action(
         # written first; the agent gets the approval as the answer to its question and continues its task.
         if not (state.status == "blocked" and state.block_reason == "schema_approval"):
             raise OrchestratorError("Schváliť štruktúru databázy sa dá, len keď na to stavba čaká.")
-        if acting_user is None or not database_schema.may_approve(acting_user.role):
+        # DEV-701: the agreement approves it as Ri does; a request claiming the agreement is refused (``_speaker``).
+        speaker = _speaker(payload, acting_user)
+        by_agreement = speaker == "poradca"
+        if not by_agreement and (acting_user is None or not database_schema.may_approve(acting_user.role)):
             raise OrchestratorError(SCHEMA_APPROVER_ONLY)
-        result = await _publish_approved_schema(db, state, acting_user)
+        result = await _publish_approved_schema(db, state, acting_user, by_agreement=by_agreement)
         kb_path = (
             result.kb_path
             if result is not None
@@ -18639,11 +18667,12 @@ async def apply_action(
             db,
             version_id=version_id,
             stage=state.current_stage,
-            author="manazer",
+            author=speaker,
             recipient=state.current_actor,
             kind="answer",
             content=(
-                f"Schvaľujem zmenu štruktúry databázy — NEX Studio Visual ju zapísalo do Znalostnej bázy ({kb_path}). "
+                ("Poradca zmenu štruktúry databázy schválil" if by_agreement else "Schvaľujem zmenu štruktúry databázy")
+                + f" — NEX Studio Visual ju zapísalo do Znalostnej bázy ({kb_path}). "
                 "Pokračuj v úlohe; migráciu urob presne podľa schválenej schémy."
             ),
             payload={"phase": state.current_stage, "schema_approved": True},

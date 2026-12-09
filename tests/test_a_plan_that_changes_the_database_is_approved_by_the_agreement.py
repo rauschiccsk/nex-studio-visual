@@ -1,10 +1,10 @@
-"""DEV-559 — Poradca agreeing with a plan that changes the database leaves the approval to the Manažér in a purple,
-human sentence; the agreement does not try an approval only Ri may give.
+"""DEV-701 (was DEV-559) — Poradca agreeing with a plan that changes the database approves it by the agreement, as any
+other plan; the engine writes the structure into the Knowledge Base.
 
-30.11.2026 NEX DualBook 0.2.0, round 4 of its plan: Poradca „Návrh odporúčam schváliť“, the agreement tried the
-approval, the cockpit refused it (only Ri approves the database) and the round ended red: „Odpoveď Poradcu sa nedala
-použiť (Štruktúru databázy schvaľuje len Ri (SCHEMA_GOVERNANCE) …)“. The Director: „Nie je mi jasné … ako vlastne sa
-vyriešilo.“ On the proposal: „Súhlasím“.
+30.11.2026 NEX DualBook 0.2.0 (DEV-559): the agreement tried an approval only Ri could give, and the round ended red;
+the cockpit then left every such plan to the Manažér. 09.12.2026 the Director: „Chcem zmeniť pravidlo, ktoré hovorí, že
+štruktúru databáz musí schváliť manažér. … Ak staviteľ a Poradca sa dohodnú, podľa nového pravidla netreba žiadať
+schválenie od manažéra.“
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ async def _settled(db, version, answer: str):
     return db.get(rows.Agreement, record.id)
 
 
-async def test_agreeing_with_a_plan_that_changes_the_database_leaves_the_approval_to_the_manazer(
+async def test_agreeing_with_a_plan_that_changes_the_database_approves_it_by_the_agreement(
     db_session,
     monkeypatch,
     poradca,  # noqa: F811
@@ -81,15 +81,9 @@ async def test_agreeing_with_a_plan_that_changes_the_database_leaves_the_approva
 
     record = await _settled(db_session, version, AGREES)
 
-    assert (record.kind, record.outcome, record.reason) == (
-        rows.KIND_PLAN,
-        rows.MANAZER,
-        agreement.SCHEMA_IS_THE_MANAZERS,
-    )
-    assert applied == [], "no approval only Ri may give is tried"
-    assert agreement.current(db_session, version.id)["advice"] == "approve"
-    topic = agreement.dialog(db_session, version.id)[-1]
-    assert (topic["status"], topic["result"]) == ("manazer", agreement.SCHEMA_IS_THE_MANAZERS)
+    assert (record.kind, record.outcome) == (rows.KIND_PLAN, rows.AGREED)
+    assert [action for action, _ in applied] == ["schvalit"]
+    assert applied[0][1]["via"] == agreement.VIA
 
 
 async def test_a_plan_without_a_database_change_is_approved_by_the_agreement(

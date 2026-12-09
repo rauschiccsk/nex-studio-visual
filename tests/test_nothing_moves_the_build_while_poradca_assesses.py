@@ -20,7 +20,7 @@ from backend.db.models import agreement as rows
 from backend.db.models.pipeline import PipelineState
 from backend.services import agreement, orchestrator, pipeline_runner
 from backend.services.orchestrator import OrchestratorConflict, OrchestratorError
-from tests.test_a_plan_that_changes_the_database_is_approved_by_the_manazer import _plan_closed
+from tests.test_a_plan_that_changes_the_database_is_approved_by_the_agreement import _plan_closed
 from tests.test_orchestrator_v2_consultation import _seed_consultation
 from tests.test_orchestrator_v2_runner import _wire_runner
 from tests.test_the_builder_and_poradca_agree_by_themselves import (  # noqa: F401

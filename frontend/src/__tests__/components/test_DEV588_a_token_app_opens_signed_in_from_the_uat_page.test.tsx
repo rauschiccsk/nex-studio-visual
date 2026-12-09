@@ -48,6 +48,7 @@ vi.mock("@/store/activeContextStore", () => ({
   useActiveContextStore: (selector: (s: typeof context) => unknown) => selector(context),
 }));
 
+import { appTabName } from "@/lib/appTab";
 import DeployMatrixPage from "@/components/deploy/DeployMatrixPage";
 import { useCockpitUpdatingStore } from "@/pwa/cockpitUpdating";
 import { ApiError } from "@/services/api";
@@ -168,7 +169,7 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
 
     fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť v UAT" }));
 
-    await waitFor(() => expect(opened).toHaveBeenCalledWith(LAUNCH, "_blank", "noopener"));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith(LAUNCH, appTabName(LAUNCH)));
     expect(deploy.uatLaunch).toHaveBeenCalledWith("cust-icc", "nex-dualbook");
   });
 
@@ -184,7 +185,7 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
       deploy.uatLaunch.mockClear();
       opened.mockClear();
       fireEvent.click(way);
-      await waitFor(() => expect(opened).toHaveBeenCalledWith(LAUNCH, "_blank", "noopener"));
+      await waitFor(() => expect(opened).toHaveBeenCalledWith(LAUNCH, appTabName(LAUNCH)));
       expect(deploy.uatLaunch).toHaveBeenCalledWith("cust-icc", "nex-dualbook");
     }
   });

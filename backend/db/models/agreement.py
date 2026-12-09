@@ -19,7 +19,9 @@ KIND_CARDS = "cards"
 KIND_QUESTION = "question"
 KIND_SPEC = "spec"
 KIND_PLAN = "plan"
-KINDS = (KIND_CARDS, KIND_QUESTION, KIND_SPEC, KIND_PLAN)
+#: DEV-701 — the Staviteľ stopped on a change of the database structure in Programovanie (``schema_approval``).
+KIND_SCHEMA = "schema"
+KINDS = (KIND_CARDS, KIND_QUESTION, KIND_SPEC, KIND_PLAN, KIND_SCHEMA)
 
 #: What came of the round.
 ASKING = "asking"  # Poradca is answering

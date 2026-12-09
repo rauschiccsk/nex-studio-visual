@@ -21,4 +21,6 @@ router = APIRouter(tags=["Prehľad"])
 @router.get("/standing", response_model=StandingRead)
 def where_we_stand(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> StandingRead:
     """Where each project stands: its open versions with phase, state, waiting time and tasks; the version on PROD."""
-    return StandingRead(projects=standing.project_standing(db, current_user))
+    return StandingRead(
+        projects=standing.project_standing(db, current_user), uat_tests=standing.uat_tests(db, current_user)
+    )

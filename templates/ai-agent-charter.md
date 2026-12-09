@@ -361,8 +361,8 @@ bloku engine nastaví `blocked`, nikdy nehádže.
   `awaiting` ∈ `{manazer, none}`. Hodnota mimo týchto množín = engine blok (`blocked`), nie tolerovaná
   odchýlka. Engine ti pri každom kole pripomenie presnú hodnotu `stage` pre aktuálnu fázu — použi ju doslovne.
 - `database_schema_change` (len pri `kind=question` v Programovaní): čo a prečo sa v štruktúre databázy mení,
-  ľudskou rečou — upravenú schému si už zapísal do dokumentu verzie (§3 bod 4). Engine z otázky spraví kartu
-  na schválenie pre Ri namiesto voľnej odpovede.
+  ľudskou rečou — upravenú schému si už zapísal do dokumentu verzie (§3 bod 4). Schváli ju dohoda s Poradcom
+  (bez dohody Ri), nie voľná odpoveď.
 - `kind=consultation` nesie frontu rozhodnutí (`consultation.decisions`, každé **práve jednu**
   odporúčanú možnosť a svoj pôvod `origin`: `objav`, `dosledok` s `origin_of` = kľúč rozhodnutia, z ktorého
   vyplýva, alebo `odklad`) — nie `question`. `kind=framework_issue` (eskalácia Dedovi, keď oprava vyžaduje

@@ -125,19 +125,15 @@ NO_ANSWER = "Poradca nedokončil odpoveď — rozhodni sám ako doteraz."
 NO_VERDICT = "Poradca nepovedal, či súhlasí (blok <dohoda>) — rozhodni sám ako doteraz."
 MOVED_ON = "Kým Poradca odpovedal, stavba sa pohla ďalej — jeho odpoveď sa nepoužila."
 NOT_APPLIED = "Odpoveď Poradcu sa nedala použiť ({why}) — rozhodni sám ako doteraz."
-#: DEV-559 — Poradca agrees with a plan that changes the database: the approval is Ri's, never the agreement's.
-SCHEMA_IS_THE_MANAZERS = (
-    "Poradca s Návrhom súhlasí. Návrh mení štruktúru databázy a tú schvaľuješ ty — schváľ Návrh tlačidlom nižšie; "
-    "NEX Studio Visual štruktúru potom zapíše do Znalostnej bázy."
-)
 POSITION_ROUND = "Poradca v dohode so Staviteľom (kolo {round} z {rounds}):\n\n{answer}"
 
 #: What Poradca must leave to the Manažér — the same words in every question (DEV-548: the fixed list, topic first).
 MANAZER_TOPICS = (
     "len tieto témy — napíš najprv tému, potom pomlčku a dôvod: rozsah (rozšírenie rozsahu za zadanie verzie), "
     "pravidla (obchodné pravidlá zákazníka, ktoré Špecifikácia nemá), peniaze, mazanie (mazanie údajov zákazníka), "
-    "pristupy (prístupy a bezpečnosť); nie je to zmena štruktúry databázy (má vlastné schválenie), zmena správania "
-    "v rámci zadania verzie ani technická voľba — tie rozhodni sám"
+    "pristupy (prístupy a bezpečnosť); zmenu štruktúry databázy posúď sám (DEV-701) — Manažérovi patrí, len keď "
+    "zahodí existujúce údaje zákazníka (téma mazanie); zmena správania v rámci zadania verzie ani technická voľba "
+    "tiež nie — tie rozhodni sám"
 )
 #: DEV-548 — Poradca proposes to hold a card of Verifikácia: holding is waiting for a person, so the card is his.
 HOLD = "Poradca navrhuje kartu podržať — rozhodni, kedy a ako pokračovať"
@@ -164,6 +160,21 @@ QUESTION_HEAD = (
     "(časť Špecifikácie, súbor, Znalostná báza) — over si, čo treba. Staviteľ tvoju odpoveď vyhodnotí; keď nesúhlasí, "
     "opýta sa znova s „NÁMIETKA:“. Keď otázku smie rozhodnúť iba Manažér ({topics}), napíš len "
     "<manazer>jedna veta prečo</manazer>.\n\nOtázka Staviteľa:\n{question}"
+)
+#: DEV-701 — the Staviteľ stopped on a change of the database structure in Programovanie; Poradca approves it.
+SCHEMA_HEAD = (
+    "Dohoda so Staviteľom (kolo {round} z {rounds}): Staviteľ zastavil, lebo úloha mení štruktúru databázy. Posúď "
+    "zmenu proti dokumentu štruktúry databázy tejto verzie a schválenej štruktúre v Znalostnej báze — či je správna, "
+    "úplná a či zachová údaje zákazníka; over si, čo treba. Na koniec napíš práve jeden blok: <dohoda>súhlas</dohoda>, "
+    "keď ju možno schváliť (NEX Studio Visual ju zapíše do Znalostnej bázy a Staviteľ pokračuje), alebo "
+    "<dohoda>nesúhlas</dohoda> a nad ním očíslované body — čo opraviť a prečo. Keď zmena zahodí existujúce údaje "
+    "zákazníka, napíš <manazer>mazanie — jedna veta prečo</manazer>; o ostatnom rozhodni sám ({topics}).\n\n"
+    "Čo Staviteľ mení:\n{change}"
+)
+#: DEV-701 — what the Staviteľ hears when Poradca does not approve the database change.
+SCHEMA_RETURN = (
+    "{head}\n\nZmenu štruktúry databázy Poradca neschválil — uprav dokument štruktúry databázy podľa jeho bodov a "
+    "zastav sa znova so zmenou na schválenie."
 )
 APPROVAL_HEAD = (
     "Dohoda so Staviteľom (kolo {round} z {rounds}): Staviteľ uzavrel {phase} a {what} čaká na schválenie. Posúď ju "
@@ -487,6 +498,12 @@ def subject_of(db: Session, state: PipelineState) -> Optional[Subject]:
         consultation, seq = found
         objection = any(str(d.get("objection") or "").strip() for d in consultation.get("decisions", []))
         return Subject(rows.KIND_CARDS, seq, objection, consultation=consultation, stage=state.current_stage)
+    if state.status == "blocked" and state.block_reason == "schema_approval":
+        # DEV-701: a change of the database structure is the agreement's, as any other stop.
+        asked = _latest_from_agent(db, state.version_id, "question")
+        if asked is None:
+            return None
+        return Subject(rows.KIND_SCHEMA, int(asked.seq), text=str(asked.content or ""), stage=state.current_stage)
     if state.status == "blocked" and state.block_reason == "agent_question":
         asked = _latest_from_agent(db, state.version_id, "question")
         if asked is None:
@@ -573,6 +590,8 @@ def question_for(subject: Subject, round_: int, rounds: int) -> str:
         return (
             QUESTION_HEAD.format(question=subject.text, **common) + COCKPIT_FAULT_HINT + OTHER_PROJECT_HINT + HUMAN_HINT
         )
+    if subject.kind == rows.KIND_SCHEMA:
+        return SCHEMA_HEAD.format(change=subject.text, **common) + COCKPIT_FAULT_HINT + HUMAN_HINT
     text = APPROVAL_HEAD.format(phase=PHASE[subject.kind], what=WHAT[subject.kind], **common)
     if round_ > 1 and subject.text.strip():
         text += APPROVAL_REPLY.format(reply=subject.text.strip())
@@ -772,6 +791,8 @@ async def settle_in(db: Session, answer_id: uuid.UUID) -> None:
             await _settle_cards(db, state, record, subject, message.content)
         elif record.kind == rows.KIND_QUESTION:
             await _settle_question(db, state, record, message.content, rounds)
+        elif record.kind == rows.KIND_SCHEMA:
+            await _settle_schema(db, state, record, message.content, rounds)
         else:
             await _settle_approval(db, state, record, message.content, rounds)
     except Exception as exc:  # the decision stays with the Manažér, said why (RunnerBusy, a refused action, …)
@@ -874,6 +895,30 @@ async def _settle_question(db: Session, state: PipelineState, record: Agreement,
     record.outcome = rows.AGREED
 
 
+async def _settle_schema(db: Session, state: PipelineState, record: Agreement, content: str, rounds: int) -> None:
+    """DEV-701 — Poradca approves the database change (the engine writes it into the Knowledge Base and the Staviteľ
+    goes on) or returns it with his points; a change that throws customer data away is the Manažér's."""
+    from backend.services import pipeline_publish
+
+    only = manazer_only(content)
+    if only is not None:
+        _close(db, state, record, rows.MANAZER, MANAZER_ONLY.format(why=only))
+        return
+    agrees = verdict(content)
+    if agrees is None:
+        _close(db, state, record, rows.FAILED, NO_VERDICT)
+        return
+    if agrees:
+        await pipeline_publish.apply_and_publish(db, state.version_id, "schvalit_schemu", {"via": VIA})
+        record.outcome = rows.AGREED
+        return
+    head = POSITION_ROUND.format(round=record.round, rounds=rounds, answer=plain(content))
+    await pipeline_publish.apply_and_publish(
+        db, state.version_id, "answer", {"text": SCHEMA_RETURN.format(head=head), "via": VIA}
+    )
+    record.outcome = rows.RETURNED
+
+
 async def _settle_approval(db: Session, state: PipelineState, record: Agreement, content: str, rounds: int) -> None:
     from backend.services import orchestrator, pipeline_publish
 
@@ -886,11 +931,6 @@ async def _settle_approval(db: Session, state: PipelineState, record: Agreement,
         _close(db, state, record, rows.FAILED, NO_VERDICT)
         return
     common = {"round": record.round, "rounds": rounds}
-    if agrees and record.kind == rows.KIND_PLAN and _changes_the_database(db, state):
-        # DEV-559: approving it would be refused (only Ri approves the database) and the round end in red, although
-        # Staviteľ and Poradca agreed — 30.11.2026 NEX DualBook 0.2.0, round 4 of its plan. The step is the Manažér's.
-        _close(db, state, record, rows.MANAZER, SCHEMA_IS_THE_MANAZERS)
-        return
     if agrees:
         stage = state.current_stage
         await pipeline_publish.apply_and_publish(
@@ -919,14 +959,6 @@ async def _settle_approval(db: Session, state: PipelineState, record: Agreement,
         {"via": VIA, "comment": RETURN_HEAD.format(what=WHAT_ACCUSATIVE[record.kind], findings=findings, **common)},
     )
     record.outcome = rows.RETURNED
-
-
-def _changes_the_database(db: Session, state: PipelineState) -> bool:
-    """DEV-559 — the plan carries a change of the database structure, which only Ri approves (DEV-7)."""
-    from backend.services import orchestrator
-
-    comparison = orchestrator._schema_comparison(db, state.version_id)
-    return comparison is not None and bool(comparison.changes)
 
 
 # ── the step to Verifikácia (DEV-570) ────────────────────────────────────────────────────────────────────────────────
@@ -1004,6 +1036,7 @@ ASSESSED = {
     rows.KIND_QUESTION: "otázku Staviteľa",
     rows.KIND_SPEC: "Špecifikáciu",
     rows.KIND_PLAN: "Návrh",
+    rows.KIND_SCHEMA: "zmenu štruktúry databázy",
 }
 #: The state's sentence while Poradca assesses where the build stopped.
 ASSESSING = "Poradca posudzuje {what} — kým neodpovie, nič sa neschvaľuje ani neposiela ďalej."
@@ -1151,7 +1184,11 @@ DIALOG_TEXT_MAX = 1500
 #: How long the human sentence of a step may be.
 HUMAN_MAX = 400
 #: What the Špecifikácia and the plan are called as topics.
-TOPIC_TITLES = {rows.KIND_SPEC: "Špecifikácia", rows.KIND_PLAN: "Návrh (plán stavby)"}
+TOPIC_TITLES = {
+    rows.KIND_SPEC: "Špecifikácia",
+    rows.KIND_PLAN: "Návrh (plán stavby)",
+    rows.KIND_SCHEMA: "Zmena štruktúry databázy",
+}
 #: The colour a topic ends in — the cockpit's palette (Director 29.11.2026: „ak sa dohdonú výsledok zelenou farbou, ak
 #: sa nepodarilo dohodnúť červenou farbou … fialovú farbu“); a round still on the way is the one speaking.
 TOPIC_STATUS = {
@@ -1169,6 +1206,7 @@ AGREED_RESULT = {
     rows.KIND_QUESTION: "Dohodli sa — Staviteľ pokračuje s odpoveďou Poradcu.",
     rows.KIND_SPEC: "Dohodli sa — Špecifikácia je schválená.",
     rows.KIND_PLAN: "Dohodli sa — plán stavby je schválený.",
+    rows.KIND_SCHEMA: "Dohodli sa — zmena štruktúry databázy je schválená a zapísaná do Znalostnej bázy.",
 }
 RETURNED_RESULT = "Poradca vrátil Staviteľovi body na doplnenie."
 #: What the Staviteľ says when he closes a phase, in a sentence (his full closing stays in the details).

@@ -19,13 +19,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.core import authz
+from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
 from backend.db.models.pipeline import PipelineState, waits_on_checks
 from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
+from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
 from backend.db.models.versions import Version
-from backend.schemas.standing import OpenVersionStanding, ProjectStanding
+from backend.schemas.standing import OpenVersionStanding, ProjectStanding, UatTestStanding
 from backend.services import project_wait
 
 #: Waiting on a person first, then the agent at work, then a build the Manažér paused.
@@ -62,6 +64,7 @@ def _open_versions(db: Session, project_id) -> list[OpenVersionStanding]:
                 fast_fix=state.flow_type == "fast_fix",
                 waits_on=project_wait.waits_on(db, version.id) if state.block_reason == "other_project" else None,
                 waits_on_checks=waits_on_checks(state),
+                created_at=version.created_at,
             )
         )
     return out
@@ -96,11 +99,72 @@ def _rank(project: ProjectStanding) -> tuple:
     return (_order(first), first.waiting_since or _NEVER, project.name.lower())
 
 
-def project_standing(db: Session, user: User) -> list[ProjectStanding]:
+def _projects_of(db: Session, user: User) -> list[Project]:
     """Every active project the person works on — as the project list: the admin all, anyone else their own."""
     query = select(Project).where(Project.status == "active")
     if not authz.is_admin(user):
         query = query.where(Project.created_by == user.id)
+    return list(db.execute(query).scalars())
+
+
+def uat_tests(db: Session, user: User) -> list[UatTestStanding]:
+    """DEV-694 — the UAT tests the person has begun and not finished: a customer whose UAT carries versions it has not
+    accepted, at least one change of them with a record, and a change not tried yet — not recorded, waiting for another
+    app or postponed. Read only where a record exists, so a project nobody tests reads no guide."""
+    from backend.services import claude_agent, deploy, uat_checks  # deploy reads the standing's neighbours
+
+    out: list[UatTestStanding] = []
+    for project in _projects_of(db, user):
+        for customer in db.execute(select(Customer).where(Customer.project_id == project.id)).scalars():
+            numbers = deploy.uat_versions_to_test(db, project, customer.id)
+            # The version on UAT accepted — the test is over (DEV-633 reads it the same way).
+            if not numbers or numbers[-1] in deploy.accepted_versions(db, customer.id):
+                continue
+            versions = {
+                v.version_number: v
+                for v in db.execute(
+                    select(Version).where(Version.project_id == project.id, Version.version_number.in_(numbers))
+                ).scalars()
+            }
+            begun = db.execute(
+                select(func.count(UatCheck.id)).where(
+                    UatCheck.customer_id == customer.id, UatCheck.version_id.in_([v.id for v in versions.values()])
+                )
+            ).scalar_one()
+            if not begun:
+                continue
+            found = []
+            for number in numbers:
+                version = versions.get(number)
+                if version is None:
+                    continue
+                changes, same_for_all, requires = uat_checks.scope_for(
+                    db, version, claude_agent.PROJECTS_ROOT / project.slug
+                )
+                found.append((number, uat_checks.progress(db, customer.id, version, changes, same_for_all, requires)))
+            combined = uat_checks.combine(found)
+            tried = [
+                i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)
+            ]
+            if not combined.items or len(tried) == len(combined.items):
+                continue
+            out.append(
+                UatTestStanding(
+                    project_id=project.id,
+                    project_name=project.name,
+                    project_slug=project.slug,
+                    customer_id=customer.id,
+                    customer_name=customer.name,
+                    version_number=numbers[-1],
+                    tested=combined.tested,
+                    total=len(combined.items),
+                )
+            )
+    return out
+
+
+def project_standing(db: Session, user: User) -> list[ProjectStanding]:
+    """Every active project the person works on — as the project list: the admin all, anyone else their own."""
     standing = [
         ProjectStanding(
             project_id=p.id,
@@ -109,7 +173,7 @@ def project_standing(db: Session, user: User) -> list[ProjectStanding]:
             open_versions=_open_versions(db, p.id),
             prod_version=_prod_version(db, p.id),
         )
-        for p in db.execute(query).scalars()
+        for p in _projects_of(db, user)
     ]
     for project in standing:
         project.open_versions.sort(key=lambda v: (_ORDER.get(v.status, 3), v.waiting_since or _NEVER))

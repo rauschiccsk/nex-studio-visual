@@ -42,11 +42,80 @@ EDITS = "upravuje súbory"
 VIEWS = "prezerá kód"
 COMMAND = "spúšťa príkaz"
 SEARCHES = "hľadá v kóde"
-RESULT = "pripravuje výsledok úlohy"
+#: DEV-692 — a hand-in whose content says nothing known; the runner adds what the turn does („— programuje“).
+RESULT = "odovzdáva výsledok"
 HELPER = "zapája pomocníka"
 WEB = "hľadá na webe"
 PLAN = "aktualizuje svoj plán"
 TOOL = "pracuje s nástrojom"
+#: DEV-692 — what a turn hands in, by the kind of its result (``PipelineStatusBlock.kind``).
+_HANDED_IN = {
+    "question": "kladie otázku",
+    "answer": "odovzdáva odpoveď",
+    "gate_report": "odovzdáva výsledok fázy",
+    "verdict": "odovzdáva posudok",
+    "done": "hlási hotovú úlohu",
+    "blocked": "hlási prekážku",
+    "consultation": "pripravuje otázky na rozhodnutie",
+    "framework_issue": "hlási chybu NEX Studio Visual",
+}
+#: DEV-692 — what a turn does, by role and phase, when its caller says nothing more precise (a plan's feature, a task).
+_TURN_LINES = {
+    "ai_agent": {
+        "priprava": "píše Špecifikáciu",
+        "navrh": "pripravuje Návrh",
+        "vizual": "kreslí obrazovky Vizuálu",
+        "programovanie": "programuje",
+        "verifikacia": "opravuje nález Verifikácie",
+    },
+    "auditor": {
+        "priprava": "posudzuje Špecifikáciu",
+        "navrh": "posudzuje Návrh",
+        "vizual": "posudzuje Vizuál",
+        "programovanie": "posudzuje úlohu",
+        "verifikacia": "overuje verziu",
+    },
+}
+TURN_STAGES = ("priprava", "navrh", "vizual", "programovanie", "verifikacia")
+
+
+def _count(n: int, one: str, few: str, many: str) -> str:
+    """A Slovak count: 1 úlohu, 2–4 úlohy, 0 and 5+ úloh."""
+    return f"{n} {one if n == 1 else few if 2 <= n <= 4 else many}"
+
+
+def turn_line(role: str, stage: str) -> str:
+    """DEV-692 — what a turn of *role* in *stage* does, in human words; never a bare „pracuje…“."""
+    return _TURN_LINES.get(role, {}).get(stage) or f"pracuje na fáze {stage}"
+
+
+def plan_feat_activity(title: str, number: int, of: int) -> str:
+    """DEV-692 — the turn that plans the tasks of one feature: which one, and where in the plan."""
+    return f"plánuje úlohy funkcie „{title}“ ({number} z {of})"
+
+
+def build_task_activity(task: object) -> str:
+    """DEV-692 — the Programovanie turn of one task: its number and title."""
+    return f"programuje úlohu {getattr(task, 'number', '')} „{getattr(task, 'title', '')}“"
+
+
+def _handed_in(tool_input: dict) -> str:
+    """DEV-692 — what a turn hands in (``StructuredOutput``), by what it carries: tasks of a feature, a plan's skeleton,
+    or a result of a kind; :data:`RESULT` when nothing known."""
+    data = tool_input.get("result") if isinstance(tool_input.get("result"), dict) else tool_input
+    tasks = data.get("tasks")
+    if isinstance(tasks, list):
+        return f"odovzdáva {_count(len(tasks), 'úlohu', 'úlohy', 'úloh')}"
+    epics = data.get("epics")
+    if isinstance(epics, list):
+        feats = sum(len(e.get("feats") or []) for e in epics if isinstance(e, dict))
+        return (
+            f"odovzdáva kostru plánu: {_count(len(epics), 'epiku', 'epiky', 'epík')}, "
+            f"{_count(feats, 'funkciu', 'funkcie', 'funkcií')}"
+        )
+    return _HANDED_IN.get(str(data.get("kind") or ""), RESULT)
+
+
 #: Every sentence a command or a tool without a file can become — the guard checks a line is one of them.
 STEP_SENTENCES = frozenset(
     {TESTS, CHECKS, BUILDS, COMMITS, HISTORY, DATABASE, INSTALLS, EDITS, VIEWS, COMMAND, SEARCHES, RESULT, HELPER, WEB}
@@ -115,7 +184,7 @@ def _tool_line(name: str, tool_input: dict) -> Optional[str]:
     if name == "TodoWrite":
         return PLAN
     if name == "StructuredOutput":
-        return RESULT
+        return _handed_in(tool_input)
     return TOOL  # DEV-609: an unknown tool — never its name
 
 

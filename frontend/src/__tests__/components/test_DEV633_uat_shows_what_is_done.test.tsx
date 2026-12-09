@@ -70,6 +70,8 @@ const offer = () => screen.getByRole("region", { name: "Skúšať so Sprievodcom
 beforeEach(() => {
   for (const fn of [...Object.values(deploy), ...Object.values(poradca)]) fn.mockReset();
   changes.length = 0;
+  // DEV-694: an open walkthrough is remembered for the window — each test starts with none open.
+  window.sessionStorage.clear();
   deploy.getUatGuide.mockResolvedValue({ source: "guide", sections: [], addresses: [], logins: [] });
   poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
 });
