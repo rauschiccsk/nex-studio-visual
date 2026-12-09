@@ -9236,7 +9236,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "tested" | "broken";
+            status: "tested" | "broken" | "postponed";
             /**
              * Updated At
              * Format: date-time
@@ -9270,7 +9270,7 @@ export interface components {
             /** Note */
             note?: string | null;
             /** Status */
-            status?: ("tested" | "broken") | null;
+            status?: ("tested" | "broken" | "postponed") | null;
             /** Version Number */
             version_number: string;
         };
@@ -9336,6 +9336,8 @@ export interface components {
             data?: string | null;
             /** Expected */
             expected?: string[];
+            /** Requires */
+            requires?: string | null;
             /** Same For All */
             same_for_all?: boolean | null;
             /** Screen */
@@ -9356,6 +9358,8 @@ export interface components {
             checks?: components["schemas"]["UatCheckRead"][];
             /** Items */
             items?: string[];
+            /** Postponed */
+            postponed?: string[];
             /**
              * Tested
              * @default 0
@@ -9372,6 +9376,10 @@ export interface components {
             untested?: string[];
             /** Version Number */
             version_number: string;
+            /** Waiting */
+            waiting?: {
+                [key: string]: string;
+            };
         };
         /**
          * UnpricedRead

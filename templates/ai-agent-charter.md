@@ -156,7 +156,8 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   kroky (tlačidlá presne ako na obrazovke), `Očakávané: …` a `Zákazník: rovnaké pre všetkých` alebo
   `Zákazník: závisí — <prečo>` (DEV-634): zmenu, ktorá je u každého zákazníka ten istý kód a to isté správanie, Manažér
   vyskúša raz a u ostatných sa počíta ako overená; zmenu, ktorej výsledok závisí od údajov zákazníka, nastavenia jeho
-  inštalácie, jeho prepojení či prenosu jeho starých záznamov, skúša u každého. Presný tvar je v zadaní každej úlohy.
+  inštalácie, jeho prepojení či prenosu jeho starých záznamov, skúša u každého. Presný tvar a hranice karty sú
+  v zadaní každej úlohy.
   Verifikácia bez návodu neprejde; verzia bez viditeľnej zmeny má jediný riadok `Nie je čo skúšať: …`.
 - **Fakturácia podľa úloh (DEV-75).** Súpis dodávky účtuje každý dodaný riadok podľa kategórie úlohy, ktorej commit
   ho napísal — úlohu pozná len zo značky `(TASK #celok.funkcia.úloha)` v predmete commitu, preto ju nesie každý

@@ -9650,7 +9650,9 @@ async def _task_source_language(slug: str, baseline_sha: Optional[str], version_
     )
 
 
-def _uat_guide_finding(slug: str, version_label: str) -> Optional[dict[str, Any]]:
+def _uat_guide_finding(
+    slug: str, version_label: str, known_apps: Optional[list[str]] = None
+) -> Optional[dict[str, Any]]:
     """DEV-90: the blocking finding for a missing or incomplete UAT test guide, or ``None``.
 
     Read from the working tree the verification stage verifies — a file, no git, nothing that waits on a process. The
@@ -9659,16 +9661,17 @@ def _uat_guide_finding(slug: str, version_label: str) -> Optional[dict[str, Any]
     repo = claude_agent.PROJECTS_ROOT / slug
     if not (repo / ".git").exists():
         return None
-    found = uat_guide.problems(uat_guide.read_worktree(repo, version_label))
+    found = uat_guide.problems(uat_guide.read_worktree(repo, version_label), known_apps)
     if not found:
         return None
     path = uat_guide.relative_path(version_label)
     return {
         "text": (
-            f"Návod na skúšku v UAT ({path}) {'chýba' if found == ['chýba'] else 'nie je úplný: ' + '; '.join(found)}"
+            f"Návod na skúšku v UAT ({path}) "
+            f"{'chýba' if found == ['chýba'] else 'nie je v poriadku: ' + '; '.join(found)}"
             " — doplň ho v tvare zo zadania úloh: pri každej zmene, ktorú používateľ uvidí, nadpis „## …“, "
-            "„Obrazovka: …“, očíslované kroky a „Očakávané: …“; keď verzia nemení nič viditeľné, jediný riadok "
-            "„Nie je čo skúšať: …“."
+            "„Obrazovka: …“, očíslované kroky a „Očakávané: …“; každá zmena je jedna vec na kontrolu (DEV-689), "
+            "priveľkú rozdeľ na viac zmien; keď verzia nemení nič viditeľné, jediný riadok „Nie je čo skúšať: …“."
         ),
         "blocking": True,
         "escapes_tests": False,
@@ -14414,7 +14417,8 @@ async def _run_verifikacia_round(
     # DEV-65: Slovak text in the code a customer receives floors a PASS too — measured by the cockpit, not judged.
     language_finding = await _source_language_finding(db, version_id, slug, version_label)
     # DEV-90: so does a missing UAT test guide — the manager tests the version in UAT from it.
-    guide_finding = _uat_guide_finding(slug, version_label)
+    # DEV-690: a „Predpoklad:“ of the guide names an app of the cockpit.
+    guide_finding = _uat_guide_finding(slug, version_label, list(db.execute(select(Project.name)).scalars()))
     # DEV-156: and code the version added that nothing uses.
     dead_code_finding, dead_code_notes = await _dead_code_check(db, version_id, slug)
     # DEV-395: and an app that does not speak every language of its project — a missing translation, a text in the code.

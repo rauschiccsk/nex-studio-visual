@@ -18,7 +18,7 @@
 //
 // DEV-588 — every way into the app opens it through UatAppLink: an app that signs in by a ticket from NEX Manager opens
 // signed in, as „Spustiť“; a plain link landed on its „Chýba lístok na spustenie“.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, ListChecks } from "lucide-react";
 
 import ErrorNote from "@/components/common/ErrorNote";
@@ -68,8 +68,18 @@ function defaultCustomer(rows: DeployMatrixRow[], version: string): string {
   return (rows.find((r) => r.uat_version === version) ?? rows[0])?.customer_id ?? "";
 }
 
+/** DEV-691 — the guide marks a button or a screen as `**…**`; it reads bold. A lone `**` stays as written, so nothing of
+ *  the text is lost. 09.12.2026 NEX Finance 0.2.0 showed „kliknite **Načítať teraz**“ in every step. */
+function withBold(text: string): ReactNode[] {
+  return text
+    .split(/\*\*([^*]+?)\*\*/)
+    .map((part, i) => (i % 2 === 1 ? <strong key={i} className="font-semibold">{part}</strong> : part));
+}
+
+const STARS = "**";
+
 /** DEV-340: a sentence of the guide with the customer's address in place of its placeholder, as a link — DEV-588: one
- *  that opens the app the way the app is entered. */
+ *  that opens the app the way the app is entered. DEV-691: an address the guide writes in bold is a bold link. */
 export function Linked({
   text,
   addresses,
@@ -79,22 +89,39 @@ export function Linked({
   addresses: Record<string, string>;
   opening: UatOpening;
 }) {
+  const parts = withAddresses(text, addresses).map((part) => ({ ...part, bold: false }));
+  parts.forEach((part, i) => {
+    const before = parts[i - 1];
+    const after = parts[i + 1];
+    if ("url" in part && before && "text" in before && after && "text" in after) {
+      if (before.text.endsWith(STARS) && after.text.startsWith(STARS)) {
+        before.text = before.text.slice(0, -STARS.length);
+        after.text = after.text.slice(STARS.length);
+        part.bold = true;
+      }
+    }
+  });
   return (
     <>
-      {withAddresses(text, addresses).map((part, i) =>
-        "url" in part ? (
+      {parts.map((part, i) => {
+        if (!("url" in part)) return <Fragment key={i}>{withBold(part.text)}</Fragment>;
+        const link = (
           <UatAppLink
-            key={i}
             url={part.url}
             opening={opening}
             className="break-all text-left text-[var(--color-text-link)] underline hover:text-[var(--color-accent-primary-hover)]"
           >
             {part.url}
           </UatAppLink>
+        );
+        return part.bold ? (
+          <strong key={i} className="font-semibold">
+            {link}
+          </strong>
         ) : (
-          <Fragment key={i}>{part.text}</Fragment>
-        ),
-      )}
+          <Fragment key={i}>{link}</Fragment>
+        );
+      })}
     </>
   );
 }
@@ -246,6 +273,18 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
                     {change.same_for_all === true && (
                       <p className="mt-1 text-xs text-[var(--color-text-muted)]">
                         Rovnaké pre všetkých zákazníkov — stačí vyskúšať u jedného.
+                      </p>
+                    )}
+                    {/* DEV-690: a change that cannot be tried now says why — it waits for another app, or it was
+                        postponed; it is still tried like any other once it can be. */}
+                    {progresses[v]?.waiting?.[change.title] && (
+                      <p className="mt-1 text-xs text-[var(--color-state-warning-fg)]">
+                        Teraz sa nedá vyskúšať — {progresses[v]?.waiting?.[change.title]}.
+                      </p>
+                    )}
+                    {check?.status === "postponed" && (
+                      <p className="mt-1 text-xs text-[var(--color-state-warning-fg)]">
+                        Odložené{check.note ? ` — ${check.note.replace(/\.+$/, "")}` : ""}.
                       </p>
                     )}
                     {change.same_for_all === false && (

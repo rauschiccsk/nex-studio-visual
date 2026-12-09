@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -45,6 +46,14 @@ NOTHING_PREFIX = "Nie je čo skúšať:"
 #: Manager 1.8.0 at three customers: 2 of its 8 changes depended on the customer. The Director: „…čo by sme urobili
 #: takto, ak tam už budeme mať 50+. Preto pre ďaľšie firmy ponúkať len to čo skutočne závisí od zákazníka.“
 CUSTOMER_PREFIX = "Zákazník:"
+#: DEV-690 — a change that needs another app of the cockpit in the same customer's UAT, in a version at least:
+#: „Predpoklad: NEX DualBook 0.5.0“. Sprievodca lets it wait until that version runs there.
+PREREQUISITE_PREFIX = "Predpoklad:"
+#: The app, then its version as Slovak writes it: „0.5.0“, „od verzie 0.5.0“, „vo verzii 0.5.0 alebo novšej“, „(0.5.0)“,
+#: „aspoň v0.5.0“, „0.5“.
+_PREREQUISITE_RE = re.compile(
+    r"^(?P<app>.+?)[\s(]+(?:(?:od|vo|aspoň|najmenej)\s+)*(?:verzi[aeiu]\s+|v)?(?P<version>\d+\.\d+(?:\.\d+)?)\b"
+)
 SAME_FOR_ALL = "rovnaké pre všetkých"
 DEPENDS = "závisí"
 
@@ -64,19 +73,46 @@ _ADDRESS_RULE = (
     + "`. Panel UAT na to miesto dosadí celú adresu zákazníka, u ktorého Manažér skúša, ako odkaz. "
 )
 
+#: DEV-689 — a card is one thing to check. 09.12.2026 NEX Finance 0.2.0, the first change in Sprievodca: five screens in
+#: six steps and an „Očakávané“ of five sentences; a difference of two words was lost in it and „Funguje“ was pressed.
+#: The Director: „Príliš veľa úloh je tu na jednej karte.“ The brief tells the agent these bounds and the verification
+#: holds the guide to them (:func:`problems`) — one source for both.
+MAX_SCREENS = 1
+MAX_STEPS = 4
+MAX_EXPECTED_SENTENCES = 2
+MAX_EXPECTED_CHARS = 300
+#: The end of a sentence: its mark, closing quotes, then a capital (after an opening quote) or the end of the text — so
+#: a date (1. 1. 2026), a number (č. 5) or an abbreviation before a small letter (s.r.o. je) ends none.
+_SENTENCE_END_RE = re.compile(r"[.!?…][“”\"»)]*(?=\s+[„\"«(]?[A-ZÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽ]|\s*$)")
+_SCREEN_SPLIT_RE = re.compile(r"[,;]")
+#: An abbreviation's period ends no sentence, before a capital too („napr. Faktúra“, „s.r.o. Bratislava“).
+_ABBREVIATION_RE = re.compile(
+    r"\b(?:napr|resp|tzn|tj|atď|č|spol|ul|ing|mgr|obr|tab|kap|cca|s\.\s?r\.\s?o|a\.\s?s|t\.\s?j)\.", re.IGNORECASE
+)
+_CARD_RULE = (
+    f"Každá zmena je jedna vec na kontrolu: najviac {MAX_SCREENS} obrazovka (cesta k nej cez „→“ je stále jedna), "
+    f"najviac {MAX_STEPS} kroky a „Očakávané“ najviac v {MAX_EXPECTED_SENTENCES} krátkych vetách (najviac "
+    f"{MAX_EXPECTED_CHARS} znakov) — jeden výsledok, ktorý Manažér uvidí. Zmenu, ktorá sa ukáže na viacerých "
+    "obrazovkách, rozdeľ na viac zmien, každú s vlastným nadpisom; výnimky pre konkrétneho zákazníka do „Očakávané“ "
+    "nepíš. "
+)
+
 #: The rule every Programovanie task brief carries (new version and fast fix alike). The path is filled in.
 BRIEF_RULE = (
     "NÁVOD NA SKÚŠKU V UAT (DEV-90): Manažér skúša verziu v UAT podľa súboru `{path}`. Keď táto úloha mení to, čo "
     "používateľ vidí alebo robí, doplň do neho (založ ho, keď ešte nie je) zmenu presne v tomto tvare, po slovensky "
     "a bez technického žargónu:\n"
     "## <zmena tak, ako ju pomenuje používateľ>\n"
-    "Obrazovka: <kde to nájde>\n"
+    "Obrazovka: <kde to nájde — jedna obrazovka>\n"
     "Testovacie údaje: <čo zadať alebo použiť> (len keď treba)\n"
     "1. <krok — kam kliknúť, čo zadať; tlačidlá presne tak, ako sú na obrazovke>\n"
     "2. <ďalší krok>\n"
     "Očakávané: <čo sa má stať>\n"
     "Zákazník: rovnaké pre všetkých | závisí — <prečo>\n"
+    "Predpoklad: <meno inej aplikácie, ako ho má NEX Studio Visual> <najnižšia verzia> (len keď zmena potrebuje inú "
+    "aplikáciu v UAT toho istého zákazníka, napríklad `Predpoklad: NEX DualBook 0.5.0`)\n"
     + _ADDRESS_RULE
+    + _CARD_RULE
     + "Pri každej zmene povedz riadkom `Zákazník:`, či jej skúška závisí od zákazníka: `rovnaké pre všetkých`, keď je "
     "to ten istý kód a to isté správanie u každého zákazníka (Manažér ju vyskúša raz, u ostatných sa počíta ako "
     "overená), alebo `závisí — <prečo>`, keď výsledok závisí od jeho údajov, nastavenia jeho inštalácie, jeho "
@@ -96,6 +132,15 @@ class Section:
     expected: list[str] = field(default_factory=list)
     #: DEV-634 — the line :data:`CUSTOMER_PREFIX` as written, ``None`` without it.
     customer: Optional[str] = None
+    #: DEV-690 — the line :data:`PREREQUISITE_PREFIX` as written, ``None`` without it.
+    requires: Optional[str] = None
+
+    @property
+    def prerequisite(self) -> Optional[tuple[str, str]]:
+        """``(the app, the least version)`` the change needs in the customer's UAT — ``None`` without the line or when
+        it names no version."""
+        found = _PREREQUISITE_RE.match(self.requires or "")
+        return (found.group("app").strip(), found.group("version")) if found else None
 
     @property
     def same_for_all(self) -> Optional[bool]:
@@ -159,11 +204,69 @@ def parse(text: str) -> Guide:
             current.data = line[len(DATA_PREFIX) :].strip() or None
         elif line.startswith(CUSTOMER_PREFIX):
             current.customer = line[len(CUSTOMER_PREFIX) :].strip() or None
+        elif line.startswith(PREREQUISITE_PREFIX):
+            current.requires = line[len(PREREQUISITE_PREFIX) :].strip() or None
     return guide
 
 
-def problems(text: Optional[str]) -> list[str]:
-    """Why the guide is not good enough to test from — ``[]`` when it is. ``None`` = the file is missing."""
+def sentences(text: str) -> int:
+    """How many sentences *text* has (:data:`_SENTENCE_END_RE`); a text without a closing mark is one."""
+    text = _ABBREVIATION_RE.sub(lambda m: m.group(0)[:-1], text.strip())
+    if not text:
+        return 0
+    return max(1, len(_SENTENCE_END_RE.findall(text)))
+
+
+def screens(screen: Optional[str]) -> int:
+    """How many screens the line „Obrazovka: …“ names — a path through a menu („Nastavenia → Systém“) is one."""
+    return len([part for part in _SCREEN_SPLIT_RE.split(screen or "") if part.strip()])
+
+
+def _too_big(s: Section) -> Optional[str]:
+    """DEV-689 — what makes the card more than one thing to check, ``None`` when it is one."""
+    expected = " ".join(s.expected)
+    over = [
+        (what, count, bound)
+        for what, count, bound in (
+            ("obrazovky", screens(s.screen), MAX_SCREENS),
+            ("kroky", len(s.steps), MAX_STEPS),
+            ("vety v „Očakávané“", sum(sentences(e) for e in s.expected), MAX_EXPECTED_SENTENCES),
+            ("znaky v „Očakávané“", len(expected), MAX_EXPECTED_CHARS),
+        )
+        if count > bound
+    ]
+    if not over:
+        return None
+    said = ", ".join(f"{what}: {count} (najviac {bound})" for what, count, bound in over)
+    return (
+        f"zmena „{s.title}“ je na jednu kartu priveľká — {said}; rozdeľ ju na viac zmien, každú s jednou obrazovkou a "
+        "jedným výsledkom"
+    )
+
+
+def _prerequisite_problem(s: Section, known_apps: Optional[Collection[str]]) -> Optional[str]:
+    """DEV-690 — a line „Predpoklad:“ the cockpit cannot read, or one naming an app it does not know (*known_apps*, the
+    projects of the cockpit; ``None`` = not checked): either way the change would not wait and Sprievodca would stop on
+    it again."""
+    if s.requires is None:
+        return None
+    need = s.prerequisite
+    if need is None:
+        return (
+            f"zmena „{s.title}“ má „{PREREQUISITE_PREFIX}“, z ktorého NEX Studio Visual nevyčíta aplikáciu a verziu — "
+            f"tvar je „{PREREQUISITE_PREFIX} NEX DualBook 0.5.0“"
+        )
+    if known_apps is not None and need[0].casefold() not in {app.casefold() for app in known_apps}:
+        return (
+            f"zmena „{s.title}“ má v „{PREREQUISITE_PREFIX}“ aplikáciu „{need[0]}“, ktorú NEX Studio Visual nepozná — "
+            "napíš jej meno tak, ako ho má NEX Studio Visual"
+        )
+    return None
+
+
+def problems(text: Optional[str], known_apps: Optional[Collection[str]] = None) -> list[str]:
+    """Why the guide is not good enough to test from — ``[]`` when it is. ``None`` = the file is missing. *known_apps* —
+    the names of the cockpit's projects a „Predpoklad:“ may name (DEV-690); ``None`` does not check them."""
     if text is None:
         return ["chýba"]
     guide = parse(text)
@@ -183,6 +286,12 @@ def problems(text: Optional[str]) -> list[str]:
             )
         elif s.same_for_all is False and s.customer_reason is None:
             out.append(f"zmena „{s.title}“ nehovorí, prečo závisí od zákazníka („{CUSTOMER_PREFIX} {DEPENDS} — prečo“)")
+        too_big = _too_big(s)
+        if too_big:
+            out.append(too_big)
+        prerequisite = _prerequisite_problem(s, known_apps)
+        if prerequisite:
+            out.append(prerequisite)
     return out
 
 

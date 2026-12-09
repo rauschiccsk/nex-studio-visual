@@ -13,6 +13,15 @@ export function acceptanceTesting(progress: UatProgress): string {
   const broken = progress.broken ?? [];
   // DEV-276: a release note's change ends with its own period; the sentence adds one.
   const listed = (changes: string[]) => changes.map((c) => c.replace(/\.+$/, "")).join("; ");
+  // DEV-690: what waits for another app and what was postponed — each named with why, as the acceptance record keeps it.
+  const withWhy = (changes: [string, string][]) =>
+    changes.map(([c, why]) => `${c.replace(/\.+$/, "")} (${why.trim().replace(/\.+$/, "")})`).join("; ");
+  const waiting = Object.entries(progress.waiting ?? {});
+  const postponed = (progress.postponed ?? []).map(
+    (item): [string, string] => [item, (progress.checks ?? []).find((c) => c.item === item)?.note ?? ""],
+  );
+  if (waiting.length) parts.push(`Čaká: ${withWhy(waiting)}.`);
+  if (postponed.length) parts.push(`Odložené: ${withWhy(postponed)}.`);
   if (untested.length) parts.push(`Neotestované: ${listed(untested)}.`);
   if (broken.length) parts.push(`Nefunguje: ${listed(broken)}.`);
   // DEV-550: what worked but was not clear to the person — the same sentence the acceptance record keeps.
@@ -56,6 +65,10 @@ export function combineProgress(progresses: UatProgress[]): UatProgress {
     untested: progresses.flatMap((p) => (p.untested ?? []).map((i) => named(p, i))),
     broken: progresses.flatMap((p) => (p.broken ?? []).map((i) => named(p, i))),
     unclear: progresses.flatMap((p) => (p.unclear ?? []).map((i) => named(p, i))),
+    postponed: progresses.flatMap((p) => (p.postponed ?? []).map((i) => named(p, i))),
+    waiting: Object.fromEntries(
+      progresses.flatMap((p) => Object.entries(p.waiting ?? {}).map(([i, why]) => [named(p, i), why])),
+    ),
   };
 }
 
@@ -70,6 +83,8 @@ export interface Change {
   same_for_all?: boolean | null;
   /** DEV-634 — why it depends on the customer. */
   customer_reason?: string | null;
+  /** DEV-690 — the app (and its least version) the change needs in the customer's UAT, as the card writes it. */
+  requires?: string | null;
 }
 
 /** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */

@@ -160,7 +160,22 @@ async def test_an_incomplete_guide_says_which_change_misses_what(db_session, mon
 
     verdict = [m for m in _msgs(db_session, version.id) if m.kind == "verdict"][-1]
     assert verdict.payload["verdict"] == "FAIL"
-    assert "nie je úplný: zmena „Export“ nemá „Očakávané: …“" in verdict.payload["findings"][-1]["text"]
+    assert "nie je v poriadku: zmena „Export“ nemá „Očakávané: …“" in verdict.payload["findings"][-1]["text"]
+
+
+async def test_a_prerequisite_naming_an_app_the_cockpit_does_not_have_is_found_at_the_verification(
+    db_session, monkeypatch, tmp_path
+):
+    """DEV-690 — the verification hands the guide check the cockpit's projects: a change waiting for an app it does not
+    know would never wait, and Sprievodca would stop on it again."""
+    card = GUIDE + "Predpoklad: NEX Účtovníctvo 1.0.0\n"
+    version = _verify(db_session, monkeypatch, tmp_path, lambda v: {uat_guide.relative_path(v.version_number): card})
+
+    await orchestrator.run_dispatch(db_session, version.id)
+
+    verdict = [m for m in _msgs(db_session, version.id) if m.kind == "verdict"][-1]
+    assert verdict.payload["verdict"] == "FAIL"
+    assert "aplikáciu „NEX Účtovníctvo“, ktorú NEX Studio Visual nepozná" in verdict.payload["findings"][-1]["text"]
 
 
 @pytest.mark.parametrize("text", [GUIDE, "Nie je čo skúšať: oprava len v skúškach CI.\n"])

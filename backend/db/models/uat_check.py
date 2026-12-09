@@ -11,6 +11,9 @@ from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 TESTED = "tested"
 #: The change does not work — the note says what happened.
 BROKEN = "broken"
+#: DEV-690 — the change cannot be tried now (a mail server not set, another app not there yet) — the note says why. It
+#: is not tried: Sprievodca goes on past it and the acceptance names it.
+POSTPONED = "postponed"
 
 
 class UatCheck(Base, UUIDMixin, TimestampMixin):
@@ -28,7 +31,7 @@ class UatCheck(Base, UUIDMixin, TimestampMixin):
     checked_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     __table_args__ = (
-        CheckConstraint("status IN ('tested', 'broken')", name="ck_uat_checks_status"),
+        CheckConstraint("status IN ('tested', 'broken', 'postponed')", name="ck_uat_checks_status"),
         UniqueConstraint("customer_id", "version_id", "item", name="uq_uat_checks_item"),
     )
 

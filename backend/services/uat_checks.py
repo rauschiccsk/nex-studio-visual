@@ -9,7 +9,7 @@ UAT panel, the acceptance prompt and the acceptance record alike (:func:`progres
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -20,14 +20,22 @@ from sqlalchemy.orm import Session
 
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
-from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
+from backend.db.models.projects import Project
+from backend.db.models.uat_check import BROKEN, POSTPONED, TESTED, UatCheck
 from backend.db.models.versions import Version
 from backend.services import delivery_statement, uat_guide
 from backend.services.people import person_name
 
-STATUSES = (TESTED, BROKEN)
+STATUSES = (TESTED, BROKEN, POSTPONED)
 
 UNKNOWN_ITEM = "Takú zmenu návod tejto verzie nemá — obnov stránku."
+#: DEV-690 — a change is postponed only with why: the acceptance names it, and whoever tries it later reads the reason.
+POSTPONED_WITHOUT_WHY = "Napíš, prečo sa zmena teraz vyskúšať nedá."
+#: DEV-690 — why a change waits: the app its card needs (``Predpoklad:``) does not run that version in the customer's
+#: UAT.
+WAITS_FOR = "čaká na {app} {version} v UAT — {now}"
+WAITS_NOW_RUNS = "teraz tam beží {running}"
+WAITS_NOT_THERE = "u zákazníka tam nebeží"
 #: DEV-595 — 02.12.2026 checks of Orthodox Typikon 1.1.1 were recorded at SKIT o.z. before 1.1.1 reached its UAT; what
 #: was tried was 1.1.0. ``running`` is „ (beží tam 1.1.0)“, or empty without a UAT installation.
 NOT_ON_UAT = (
@@ -55,6 +63,8 @@ class Progress:
 
     items: list[str] = field(default_factory=list)
     checks: dict[str, Check] = field(default_factory=dict)
+    #: DEV-690 — the changes without a record that wait for the app their card needs, and why.
+    waiting: dict[str, str] = field(default_factory=dict)
 
     @property
     def tested(self) -> int:
@@ -62,7 +72,13 @@ class Progress:
 
     @property
     def untested(self) -> list[str]:
-        return [i for i in self.items if i not in self.checks]
+        """The changes still to try — neither recorded nor waiting (DEV-690)."""
+        return [i for i in self.items if i not in self.checks and i not in self.waiting]
+
+    @property
+    def postponed(self) -> list[str]:
+        """DEV-690 — the changes the Manažér could not try now, the note says why."""
+        return [i for i in self.items if i in self.checks and self.checks[i].status == POSTPONED]
 
     @property
     def broken(self) -> list[str]:
@@ -79,16 +95,48 @@ class Progress:
         return [i for i in self.items if i in self.checks and self.checks[i].clear is False]
 
 
-def scope_for(db: Session, version: Version, repo: Path) -> tuple[list[str], set[str]]:
+def scope_for(db: Session, version: Version, repo: Path) -> tuple[list[str], set[str], dict[str, tuple[str, str]]]:
     """The changes to try — the guide's sections, else the release note's changes, of the commit that was verified —
-    and (DEV-634) those the guide calls the same at every customer, from one reading of the guide. A version without
-    a guide has none the same for all: everything is tried at each."""
+    (DEV-634) those the guide calls the same at every customer and (DEV-690) what app in what version each change
+    needs in the customer's UAT, from one reading of the guide. A version without a guide has none the same for all:
+    everything is tried at each."""
     sha, _source = delivery_statement.delivered_commit(db, version, repo)
     found = uat_guide.for_commit(repo, version.version_number, sha)
     if found.source != uat_guide.GUIDE:
-        return list(found.changes), set()
+        return list(found.changes), set(), {}
     sections = found.guide.sections
-    return [s.title for s in sections], {s.title for s in sections if s.same_for_all is True}
+    return (
+        [s.title for s in sections],
+        {s.title for s in sections if s.same_for_all is True},
+        {s.title: s.prerequisite for s in sections if s.prerequisite is not None},
+    )
+
+
+def waiting_for(db: Session, customer_id: uuid.UUID, requires: Mapping[str, tuple[str, str]]) -> dict[str, str]:
+    """DEV-690 — the changes whose card needs another app of the cockpit in a version the customer's UAT does not run
+    yet, and why. An app the cockpit does not know by that name is not waited for: the cockpit cannot tell, and the
+    Manažér postpones the change himself when it cannot be tried."""
+    if not requires:
+        return {}
+    from backend.services import deploy, deploy_readiness  # deploy reads the UAT checks — asked only here
+    from backend.services.version import number_order_key
+
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        return {}
+    projects = {p.name.casefold(): p for p in db.execute(select(Project)).scalars()}
+    out: dict[str, str] = {}
+    for item, (app, least) in requires.items():
+        project = projects.get(app.casefold())
+        if project is None:
+            continue
+        theirs = deploy_readiness.same_customer(db, project, customer)
+        running = deploy.current_version(db, theirs.id, "uat") if theirs is not None else None
+        if running is not None and number_order_key(running) >= number_order_key(least):
+            continue
+        now = WAITS_NOW_RUNS.format(running=running) if running else WAITS_NOT_THERE
+        out[item] = WAITS_FOR.format(app=project.name, version=least, now=now)
+    return out
 
 
 def _person(user: Optional[User]) -> Optional[str]:
@@ -101,9 +149,11 @@ def progress(
     version: Version,
     changes: list[str],
     same_for_all: Collection[str] = (),
+    requires: Mapping[str, tuple[str, str]] | None = None,
 ) -> Progress:
     """What was tried at the customer. DEV-634 — a change ``same_for_all`` not recorded here takes the record of
-    another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest."""
+    another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest. DEV-690 — a change
+    without a record whose card needs an app the customer's UAT does not run yet waits (:func:`waiting_for`)."""
     rows = db.execute(
         select(UatCheck, User)
         .outerjoin(User, User.id == UatCheck.checked_by)
@@ -121,8 +171,12 @@ def progress(
         for row, user in rows
     }
     own = {k: v for k, v in checks.items() if k in changes}
-    elsewhere = _elsewhere(db, customer_id, version, changes, same_for_all, own)
-    return Progress(items=list(changes), checks={**elsewhere, **own})
+    # DEV-690: a change postponed here was not tried — a record of it at another customer counts, as for one not here.
+    firm = {k: v for k, v in own.items() if v.status != POSTPONED}
+    elsewhere = _elsewhere(db, customer_id, version, changes, same_for_all, firm)
+    recorded = {**own, **elsewhere}
+    needs = {item: need for item, need in (requires or {}).items() if item in changes and item not in recorded}
+    return Progress(items=list(changes), checks=recorded, waiting=waiting_for(db, customer_id, needs))
 
 
 def _elsewhere(
@@ -142,7 +196,13 @@ def _elsewhere(
         select(UatCheck, User, Customer.name)
         .join(Customer, Customer.id == UatCheck.customer_id)
         .outerjoin(User, User.id == UatCheck.checked_by)
-        .where(UatCheck.version_id == version.id, UatCheck.customer_id != customer_id, UatCheck.item.in_(wanted))
+        .where(
+            UatCheck.version_id == version.id,
+            UatCheck.customer_id != customer_id,
+            UatCheck.item.in_(wanted),
+            # DEV-690: a change postponed at another customer was not tried there either.
+            UatCheck.status != POSTPONED,
+        )
         .order_by(UatCheck.updated_at)
     ).all()
     found: dict[str, Check] = {}
@@ -180,6 +240,8 @@ def record(
         raise ValueError(UNKNOWN_ITEM)
     if status is not None and status not in STATUSES:
         raise ValueError(f"Neznámy stav {status!r}.")
+    if status == POSTPONED and not (note or "").strip():
+        raise ValueError(POSTPONED_WITHOUT_WHY)
     row = db.execute(
         select(UatCheck).where(
             UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == item
@@ -217,13 +279,16 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
         return per_version[0][1]
     items: list[str] = []
     checks: dict[str, Check] = {}
+    waiting: dict[str, str] = {}
     for number, found in per_version:
         for item in found.items:
             named = f"{number}: {item}"
             items.append(named)
             if item in found.checks:
                 checks[named] = replace(found.checks[item], item=named)
-    return Progress(items=items, checks=checks)
+            if item in found.waiting:
+                waiting[named] = found.waiting[item]
+    return Progress(items=items, checks=checks, waiting=waiting)
 
 
 def acceptance_detail(found: Progress) -> str:
@@ -233,6 +298,10 @@ def acceptance_detail(found: Progress) -> str:
     parts = [f"UAT akceptované — PROD otvorené. Otestované {found.tested} z {len(found.items)}."]
     if found.elsewhere:
         parts.append(f"Z toho overené u iného zákazníka (rovnaké pre všetkých): {len(found.elsewhere)}.")
+    if found.waiting:
+        parts.append("Čaká: " + _with_why(found.waiting) + ".")
+    if found.postponed:
+        parts.append("Odložené: " + _with_why({i: found.checks[i].note or "" for i in found.postponed}) + ".")
     if found.untested:
         parts.append("Neotestované: " + _listed(found.untested) + ".")
     if found.broken:
@@ -240,6 +309,11 @@ def acceptance_detail(found: Progress) -> str:
     if found.unclear:
         parts.append("Nebolo jasné: " + _listed(found.unclear) + ".")
     return " ".join(parts)
+
+
+def _with_why(changes: Mapping[str, str]) -> str:
+    """DEV-690 — changes with why, in one sentence: „Skúšobný e-mail (Poštový server nie je nastavený)“."""
+    return "; ".join(f"{change.rstrip('.')} ({why.strip().rstrip('.')})" for change, why in changes.items())
 
 
 def _listed(changes: list[str]) -> str:

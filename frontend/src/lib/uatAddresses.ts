@@ -15,8 +15,9 @@ export function addressesOf(guide: UatGuide | undefined, customerId: string, has
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Where a path ends: before what closes the sentence or the code mark, and before the sentence's own full stop. */
-const PATH = "([^\\s`'\"“”„)\\]]*?)(?=[.,;:!?]*(?:[\\s`'\"“”„)\\]]|$))";
+/** Where a path ends: before what closes the sentence or the code mark, before the sentence's own full stop, and (DEV-691)
+ *  before the `**` of an address written in bold. */
+const PATH = "([^\\s`'\"“”„)\\]*]*?)(?=[.,;:!?]*(?:[\\s`'\"“”„)\\]*]|$))";
 
 /** A sentence of the guide with every placeholder (its scheme, path and code marks along) as the full address. */
 export function withAddresses(text: string, addresses: Record<string, string>): GuidePart[] {

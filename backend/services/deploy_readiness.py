@@ -60,7 +60,7 @@ class Readiness:
         return not (self.settings or self.admin_password or self.apps)
 
 
-def _same_customer(db: Session, project: Project, customer: Customer) -> Optional[Customer]:
+def same_customer(db: Session, project: Project, customer: Customer) -> Optional[Customer]:
     """The customer of ``project`` whose installations live in the same folder as ``customer``'s — the same company
     (installations are ``<root>/<customer>/<project>``, :func:`uat_provisioner.instance_dir_for`)."""
     from backend.services import deploy  # deploy reads readiness — asked only here
@@ -86,7 +86,7 @@ def missing_apps(
             continue
         seen.add(link.project)
         other = db.execute(select(Project).where(Project.slug == link.project)).scalar_one_or_none()
-        theirs = _same_customer(db, other, customer) if other is not None else None
+        theirs = same_customer(db, other, customer) if other is not None else None
         if theirs is None or deploy.current_version(db, theirs.id, environment) is None:
             missing.append(MissingApp(slug=link.project, name=other.name if other is not None else link.project))
     return missing

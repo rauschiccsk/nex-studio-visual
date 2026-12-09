@@ -83,6 +83,8 @@ export default function UatWalkthrough({
   // DEV-550: after „Funguje“ — „Bolo to pre teba jasné?“, and when not quite, what was unclear.
   const [clarifying, setClarifying] = useState(false);
   const [unclearNoting, setUnclearNoting] = useState(false);
+  // DEV-690: „Teraz sa nedá vyskúšať“ — why, before the change is postponed.
+  const [postponing, setPostponing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<HumanError | null>(null);
   // DEV-588: what the launch said when it could not open the app.
@@ -124,7 +126,11 @@ export default function UatWalkthrough({
     () => new Map((progress?.checks ?? []).map((c) => [c.item, c])),
     [progress],
   );
-  const at = changes.findIndex((change) => !checks.get(change.title)?.status);
+  // DEV-690: a change waiting for another app in the customer's UAT is not the one to try now — Sprievodca goes on.
+  const waiting = useMemo(() => progress?.waiting ?? {}, [progress]);
+  const at = changes.findIndex(
+    (change) => !checks.get(change.title)?.status && !waiting[change.title],
+  );
   const change = at >= 0 ? changes[at] : undefined;
   const addresses = addressesOf(
     guide ?? undefined,
@@ -141,7 +147,7 @@ export default function UatWalkthrough({
   const record = useCallback(
     async (
       item: string,
-      outcome: "tested" | "broken",
+      outcome: "tested" | "broken" | "postponed",
       text?: string,
       clear?: boolean,
     ) => {
@@ -227,6 +233,12 @@ export default function UatWalkthrough({
     setNoting(false);
     setNote("");
   };
+  const reportPostponed = async () => {
+    if (!change || !note.trim()) return;
+    if (!(await record(change.title, "postponed", note.trim()))) return;
+    setPostponing(false);
+    setNote("");
+  };
 
   if (!guide && !error)
     return (
@@ -241,6 +253,12 @@ export default function UatWalkthrough({
   const unclear = works.filter((c) => checks.get(c.title)?.clear === false);
   // DEV-634: the changes the same at every customer, tried at another one — counted, not offered again.
   const elsewhere = changes.filter((c) => checks.get(c.title)?.from_customer);
+  // DEV-690: what cannot be tried now — waiting for another app, or postponed with why.
+  const later = changes.filter(
+    (c) => waiting[c.title] || checks.get(c.title)?.status === "postponed",
+  );
+  const whyLater = (title: string) =>
+    (waiting[title] ?? checks.get(title)?.note ?? "").replace(/\.+$/, "");
 
   return (
     <section
@@ -251,10 +269,12 @@ export default function UatWalkthrough({
         <ol aria-label="Zmeny na vyskúšanie" className="flex flex-wrap gap-1.5">
           {changes.map((c, i) => {
             const s = checks.get(c.title)?.status;
+            const isLater = s === "postponed" || (!s && waiting[c.title]);
             return (
               <li
                 key={c.title}
                 aria-current={i === at ? "step" : undefined}
+                title={isLater ? `Teraz sa nedá vyskúšať — ${whyLater(c.title)}` : undefined}
                 className={`rounded-full px-2 py-0.5 text-[11px] ${
                   i === at
                     ? "bg-primary-600 font-semibold text-white"
@@ -262,10 +282,13 @@ export default function UatWalkthrough({
                       ? "bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]"
                       : s === "broken"
                         ? "bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]"
-                        : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
+                        : isLater
+                          ? "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]"
+                          : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
                 }`}
               >
                 {i + 1}. {c.title}
+                {isLater && " · neskôr"}
               </li>
             );
           })}
@@ -283,8 +306,17 @@ export default function UatWalkthrough({
             </div>
             {(change.screen || change.data) && (
               <p className="text-xs text-[var(--color-text-secondary)]">
-                {change.screen && <>Obrazovka: {change.screen}. </>}
-                {change.data && <>Údaje: {change.data}.</>}
+                {change.screen && (
+                  <>
+                    Obrazovka:{" "}
+                    <Linked text={change.screen} addresses={addresses} opening={opening} />.{" "}
+                  </>
+                )}
+                {change.data && (
+                  <>
+                    Údaje: <Linked text={change.data} addresses={addresses} opening={opening} />.
+                  </>
+                )}
               </p>
             )}
             <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--color-text-primary)]">
@@ -319,6 +351,7 @@ export default function UatWalkthrough({
                 disabled={busy}
                 onClick={() => {
                   setNoting(false);
+                  setPostponing(false);
                   setClarifying(true);
                 }}
                 className="rounded-lg bg-[var(--color-success-solid)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-success-solid-hover)] disabled:opacity-50"
@@ -331,11 +364,27 @@ export default function UatWalkthrough({
                 onClick={() => {
                   setClarifying(false);
                   setUnclearNoting(false);
+                  setPostponing(false);
+                  setNote("");
                   setNoting(true);
                 }}
                 className="rounded-lg border border-[var(--color-state-error-fg)]/40 px-4 py-1.5 text-xs font-semibold text-[var(--color-state-error-fg)] hover:bg-[var(--color-state-error-bg)] disabled:opacity-50"
               >
                 Nefunguje
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setClarifying(false);
+                  setUnclearNoting(false);
+                  setNoting(false);
+                  setNote("");
+                  setPostponing(true);
+                }}
+                className="rounded-lg border border-[var(--color-border-default)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50"
+              >
+                Teraz sa nedá vyskúšať
               </button>
             </div>
             {launchSaid && (
@@ -368,7 +417,10 @@ export default function UatWalkthrough({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => setUnclearNoting(true)}
+                    onClick={() => {
+                      setNote("");
+                      setUnclearNoting(true);
+                    }}
                     className="rounded-lg border border-[var(--color-border-default)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50"
                   >
                     Nie celkom
@@ -424,6 +476,30 @@ export default function UatWalkthrough({
                 </button>
               </div>
             )}
+            {postponing && (
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1 text-xs text-[var(--color-text-secondary)]">
+                  Prečo sa to teraz nedá vyskúšať
+                  <textarea
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={2}
+                    spellCheck={true}
+                    lang="sk"
+                    data-no-draft="krátky dôvod odloženia — odíde hneď so záznamom zo skúšky"
+                    className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || !note.trim()}
+                  onClick={() => void reportPostponed()}
+                  className="self-start rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
+                >
+                  Odložiť a pokračovať
+                </button>
+              </div>
+            )}
           </>
         ) : (
           <div role="status" className="flex flex-col gap-2">
@@ -432,8 +508,17 @@ export default function UatWalkthrough({
             </h3>
             <p className="text-sm text-[var(--color-text-secondary)]">
               Funguje: {works.length} · Nefunguje: {broken.length} · Nebolo
-              jasné: {unclear.length} · Spolu: {changes.length}
+              jasné: {unclear.length}
+              {later.length > 0 && <> · Neskôr: {later.length}</>} · Spolu:{" "}
+              {changes.length}
             </p>
+            {later.length > 0 && (
+              <p className="text-sm text-[var(--color-state-warning-fg)]">
+                Teraz sa nedá vyskúšať:{" "}
+                {later.map((c) => `${c.title} (${whyLater(c.title)})`).join("; ")}. Vyskúšaj ich, keď to pôjde — v
+                zozname „Čo otestovať“ nižšie.
+              </p>
+            )}
             {elsewhere.length > 0 && (
               <p className="text-sm text-[var(--color-text-secondary)]">
                 Z toho overené u iného zákazníka (rovnaké pre všetkých): {elsewhere.length} —{" "}
@@ -452,7 +537,7 @@ export default function UatWalkthrough({
                 onClick={() => onAccept(row)}
                 className="self-start rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500"
               >
-                Všetko funguje — Akceptovať
+                {later.length > 0 ? "Akceptovať" : "Všetko funguje — Akceptovať"}
               </button>
             ) : (
               <p className="text-sm text-[var(--color-state-warning-fg)]">

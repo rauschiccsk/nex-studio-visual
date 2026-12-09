@@ -2180,9 +2180,35 @@ def _env_mapa(svc: Any) -> dict[str, Any]:
     return {}
 
 
-def _service_pairs(zdroj_sluzby: dict[str, Any], inst_sluzby: dict[str, Any]) -> list[tuple[str, str]]:
+def former_service_names(compose: dict[str, Any]) -> dict[str, str]:
+    """DEV-688 — {the installation's key: the name the project gives that service} for every service
+    :func:`own_names_on_the_shared_network` keyed by the installation's own name (``<installation>-<service>``).
+
+    09.12.2026 NEX Finance 0.2.0 on UAT MÁGERSTAV: the worker ran as ``uat-mager-finance-worker``, and the deploy looked
+    for „worker“ — it warned the service was missing and advised throwing the UAT data away. Only a key of that exact
+    shape counts; a key equal to a name the installation also has stays itself."""
+    project = compose.get("name")
+    services = compose.get("services")
+    if not isinstance(project, str) or not project or not isinstance(services, dict):
+        return {}
+    prefix = f"{project}-"
+    return {
+        key: key[len(prefix) :]
+        for key in services
+        if isinstance(key, str)
+        and key.startswith(prefix)
+        and len(key) > len(prefix)
+        and key[len(prefix) :] not in services
+    }
+
+
+def _service_pairs(
+    zdroj_sluzby: dict[str, Any], inst_sluzby: dict[str, Any], former: Optional[dict[str, str]] = None
+) -> list[tuple[str, str]]:
     """(the project's service, the installation's service) — by ROLE first (backend, frontend and the database may be
-    named differently in a hand-written installation), then every other service by its NAME.
+    named differently in a hand-written installation), then every other service by its NAME — DEV-688: the name the
+    project gives it, also when DEV-564 keyed it by the installation's own name (*former*,
+    :func:`former_service_names`).
 
     DEV-488: pairing by role alone left out every other service. 22.11.2026 Orthodox Hermenia 1.1.0 asked for the
     yearly Claude code in its backend and its worker; the deploy filled it into the backend only, and the worker — the
@@ -2196,9 +2222,13 @@ def _service_pairs(zdroj_sluzby: dict[str, Any], inst_sluzby: dict[str, Any]) ->
             pairs.append((zdroj_meno, inst_meno))
     taken_source = {zdroj for zdroj, _ in pairs}
     taken_installation = {inst for _, inst in pairs}
+    by_name = {meno: meno for meno in inst_sluzby}
+    for key, name in (former or {}).items():
+        by_name.setdefault(name, key)
     for meno in zdroj_sluzby:
-        if meno in inst_sluzby and meno not in taken_source and meno not in taken_installation:
-            pairs.append((meno, meno))
+        inst_meno = by_name.get(meno)
+        if inst_meno and meno not in taken_source and inst_meno not in taken_installation:
+            pairs.append((meno, inst_meno))
     return pairs
 
 
@@ -2223,7 +2253,7 @@ def _chybajuce_env(
     if not zdroj_sluzby or not inst_sluzby:
         return {}
     chyba: dict[str, list[str]] = {}
-    for zdroj_meno, inst_meno in _service_pairs(zdroj_sluzby, inst_sluzby):
+    for zdroj_meno, inst_meno in _service_pairs(zdroj_sluzby, inst_sluzby, former_service_names(instalacia)):
         zdroj_env = _env_mapa(zdroj_sluzby.get(zdroj_meno) or {})
         inst_svc = inst_sluzby.get(inst_meno) or {}
         inst_env = _env_mapa(inst_svc)
@@ -2446,7 +2476,10 @@ def version_bump_from_text(
     # vývojovými. Pridanie chýbajúceho kľúča a prepísanie existujúceho sú dve rôzne veci.
     _z_env = set(_parse_env_text(env_text))
     # DEV-488: the same pairs as :func:`_chybajuce_env` — by role, then by name (a worker gets what it is missing too).
-    _zdroj_k_instalacii = {inst: zdroj for zdroj, inst in _service_pairs((source or {}).get("services") or {}, sluzby)}
+    _zdroj_k_instalacii = {
+        inst: zdroj
+        for zdroj, inst in _service_pairs((source or {}).get("services") or {}, sluzby, former_service_names(novy))
+    }
     for _inst_meno, _kluce in _chybajuce_env(novy, source, _z_env).items():
         _zdroj_meno = _zdroj_k_instalacii.get(_inst_meno)
         if not _zdroj_meno:
@@ -2499,6 +2532,7 @@ def version_bump_from_text(
     # folders going onto the app template — was built the 1.0 way and its step ``migrate`` asked for an image
     # ``frontend``. What is the installation's own (names, networks, volumes, variables, ports) stays untouched above.
     zdroj_sluzby = (source or {}).get("services") or {}
+    _former = former_service_names(novy)
     for meno_sluzby, svc in sluzby.items():
         if not isinstance(svc, dict):
             continue
@@ -2507,8 +2541,10 @@ def version_bump_from_text(
         if build is None:
             rola = next((r for r, m in _inst_role.items() if m == meno_sluzby), None)
             build = stavia_podla_roly.get(rola) if rola else None
-        if build is None and isinstance(zdroj_sluzby.get(meno_sluzby), dict):
-            build = zdroj_sluzby[meno_sluzby].get("build")
+        # DEV-688: a service DEV-564 keyed by the installation's own name is built as the project's service of its name.
+        zdroj_meno = _former.get(meno_sluzby, meno_sluzby)
+        if build is None and isinstance(zdroj_sluzby.get(zdroj_meno), dict):
+            build = zdroj_sluzby[zdroj_meno].get("build")
         if build is None:
             continue  # cudzí obraz (postgres) sa zo zdrojákov neberie; služba, ktorú projekt nestavia, ostáva, aká je
         svc["build"] = _abs_build(build, Path(project_path))
@@ -2647,7 +2683,8 @@ def services_missing_against_source(instance_dir: Path, source: dict[str, Any]) 
     # a výsledok vyzerá vierohodne, preto je tu otočenie napísané výslovne.
     nase_ulohy = {uloha for uloha, meno in identify_service_roles(nase).items() if meno}
     zdroj_meno_na_ulohu = {meno: uloha for uloha, meno in identify_service_roles(zdrojove).items() if meno}
-    mena_nase = set(nase)
+    # DEV-688: a service DEV-564 keyed by the installation's own name is there under the name the project gives it.
+    mena_nase = set(nase) | set(former_service_names(data).values())
 
     # Migračná služba sa ako úloha nerozpoznáva, ale je to tá istá vec pod iným menom.
     ma_migraciu = has_alembic_migrate_service(nase)
@@ -3300,7 +3337,11 @@ def new_services_into_installation(
     to the reason it stayed out."""
     services = bumped.get("services") or {}
     rendered = cockpits_render.get("services") or {}
-    own_names = sorted(set(services) - set(rendered))
+    # DEV-688: a service DEV-564 keyed by the installation's own name is the render's service of the project's name.
+    former = former_service_names(bumped)
+    key_of = {former.get(key, key): key for key in services}
+    renames = {name: key for key, name in former.items()}
+    own_names = sorted(set(key_of) - set(rendered))
     if own_names:
         reason = (
             f"inštalácia má služby, ktoré NEX Studio Visual do novej inštalácie nezapisuje ({', '.join(own_names)})"
@@ -3319,15 +3360,18 @@ def new_services_into_installation(
                 for other, svc in rendered.items()
                 if isinstance(svc, dict) and other not in missing and name in _awaited(svc)
             )
-            why = _why_it_cannot_come(rendered[name], bumped, present=set(services), waiting=waiting)
+            why = _why_it_cannot_come(rendered[name], bumped, present=set(key_of), waiting=waiting)
             if why:
                 reasons[name] = why
                 continue
-            services[name] = copy.deepcopy(rendered[name])
+            services[name] = _renamed_references(rendered[name], renames)
             if isinstance(services[name].get("image"), str):
                 services[name]["image"] = _bumpni_znacku(services[name]["image"], project_slug, version)
             for other in waiting:
-                services[other]["depends_on"] = _awaited(services[other]) | {name: _awaited(rendered[other])[name]}
+                services[key_of[other]]["depends_on"] = _awaited(services[key_of[other]]) | {
+                    name: _awaited(rendered[other])[name]
+                }
+            key_of[name] = name
             added[name] = waiting
             pending.remove(name)
             progressed = True

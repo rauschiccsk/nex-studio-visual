@@ -426,6 +426,8 @@ class UatGuideSectionRead(BaseModel):
     same_for_all: Optional[bool] = None
     #: DEV-634 — why it depends on the customer.
     customer_reason: Optional[str] = None
+    #: DEV-690 — the app (and its least version) the change needs in the customer's UAT, as the card writes it.
+    requires: Optional[str] = None
 
 
 class UatGuideLoginRead(BaseModel):
@@ -463,7 +465,8 @@ class UatCheckRead(BaseModel):
     """DEV-91 — what the manager recorded for one change in UAT: tried, or does not work (with what happened)."""
 
     item: str
-    status: Literal["tested", "broken"]
+    #: DEV-690 — ``postponed``: it cannot be tried now, the note says why.
+    status: Literal["tested", "broken", "postponed"]
     note: Optional[str] = None
     checked_by: Optional[str] = None
     updated_at: datetime
@@ -486,6 +489,10 @@ class UatProgressRead(BaseModel):
     broken: list[str] = Field(default_factory=list)
     #: DEV-550 — the changes that work but were not clear to the person.
     unclear: list[str] = Field(default_factory=list)
+    #: DEV-690 — the changes the Manažér could not try now (their check's note says why).
+    postponed: list[str] = Field(default_factory=list)
+    #: DEV-690 — the changes waiting for the app their card needs in the customer's UAT: {change: why}.
+    waiting: dict[str, str] = Field(default_factory=dict)
 
 
 class UatCheckWrite(BaseModel):
@@ -493,7 +500,7 @@ class UatCheckWrite(BaseModel):
 
     version_number: str = Field(..., min_length=1, max_length=50)
     item: str = Field(..., min_length=1, max_length=2000)
-    status: Optional[Literal["tested", "broken"]] = None
+    status: Optional[Literal["tested", "broken", "postponed"]] = None
     note: Optional[str] = Field(default=None, max_length=4000)
     #: DEV-550 — the answer to „Bolo to pre teba jasné?“ for a change that works.
     clear: Optional[bool] = None
