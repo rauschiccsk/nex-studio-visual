@@ -98,7 +98,8 @@ export function changesOf(guide: UatGuide | undefined): Change[] {
 function changeLines(version: string, customer: string, change: Change): string[] {
   const steps = change.steps.map((step, i) => `${i + 1}. ${step}`).join("\n");
   return [
-    `Skúšam v UAT verziu ${version} u zákazníka ${customer}. Zmena: „${change.title}“.`,
+    // DEV-693: a name ending with its own period (MÁGERSTAV s.r.o.) gets no second one.
+    `Skúšam v UAT verziu ${version} u zákazníka ${customer.replace(/\.+$/, "")}. Zmena: „${change.title}“.`,
     change.screen ? `Obrazovka: ${change.screen}.` : "",
     change.data ? `Údaje: ${change.data}.` : "",
     steps ? `Kroky:\n${steps}` : "",

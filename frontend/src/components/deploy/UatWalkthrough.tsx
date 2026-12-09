@@ -11,7 +11,7 @@
  * a ticket from NEX Manager through the launch, as „Spustiť“ (UatAppLink). A plain link landed on its „Chýba lístok na
  * spustenie“ — 01.12.2026 NEX DualBook 0.2.2 at ICC s.r.o.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { onServerChange } from "nex-shared";
 
@@ -75,8 +75,12 @@ export default function UatWalkthrough({
   onAccept,
   byTicket,
 }: Props) {
-  const [guide, setGuide] = useState<UatGuide | null>(null);
-  const [progress, setProgress] = useState<UatProgress | null>(null);
+  // DEV-693: every version the customer's UAT carries and has not accepted, the oldest first — as „Čo otestovať“ lists
+  // them; a UAT that carries nothing is its own version alone.
+  const toTry = versionsToTry(row, version);
+  const toTryKey = toTry.join(" ");
+  const [guides, setGuides] = useState<Record<string, UatGuide> | null>(null);
+  const [progresses, setProgresses] = useState<Record<string, UatProgress>>({});
   const [status, setStatus] = useState<PoradcaStatus | null>(null);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
@@ -97,14 +101,15 @@ export default function UatWalkthrough({
 
   useEffect(() => {
     let live = true;
+    const versions = toTryKey.split(" ");
     Promise.all([
-      getUatGuide(slug, version),
-      getUatChecks(row.customer_id, version),
+      Promise.all(versions.map((v) => getUatGuide(slug, v))),
+      Promise.all(versions.map((v) => getUatChecks(row.customer_id, v))),
     ])
-      .then(([g, p]) => {
+      .then(([gs, ps]) => {
         if (!live) return;
-        setGuide(g);
-        setProgress(p);
+        setGuides(Object.fromEntries(versions.map((v, i) => [v, gs[i]!])));
+        setProgresses(Object.fromEntries(versions.map((v, i) => [v, ps[i]!])));
       })
       .catch(
         (e) =>
@@ -119,21 +124,32 @@ export default function UatWalkthrough({
     return () => {
       live = false;
     };
-  }, [slug, version, row.customer_id]);
+  }, [slug, toTryKey, row.customer_id]);
 
-  const changes = useMemo(() => changesOf(guide ?? undefined), [guide]);
+  // DEV-693: the changes of every version to try, each knowing its version — a title may repeat across versions.
+  const changes = useMemo(
+    () =>
+      toTryKey
+        .split(" ")
+        .flatMap((v) => changesOf(guides?.[v]).map((c) => ({ ...c, version: v }))),
+    [guides, toTryKey],
+  );
   const checks = useMemo(
-    () => new Map((progress?.checks ?? []).map((c) => [c.item, c])),
-    [progress],
+    () =>
+      new Map(
+        Object.entries(progresses).flatMap(([v, p]) =>
+          (p.checks ?? []).map((c) => [`${v}\u0000${c.item}`, c] as const),
+        ),
+      ),
+    [progresses],
   );
+  const checkOf = (c: { version: string; title: string }) => checks.get(`${c.version}\u0000${c.title}`);
   // DEV-690: a change waiting for another app in the customer's UAT is not the one to try now — Sprievodca goes on.
-  const waiting = useMemo(() => progress?.waiting ?? {}, [progress]);
-  const at = changes.findIndex(
-    (change) => !checks.get(change.title)?.status && !waiting[change.title],
-  );
+  const waitingOf = (c: { version: string; title: string }) => progresses[c.version]?.waiting?.[c.title];
+  const at = changes.findIndex((c) => !checkOf(c)?.status && !waitingOf(c));
   const change = at >= 0 ? changes[at] : undefined;
   const addresses = addressesOf(
-    guide ?? undefined,
+    guides?.[change?.version ?? version],
     row.customer_id,
     Boolean(row.uat_url),
   );
@@ -146,6 +162,7 @@ export default function UatWalkthrough({
 
   const record = useCallback(
     async (
+      v: string,
       item: string,
       outcome: "tested" | "broken" | "postponed",
       text?: string,
@@ -154,15 +171,15 @@ export default function UatWalkthrough({
       setBusy(true);
       setError(null);
       try {
-        setProgress(
-          await setUatCheck(row.customer_id, {
-            version_number: version,
-            item,
-            status: outcome,
-            note: text ?? null,
-            clear: clear ?? null,
-          }),
-        );
+        // DEV-693: the result belongs to the version of the change.
+        const found = await setUatCheck(row.customer_id, {
+          version_number: v,
+          item,
+          status: outcome,
+          note: text ?? null,
+          clear: clear ?? null,
+        });
+        setProgresses((known) => ({ ...known, [v]: found }));
         return true;
       } catch (e) {
         setError(humanizeApiError(e, "Záznam zo skúšky sa nepodarilo uložiť"));
@@ -171,7 +188,7 @@ export default function UatWalkthrough({
         setBusy(false);
       }
     },
-    [row.customer_id, version],
+    [row.customer_id],
   );
 
   const ask = useCallback(
@@ -200,15 +217,15 @@ export default function UatWalkthrough({
 
   const reportClear = async () => {
     if (!change) return;
-    if (await record(change.title, "tested", undefined, true)) setClarifying(false);
+    if (await record(change.version, change.title, "tested", undefined, true)) setClarifying(false);
   };
 
   const reportUnclear = async () => {
     if (!change || !note.trim()) return;
-    if (!(await record(change.title, "tested", note.trim(), false))) return;
+    if (!(await record(change.version, change.title, "tested", note.trim(), false))) return;
     try {
       await ask(
-        clarityQuestion(version, row.customer_name, change, note.trim()),
+        clarityQuestion(change.version, row.customer_name, change, note.trim()),
         [],
       );
     } catch (e) {
@@ -221,10 +238,10 @@ export default function UatWalkthrough({
 
   const reportBroken = async () => {
     if (!change || !note.trim()) return;
-    if (!(await record(change.title, "broken", note.trim()))) return;
+    if (!(await record(change.version, change.title, "broken", note.trim()))) return;
     try {
       await ask(
-        `${testContext(version, row.customer_name, change)}\n\nČo vidím: ${note.trim()}`,
+        `${testContext(change.version, row.customer_name, change)}\n\nČo vidím: ${note.trim()}`,
         [],
       );
     } catch (e) {
@@ -235,30 +252,28 @@ export default function UatWalkthrough({
   };
   const reportPostponed = async () => {
     if (!change || !note.trim()) return;
-    if (!(await record(change.title, "postponed", note.trim()))) return;
+    if (!(await record(change.version, change.title, "postponed", note.trim()))) return;
     setPostponing(false);
     setNote("");
   };
 
-  if (!guide && !error)
+  if (!guides && !error)
     return (
       <p className="mt-3 text-xs text-[var(--color-text-muted)]">
         Načítavam návod…
       </p>
     );
-  const broken = changes.filter(
-    (c) => checks.get(c.title)?.status === "broken",
-  );
-  const works = changes.filter((c) => checks.get(c.title)?.status === "tested");
-  const unclear = works.filter((c) => checks.get(c.title)?.clear === false);
+  const broken = changes.filter((c) => checkOf(c)?.status === "broken");
+  const works = changes.filter((c) => checkOf(c)?.status === "tested");
+  const unclear = works.filter((c) => checkOf(c)?.clear === false);
   // DEV-634: the changes the same at every customer, tried at another one — counted, not offered again.
-  const elsewhere = changes.filter((c) => checks.get(c.title)?.from_customer);
+  const elsewhere = changes.filter((c) => checkOf(c)?.from_customer);
   // DEV-690: what cannot be tried now — waiting for another app, or postponed with why.
-  const later = changes.filter(
-    (c) => waiting[c.title] || checks.get(c.title)?.status === "postponed",
-  );
-  const whyLater = (title: string) =>
-    (waiting[title] ?? checks.get(title)?.note ?? "").replace(/\.+$/, "");
+  const later = changes.filter((c) => waitingOf(c) || checkOf(c)?.status === "postponed");
+  const whyLater = (c: { version: string; title: string }) =>
+    (waitingOf(c) ?? checkOf(c)?.note ?? "").replace(/\.+$/, "");
+  // DEV-693: a change named with its version when the walkthrough tries more than one.
+  const named = (c: { version: string; title: string }) => (toTry.length > 1 ? `${c.version}: ${c.title}` : c.title);
 
   return (
     <section
@@ -268,28 +283,36 @@ export default function UatWalkthrough({
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4 lg:col-span-3">
         <ol aria-label="Zmeny na vyskúšanie" className="flex flex-wrap gap-1.5">
           {changes.map((c, i) => {
-            const s = checks.get(c.title)?.status;
-            const isLater = s === "postponed" || (!s && waiting[c.title]);
+            const s = checkOf(c)?.status;
+            const isLater = s === "postponed" || (!s && waitingOf(c));
+            // DEV-693: where the changes of another version begin, the strip says which.
+            const firstOfVersion = toTry.length > 1 && changes[i - 1]?.version !== c.version;
             return (
-              <li
-                key={c.title}
-                aria-current={i === at ? "step" : undefined}
-                title={isLater ? `Teraz sa nedá vyskúšať — ${whyLater(c.title)}` : undefined}
-                className={`rounded-full px-2 py-0.5 text-[11px] ${
-                  i === at
-                    ? "bg-primary-600 font-semibold text-white"
-                    : s === "tested"
-                      ? "bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]"
-                      : s === "broken"
-                        ? "bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]"
-                        : isLater
-                          ? "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]"
-                          : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
-                }`}
-              >
-                {i + 1}. {c.title}
-                {isLater && " · neskôr"}
-              </li>
+              <Fragment key={`${c.version}\u0000${c.title}`}>
+                {firstOfVersion && (
+                  <li className="px-1 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                    verzia {c.version}
+                  </li>
+                )}
+                <li
+                  aria-current={i === at ? "step" : undefined}
+                  title={isLater ? `Teraz sa nedá vyskúšať — ${whyLater(c)}` : undefined}
+                  className={`rounded-full px-2 py-0.5 text-[11px] ${
+                    i === at
+                      ? "bg-primary-600 font-semibold text-white"
+                      : s === "tested"
+                        ? "bg-[var(--color-state-success-bg)] text-[var(--color-state-success-fg)]"
+                        : s === "broken"
+                          ? "bg-[var(--color-state-error-bg)] text-[var(--color-state-error-fg)]"
+                          : isLater
+                            ? "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]"
+                            : "border border-[var(--color-border-default)] text-[var(--color-text-muted)]"
+                  }`}
+                >
+                  {i + 1}. {c.title}
+                  {isLater && " · neskôr"}
+                </li>
+              </Fragment>
             );
           })}
         </ol>
@@ -298,7 +321,7 @@ export default function UatWalkthrough({
           <>
             <div>
               <p className="text-xs font-semibold text-primary-700 dark:text-primary-400">
-                Zmena {at + 1} z {changes.length}
+                {`Zmena ${at + 1} z ${changes.length}${toTry.length > 1 ? ` · verzia ${change.version}` : ""}`}
               </p>
               <h3 className="text-base font-bold text-[var(--color-text-primary)]">
                 {change.title}
@@ -515,19 +538,19 @@ export default function UatWalkthrough({
             {later.length > 0 && (
               <p className="text-sm text-[var(--color-state-warning-fg)]">
                 Teraz sa nedá vyskúšať:{" "}
-                {later.map((c) => `${c.title} (${whyLater(c.title)})`).join("; ")}. Vyskúšaj ich, keď to pôjde — v
+                {later.map((c) => `${named(c)} (${whyLater(c)})`).join("; ")}. Vyskúšaj ich, keď to pôjde — v
                 zozname „Čo otestovať“ nižšie.
               </p>
             )}
             {elsewhere.length > 0 && (
               <p className="text-sm text-[var(--color-text-secondary)]">
                 Z toho overené u iného zákazníka (rovnaké pre všetkých): {elsewhere.length} —{" "}
-                {elsewhere.map((c) => `${c.title} (${checks.get(c.title)?.from_customer})`).join(", ")}.
+                {elsewhere.map((c) => `${named(c)} (${checkOf(c)?.from_customer})`).join(", ")}.
               </p>
             )}
             {unclear.length > 0 && (
               <p className="text-sm text-[var(--color-text-secondary)]">
-                Nebolo jasné: {unclear.map((c) => c.title).join(", ")}. Návrhy
+                Nebolo jasné: {unclear.map(named).join(", ")}. Návrhy
                 Poradcu, ako to sprehľadniť, sú v Plane tiketoch projektu.
               </p>
             )}
@@ -541,7 +564,7 @@ export default function UatWalkthrough({
               </button>
             ) : (
               <p className="text-sm text-[var(--color-state-warning-fg)]">
-                Nefunguje: {broken.map((c) => c.title).join(", ")}. Tikety z
+                Nefunguje: {broken.map(named).join(", ")}. Tikety z
                 rozhovoru s Poradcom sú v Plane tiketoch projektu — oprav ich
                 rýchlou opravou alebo v novej verzii a skúšku zopakuj.
               </p>
@@ -586,7 +609,7 @@ export default function UatWalkthrough({
             draftKey={`uat-talk:${slug}:${version}:${row.customer_id}`}
             onAsk={async (question, files) => {
               const context = change
-                ? `${testContext(version, row.customer_name, change)}\n\n`
+                ? `${testContext(change.version, row.customer_name, change)}\n\n`
                 : "";
               await ask(
                 conversationId ? question : `${context}${question}`,
