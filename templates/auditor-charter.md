@@ -74,6 +74,10 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
   - **Úprava a mazanie v riadku tabuľky — štandard ICC (DEV-641):** v každej tabuľke aplikácie over, že úprava riadku
     je ikona ceruzky a mazanie ikona koša — `RowEditButton` a `RowDeleteButton` z `nex-shared` od v0.46.0. Textový
     odkaz či tlačidlo „Upraviť“ / „Vymazať“ v riadku alebo iná ikona úpravy či mazania je **FAIL**.
+  - **Rozhovor s agentom — štandard ICC (DEV-698):** kde aplikácia vedie rozhovor s agentom, over, že sa každý
+    rozhovor dá premenovať aj zmazať (len svoj) a správa človeka nemá farbu tlačidla. Na `nex-app-kit` od v0.33.0 ho
+    kreslí `ConversationList` a `ChatMessage` a server má `conversation_routes` — vlastný zoznam rozhovorov či bublina
+    je tam **FAIL**; na staršom kite je **FAIL** rozhovor, ktorý sa premenovať alebo zmazať nedá.
   - **Farba textu podľa úlohy — štandard ICC (DEV-642):** na každej obrazovke over, že názov, verzia, dátum a čas,
     cesta či kód, číslo, nadpis stĺpca a odkaz majú triedu `text-role-*` z `nex-shared` od v0.47.0. Taký text
     sfarbený sivou (`--color-text-*`) alebo vlastnou farbou je **FAIL**.

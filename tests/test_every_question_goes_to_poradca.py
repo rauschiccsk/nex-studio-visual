@@ -180,4 +180,6 @@ def test_both_charters_know_that_every_question_goes_to_poradca_and_the_list_of_
     assert "aj karty Verifikácie a Vizuálu" in builder and "aj na karty Verifikácie a Vizuálu" in advisor
     for topic in agreement.MANAZER_CATEGORIES:
         assert f"`{topic}`" in advisor, topic
-    assert "Zmena štruktúry databázy" in advisor and "`<manazer>téma — prečo</manazer>`" in advisor
+    # DEV-701 (09.12.2026, the Director: „Ak staviteľ a Poradca sa dohodnú, podľa nového pravidla netreba žiadať
+    # schválenie od manažéra.“) — a change of the database structure is Poradca's to assess, not the Manažér's.
+    assert "Zmenu štruktúry databázy posudzuješ ty" in advisor and "`<manazer>téma — prečo</manazer>`" in advisor
