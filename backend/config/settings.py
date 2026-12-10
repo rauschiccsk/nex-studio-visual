@@ -277,6 +277,9 @@ class Settings(BaseSettings):
     poradca_data_dir: str = "/opt/data/nex-studio-visual/poradca"
     # Cap of a single Poradca question in seconds (design §3: 15 minutes).
     poradca_question_timeout: int = 900
+    #: DEV-724 — how many modules of the DEV register the board's extras ask Plane about at once (Plane allows 100
+    #: requests a minute per key; a board shows at most a few dozen projects).
+    project_board_plane_parallel: int = 8
     # DEV-58 — the project's release check (release_smoke_test.sh) in Verifikácia: its temporary files go into a
     # folder the Docker daemon sees at the SAME path (a script mounts them into containers) — mounted into the
     # cockpit's backend in the PROD compose like ``poradca_data_dir``. And a disk guard: the check is stopped when

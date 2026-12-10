@@ -9,7 +9,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import "@testing-library/jest-dom/vitest";
 import { MemoryRouter } from "react-router-dom";
 
-const board = vi.hoisted(() => ({ getProjectBoardApi: vi.fn() }));
+const board = vi.hoisted(() => ({ getProjectBoardApi: vi.fn(), getProjectBoardExtrasApi: vi.fn() }));
 vi.mock("@/services/api/projectBoard", () => board);
 const projects = vi.hoisted(() => ({
   archiveProjectApi: vi.fn(),
@@ -124,7 +124,13 @@ const CARDS = [
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  board.getProjectBoardApi.mockResolvedValue(CARDS);
+  // DEV-724: the board answers without what GitHub and Plane know; that comes with the extras.
+  board.getProjectBoardApi.mockResolvedValue(
+    CARDS.map((c) => Object.fromEntries(Object.entries(c).filter(([key]) => key !== "kit_latest" && key !== "tickets"))),
+  );
+  board.getProjectBoardExtrasApi.mockResolvedValue(
+    CARDS.map((c) => ({ project_id: c.project_id, kit_latest: c.kit_latest, tickets: c.tickets })),
+  );
   installations.getInstallationStatusApi.mockImplementation(async (_id: string, env: string) =>
     env === "prod" ? { state: "up", version: "2.0.1", detail: "" } : { state: "down", version: null, detail: "neodpovedá" },
   );
@@ -214,6 +220,34 @@ describe("the board of Projekty (DEV-716)", () => {
 
     await waitFor(() => expect(projects.archiveProjectApi).toHaveBeenCalledWith("p-ntc"));
     await waitFor(() => expect(board.getProjectBoardApi).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("the board shows at once (DEV-724)", () => {
+  it("the cards are on the screen while Plane and GitHub still think; their part fills in when they answer", async () => {
+    let answer: (extras: unknown[]) => void = () => undefined;
+    board.getProjectBoardExtrasApi.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderPage();
+
+    const card = await screen.findByRole("article", { name: "NEX Inbox" });
+    expect(card).not.toHaveTextContent("tikety:");
+    expect(within(card).queryByText(/šablóna/)).toBeNull();
+    expect(within(card).getByText("CI červené")).toBeInTheDocument();
+
+    answer([{ project_id: "p-nib", kit_latest: "0.33.0", tickets: { todo: 3, in_review: 1, other: 0 } }]);
+
+    await waitFor(() => expect(card).toHaveTextContent("tikety: 3 Todo · 1 In Review"));
+    expect(within(card).getByText("šablóna 0.32.1 → 0.33.0")).toBeInTheDocument();
+  });
+
+  it("silent Plane and GitHub leave the cards as they are", async () => {
+    board.getProjectBoardExtrasApi.mockRejectedValue(new Error("Plane neodpovedá"));
+    renderPage();
+
+    const card = await screen.findByRole("article", { name: "NEX Inbox" });
+    await waitFor(() => expect(board.getProjectBoardExtrasApi).toHaveBeenCalled());
+    expect(card).toHaveTextContent("2.1.0 · Programovanie");
+    expect(screen.queryByText("Nepodarilo sa načítať projekty.")).toBeNull();
   });
 });
 

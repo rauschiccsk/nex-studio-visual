@@ -50,9 +50,16 @@ class BoardCard(BaseModel):
     installations: list[BoardInstallation] = Field(default_factory=list)
     #: The workflows whose newest run on the main branch is red.
     ci_red: list[str] = Field(default_factory=list)
-    #: The template's release the project builds with, and the newer one when it is behind.
+    #: The template's release the project builds with (the newer one comes with the extras, DEV-724).
     kit_version: Optional[str] = None
+    last_change: datetime
+
+
+class BoardExtras(BaseModel):
+    """DEV-724 — what only GitHub and Plane know about a card, asked after the board is shown, never before it."""
+
+    project_id: UUID
+    #: The newest template release when the project's is older; ``None`` when it is up to date or GitHub is silent.
     kit_latest: Optional[str] = None
     #: ``None`` when Plane could not be read or the project has no module.
     tickets: Optional[BoardTickets] = None
-    last_change: datetime

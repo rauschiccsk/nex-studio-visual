@@ -1120,8 +1120,6 @@ export function registerFixtures(): void {
       ],
       ci_red: ["CI"],
       kit_version: "0.32.1",
-      kit_latest: "0.33.0",
-      tickets: { todo: 3, in_review: 1, other: 0 },
       last_change: "2026-12-10T10:00:00Z",
     },
     {
@@ -1140,10 +1138,13 @@ export function registerFixtures(): void {
       ],
       ci_red: [],
       kit_version: null,
-      kit_latest: null,
-      tickets: null,
       last_change: "2026-12-06T10:00:00Z",
     },
+  ]);
+  // DEV-724: what only GitHub and Plane know, asked after the board is shown.
+  answer("get", "/api/v1/projects/board/extras", [
+    { project_id: PROJECT.id, kit_latest: "0.33.0", tickets: { todo: 3, in_review: 1, other: 0 } },
+    { project_id: "33333333-3333-4333-8333-333333333333", kit_latest: null, tickets: null },
   ]);
   // DEV-378 — „Inštalácie“: a customer with a long name, an app on UAT and PROD, one only on UAT, a Web project's two
   // frontends — the widest row the page draws. DEV-391: a token app opening signed in (UAT) and from the customer's NEX

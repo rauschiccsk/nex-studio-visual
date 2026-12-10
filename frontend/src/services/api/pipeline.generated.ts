@@ -2106,8 +2106,30 @@ export interface paths {
         /**
          * Project Board
          * @description DEV-716 — every project the person sees as a card in the column of its real state (the board of Projekty).
+         *
+         *     DEV-724: from the cockpit's database alone — what GitHub and Plane know comes with ``/board/extras``.
          */
         get: operations["project_board_api_v1_projects_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/board/extras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Board Extras
+         * @description DEV-724 — the newest template and the open tickets of the cards, asked after the board is shown.
+         */
+        get: operations["project_board_extras_api_v1_projects_board_extras_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4629,8 +4651,6 @@ export interface components {
             column: "new" | "development" | "testing" | "production" | "archived";
             /** Installations */
             installations?: components["schemas"]["BoardInstallation"][];
-            /** Kit Latest */
-            kit_latest?: string | null;
             /** Kit Version */
             kit_version?: string | null;
             /**
@@ -4653,7 +4673,6 @@ export interface components {
             project_id: string;
             /** Slug */
             slug: string;
-            tickets?: components["schemas"]["BoardTickets"] | null;
             /** Type */
             type: string;
         };
@@ -4671,6 +4690,20 @@ export interface components {
              * @enum {string}
              */
             state: "pending" | "red";
+        };
+        /**
+         * BoardExtras
+         * @description DEV-724 — what only GitHub and Plane know about a card, asked after the board is shown, never before it.
+         */
+        BoardExtras: {
+            /** Kit Latest */
+            kit_latest?: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            tickets?: components["schemas"]["BoardTickets"] | null;
         };
         /**
          * BoardInstallation
@@ -14226,6 +14259,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoardCard"][];
+                };
+            };
+        };
+    };
+    project_board_extras_api_v1_projects_board_extras_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardExtras"][];
                 };
             };
         };

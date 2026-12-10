@@ -17,7 +17,12 @@ import { useProjectsView } from "@/hooks/useProjectsView";
 import { ARCHIVE_WHAT_HAPPENS } from "@/lib/projectArchive";
 import { choices, matches, waitsOnMe } from "@/lib/projectBoard";
 import { archiveProjectApi, restoreProjectApi } from "@/services/api/projects";
-import { getProjectBoardApi, type BoardCard, type BoardColumn } from "@/services/api/projectBoard";
+import {
+  getProjectBoardApi,
+  getProjectBoardExtrasApi,
+  type BoardCard,
+  type BoardColumn,
+} from "@/services/api/projectBoard";
 import { humanizeApiError } from "@/services/apiError";
 import { listVersions } from "@/services/api/versions";
 import { useActiveContextStore } from "@/store/activeContextStore";
@@ -53,6 +58,19 @@ export default function ProjectsPage() {
       .then((found) => {
         setCards(found);
         setError("");
+        // DEV-724: the cards are on the screen at once; what only GitHub and Plane know fills in when they answer —
+        // the board waited 9.8 s for Plane before. Silent services leave the cards as they are.
+        getProjectBoardExtrasApi()
+          .then((extras) => {
+            const by = new Map(extras.map((e) => [e.project_id, e]));
+            setCards((now) =>
+              now.map((c) => {
+                const extra = by.get(c.project_id);
+                return extra ? { ...c, kit_latest: extra.kit_latest, tickets: extra.tickets } : c;
+              }),
+            );
+          })
+          .catch(() => undefined);
       })
       .catch(() => setError("Nepodarilo sa načítať projekty."))
       .finally(() => setLoading(false));

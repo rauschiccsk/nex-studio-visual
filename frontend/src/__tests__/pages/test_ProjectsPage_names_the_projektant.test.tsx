@@ -9,7 +9,7 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { MemoryRouter } from "react-router-dom";
 
-const api = vi.hoisted(() => ({ getProjectBoardApi: vi.fn() }));
+const api = vi.hoisted(() => ({ getProjectBoardApi: vi.fn(), getProjectBoardExtrasApi: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/services/api/projectBoard", () => api);
 vi.mock("@/services/api/projects", () => ({ getProjectBrandsApi: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/services/api/versions", () => ({ listVersions: vi.fn().mockResolvedValue([]) }));

@@ -78,7 +78,7 @@ from backend.schemas.project import (
     TemplateOption,
     UpgradeBrief,
 )
-from backend.schemas.project_board import BoardCard
+from backend.schemas.project_board import BoardCard, BoardExtras
 from backend.schemas.version import VersionCreate
 from backend.services import app_kit as app_kit_service
 from backend.services import (
@@ -485,8 +485,19 @@ def project_board(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[BoardCard]:
-    """DEV-716 — every project the person sees as a card in the column of its real state (the board of Projekty)."""
+    """DEV-716 — every project the person sees as a card in the column of its real state (the board of Projekty).
+
+    DEV-724: from the cockpit's database alone — what GitHub and Plane know comes with ``/board/extras``."""
     return project_board_service.board(db, current_user)
+
+
+@router.get("/board/extras", response_model=list[BoardExtras])
+def project_board_extras(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[BoardExtras]:
+    """DEV-724 — the newest template and the open tickets of the cards, asked after the board is shown."""
+    return project_board_service.extras(db, current_user)
 
 
 @router.get("/brands", response_model=list[ProjectBrand])

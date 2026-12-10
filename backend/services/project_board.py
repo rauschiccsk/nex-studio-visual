@@ -10,9 +10,12 @@ informácie bolo vidno na karte…“ — on the proposal (columns by the real s
   an open build → Vo vývoji; a version on UAT the customer has not accepted (or accepted and not on PROD yet) →
   Na testovaní; a PROD running and nothing open → V prevádzke; nothing deployed and nothing open → Nové; archived →
   Archív. A project with several things at once stands in the column of the open work in that order.
-* **One answer for the whole board.** What a card shows the cockpit already knows (the open versions of /standing,
-  the installations, the CI watch, the template's release); what only GitHub or Plane knows (the newest template, the
-  tickets) is remembered for :data:`REMOTE_SECONDS`, so opening the page never asks them once per project.
+* **The board never waits for another service** (DEV-724 — 10.12.2026 the board waited 9.8 s for Plane: „…veľmi dlho
+  trvá načítanie projektov“). What a card shows the cockpit already knows (the open versions of /standing, the
+  installations, the CI watch, the template's release) and :func:`board` answers from its database alone. What only
+  GitHub or Plane knows (the newest template, the tickets) comes with :func:`extras`, which the page asks after it shows
+  the cards: Plane only about the modules of the projects on the board, at once, each remembered for
+  :data:`REMOTE_SECONDS`.
 """
 
 from __future__ import annotations
@@ -20,12 +23,14 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Callable, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.config.settings import settings
 from backend.core import authz
 from backend.core.test_seam import for_tests
 from backend.db.models.customers import Customer
@@ -35,7 +40,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.project_ci_watch import ProjectCiWatch
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
-from backend.schemas.project_board import BoardCard, BoardInstallation, BoardTickets
+from backend.schemas.project_board import BoardCard, BoardExtras, BoardInstallation, BoardTickets
 from backend.services import app_languages, ci_watch, deploy, project_archive, standing
 
 logger = logging.getLogger(__name__)
@@ -80,31 +85,43 @@ def _latest_kit() -> Optional[str]:
     return _remember("latest-kit", app_template.latest_kit_version)  # type: ignore[return-value]
 
 
-def _ticket_counts() -> dict[str, BoardTickets]:
-    """The open tickets of every module of the DEV register, by module id: Todo-like and In Review-like."""
+def _plane_states() -> Optional[dict[str, tuple[str, str]]]:
+    from backend.services import plane_tickets
 
-    def ask() -> dict[str, BoardTickets]:
+    return _remember("plane-states", lambda: plane_tickets.gateway().state_names())  # type: ignore[return-value]
+
+
+def _module_tickets(module_id: str, states: dict[str, tuple[str, str]]) -> Optional[BoardTickets]:
+    """The open tickets of one module of the DEV register: Todo-like, In Review-like and the rest."""
+
+    def ask() -> BoardTickets:
         from backend.services import plane_tickets
 
-        gateway = plane_tickets.gateway()
-        states = gateway.state_names()
-        counts: dict[str, BoardTickets] = {}
-        for module in gateway.modules():
-            todo = review = other = 0
-            for issue in gateway.module_tickets(module["id"]):
-                name, group = states.get(issue.get("state"), ("", ""))
-                if group not in OPEN_GROUPS:
-                    continue
-                if "review" in name.lower():
-                    review += 1
-                elif group == "unstarted":
-                    todo += 1
-                else:
-                    other += 1
-            counts[module["id"]] = BoardTickets(todo=todo, in_review=review, other=other)
-        return counts
+        todo = review = other = 0
+        for issue in plane_tickets.gateway().module_tickets(module_id):
+            name, group = states.get(issue.get("state"), ("", ""))
+            if group not in OPEN_GROUPS:
+                continue
+            if "review" in name.lower():
+                review += 1
+            elif group == "unstarted":
+                todo += 1
+            else:
+                other += 1
+        return BoardTickets(todo=todo, in_review=review, other=other)
 
-    return _remember("tickets", ask) or {}  # type: ignore[return-value]
+    return _remember(f"tickets:{module_id}", ask)  # type: ignore[return-value]
+
+
+def _ticket_counts(module_ids: list[str]) -> dict[str, Optional[BoardTickets]]:
+    """The tickets of these modules only, asked at once (each from its own Plane connection)."""
+    if not module_ids:
+        return {}
+    states = _plane_states()
+    if states is None:
+        return {}
+    with ThreadPoolExecutor(max_workers=max(1, settings.project_board_plane_parallel)) as pool:
+        return dict(zip(module_ids, pool.map(lambda m: _module_tickets(m, states), module_ids)))
 
 
 def _initials(user: Optional[User]) -> str:
@@ -175,22 +192,29 @@ def _last_change(db: Session, project: Project) -> datetime:
     return max(t for t in (build, deployed, project.updated_at, project.created_at) if t is not None)
 
 
-def board(db: Session, user: User) -> list[BoardCard]:
-    """Every project the person sees (the admin all, anyone else their own — archived ones too), as a card."""
+def _visible(db: Session, user: User) -> list[Project]:
+    """Every project the person sees: the admin all, anyone else their own — archived ones too."""
     query = select(Project).order_by(Project.created_at)
     if not authz.is_admin(user):
         query = query.where(Project.created_by == user.id)
-    projects = list(db.execute(query).scalars())
+    return list(db.execute(query).scalars())
+
+
+def _kit_of(project: Project) -> Optional[str]:
+    return app_languages.kit_version(project.source_path) if project.template and project.source_path else None
+
+
+def board(db: Session, user: User) -> list[BoardCard]:
+    """Every project the person sees as a card — from the cockpit's own database, never waiting for GitHub or Plane."""
+    projects = _visible(db, user)
     tests = {(t.project_id, t.customer_id): (t.tested, t.total) for t in standing.uat_tests(db, user)}
-    latest = _latest_kit()
-    tickets = _ticket_counts()
     cards: list[BoardCard] = []
     for project in projects:
         open_versions = standing._open_versions(db, project.id)
         installations = _installations(
             db, project, {customer: done for (p, customer), done in tests.items() if p == project.id}
         )
-        kit = app_languages.kit_version(project.source_path) if project.template and project.source_path else None
+        kit = _kit_of(project)
         owner = _owner(db, project)
         cards.append(
             BoardCard(
@@ -209,9 +233,25 @@ def board(db: Session, user: User) -> list[BoardCard]:
                 installations=installations,
                 ci_red=[f["workflow"] for f in ci_watch.failing(db.get(ProjectCiWatch, project.id))],
                 kit_version=kit,
-                kit_latest=latest if kit and latest and kit != latest else None,
-                tickets=tickets.get(project.plane_module_id) if project.plane_module_id else None,
                 last_change=_last_change(db, project),
             )
         )
     return cards
+
+
+def extras(db: Session, user: User) -> list[BoardExtras]:
+    """What only GitHub and Plane know about the cards the person sees — asked after the board is on the screen."""
+    projects = _visible(db, user)
+    latest = _latest_kit()
+    tickets = _ticket_counts(sorted({p.plane_module_id for p in projects if p.plane_module_id}))
+    out: list[BoardExtras] = []
+    for project in projects:
+        kit = _kit_of(project)
+        out.append(
+            BoardExtras(
+                project_id=project.id,
+                kit_latest=latest if kit and latest and kit != latest else None,
+                tickets=tickets.get(project.plane_module_id) if project.plane_module_id else None,
+            )
+        )
+    return out

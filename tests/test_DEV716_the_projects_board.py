@@ -86,7 +86,7 @@ def deployed(monkeypatch):
     monkeypatch.setattr(deploy, "accepted_versions", lambda db, cid: world["accepted"].get(cid, []))
     monkeypatch.setattr(deploy, "uat_versions_to_test", lambda db, project, cid: world["to_test"].get(cid, []))
     monkeypatch.setattr(project_board, "_latest_kit", lambda: "0.33.0")
-    monkeypatch.setattr(project_board, "_ticket_counts", lambda: {})
+    monkeypatch.setattr(project_board, "_ticket_counts", lambda module_ids: {})
     return world
 
 
@@ -168,7 +168,11 @@ def test_a_project_testing_at_a_customer_says_so(db_session, deployed):
     assert card.installations[0].awaits_acceptance is True
 
 
-def test_an_older_template_and_the_tickets_show_on_the_card(db_session, deployed, monkeypatch, tmp_path):
+def _extras(db, user, project):
+    return next(e for e in project_board.extras(db, user) if e.project_id == project.id)
+
+
+def test_an_older_template_and_the_tickets_come_with_the_extras(db_session, deployed, monkeypatch, tmp_path):
     from backend.services import app_languages
 
     owner = _user(db_session)
@@ -176,12 +180,13 @@ def test_an_older_template_and_the_tickets_show_on_the_card(db_session, deployed
         db_session, owner, "NEX Archive", template="nsv-standard", source_path=str(tmp_path), plane_module_id="m-1"
     )
     monkeypatch.setattr(app_languages, "kit_version", lambda path: "0.32.1")
-    monkeypatch.setattr(project_board, "_ticket_counts", lambda: {"m-1": BoardTickets(todo=3, in_review=1)})
+    monkeypatch.setattr(project_board, "_ticket_counts", lambda module_ids: {"m-1": BoardTickets(todo=3, in_review=1)})
 
-    card = _card(db_session, owner, project)
+    extra = _extras(db_session, owner, project)
 
-    assert (card.kit_version, card.kit_latest) == ("0.32.1", "0.33.0")
-    assert (card.tickets.todo, card.tickets.in_review) == (3, 1)
+    assert _card(db_session, owner, project).kit_version == "0.32.1"
+    assert extra.kit_latest == "0.33.0"
+    assert (extra.tickets.todo, extra.tickets.in_review) == (3, 1)
 
 
 def test_a_template_up_to_date_shows_no_newer_release(db_session, deployed, monkeypatch, tmp_path):
@@ -191,7 +196,7 @@ def test_a_template_up_to_date_shows_no_newer_release(db_session, deployed, monk
     project = _project(db_session, owner, "NEX Team Calendar", template="nsv-standard", source_path=str(tmp_path))
     monkeypatch.setattr(app_languages, "kit_version", lambda path: "0.33.0")
 
-    assert _card(db_session, owner, project).kit_latest is None
+    assert _extras(db_session, owner, project).kit_latest is None
 
 
 # ── who sees what, GitHub and Plane asked once ─────────────────────────────────────────────────────────────────────
