@@ -1,15 +1,15 @@
-"""DEV-85 — a failed CI run on a project's main branch reaches the project's addressee on Telegram once, the return to
-green once more, and the repository tab is marked red while the main branch is.
+"""DEV-85 — the repository tab is marked red while the newest finished run of a workflow on the project's main branch
+is red. DEV-704 — nothing of it reaches Telegram: 09.12.2026 the Director: „Kikpit posiela mi Telegram správu, keď CI
+je fail. Táto správa pre mňa je irelevantná, pretože aj tak kikpit to opraví, takže zrušme.“
 
-GitHub is played by ``httpx.MockTransport`` and Telegram by a recorder; the project's checkout is a real git repository,
-so the branch the watch follows is the one git reports.
+GitHub is played by ``httpx.MockTransport`` and Telegram by a recorder that must stay empty; the project's checkout is a
+real git repository, so the branch the watch follows is the one git reports.
 """
 
 from __future__ import annotations
 
 import subprocess
 import uuid
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -53,12 +53,11 @@ JOBS = {"jobs": [{"name": "lint", "conclusion": "failure", "steps": [{"name": "r
 
 
 class World:
-    """GitHub answering the runs it is given, Telegram recording (or refusing) what it is sent."""
+    """GitHub answering the runs it is given, Telegram recording anything it is sent — it must be sent nothing."""
 
     def __init__(self, monkeypatch):
         self.runs: list[dict] = []
         self.github_down = False
-        self.telegram_up = True
         self.sent: list[tuple[str, str]] = []
         monkeypatch.setattr(settings, "github_token", "test-token")
         monkeypatch.setattr(settings, "app_public_url", "https://studio.isnex.eu")
@@ -76,8 +75,6 @@ class World:
         )
 
         async def _send(message: str, chat_id: str) -> bool:
-            if not self.telegram_up:
-                return False
             self.sent.append((chat_id, message))
             return True
 
@@ -145,61 +142,43 @@ def _creator(db, project):
 
 
 async def _look(db, project):
-    due = await ci_watch.watch_project(db, project, timeout=5)
+    await ci_watch.watch_project(db, project, timeout=5)
     db.flush()
-    return due
 
 
-async def test_the_first_look_tells_nothing_even_when_red(world):
-    """The watch tells what happens from now on — the red runs of yesterday are not news."""
+def _mark(db, project) -> list[tuple[str, int]]:
+    return [(f["workflow"], f["number"]) for f in ci_watch.failing(db.get(ProjectCiWatch, project.id))]
+
+
+async def test_the_first_look_marks_what_is_red_now(world):
     db, project, _owner, _work, w = world
     w.show(_run(10, conclusion="failure"))
 
     await _look(db, project)
-    w.show(_run(10, conclusion="failure"))
-    await _look(db, project)
 
-    assert w.sent == [], "yesterday's red run was told as news"
     row = db.get(ProjectCiWatch, project.id)
     assert (row.branch, row.runs["CI"]["run_id"], row.runs["CI"]["state"]) == ("main", 10, "failure")
+    assert _mark(db, project) == [("CI", 10)] and w.sent == []
 
 
-async def test_a_failed_run_on_the_main_branch_is_told_once(world):
+async def test_a_failed_run_marks_the_tab_and_tells_telegram_nothing(world):
+    """DEV-704 — red and the return to green: the tab follows, Telegram hears nothing."""
     db, project, _owner, _work, w = world
     w.show(_run(10))
     await _look(db, project)
 
     w.show(_run(11, conclusion="failure", subject="fix: delivery to Genesis (TASK #33.1.2)"), _run(10))
     await _look(db, project)
-    w.show(_run(11, conclusion="failure", subject="fix: delivery to Genesis (TASK #33.1.2)"), _run(10))
+    red = _mark(db, project)
+    w.show(_run(12), _run(11, conclusion="failure"), _run(10))
     await _look(db, project)
 
-    assert w.sent == [
-        (
-            CHAT,
-            "❌ NEX Inbox: kontroly na vetve main zlyhali — CI #11, commit „fix: delivery to Genesis (TASK #33.1.2)“."
-            f"\nZlyhal krok: lint › ruff check\nhttps://studio.isnex.eu/repozitar?projekt={project.slug}",
-        )
-    ]
+    assert red == [("CI", 11)]
+    assert _mark(db, project) == []
+    assert w.sent == [], "the watch told Telegram"
 
 
-async def test_green_after_red_is_told_once_and_green_after_green_not_at_all(world):
-    db, project, _owner, _work, w = world
-    w.show(_run(10, conclusion="failure"))
-    await _look(db, project)
-
-    w.show(_run(12), _run(10, conclusion="failure"))
-    await _look(db, project)
-    w.show(_run(13), _run(12), _run(10, conclusion="failure"))
-    await _look(db, project)
-
-    assert [m for _c, m in w.sent] == [
-        "✅ NEX Inbox: kontroly na vetve main sú znovu zelené — CI #12, commit „feat: change 12 (TASK #20.1.1)“."
-        f"\nhttps://studio.isnex.eu/repozitar?projekt={project.slug}"
-    ]
-
-
-async def test_a_side_branch_and_a_run_still_going_tell_nothing(world):
+async def test_a_side_branch_and_a_run_still_going_do_not_change_the_mark(world):
     db, project, _owner, _work, w = world
     w.show(_run(10))
     await _look(db, project)
@@ -211,11 +190,10 @@ async def test_a_side_branch_and_a_run_still_going_tell_nothing(world):
     )
     await _look(db, project)
 
-    assert w.sent == []
+    assert _mark(db, project) == []
 
 
-async def test_a_run_that_was_still_going_is_told_when_it_fails(world):
-    """A run seen while it runs is not finished — it must not count as seen, or its failure would never be told."""
+async def test_a_run_that_was_still_going_marks_the_tab_when_it_fails(world):
     db, project, _owner, _work, w = world
     w.show(_run(10))
     await _look(db, project)
@@ -225,7 +203,7 @@ async def test_a_run_that_was_still_going_is_told_when_it_fails(world):
     w.show(_run(14, conclusion="failure"), _run(10))
     await _look(db, project)
 
-    assert [m.split(" — ")[1].split(",")[0] for _c, m in w.sent] == ["CI #14"]
+    assert _mark(db, project) == [("CI", 14)]
 
 
 async def test_each_workflow_is_followed_on_its_own_and_the_red_one_marks_the_tab(world):
@@ -236,11 +214,22 @@ async def test_each_workflow_is_followed_on_its_own_and_the_red_one_marks_the_ta
     w.show(_run(21, workflow="Release smoke gate"), _run(20, conclusion="failure"), _run(10))
     await _look(db, project)
 
-    assert [m.split(" — ")[1].split(",")[0] for _c, m in w.sent] == ["CI #20"]
-    assert [f["workflow"] for f in ci_watch.failing(db.get(ProjectCiWatch, project.id))] == ["CI"]
+    assert _mark(db, project) == [("CI", 20)]
 
 
-async def test_a_rerun_of_a_failed_run_that_passes_is_told_as_green(world):
+async def test_a_workflow_missing_from_the_newest_runs_keeps_its_last_state(world):
+    """GitHub lists the newest runs only — a workflow that ran long ago keeps what was seen of it."""
+    db, project, _owner, _work, w = world
+    w.show(_run(9, conclusion="failure", workflow="Release smoke gate"), _run(8))
+    await _look(db, project)
+
+    w.show(_run(10))
+    await _look(db, project)
+
+    assert _mark(db, project) == [("Release smoke gate", 9)]
+
+
+async def test_a_rerun_of_a_failed_run_that_passes_clears_the_mark(world):
     db, project, _owner, _work, w = world
     w.show(_run(10))
     await _look(db, project)
@@ -250,12 +239,11 @@ async def test_a_rerun_of_a_failed_run_that_passes_is_told_as_green(world):
     w.show(_run(20, attempt=2), _run(10))
     await _look(db, project)
 
-    assert [m[:2] for _c, m in w.sent] == ["❌ ", "✅ "]
-    assert ci_watch.failing(db.get(ProjectCiWatch, project.id)) == []
+    assert _mark(db, project) == []
 
 
-async def test_what_was_told_survives_a_restart(world):
-    """The state is in the database — a new session (a restarted or redeployed cockpit) repeats nothing."""
+async def test_the_mark_survives_a_restart(world):
+    """The state is in the database — a new session (a restarted or redeployed cockpit) starts where it was."""
     db, project, _owner, _work, w = world
     w.show(_run(10))
     await _look(db, project)
@@ -263,66 +251,24 @@ async def test_what_was_told_survives_a_restart(world):
     await _look(db, project)
 
     db.expire_all()
+    w.github_down = True
     w.show(_run(11, conclusion="failure"), _run(10))
     await _look(db, project)
 
-    assert len(w.sent) == 1
+    assert _mark(db, project) == [("CI", 11)]
 
 
-async def test_a_message_telegram_refused_is_sent_later_and_one_too_old_is_dropped(world):
-    db, project, _owner, _work, w = world
-    w.show(_run(10))
-    await _look(db, project)
-    w.telegram_up = False
-    w.show(_run(11, conclusion="failure"), _run(10))
-    await _look(db, project)
-    assert w.sent == [] and len(db.get(ProjectCiWatch, project.id).undelivered) == 1
-
-    w.telegram_up = True
-    await _look(db, project)
-
-    assert len(w.sent) == 1 and w.sent[0][1].startswith("❌ NEX Inbox")
-    assert db.get(ProjectCiWatch, project.id).undelivered == []
-
-    w.telegram_up = False
-    w.show(_run(12), _run(11, conclusion="failure"), _run(10))
-    await _look(db, project)
-    row = db.get(ProjectCiWatch, project.id)
-    old = datetime.now(timezone.utc) - timedelta(hours=settings.ci_watch_retry_hours, minutes=1)
-    row.undelivered = [{**row.undelivered[0], "at": old.isoformat()}]
-    db.flush()
-    w.telegram_up = True
-    await _look(db, project)
-
-    assert len(w.sent) == 1, "a message older than the retry window still went out"
-    assert db.get(ProjectCiWatch, project.id).undelivered == []
-
-
-async def test_without_a_telegram_chat_nothing_is_kept_to_retry(world):
-    db, project, owner, _work, w = world
-    owner.telegram_chat_id = None
-    db.flush()
-    w.show(_run(10))
-    await _look(db, project)
-    w.show(_run(11, conclusion="failure"), _run(10))
-
-    due = await _look(db, project)
-
-    assert len(due) == 1 and w.sent == []
-    assert db.get(ProjectCiWatch, project.id).undelivered == []
-
-
-async def test_a_checkout_moved_to_another_branch_starts_over_quietly(world):
+async def test_a_checkout_moved_to_another_branch_starts_over(world):
     db, project, _owner, work, w = world
     w.show(_run(10, conclusion="failure"))
     await _look(db, project)
 
     _git(work, "checkout", "-q", "-b", "release")
-    w.show(_run(30, conclusion="failure", branch="release"), _run(10, conclusion="failure"))
+    w.show(_run(30, branch="release"), _run(10, conclusion="failure"))
     await _look(db, project)
 
-    assert w.sent == []
-    assert db.get(ProjectCiWatch, project.id).branch == "release"
+    row = db.get(ProjectCiWatch, project.id)
+    assert row.branch == "release" and _mark(db, project) == []
 
 
 async def test_github_not_answering_changes_nothing(world):
@@ -334,19 +280,15 @@ async def test_github_not_answering_changes_nothing(world):
 
     await _look(db, project)
 
-    assert w.sent == []
     assert db.get(ProjectCiWatch, project.id).runs["CI"]["run_id"] == 10
 
 
-async def test_without_a_public_address_the_message_says_why_there_is_no_link(world, monkeypatch):
-    db, project, _owner, _work, w = world
-    monkeypatch.setattr(settings, "app_public_url", "")
-    w.show(_run(10))
-    await _look(db, project)
-    w.show(_run(11, conclusion="failure"), _run(10))
-    await _look(db, project)
+def test_the_watch_has_no_way_to_telegram_any_more():
+    """DEV-704 — the watch module does not reach for the notifier at all."""
+    import inspect
 
-    assert w.sent[0][1].endswith("\n(odkaz do NEX Studio Visual chýba — na serveri nie je nastavené APP_PUBLIC_URL)")
+    source = inspect.getsource(ci_watch)
+    assert "notify" not in source and "send_telegram" not in source
 
 
 async def test_one_projects_trouble_does_not_silence_the_others(world, monkeypatch):
@@ -357,7 +299,6 @@ async def test_one_projects_trouble_does_not_silence_the_others(world, monkeypat
         seen.append(p.slug)
         if p.slug == project.slug:
             raise RuntimeError("boom")
-        return []
 
     other = Project(
         name="Ďalší",

@@ -76,6 +76,7 @@ from backend.services import (
     pipeline_metrics,
     pipeline_runner,
     plane_tickets,
+    project_archive,
     unsaved_work,
     version_cancel,
     version_tickets,
@@ -154,8 +155,8 @@ def create_version(
     project — enforced by the ownership check below.
     """
     project = authz.assert_project_id_access(db, current_user, project_id)
-    # DEV-175: a version is founded only over saved work — the page asks first, the engine holds it.
-    refused = unsaved_work.refusal(project.id, project.source_path)
+    # DEV-703: nothing is founded on an archived project; DEV-175: a version is founded only over saved work.
+    refused = project_archive.work_refusal(project) or unsaved_work.refusal(project.id, project.source_path)
     if refused:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
     try:
@@ -219,8 +220,8 @@ def found_fast_fix(
     The Manažér puts tickets into it on the „Plane tikety“ tab and starts it from its page — their text is its brief.
     """
     project = authz.assert_project_id_access(db, current_user, project_id)
-    # DEV-175: a version is founded only over saved work — the page asks first, the engine holds it.
-    refused = unsaved_work.refusal(project.id, project.source_path)
+    # DEV-703: nothing is founded on an archived project; DEV-175: a version is founded only over saved work.
+    refused = project_archive.work_refusal(project) or unsaved_work.refusal(project.id, project.source_path)
     if refused:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
     try:

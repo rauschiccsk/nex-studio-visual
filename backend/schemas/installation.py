@@ -41,6 +41,8 @@ class InstallationApp(BaseModel):
     customer_id: UUID
     project_slug: str
     project_name: str
+    #: DEV-703 — the project is archived (not developed); its installations still run and are shown.
+    project_archived: bool = False
     uat: Optional[InstallationEnvironment] = None
     prod: Optional[InstallationEnvironment] = None
 

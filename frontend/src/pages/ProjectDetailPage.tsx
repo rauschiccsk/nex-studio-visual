@@ -32,6 +32,7 @@ import WebSwitchPanel from "@/components/project/WebSwitchPanel";
 import type { ProjectRead, UserRead } from "@/types";
 import type { Version } from "@/types/version";
 import { mayOperateProject } from "@/services/permissions";
+import ProjectArchiveControl from "@/components/project/ProjectArchiveControl";
 import { personName } from "@/utils/person";
 import { formatDate } from "@/utils/format";
 import type { FromIdea } from "@/lib/ideas";
@@ -436,6 +437,15 @@ export default function ProjectDetailPage() {
           </span>
         </div>
       </div>
+
+      {/* DEV-703 — archive the project (not developed, installations keep running) or bring it back. */}
+      {mayOperateProject(user, project.created_by) && (
+        <ProjectArchiveControl
+          projectId={project.id}
+          projectName={project.name}
+          onChanged={(status) => setProject({ ...project, status })}
+        />
+      )}
 
       {/* Info card */}
       <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-5 mb-6">

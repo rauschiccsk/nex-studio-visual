@@ -110,10 +110,12 @@ class Settings(BaseSettings):
     # DEV-378: the „Inštalácie“ page — how long the cockpit waits for an installation to say whether it lives, and how
     # long the answer is shared (one question per installation, not one per window, so a customer's server is spared).
     installation_status_timeout_seconds: float = 8.0
-    # DEV-383: the poetry the cockpit re-locks a poetry project's server with when it upgrades nex-app-kit — its own
-    # environment in the image (the Dockerfile), the same 1.8 line the projects build with; and how long it may take.
-    poetry_bin: str = "/opt/poetry/bin/poetry"
+    # DEV-383, DEV-705: the poetry the cockpit re-locks a poetry project's server with when it upgrades nex-app-kit is
+    # the release that made the project's lock, each in its own environment under this directory (1.8.5 made ahead in
+    # the image — the Dockerfile; any other the first time a project needs it); how long a lock and an install may take.
+    poetry_versions_dir: str = "/opt/poetry-versions"
     poetry_lock_timeout_seconds: int = 300
+    poetry_install_timeout_seconds: int = 300
     #: DEV-354 — how long the Príprava brief waits for what a library upgrade brought (git + the change notes).
     library_upgrades_cap_seconds: int = 60
     installation_status_cache_seconds: int = 120
@@ -122,11 +124,10 @@ class Settings(BaseSettings):
     app_texts_fetch_timeout_seconds: int = 20
     app_texts_check_timeout_seconds: int = 120
     app_texts_max_source_bytes: int = 50_000_000
-    # DEV-85: the watch of every project's main branch — how often it looks, whether it runs at all (off in tests: the
-    # app's real life cycle would ask GitHub and send Telegram messages), how long an undelivered message is retried.
+    # DEV-85: the watch of every project's main branch (the red mark of the repository tab) — how often it looks and
+    # whether it runs at all (off in tests: the app's real life cycle would ask GitHub). DEV-704: it tells no Telegram.
     ci_watch_interval_seconds: int = 60
     ci_watch_enabled: bool = True
-    ci_watch_retry_hours: int = 6
     # DEV-435: the CI runners' own Docker stays bounded — once a day the cockpit prunes what went unused for longer than
     # this (recent cache stays, CI stays fast); off in tests (the app's real life cycle). The server's own build cache
     # is not touched (DEV-166, DEV-305).

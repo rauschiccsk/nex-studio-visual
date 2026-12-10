@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import ErrorNote from "@/components/common/ErrorNote";
 import JourneyStart from "@/components/journey/JourneyStart";
 import { listProjectsApi } from "@/services/api/projects";
+import { workable } from "@/lib/projectArchive";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import type { ProjectRead } from "@/types";
 
@@ -17,7 +18,7 @@ export default function GuidePage() {
   useEffect(() => {
     let live = true;
     listProjectsApi()
-      .then((found) => live && setProjects(found.items ?? []))
+      .then((found) => live && setProjects(workable(found.items ?? [])))
       .catch((e: unknown) => live && setError(humanizeApiError(e, "Projekty sa nepodarilo načítať")));
     return () => {
       live = false;

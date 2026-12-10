@@ -121,12 +121,19 @@ def test_an_owner_sees_only_the_installations_of_their_projects(db_session, worl
     assert [(g["name"], [a["project_name"] for a in g["apps"]]) for g in groups] == [("ICC s.r.o.", ["NEX Websites"])]
 
 
-def test_archived_projects_and_customers_never_deployed_stay_out(db_session, world):
+def test_customers_never_deployed_stay_out(db_session, world):
     names = {g["name"] for g in I.list_installations(db_session, world["admin"])}
-    apps = {a["project_name"] for g in I.list_installations(db_session, world["admin"]) for a in g["apps"]}
 
     assert "Nový s.r.o." not in names
-    assert "NEX Shopify" not in apps
+
+
+def test_an_archived_projects_installation_stays_marked(db_session, world):
+    """DEV-703 (09.12.2026) turns DEV-378's „archived projects out“ around: archived is not developed, not switched off
+    — an installation that runs at a customer stays on the page, marked. The Director on the proposal: „Súhlasím“."""
+    apps = {a["project_name"]: a for g in I.list_installations(db_session, world["admin"]) for a in g["apps"]}
+
+    assert apps["NEX Shopify"]["project_archived"] is True
+    assert apps["NEX Manager"]["project_archived"] is False
 
 
 # ── whether an installation lives ──────────────────────────────────────────────────────────────────────────────────

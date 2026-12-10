@@ -54,6 +54,24 @@ export function updateProjectApi(projectId: string, data: ProjectUpdate): Promis
   return api.patch<ProjectRead>(`/projects/${projectId}`, data);
 }
 
+/** DEV-703 — whether the project is archived, and why it cannot be archived now (null when it can). */
+export interface ProjectArchiveState {
+  archived: boolean;
+  refusal: string | null;
+}
+
+export function getProjectArchiveApi(projectId: string): Promise<ProjectArchiveState> {
+  return api.get<ProjectArchiveState>(`/projects/${projectId}/archive`);
+}
+
+export function archiveProjectApi(projectId: string): Promise<ProjectArchiveState> {
+  return api.post<ProjectArchiveState>(`/projects/${projectId}/archive`, {});
+}
+
+export function restoreProjectApi(projectId: string): Promise<ProjectArchiveState> {
+  return api.post<ProjectArchiveState>(`/projects/${projectId}/restore`, {});
+}
+
 /** One changelog section shown as "Čo prinesie" in the nex-shared upgrade prompt. */
 interface NexsharedChangelogEntry {
   version: string;

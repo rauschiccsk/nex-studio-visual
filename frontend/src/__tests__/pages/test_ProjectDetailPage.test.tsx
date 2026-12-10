@@ -103,6 +103,11 @@ vi.mock("@/services/api/projects", () => ({
   getNexsharedStatusApi: vi.fn(() => Promise.resolve({ behind: 0 })),
   upgradeAppKitApi: vi.fn(),
   upgradeNexsharedApi: vi.fn(),
+  // DEV-703: the page asks whether the project can be archived; a question that never answers keeps the archive
+  // control out of what these tests measure.
+  getProjectArchiveApi: vi.fn(() => new Promise(() => {})),
+  archiveProjectApi: vi.fn(),
+  restoreProjectApi: vi.fn(),
   // DEV-395: the settings of a project on the template ask which languages its app may speak — none offered here, so
   // the languages stay out of what these tests measure.
   getProjectCreatePresetsApi: vi.fn(() => Promise.resolve({ languages: [], default_languages: ["sk"] })),

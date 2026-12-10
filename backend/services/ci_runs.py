@@ -290,8 +290,9 @@ async def _ask_github(repo: str, timeout: float) -> Listing:
     )
 
 
-async def listing(repo: Optional[str], *, timeout: float) -> Listing:
-    """The repository's newest runs — GitHub's answer of at most :attr:`Settings.ci_runs_cache_seconds` ago."""
+async def listing(repo: Optional[str], *, timeout: float, fresh: bool = False) -> Listing:
+    """The repository's newest runs — GitHub's answer of at most :attr:`Settings.ci_runs_cache_seconds` ago; *fresh*
+    asks GitHub now, past a remembered answer (DEV-706: asking again after GitHub did not answer)."""
     if not repo:
         return Listing(repo=None, error=NO_REPOSITORY)
     if not settings.github_token:
@@ -299,7 +300,7 @@ async def listing(repo: Optional[str], *, timeout: float) -> Listing:
     lock = _locks.setdefault(repo, asyncio.Lock())
     async with lock:  # a second window waits for the first one's answer instead of asking again
         remembered = _listings.get(repo)
-        if remembered and _clock() - remembered[0] < settings.ci_runs_cache_seconds:
+        if not fresh and remembered and _clock() - remembered[0] < settings.ci_runs_cache_seconds:
             return remembered[1]
         try:
             fresh = await _ask_github(repo, timeout)

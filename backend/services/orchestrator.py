@@ -101,6 +101,7 @@ from backend.services import (
     pipeline_activity,
     predeploy_backup,
     preview_switch,
+    project_archive,
     project_surfaces,
     proof_dispatch,
     public_route,
@@ -11660,6 +11661,14 @@ async def run_dispatch(
     state = _get_state(db, version_id)
     if state is None:
         return None
+    # DEV-703 — no agent turn on an archived project (a resume scheduled before it was archived): the build pauses and
+    # says how to bring the project back.
+    archived = project_archive.work_refusal_of_version(db, version_id)
+    if archived:
+        if state.status == "agent_working":
+            state.status, state.next_action = "paused", archived
+            db.flush()
+        return state
     stage = state.current_stage
     actor = state.current_actor
     if STAGE_ACTOR.get(stage) is None:  # terminal (``done``) — nothing to run.
@@ -17290,7 +17299,28 @@ async def _run_build_round(
         # brief is held by GitHub's runs, not by trust.
         red_first: Optional[str] = None
         if _project_has_ci(project_root):
-            reds = await red_main_branch.reds_of_version(db, version_id, project_root, timeout=RED_BRANCH_TIMEOUT)
+            branch_state = await red_main_branch.reds_of_version(
+                db, version_id, project_root, timeout=RED_BRANCH_TIMEOUT
+            )
+            reds = branch_state.found
+            if branch_state.unknown:
+                # DEV-706 — GitHub could not be read even when asked again: the build says so, never silently.
+                unknown_msg = _record_message(
+                    db,
+                    version_id=version_id,
+                    stage="programovanie",
+                    author="system",
+                    recipient="manazer",
+                    kind="notification",
+                    content=(
+                        f"Stav hlavnej vetvy sa pred úlohou #{_task_full_number(db, task)} nedal zistiť "
+                        f"({branch_state.unknown}) — Staviteľ pokračuje úlohou; červenú vetvu zachytí najbližšia "
+                        "úloha alebo kontrola na konci Programovania."
+                    ),
+                    payload={"phase": "programovanie", red_main_branch.UNKNOWN: branch_state.unknown},
+                )
+                if on_message is not None:
+                    await on_message(unknown_msg)
             if reds:
                 red_first = red_main_branch.fix_first_brief(reds)
                 red_msg = _record_message(
@@ -17305,7 +17335,11 @@ async def _run_build_round(
                         + ", ".join(f"#{link.label}" for _run, link in reds)
                         + f" — Staviteľ ju opraví skôr, než pokračuje úlohou #{_task_full_number(db, task)}."
                     ),
-                    payload={"phase": "programovanie", "red_main_branch": [run.url for run, _link in reds]},
+                    payload={
+                        "phase": "programovanie",
+                        red_main_branch.TOLD_URLS: [run.url for run, _link in reds],
+                        red_main_branch.TOLD_RUNS: [red_main_branch.run_key(run) for run, _link in reds],
+                    },
                 )
                 if on_message is not None:
                     await on_message(red_msg)
@@ -17753,6 +17787,10 @@ async def apply_action(
     ``answer`` direct comms, and ``pause``."""
     if action not in _ACTIONS:
         raise OrchestratorError(f"Unknown action: {action!r}")
+    # DEV-703 — nothing is built on an archived project: it says how to bring the project back.
+    archived = project_archive.work_refusal_of_version(db, version_id)
+    if archived:
+        raise OrchestratorConflict(archived)
     payload = payload or {}
     state = _get_state(db, version_id)
 

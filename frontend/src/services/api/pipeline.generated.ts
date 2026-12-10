@@ -2254,6 +2254,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Archive State
+         * @description DEV-703 — what the project page offers: „Archivovať“ (greyed with the reason) or „Vrátiť z archívu“.
+         */
+        get: operations["archive_state_api_v1_projects__project_id__archive_get"];
+        put?: never;
+        /**
+         * Archive Project
+         * @description DEV-703 — archive the project (its owner or the admin): not developed, its installations keep running.
+         *
+         *     * **409** — an agent works on one of its versions, an installation is being deployed, or it is archived already.
+         */
+        post: operations["archive_project_api_v1_projects__project_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/assignments": {
         parameters: {
             query?: never;
@@ -2585,6 +2611,28 @@ export interface paths {
          * @description DEV-511 — „Stiahnuť znova“: download again what did not come; what came stays. Runs after the answer.
          */
         post: operations["retry_reference_docs_api_v1_projects__project_id__references_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Project
+         * @description DEV-703 — bring the project back from the archive, as it was (its unfinished version included).
+         *
+         *     * **409** — the project is not archived.
+         */
+        post: operations["restore_project_api_v1_projects__project_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6678,6 +6726,11 @@ export interface components {
              */
             customer_id: string;
             prod?: components["schemas"]["InstallationEnvironment"] | null;
+            /**
+             * Project Archived
+             * @default false
+             */
+            project_archived: boolean;
             /** Project Name */
             project_name: string;
             /** Project Slug */
@@ -8229,6 +8282,16 @@ export interface components {
             label: string;
             /** Value */
             value: string;
+        };
+        /**
+         * ProjectArchiveState
+         * @description DEV-703 — whether the project is archived, and why it cannot be archived now (``None`` when it can).
+         */
+        ProjectArchiveState: {
+            /** Archived */
+            archived: boolean;
+            /** Refusal */
+            refusal?: string | null;
         };
         /** ProjectCostsRead */
         ProjectCostsRead: {
@@ -14119,6 +14182,68 @@ export interface operations {
             };
         };
     };
+    archive_state_api_v1_projects__project_id__archive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectArchiveState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_project_api_v1_projects__project_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectArchiveState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_project_assignments_api_v1_projects__project_id__assignments_get: {
         parameters: {
             query?: never;
@@ -14642,6 +14767,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceDocsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_project_api_v1_projects__project_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectArchiveState"];
                 };
             };
             /** @description Validation Error */

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { HardDriveDownload, Pin, PinOff, Lightbulb } from "lucide-react";
 import { listProjectsApi } from "@/services/api/projects";
+import { isArchived } from "@/lib/projectArchive";
 import { listVersions } from "@/services/api/versions";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import type { ProjectRead } from "@/types";
@@ -146,6 +147,9 @@ export default function ProjectsPage() {
     }
   }
 
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const archived = projects.filter(isArchived);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -251,7 +255,7 @@ export default function ProjectsPage() {
 
       {!loading && !error && projects.length > 0 && (
         <div className="space-y-3">
-          {projects.map((p, i) => {
+          {projects.filter((p) => !isArchived(p)).map((p, i) => {
             const isSelected = selectedProject?.slug === p.slug;
             return (
               <ProjectRow
@@ -281,6 +285,41 @@ export default function ProjectsPage() {
             );
           })}
         </div>
+      )}
+
+      {/* DEV-703 — the archived projects apart, folded: not developed, their installations keep running. */}
+      {!loading && !error && archived.length > 0 && (
+        <section aria-label="Archív" className="mt-8">
+          <button
+            type="button"
+            aria-expanded={archiveOpen}
+            onClick={() => setArchiveOpen((open) => !open)}
+            className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+          >
+            <span aria-hidden="true">{archiveOpen ? "▾" : "▸"}</span>
+            Archív ({archived.length})
+          </button>
+          {archiveOpen && (
+            <>
+              <p className="mt-1 mb-3 text-xs text-[var(--color-text-muted)]">
+                Projekty, ktoré sa nevyvíjajú. Ich inštalácie u zákazníkov bežia ďalej; z archívu ich vrátiš na stránke
+                projektu.
+              </p>
+              <div className="space-y-3">
+                {archived.map((p, i) => (
+                  <ProjectRow
+                    key={p.id}
+                    project={p}
+                    index={i}
+                    selected={selectedProject?.slug === p.slug}
+                    onOpen={() => navigate(`/projects/${p.slug}`)}
+                    onTogglePin={() => setSelectedProject(selectedProject?.slug === p.slug ? null : { slug: p.slug, name: p.name })}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       )}
     </div>
   );

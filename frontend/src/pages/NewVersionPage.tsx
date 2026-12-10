@@ -8,6 +8,7 @@ import {
   getUpgradeBriefApi,
   type GitStatus,
 } from "@/services/api/projects";
+import { isArchived } from "@/lib/projectArchive";
 import LibraryUpgradeOffers from "@/components/controlCenter/LibraryUpgradeOffers";
 import { AppTemplateConversionPrompt } from "@/components/controlCenter/AppTemplateConversionPrompt";
 import { templateConversionApplies } from "@/components/controlCenter/templateConversion";
@@ -36,6 +37,9 @@ import { FAST_FIX_PARAM } from "@/lib/projectLinks";
 import type { WorkKind } from "@/lib/workKind";
 import type { ProjectRead } from "@/types";
 import type { Version, VersionUpdate } from "@/types/version";
+
+const ARCHIVED_NO_VERSION =
+  "Projekt je archivovaný — nevyvíja sa, novú verziu na ňom nezaložíš. Vráť ho z archívu na stránke projektu (Projekty → projekt → Vrátiť z archívu).";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -156,6 +160,8 @@ export default function NewVersionPage() {
         if (cancelled) return;
         const found = res.items.find((p) => p.slug === slug);
         if (!found) { setLoadError("Projekt nebol nájdený."); return; }
+        // DEV-703 — nothing is founded on an archived project (the server refuses it too).
+        if (isArchived(found)) { setLoadError(ARCHIVED_NO_VERSION); return; }
         setProject(found);
         // v4.0.25: preflight the working tree — a dirty tree blocks founding until resolved.
         // A failed preflight leaves the page unable to tell clean from dirty; say so instead of

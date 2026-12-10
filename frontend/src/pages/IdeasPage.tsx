@@ -48,6 +48,7 @@ import {
   throwAwayIdeaApi,
 } from "@/services/api/ideas";
 import { listProjectsApi } from "@/services/api/projects";
+import { workable } from "@/lib/projectArchive";
 import {
   askPoradcaApi,
   getPoradcaStatusApi,
@@ -168,7 +169,7 @@ export default function IdeasPage() {
     if (!needProjects) return;
     let live = true;
     listProjectsApi({ limit: 100 })
-      .then((found) => live && setProjects(found.items ?? []))
+      .then((found) => live && setProjects(workable(found.items ?? [])))
       .catch((e: unknown) => live && setLoadError(humanizeApiError(e, "Projekty sa nepodarilo načítať")));
     return () => {
       live = false;

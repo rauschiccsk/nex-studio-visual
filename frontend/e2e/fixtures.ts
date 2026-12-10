@@ -1093,6 +1093,7 @@ export function registerFixtures(): void {
           customer_id: "11111111-1111-4111-8111-111111111111",
           project_slug: PROJECT.slug,
           project_name: "NEX Inbox pre MÁGERSTAV s dlhým menom, ktoré sa musí zalomiť",
+          project_archived: false,
           uat: {
             version: "1.10.3",
             deployed_at: T1,
@@ -1117,6 +1118,7 @@ export function registerFixtures(): void {
           customer_id: "22222222-2222-4222-8222-222222222222",
           project_slug: "nex-manager",
           project_name: "NEX Manager",
+          project_archived: false,
           uat: {
             version: "1.6.0",
             deployed_at: T1,
@@ -1131,6 +1133,7 @@ export function registerFixtures(): void {
           customer_id: "33333333-3333-4333-8333-333333333333",
           project_slug: "nex-knowledge",
           project_name: "NEX Knowledge",
+          project_archived: false,
           uat: null,
           prod: {
             version: "1.1.0",
@@ -1146,6 +1149,7 @@ export function registerFixtures(): void {
           customer_id: "44444444-4444-4444-8444-444444444444",
           project_slug: "nex-websites",
           project_name: "NEX Websites",
+          project_archived: false,
           uat: null,
           prod: {
             version: "1.2.0",
@@ -1295,6 +1299,8 @@ export function registerFixtures(): void {
       "Uprac kód, ktorý nikto nepoužíva — kontrola kokpitu ho našla v projekte z minulých verzií (1):\n" +
       "- funkciu generate_temp_password (backend/app/core/security.py:45) nikto nevolá",
   });
+  // DEV-703: the archive control of the project page — the project can be archived now.
+  answer("get", "/api/v1/projects/{project_id}/archive", { archived: false, refusal: null });
   // DEV-522: the panel „Frontendy projektu“ — NEX Inbox signs in by token; adding the web is the admin's alone.
   answer("get", "/api/v1/projects/{project_id}/web-switch", {
     allowed: false,

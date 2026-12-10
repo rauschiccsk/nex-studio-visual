@@ -359,6 +359,12 @@ export default function InstallationsPage() {
                         >
                           {target.project_name}
                         </button>
+                        {/* DEV-703 — an archived project is not developed; its installations still run. */}
+                        {target.project_archived && (
+                          <span className="ml-2 rounded-full bg-[var(--color-surface-active)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)]">
+                            archivovaný
+                          </span>
+                        )}
                       </td>
                       {shownEnvironments.map((env) => (
                         <td key={env} className="px-3 py-2">

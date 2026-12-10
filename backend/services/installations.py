@@ -47,6 +47,7 @@ from backend.services import (
     launch_pairing,
     orchestrator,
     prod_machines,
+    project_archive,
     project_surfaces,
     remote_instance,
     uat_provisioner,
@@ -79,7 +80,9 @@ def _sort_key(text: str) -> str:
 
 
 def _visible_projects(db: Session, user: User) -> list[Project]:
-    query = select(Project).where(Project.status != "archived")
+    """Every project the person sees — an archived one too: archived is not developed, not switched off (DEV-703); its
+    installations still run at the customers."""
+    query = select(Project)
     if not authz.is_admin(user):
         query = query.where(Project.created_by == user.id)
     return list(db.execute(query).scalars().all())
@@ -164,6 +167,7 @@ def list_installations(db: Session, user: User) -> list[dict]:
                     "customer_id": customer.id,
                     "project_slug": project.slug,
                     "project_name": project.name,
+                    "project_archived": project_archive.is_archived(project),
                     **environments,
                 }
             )

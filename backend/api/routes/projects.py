@@ -87,6 +87,7 @@ from backend.services import (
     orchestrator,
     plane_tickets,
     project_adoption,
+    project_archive,
     project_memory,
     reference_docs,
     uat_provisioner,
@@ -1533,7 +1534,12 @@ def update_project(
     ``created_at`` are immutable; ``updated_at`` is refreshed by the ORM. Fields omitted from
     the payload are left unchanged.
     """
-    authz.assert_project_id_access(db, current_user, project_id)
+    project_row = authz.assert_project_id_access(db, current_user, project_id)
+    # DEV-703: archiving goes through the archive's own rule — never while an agent works or a deploy runs.
+    if payload.status == project_archive.ARCHIVED and not project_archive.is_archived(project_row):
+        refused = project_archive.refusal_to_archive(db, project_row)
+        if refused:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
 
     # Ports get the SAME scrutiny as on create. Without this the update path could write a
     # port the create path refuses — a reserved block, or one another project already holds.
@@ -1566,6 +1572,68 @@ def update_project(
         if block_warning:
             result.setup_warnings = [block_warning]
     return result
+
+
+class ProjectArchiveState(BaseModel):
+    """DEV-703 — whether the project is archived, and why it cannot be archived now (``None`` when it can)."""
+
+    archived: bool
+    refusal: Optional[str] = None
+
+
+def _archive_state(db: Session, project: Project) -> ProjectArchiveState:
+    archived = project_archive.is_archived(project)
+    return ProjectArchiveState(
+        archived=archived, refusal=None if archived else project_archive.refusal_to_archive(db, project)
+    )
+
+
+@router.get("/{project_id}/archive", response_model=ProjectArchiveState)
+def archive_state(
+    project_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectArchiveState:
+    """DEV-703 — what the project page offers: „Archivovať“ (greyed with the reason) or „Vrátiť z archívu“."""
+    return _archive_state(db, authz.assert_project_id_access(db, current_user, project_id))
+
+
+@router.post("/{project_id}/archive", response_model=ProjectArchiveState)
+def archive_project(
+    project_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectArchiveState:
+    """DEV-703 — archive the project (its owner or the admin): not developed, its installations keep running.
+
+    * **409** — an agent works on one of its versions, an installation is being deployed, or it is archived already.
+    """
+    project = authz.assert_project_id_access(db, current_user, project_id)
+    try:
+        project_archive.archive(db, project)
+    except ValueError as exc:  # refused before anything changed
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    db.commit()
+    return _archive_state(db, project)
+
+
+@router.post("/{project_id}/restore", response_model=ProjectArchiveState)
+def restore_project(
+    project_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectArchiveState:
+    """DEV-703 — bring the project back from the archive, as it was (its unfinished version included).
+
+    * **409** — the project is not archived.
+    """
+    project = authz.assert_project_id_access(db, current_user, project_id)
+    try:
+        project_archive.restore(db, project)
+    except ValueError as exc:  # refused before anything changed
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    db.commit()
+    return _archive_state(db, project)
 
 
 @router.delete("/{project_id}", response_model=ProjectDeleted)

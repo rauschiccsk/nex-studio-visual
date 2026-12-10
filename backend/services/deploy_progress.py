@@ -274,6 +274,14 @@ def bezi(instance_dir: Path) -> bool:
     return stav(instance_dir) is not None
 
 
+def runs_for_project(project_slug: str) -> bool:
+    """DEV-703 — is an installation of the project being deployed? An installation's folder ends with the project's
+    slug (``uat_provisioner.instance_dir_for``); a project is not archived while one is."""
+    tail = "/" + project_slug
+    with _zamok:
+        return any(key.rstrip("/").endswith(tail) for key in _bezi)
+
+
 def kolko_bezi() -> int:
     """Koľko nasadení práve beží — reštart kokpitu by ich prerušil (DEV-193, ``/health/busy``)."""
     with _zamok:

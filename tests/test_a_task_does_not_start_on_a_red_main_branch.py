@@ -102,8 +102,11 @@ def _build(db_session) -> uuid.UUID:
     return version.id
 
 
-def _stub(monkeypatch, runs, *, error=None, has_ci=True, first_attempt_fails=False) -> dict:
-    seen: dict = {"prompts": [], "asked": 0}
+def _stub(monkeypatch, runs, *, error=None, has_ci=True, first_attempt_fails=False, errors=None) -> dict:
+    """*errors* — what GitHub answers at each ask in turn (``None`` = a good answer); without it every ask gets
+    *error*."""
+    seen: dict = {"prompts": [], "asked": 0, "fresh": []}
+    answers = iter(errors) if errors is not None else None
 
     async def _turn(db, *, version_id, role, stage, prompt, **_kw):
         seen["prompts"].append(prompt)
@@ -111,9 +114,11 @@ def _stub(monkeypatch, runs, *, error=None, has_ci=True, first_attempt_fails=Fal
             stage="programovanie", kind="gate_report", summary="hotovo", awaiting="manazer", commits=["a" * 40]
         )
 
-    async def _listing(repo, *, timeout):
+    async def _listing(repo, *, timeout, fresh=False):
         seen["asked"] += 1
-        return ci_runs.Listing(repo=repo, runs=list(runs), error=error, stale=error is not None)
+        seen["fresh"].append(fresh)
+        why = next(answers, None) if answers is not None else error
+        return ci_runs.Listing(repo=repo, runs=list(runs), error=why, stale=why is not None)
 
     checks = iter([("formát", "zlyhal")] if first_attempt_fails else [])
     monkeypatch.setattr(orchestrator, "invoke_agent_with_parse_retry", _turn)
@@ -123,6 +128,14 @@ def _stub(monkeypatch, runs, *, error=None, has_ci=True, first_attempt_fails=Fal
     monkeypatch.setattr(ci_watch, "checkout_branch", lambda root: "main")
     monkeypatch.setattr(ci_runs, "listing", _listing)
     return seen
+
+
+def _unknown(db_session, version_id) -> list[str]:
+    return [
+        m.content
+        for m in db_session.query(PipelineMessage).filter(PipelineMessage.version_id == version_id).all()
+        if (m.payload or {}).get("red_main_branch_unknown")
+    ]
 
 
 def _told(db_session, version_id) -> list[str]:
@@ -161,14 +174,91 @@ async def test_a_green_main_branch_lets_the_task_start(db_session, monkeypatch):
     assert _told(db_session, version_id) == []
 
 
-async def test_a_fix_still_running_does_not_stop_the_task(db_session, monkeypatch):
+async def test_a_red_under_a_run_still_going_is_fixed_first(db_session, monkeypatch):
+    """DEV-706 — NEX Inbox 2.1.0, 09.12.2026 16:10: task #77.3.1 started while the run of task #77.2.1's push was
+    still going and the red run of #76.4.2 lay under it; the running run masked the red and nobody was told. The run
+    still going is the push of the task before, which never heard of the red — not a fix on its way."""
     version_id = _build(db_session)
-    running = _run("fix(v1.5.0): format (TASK #35.2.1)", ci_runs.RUNNING, n=2)
-    seen = _stub(monkeypatch, [running, _run("x (TASK #35.2.1)", ci_runs.FAILURE, n=1)])
+    running = _run("feat(v1.5.0): the next thing (TASK #35.2.1)", ci_runs.RUNNING, n=2)
+    red = _run("x (TASK #35.2.1)", ci_runs.FAILURE, n=1)
+    seen = _stub(monkeypatch, [running, red])
+
+    await orchestrator.run_dispatch(db_session, version_id)
+
+    assert seen["prompts"][0].startswith(FIX_FIRST)
+    assert red.url in seen["prompts"][0]
+
+
+async def test_a_red_already_handed_over_is_not_handed_again(db_session, monkeypatch):
+    """The task before was given the red; its fix is still being checked — the next task is not given it again."""
+    version_id = _build(db_session)
+    red = _run("x (TASK #35.2.1)", ci_runs.FAILURE, n=1)
+    orchestrator._record_message(
+        db_session,
+        version_id=version_id,
+        stage="programovanie",
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content="Hlavná vetva je červená po úlohe #35.2.1 — Staviteľ ju opraví skôr, než pokračuje úlohou #35.2.1.",
+        payload={"red_main_branch": [red.url], "red_runs": [red_main_branch.run_key(red)]},
+    )
+    running_fix = _run("fix(v1.5.0): format (TASK #35.2.1)", ci_runs.RUNNING, n=2)
+    seen = _stub(monkeypatch, [running_fix, red])
 
     await orchestrator.run_dispatch(db_session, version_id)
 
     assert FIX_FIRST not in seen["prompts"][0]
+    assert len(_told(db_session, version_id)) == 1, "only the one told before"
+
+
+async def test_a_red_told_before_this_memory_existed_is_not_handed_again(db_session, monkeypatch):
+    """A message written before DEV-706 carries only the run's address — it still counts as handed over."""
+    version_id = _build(db_session)
+    red = _run("x (TASK #35.2.1)", ci_runs.FAILURE, n=1)
+    orchestrator._record_message(
+        db_session,
+        version_id=version_id,
+        stage="programovanie",
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content="Hlavná vetva je červená po úlohe #35.2.1 — Staviteľ ju opraví skôr, než pokračuje úlohou #35.2.1.",
+        payload={"red_main_branch": [red.url]},
+    )
+    seen = _stub(monkeypatch, [red])
+
+    await orchestrator.run_dispatch(db_session, version_id)
+
+    assert FIX_FIRST not in seen["prompts"][0]
+
+
+async def test_the_fix_that_went_red_again_is_handed_over(db_session, monkeypatch):
+    """The fix's own run finished red — a new red, handed over like the first."""
+    version_id = _build(db_session)
+    first = _run("x (TASK #35.2.1)", ci_runs.FAILURE, n=1)
+    orchestrator._record_message(
+        db_session,
+        version_id=version_id,
+        stage="programovanie",
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content="Hlavná vetva je červená po úlohe #35.2.1 — Staviteľ ju opraví skôr, než pokračuje úlohou #35.2.1.",
+        payload={"red_main_branch": [first.url], "red_runs": [red_main_branch.run_key(first)]},
+    )
+    fix = _run("fix(v1.5.0): format (TASK #35.2.1)", ci_runs.FAILURE, n=2)
+    seen = _stub(monkeypatch, [fix, first])
+
+    await orchestrator.run_dispatch(db_session, version_id)
+
+    assert seen["prompts"][0].startswith(FIX_FIRST) and fix.url in seen["prompts"][0]
+    told = [
+        m
+        for m in db_session.query(PipelineMessage).filter(PipelineMessage.version_id == version_id).all()
+        if (m.payload or {}).get("red_runs")
+    ]
+    assert told[-1].payload["red_runs"] == [red_main_branch.run_key(fix)]
 
 
 async def test_a_red_of_another_versions_task_or_a_side_branch_does_not_stop_it(db_session, monkeypatch):
@@ -182,13 +272,33 @@ async def test_a_red_of_another_versions_task_or_a_side_branch_does_not_stop_it(
     assert FIX_FIRST not in seen["prompts"][0]
 
 
-async def test_an_old_answer_of_github_stops_nothing(db_session, monkeypatch):
+async def test_an_old_answer_of_github_stops_nothing_and_the_build_says_so(db_session, monkeypatch):
+    """DEV-706 — NEX Inbox 2.1.0, 09.12.2026 15:07: a red run lay on the branch and task #77.2.1 started without a
+    word. When GitHub cannot be read, the cockpit asks once more past its remembered answer, and when it still cannot,
+    the build says so — never silently."""
     version_id = _build(db_session)
     seen = _stub(monkeypatch, [_run("x (TASK #35.2.1)", ci_runs.FAILURE)], error="GitHub neodpovedal")
+    monkeypatch.setattr(red_main_branch, "RETRY_PAUSE_SECONDS", 0)
 
     await orchestrator.run_dispatch(db_session, version_id)
 
     assert FIX_FIRST not in seen["prompts"][0]
+    assert seen["fresh"] == [False, True], "asked again, past the remembered answer"
+    assert _unknown(db_session, version_id) == [
+        "Stav hlavnej vetvy sa pred úlohou #35.2.2 nedal zistiť (GitHub neodpovedal) — Staviteľ pokračuje úlohou; "
+        "červenú vetvu zachytí najbližšia úloha alebo kontrola na konci Programovania."
+    ]
+
+
+async def test_github_answering_the_second_time_is_enough(db_session, monkeypatch):
+    version_id = _build(db_session)
+    seen = _stub(monkeypatch, [_run("x (TASK #35.2.1)", ci_runs.FAILURE)], errors=["GitHub neodpovedal", None])
+    monkeypatch.setattr(red_main_branch, "RETRY_PAUSE_SECONDS", 0)
+
+    await orchestrator.run_dispatch(db_session, version_id)
+
+    assert seen["prompts"][0].startswith(FIX_FIRST)
+    assert _unknown(db_session, version_id) == []
 
 
 async def test_a_project_without_checks_does_not_ask_github(db_session, monkeypatch):
@@ -211,12 +321,19 @@ async def test_the_fix_is_asked_once_not_at_every_attempt_of_the_task(db_session
     assert FIX_FIRST not in seen["prompts"][1]
 
 
-def test_the_newest_run_of_each_workflow_on_the_branch_decides():
+def test_the_newest_finished_run_of_each_workflow_on_the_branch_decides():
     runs = [
+        _run("e", ci_runs.RUNNING, workflow="Release gate", n=5),
         _run("b", ci_runs.SUCCESS, workflow="CI", n=4),
         _run("a", ci_runs.FAILURE, workflow="CI", n=3),
         _run("c", ci_runs.FAILURE, workflow="Release gate", n=2),
         _run("d", ci_runs.FAILURE, workflow="CI", branch="feature", n=1),
     ]
 
-    assert [r.workflow for r in red_main_branch.red_runs(runs, "main")] == ["Release gate"]
+    assert [r.subject for r in red_main_branch.red_runs(runs, "main")] == ["c"]
+
+
+def test_a_cancelled_run_judges_nothing():
+    runs = [_run("b", ci_runs.CANCELLED, n=2), _run("a", ci_runs.FAILURE, n=1)]
+
+    assert [r.subject for r in red_main_branch.red_runs(runs, "main")] == ["a"]

@@ -11,12 +11,13 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from backend.config.settings import settings
 from backend.services import app_kit
 from backend.tests.test_a_poetry_project_upgrades_its_kit import _poetry_lock, poetry_locks_to, seed_poetry
 from backend.tests.test_a_template_project_upgrades_its_kit import files, npm_resolves_to, release
 
 REAL_RUN = subprocess.run
+#: The poetry the lock runs as — the release the seeded lock names (DEV-705), made by the cockpit on demand.
+POETRY = Path("/fake/poetry-versions/1.8.5/bin/poetry")
 STALE = "Name: nex-app-kit\nVersion: 0.8.0\n"
 
 
@@ -45,7 +46,7 @@ def _poetry_runs(monkeypatch) -> list[dict]:
     seen: list[dict] = []
 
     def run(argv, *args, cwd=None, **kwargs):
-        if argv and argv[0] == settings.poetry_bin:
+        if argv and argv[0] == str(POETRY):
             here = Path(cwd)
             seen.append(
                 {
@@ -60,6 +61,7 @@ def _poetry_runs(monkeypatch) -> list[dict]:
         return REAL_RUN(argv, *args, cwd=cwd, **kwargs)
 
     monkeypatch.setattr(app_kit.subprocess, "run", run)
+    monkeypatch.setattr(app_kit, "poetry_for", lambda release: POETRY)
     return seen
 
 
@@ -69,7 +71,7 @@ def test_poetry_locks_in_a_clean_copy_and_only_the_lock_comes_back(tmp_path, mon
     pyproject.write_text(pyproject.read_text(encoding="utf-8").replace("v0.3.0", "v0.5.0"), encoding="utf-8")
     seen = _poetry_runs(monkeypatch)
 
-    assert app_kit.lock_poetry(root / "backend") is True
+    assert app_kit.lock_poetry(root / "backend") is None
 
     [run] = seen
     assert run["cwd"] != root / "backend" and root not in run["cwd"].parents, "poetry ran in the project itself"
@@ -86,14 +88,15 @@ def test_without_git_only_the_files_poetry_reads_are_copied(tmp_path, monkeypatc
     copied: list[list[str]] = []
 
     def run(argv, *args, cwd=None, **kwargs):
-        if argv[0] == settings.poetry_bin:
+        if argv[0] == str(POETRY):
             copied.append(sorted(p.name for p in Path(cwd).iterdir()))
             return subprocess.CompletedProcess(argv, 0, "", "")
         return subprocess.CompletedProcess(argv, 128, b"", b"fatal: not a git repository")
 
     monkeypatch.setattr(app_kit.subprocess, "run", run)
+    monkeypatch.setattr(app_kit, "poetry_for", lambda release: POETRY)
 
-    assert app_kit.lock_poetry(root / "backend") is True
+    assert app_kit.lock_poetry(root / "backend") is None
     assert copied == [["poetry.lock", "pyproject.toml"]]
 
 
@@ -102,14 +105,15 @@ def test_poetry_failing_leaves_the_projects_lock_as_it_was(tmp_path, monkeypatch
     before = (root / "backend" / "poetry.lock").read_text(encoding="utf-8")
 
     def run(argv, *args, cwd=None, **kwargs):
-        if argv[0] == settings.poetry_bin:
+        if argv[0] == str(POETRY):
             (Path(cwd) / "poetry.lock").write_text("half written\n", encoding="utf-8")
             return subprocess.CompletedProcess(argv, 1, "", "resolver failed")
         return REAL_RUN(argv, *args, cwd=cwd, **kwargs)
 
     monkeypatch.setattr(app_kit.subprocess, "run", run)
+    monkeypatch.setattr(app_kit, "poetry_for", lambda release: POETRY)
 
-    assert app_kit.lock_poetry(root / "backend") is False
+    assert app_kit.lock_poetry(root / "backend") == app_kit.LOCK_FAILED
     assert (root / "backend" / "poetry.lock").read_text(encoding="utf-8") == before
 
 
