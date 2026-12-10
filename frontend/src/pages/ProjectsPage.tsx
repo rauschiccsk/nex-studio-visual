@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ProjectBadge from "@/components/project/ProjectBadge";
 import { useNavigate } from "react-router-dom";
 import { HardDriveDownload, Pin, PinOff, Lightbulb } from "lucide-react";
 import { listProjectsApi } from "@/services/api/projects";
@@ -12,41 +13,19 @@ import DeletedProjectNotice from "@/components/project/DeletedProjectNotice";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-const SLUG_COLORS = [
-  "bg-primary-600/20 border-primary-600/30 text-primary-700 dark:text-primary-400",
-  "bg-[var(--color-category-1-solid)]/20 border-[var(--color-category-1-solid)]/30 text-[var(--color-category-1)]",
-  "bg-[var(--color-category-2-solid)]/20 border-[var(--color-category-2-solid)]/30 text-[var(--color-category-2)]",
-  "bg-[var(--color-category-3-solid)]/20 border-[var(--color-category-3-solid)]/30 text-[var(--color-category-3)]",
-  "bg-[var(--color-category-4-solid)]/20 border-[var(--color-category-4-solid)]/30 text-[var(--color-category-4)]",
-  "bg-[var(--color-category-5-solid)]/20 border-[var(--color-category-5-solid)]/30 text-[var(--color-category-5)]",
-];
 
-function slugColor(index: number) {
-  return SLUG_COLORS[index % SLUG_COLORS.length];
-}
 
-function slugInitials(slug: string): string {
-  return slug
-    .split("-")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 // ─── ProjectRow ──────────────────────────────────────────────────────────────
 
 interface ProjectRowProps {
   project: ProjectRead;
-  index: number;
   selected: boolean;
   onOpen: () => void;
   onTogglePin: () => void;
 }
 
-function ProjectRow({ project, index, selected, onOpen, onTogglePin }: ProjectRowProps) {
-  const color = slugColor(index);
-  const initials = slugInitials(project.slug);
+function ProjectRow({ project, selected, onOpen, onTogglePin }: ProjectRowProps) {
   const port = project.backend_port ?? project.frontend_port ?? null;
 
   const rowClass = selected
@@ -55,10 +34,8 @@ function ProjectRow({ project, index, selected, onOpen, onTogglePin }: ProjectRo
 
   return (
     <div className={rowClass}>
-      {/* Slug icon */}
-      <div className={`w-10 h-10 rounded-lg border flex items-center justify-center font-bold text-sm shrink-0 ${color}`}>
-        {initials}
-      </div>
+      {/* DEV-718: the project's abbreviation in its colour — the same on every screen. */}
+      <ProjectBadge slug={project.slug} name={project.name} brand={project} size="md" />
 
       {/* Name + repo */}
       <div className="flex-1 min-w-0">
@@ -255,13 +232,12 @@ export default function ProjectsPage() {
 
       {!loading && !error && projects.length > 0 && (
         <div className="space-y-3">
-          {projects.filter((p) => !isArchived(p)).map((p, i) => {
+          {projects.filter((p) => !isArchived(p)).map((p) => {
             const isSelected = selectedProject?.slug === p.slug;
             return (
               <ProjectRow
                 key={p.id}
                 project={p}
-                index={i}
                 selected={isSelected}
                 onOpen={() => navigate(`/projects/${p.slug}`)}
                 onTogglePin={() => {
@@ -306,11 +282,10 @@ export default function ProjectsPage() {
                 projektu.
               </p>
               <div className="space-y-3">
-                {archived.map((p, i) => (
+                {archived.map((p) => (
                   <ProjectRow
                     key={p.id}
                     project={p}
-                    index={i}
                     selected={selectedProject?.slug === p.slug}
                     onOpen={() => navigate(`/projects/${p.slug}`)}
                     onTogglePin={() => setSelectedProject(selectedProject?.slug === p.slug ? null : { slug: p.slug, name: p.name })}

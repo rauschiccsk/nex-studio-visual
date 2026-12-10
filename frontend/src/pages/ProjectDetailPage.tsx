@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ProjectBadge from "@/components/project/ProjectBadge";
 import { versionStatusCls, versionStatusLabel } from "@/components/cockpit/labels";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { DeletedProjectState } from "@/components/project/DeletedProjectNotice";
@@ -424,6 +425,7 @@ export default function ProjectDetailPage() {
           </svg>
         </button>
         <div className="flex items-center gap-2">
+          <ProjectBadge slug={project.slug} name={project.name} brand={project} size="sm" />
           <h1 className="text-lg font-bold text-[var(--color-role-name,var(--color-text-primary))]">{project.name}</h1>
           <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
             project.status === "active"

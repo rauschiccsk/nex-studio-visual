@@ -5,10 +5,12 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
@@ -90,6 +92,10 @@ class Project(Base, UUIDMixin, TimestampMixin):
     # DEV-395: the languages the app speaks, the main one first (``backend.services.app_languages``) — anything but
     # Slovak alone needs the app template. Read at every build turn and Verifikácia, so a change applies from the next.
     languages = Column(JSONB, nullable=False, server_default='["sk"]')
+    # DEV-718: the project's abbreviation (NIB, NMG…; unique, migration 180) and colour (a key of
+    # project_brand.PALETTE), shown the same on every screen.
+    abbreviation = Column(String(5), nullable=True)
+    color = Column(String(16), nullable=True)
     created_by = Column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="RESTRICT"),
@@ -109,6 +115,13 @@ class Project(Base, UUIDMixin, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("name", name="uq_projects_name"),
         UniqueConstraint("slug", name="uq_projects_slug"),
+        # DEV-718: an abbreviation is unique regardless of case; projects without one are not compared.
+        Index(
+            "ux_projects_abbreviation",
+            text("upper(abbreviation)"),
+            unique=True,
+            postgresql_where=text("abbreviation IS NOT NULL"),
+        ),
         CheckConstraint(
             "type IN ('standard', 'web')",
             name="ck_projects_type",

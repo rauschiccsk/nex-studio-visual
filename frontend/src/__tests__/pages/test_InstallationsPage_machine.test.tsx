@@ -21,6 +21,15 @@ vi.mock("@/services/api/deploy", () => ({ uatLaunch }));
 import InstallationsPage from "@/pages/InstallationsPage";
 import { useActiveContextStore } from "@/store/activeContextStore";
 
+/** The text a person reads beside the project's badge (DEV-718) — the badge's abbreviation left out. */
+function withoutBadge(el: Element | undefined | null): string | undefined {
+  if (!el) return undefined;
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll("[data-project-badge]").forEach((badge) => badge.remove());
+  return copy.textContent ?? undefined;
+}
+
+
 const env = (version: string, url: string, extra = {}) => ({
   version,
   url,
@@ -75,7 +84,7 @@ beforeEach(() => {
 async function row(app: string): Promise<HTMLElement> {
   const icc = await screen.findByRole("region", { name: "ICC s.r.o." });
   const rows = within(icc).getAllByRole("row").slice(1);
-  return rows.find((r) => within(r).getAllByRole("cell")[0]?.textContent === app) as HTMLElement;
+  return rows.find((r) => withoutBadge(within(r).getAllByRole("cell")[0]) === app) as HTMLElement;
 }
 
 function serverOf(r: HTMLElement): HTMLElement {

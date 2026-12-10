@@ -450,11 +450,45 @@ class ProjectUpdate(BaseModel):
         default=None,
         description="DEV-395: the languages the app speaks, the main one first; applies from the next build turn.",
     )
+    abbreviation: Optional[str] = Field(
+        default=None, description="DEV-718: 2–5 capital letters or digits, unique among the projects (NIB, NMG…)."
+    )
+    color: Optional[str] = Field(default=None, description="DEV-718: a key of the project colours' palette.")
 
     @field_validator("languages")
     @classmethod
     def _languages_must_be_known(cls, value: Optional[list[str]]) -> Optional[list[str]]:
         return _known_languages(value)
+
+    @field_validator("abbreviation")
+    @classmethod
+    def _abbreviation_shape(cls, value: Optional[str]) -> Optional[str]:
+        from backend.services import project_brand
+
+        if value is None:
+            return None
+        value = project_brand.normalised(value)
+        if not project_brand.ABBREVIATION.match(value):
+            raise ValueError(project_brand.BAD_ABBREVIATION)
+        return value
+
+    @field_validator("color")
+    @classmethod
+    def _colour_of_the_palette(cls, value: Optional[str]) -> Optional[str]:
+        from backend.services import project_brand
+
+        if value is not None and value not in project_brand.PALETTE:
+            raise ValueError(project_brand.BAD_COLOUR)
+        return value
+
+
+class ProjectBrand(BaseModel):
+    """DEV-718 — a project's abbreviation and colour, for every screen that names the project."""
+
+    slug: str
+    name: str
+    abbreviation: Optional[str] = None
+    color: Optional[str] = None
 
 
 class ProjectDeleted(BaseModel):
@@ -505,6 +539,9 @@ class ProjectRead(BaseModel):
     custom_development_enabled: bool
     #: DEV-395: the languages the app speaks, the main one first.
     languages: list[str] = Field(default_factory=lambda: ["sk"])
+    #: DEV-718 — the project's abbreviation and colour (a key of the palette).
+    abbreviation: Optional[str] = None
+    color: Optional[str] = None
     created_by: UUID
     owner_id: Optional[UUID] = None
     created_at: datetime

@@ -63,7 +63,7 @@ from backend.schemas.project import (
     ProjectType,
     ProjectUpdate,
 )
-from backend.services import project_surfaces
+from backend.services import project_brand, project_surfaces
 from backend.services import system_setting as system_setting_service
 
 #: The project's ports — held in the port ledger (the projects table).
@@ -245,6 +245,9 @@ def create(db: Session, data: ProjectCreate) -> Project:
         languages=list(data.languages),
         created_by=data.created_by,
         owner_id=owner_id,
+        # DEV-718: founding suggests an abbreviation from the name's words and gives the colour fewest projects have.
+        abbreviation=project_brand.suggested(db, data.name),
+        color=project_brand.free_colour(db),
     )
     db.add(project)
     db.flush()
@@ -289,7 +292,14 @@ def update(db: Session, project_id: UUID, data: ProjectUpdate) -> Project:
         "guardian_enabled",
         # DEV-395: the app's languages — applies from the next build turn (the agents' rules, Verifikácia).
         "languages",
+        # DEV-718: the abbreviation (unique) and the colour.
+        "abbreviation",
+        "color",
     }
+
+    refused = project_brand.problem_of(db, update_data.get("abbreviation"), project_id=project.id)
+    if refused:
+        raise ConflictError(refused)
 
     # Uniqueness check only for an actually-changing ``name``.
     new_name = update_data.get("name")

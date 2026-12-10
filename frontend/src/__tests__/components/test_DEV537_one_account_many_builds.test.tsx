@@ -28,6 +28,15 @@ import OpenVersionsStrip from "@/components/layout/OpenVersionsStrip";
 import { activeContextKey, storedPin, useActiveContextStore } from "@/store/activeContextStore";
 import { useAgentTerminalStore } from "@/store/agentTerminalStore";
 
+/** The text a person reads beside the project's badge (DEV-718) — the badge's abbreviation left out. */
+function withoutBadge(el: Element | undefined | null): string | undefined {
+  if (!el) return undefined;
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll("[data-project-badge]").forEach((badge) => badge.remove());
+  return copy.textContent ?? undefined;
+}
+
+
 /** The strip lives in the app's router (it opens a journey's screen). */
 function render(ui: ReactElement) {
   return rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
@@ -67,7 +76,7 @@ describe("the strip of open versions", () => {
     render(<OpenVersionsStrip />);
 
     const strip = await screen.findByRole("navigation", { name: "Rozpracované verzie" });
-    const chips = within(strip).getAllByRole("button").map((b) => b.textContent);
+    const chips = within(strip).getAllByRole("button").map((b) => withoutBadge(b));
     expect(chips).toEqual([
       "Orthodox Hermenia 2.0.0Vizuál · čaká na teba",
       "NEX Inbox 1.12.0Programovanie · agent pracuje",

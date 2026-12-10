@@ -5,6 +5,7 @@
  * showed one build and lit the „čaká na teba“ dot for that one alone: „…kokpit bude schopný robiť vývoj paralelne.
  * Chcel by som aby prepínanie medzi vetvami bolo jednoduché prehľadné a intuitívne.“
  */
+import ProjectBadge from "@/components/project/ProjectBadge";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -139,6 +140,7 @@ export default function OpenVersionsStrip() {
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${light.dot}`} aria-hidden="true" />
             <span className="flex flex-col leading-tight">
               <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
+                <ProjectBadge slug={project.slug} name={project.name} size="xs" className="mr-1 align-middle" />
                 <span className="text-[var(--color-role-name,currentColor)]">{project.name}</span> <span className="text-[var(--color-role-version,currentColor)]">{version.version_number}</span>
               </span>
               <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
@@ -179,6 +181,7 @@ export default function OpenVersionsStrip() {
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-status-info)]" aria-hidden="true" />
           <span className="flex flex-col leading-tight">
             <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
+              <ProjectBadge slug={test.project_slug} name={test.project_name} size="xs" className="mr-1 align-middle" />
               <span className="text-[var(--color-role-name,currentColor)]">{test.project_name}</span> <span className="text-[var(--color-role-version,currentColor)]">{test.version_number}</span>
             </span>
             <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">

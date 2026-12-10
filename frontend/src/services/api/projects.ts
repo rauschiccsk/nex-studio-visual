@@ -1,4 +1,5 @@
 import api from "../api";
+import type { ProjectBrand } from "@/lib/projectBrand";
 import type { PaginatedResponse, ProjectCreate, ProjectRead, ProjectUpdate } from "../../types";
 import type { components } from "@/services/api/pipeline.generated";
 
@@ -52,6 +53,11 @@ export function getProjectApi(projectId: string): Promise<ProjectRead> {
  */
 export function updateProjectApi(projectId: string, data: ProjectUpdate): Promise<ProjectRead> {
   return api.patch<ProjectRead>(`/projects/${projectId}`, data);
+}
+
+/** DEV-718 — the abbreviation and colour of every project the person sees. */
+export function getProjectBrandsApi(): Promise<ProjectBrand[]> {
+  return api.get<ProjectBrand[]>("/projects/brands");
 }
 
 /** DEV-703 — whether the project is archived, and why it cannot be archived now (null when it can). */

@@ -38,6 +38,9 @@ import { kitNeeded, unknownToKit, type LanguageOption } from "@/lib/appLanguages
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
 import type { ProjectRead, ProjectUpdate } from "@/types";
+import ProjectBadge from "@/components/project/ProjectBadge";
+import { refreshProjectBrands } from "@/hooks/useProjectBrands";
+import { brandOf, COLOUR_LABELS, PROJECT_COLOURS } from "@/lib/projectBrand";
 
 const INPUT_CLS =
   "w-full bg-[var(--color-surface)] border border-[var(--color-border-default)] rounded-lg " +
@@ -63,6 +66,9 @@ interface FormState {
   db_port: string;
   guardian_enabled: boolean;
   languages: string[];
+  /** DEV-718 — the project's abbreviation and colour. */
+  abbreviation: string;
+  color: string;
 }
 
 const SLOVAK_ONLY = ["sk"];
@@ -96,6 +102,8 @@ function toForm(p: ProjectRead): FormState {
     db_port: p.db_port?.toString() ?? "",
     guardian_enabled: p.guardian_enabled,
     languages: languagesOf(p),
+    abbreviation: brandOf(p).abbreviation,
+    color: brandOf(p).colour,
   };
 }
 
@@ -121,6 +129,9 @@ function diff(project: ProjectRead, form: FormState): ProjectUpdate {
   if (form.guardian_enabled !== project.guardian_enabled)
     out.guardian_enabled = form.guardian_enabled;
   if (form.languages.join(",") !== languagesOf(project).join(",")) out.languages = form.languages;
+  const brand = brandOf(project);
+  if (form.abbreviation.trim().toUpperCase() !== brand.abbreviation) out.abbreviation = form.abbreviation.trim().toUpperCase();
+  if (form.color !== brand.colour) out.color = form.color;
   return out;
 }
 
@@ -239,6 +250,8 @@ export default function ProjectSettingsSection({ project, onSaved, canEdit, onUp
       setWarnings(saved.setup_warnings ?? []);
       onSaved(saved);
       setEditing(false);
+      // DEV-718: every screen that names the project shows its new abbreviation and colour.
+      if ("abbreviation" in payload || "color" in payload) void refreshProjectBrands();
     } catch (err) {
       setError(humanizeApiError(err, "Nastavenia projektu sa nepodarilo uložiť"));
     } finally {
@@ -307,6 +320,52 @@ export default function ProjectSettingsSection({ project, onSaved, canEdit, onUp
               krátky názov <span className="font-mono text-[var(--color-role-code,currentColor)]">{project.slug}</span>.
             </p>
           )}
+        </div>
+
+        {/* DEV-718 — the project's abbreviation and colour, the same on every screen. */}
+        <div>
+          <label className={LABEL_CLS} htmlFor="proj-abbreviation">
+            Skratka
+          </label>
+          <input
+            spellCheck={false}
+            id="proj-abbreviation"
+            className={`${INPUT_CLS} font-mono uppercase`}
+            maxLength={5}
+            value={editing ? form.abbreviation : brandOf(project).abbreviation}
+            disabled={!editing || saving}
+            onChange={(e) => setForm({ ...form, abbreviation: e.target.value.toUpperCase() })}
+          />
+          <p className="text-[11px] text-[var(--color-text-muted)] mt-1">2 až 5 veľkých písmen alebo číslic, napr. NIB.</p>
+        </div>
+        <div>
+          <span className={LABEL_CLS} id="proj-colour-label">
+            Farba
+          </span>
+          <div role="radiogroup" aria-labelledby="proj-colour-label" className="flex flex-wrap items-center gap-1.5 mt-1">
+            {PROJECT_COLOURS.map((colour) => {
+              const chosen = (editing ? form.color : brandOf(project).colour) === colour;
+              return (
+                <button
+                  key={colour}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen}
+                  aria-label={COLOUR_LABELS[colour]}
+                  disabled={!editing || saving}
+                  onClick={() => setForm({ ...form, color: colour })}
+                  className={`rounded-md p-0.5 ${chosen ? "ring-2 ring-[var(--color-accent-primary)]" : ""} disabled:cursor-not-allowed`}
+                >
+                  <ProjectBadge
+                    slug={project.slug}
+                    name={project.name}
+                    brand={{ abbreviation: editing ? form.abbreviation || brandOf(project).abbreviation : undefined, color: colour }}
+                    size="sm"
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="col-span-2">

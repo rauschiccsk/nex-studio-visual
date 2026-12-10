@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { refreshProjectBrands } from "@/hooks/useProjectBrands";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   createProjectApi,
@@ -345,6 +346,8 @@ export default function NewProjectPage() {
         ai: chosenTemplate ? ai : false,
         languages: chosenTemplate ? languages : ["sk"],
       });
+      // DEV-718: the founded project's abbreviation and colour reach every screen at once.
+      void refreshProjectBrands();
       // DEV-318: the idea learns where it ended — a refusal or a ticket that failed is shown on the project's page.
       const idea = fromIdea && ideaId && answerId ? await ideaOutcome(ideaId, answerId, project.id, fromIdea.title) : undefined;
       navigate(`/projects/${project.slug}`, {

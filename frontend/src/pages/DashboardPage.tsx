@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ProjectBadge from "@/components/project/ProjectBadge";
 import { useNavigate } from "react-router-dom";
 import { listProjectsApi } from "@/services/api/projects";
 import type { ProjectRead } from "@/types";
@@ -8,33 +9,14 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import WhereWeStand from "@/components/dashboard/WhereWeStand";
 import JourneyStart from "@/components/journey/JourneyStart";
 
-const SLUG_COLORS = [
-  "bg-primary-600/20 border-primary-600/30 text-primary-700 dark:text-primary-400",
-  "bg-[var(--color-category-1-solid)]/20 border-[var(--color-category-1-solid)]/30 text-[var(--color-category-1)]",
-  "bg-[var(--color-category-2-solid)]/20 border-[var(--color-category-2-solid)]/30 text-[var(--color-category-2)]",
-  "bg-[var(--color-category-3-solid)]/20 border-[var(--color-category-3-solid)]/30 text-[var(--color-category-3)]",
-  "bg-[var(--color-category-4-solid)]/20 border-[var(--color-category-4-solid)]/30 text-[var(--color-category-4)]",
-  "bg-[var(--color-category-5-solid)]/20 border-[var(--color-category-5-solid)]/30 text-[var(--color-category-5)]",
-];
 
-function slugInitials(slug: string): string {
-  return slug
-    .split("-")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 interface ProjectCardProps {
   project: ProjectRead;
-  index: number;
   onOpen: () => void;
 }
 
-function ProjectCard({ project, index, onOpen }: ProjectCardProps) {
-  const color = SLUG_COLORS[index % SLUG_COLORS.length];
-  const initials = slugInitials(project.slug);
+function ProjectCard({ project, onOpen }: ProjectCardProps) {
 
   return (
     <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-canvas)] p-4 hover:border-[var(--color-border-default)] transition-colors">
@@ -47,9 +29,7 @@ function ProjectCard({ project, index, onOpen }: ProjectCardProps) {
             {project.repo_url || project.slug}
           </div>
         </div>
-        <div className={`w-8 h-8 rounded-lg border flex items-center justify-center font-bold text-xs shrink-0 ${color}`}>
-          {initials}
-        </div>
+        <ProjectBadge slug={project.slug} name={project.name} brand={project} size="md" />
       </div>
 
       {/* Audit Theme 6 (honesty): the fake "— · —" / "—%" progress bar + "— verzií" placeholders (never wired)
@@ -142,11 +122,10 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {projects.map((p, i) => (
+            {projects.map((p) => (
               <ProjectCard
                 key={p.id}
                 project={p}
-                index={i}
                 onOpen={() => navigate(`/projects/${p.slug}`)}
               />
             ))}

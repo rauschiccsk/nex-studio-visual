@@ -2047,6 +2047,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Brands
+         * @description DEV-718 — the abbreviation and colour of every project the person sees (the admin all, anyone else their own):
+         *     one answer every screen that names a project reads, so the project looks the same everywhere.
+         */
+        get: operations["project_brands_api_v1_projects_brands_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/create-presets": {
         parameters: {
             query?: never;
@@ -8295,6 +8316,20 @@ export interface components {
             /** Refusal */
             refusal?: string | null;
         };
+        /**
+         * ProjectBrand
+         * @description DEV-718 — a project's abbreviation and colour, for every screen that names the project.
+         */
+        ProjectBrand: {
+            /** Abbreviation */
+            abbreviation?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
         /** ProjectCostsRead */
         ProjectCostsRead: {
             /** By Version */
@@ -8534,6 +8569,8 @@ export interface components {
          *     instance via ``ProjectRead.model_validate(obj)``.
          */
         ProjectRead: {
+            /** Abbreviation */
+            abbreviation?: string | null;
             /**
              * Adopted
              * @default false
@@ -8546,6 +8583,8 @@ export interface components {
             auth_mode: "password" | "token";
             /** Backend Port */
             backend_port?: number | null;
+            /** Color */
+            color?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -8711,10 +8750,20 @@ export interface components {
          */
         ProjectUpdate: {
             /**
+             * Abbreviation
+             * @description DEV-718: 2–5 capital letters or digits, unique among the projects (NIB, NMG…).
+             */
+            abbreviation?: string | null;
+            /**
              * Backend Port
              * @description Updated backend service port.
              */
             backend_port?: number | null;
+            /**
+             * Color
+             * @description DEV-718: a key of the project colours' palette.
+             */
+            color?: string | null;
             /**
              * Db Port
              * @description Updated database port.
@@ -13877,6 +13926,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_brands_api_v1_projects_brands_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectBrand"][];
                 };
             };
         };

@@ -22,6 +22,15 @@ import InstallationsPage from "@/pages/InstallationsPage";
 import { SETTINGS } from "@/config/settings";
 import { useActiveContextStore } from "@/store/activeContextStore";
 
+/** The text a person reads beside the project's badge (DEV-718) — the badge's abbreviation left out. */
+function withoutBadge(el: Element | undefined | null): string | undefined {
+  if (!el) return undefined;
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll("[data-project-badge]").forEach((badge) => badge.remove());
+  return copy.textContent ?? undefined;
+}
+
+
 const env = (version: string, url: string, extra = {}) => ({
   version,
   url,
@@ -105,7 +114,7 @@ describe("Inštalácie (DEV-378)", () => {
       "MÁGERSTAV s.r.o.",
     ]);
     const rows = within(icc).getAllByRole("row").slice(1);
-    expect(rows.map((r) => within(r).getAllByRole("cell")[0]?.textContent)).toEqual(["NEX Manager", "NEX Legal Watch"]);
+    expect(rows.map((r) => withoutBadge(within(r).getAllByRole("cell")[0]))).toEqual(["NEX Manager", "NEX Legal Watch"]);
     const legalWatch = rows[1]!;
     expect(within(legalWatch).getByText("— ešte nenasadené")).toBeInTheDocument();
     expect(within(legalWatch).getByText("posledný pokus o nasadenie zlyhal")).toBeInTheDocument();

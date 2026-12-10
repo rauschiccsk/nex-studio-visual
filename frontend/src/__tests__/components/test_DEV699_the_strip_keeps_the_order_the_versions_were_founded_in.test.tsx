@@ -17,6 +17,15 @@ vi.mock("@/hooks/useOpenVersionCockpit", () => ({ useOpenVersionCockpit: () => v
 import OpenVersionsStrip from "@/components/layout/OpenVersionsStrip";
 import { useActiveContextStore } from "@/store/activeContextStore";
 
+/** The text a person reads beside the project's badge (DEV-718) — the badge's abbreviation left out. */
+function withoutBadge(el: Element | undefined | null): string | undefined {
+  if (!el) return undefined;
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll("[data-project-badge]").forEach((badge) => badge.remove());
+  return copy.textContent ?? undefined;
+}
+
+
 function version(id: string, number: string, status: string, createdAt: string) {
   return {
     version_id: id,
@@ -47,7 +56,7 @@ beforeEach(() => {
 const chips = async () =>
   within(await screen.findByRole("navigation", { name: "Rozpracované verzie" }))
     .getAllByRole("button")
-    .map((b) => b.textContent?.split(/\d+\.\d+\.\d+/)[0]?.trim());
+    .map((b) => withoutBadge(b)?.split(/\d+\.\d+\.\d+/)[0]?.trim());
 
 describe("the strip keeps the founding order (DEV-699)", () => {
   it("the oldest version first, whatever its state", async () => {

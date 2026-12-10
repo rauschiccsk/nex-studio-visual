@@ -65,6 +65,7 @@ from backend.schemas.project import (
     LanguageOption,
     PortBlockSuggestResponse,
     PortConflictError,
+    ProjectBrand,
     ProjectCreate,
     ProjectCreatePresets,
     ProjectDeleted,
@@ -475,6 +476,22 @@ def list_projects(
         skip=skip,
         limit=limit,
     )
+
+
+@router.get("/brands", response_model=list[ProjectBrand])
+def project_brands(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ProjectBrand]:
+    """DEV-718 — the abbreviation and colour of every project the person sees (the admin all, anyone else their own):
+    one answer every screen that names a project reads, so the project looks the same everywhere."""
+    query = select(Project).order_by(Project.name)
+    if not authz.is_admin(current_user):
+        query = query.where(Project.created_by == current_user.id)
+    return [
+        ProjectBrand(slug=p.slug, name=p.name, abbreviation=p.abbreviation, color=p.color)
+        for p in db.execute(query).scalars()
+    ]
 
 
 @router.get("/ports/suggest-block", response_model=PortBlockSuggestResponse)

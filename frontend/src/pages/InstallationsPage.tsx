@@ -6,6 +6,7 @@
 // records): „Súhlasím, ideme to robiť.“ The list comes from the server (GET /installations); whether an installation
 // lives is asked a few at a time (SETTINGS.INSTALLATION_STATUS_CONCURRENCY) — the server asks the installation at its
 // own address and shares the answer. Nothing here deploys or deletes.
+import ProjectBadge from "@/components/project/ProjectBadge";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -373,6 +374,7 @@ export default function InstallationsPage() {
                       className="border-b border-[var(--color-border-default)] last:border-b-0 align-top"
                     >
                       <td className="px-3 py-1">
+                        <ProjectBadge slug={target.project_slug} name={target.project_name} size="xs" className="mr-1.5 align-middle" />
                         <button
                           type="button"
                           onClick={() => openDeployPage(target)}

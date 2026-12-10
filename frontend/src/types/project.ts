@@ -90,6 +90,10 @@ export interface ProjectUpdate {
   repo_url?: string | null;
   source_path?: string | null;
   kb_path?: string | null;
+  /** DEV-718 — 2–5 capital letters or digits, unique among the projects. */
+  abbreviation?: string;
+  /** DEV-718 — a key of the project colours (lib/projectBrand.ts). */
+  color?: string;
   guardian_enabled?: boolean;
   /** DEV-395: the languages the app speaks, the main one first; applies from the next build turn. */
   languages?: string[];
@@ -104,6 +108,9 @@ export interface ProjectRead {
   auth_mode: ProjectAuthMode;
   description: string;
   status: ProjectStatus;
+  /** DEV-718 — the project's abbreviation and colour (a key of lib/projectBrand.ts). */
+  abbreviation?: string | null;
+  color?: string | null;
   backend_port: number | null;
   frontend_port: number | null;
   db_port: number | null;

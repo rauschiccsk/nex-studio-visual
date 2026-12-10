@@ -10,6 +10,7 @@
 // Prevzatie je zápis do evidencie, ktorý má sedieť s realitou — manažér to musí vidieť pred potvrdením,
 // nie sa to dozvedieť potom.
 
+import { refreshProjectBrands } from "@/hooks/useProjectBrands";
 import { useEffect, useState } from "react";
 import { AlertTriangle, HardDriveDownload, Loader2 } from "lucide-react";
 
@@ -95,6 +96,8 @@ export default function AdoptProjectDialog({ open, onClose, onAdopted }: Props) 
         // Vlastníkom prevzatého projektu je ten, kto ho preberá — rovnako ako pri zakladaní.
         created_by: user?.id ?? "",
       });
+      // DEV-718: the founded project's abbreviation and colour reach every screen at once.
+      void refreshProjectBrands();
       onAdopted(preview.slug);
     } catch (e: unknown) {
       setError(humanizeApiError(e, "Prevzatie projektu zlyhalo"));
