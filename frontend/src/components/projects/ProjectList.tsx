@@ -84,7 +84,7 @@ export default function ProjectList({ cards, sort, onSort, onOpen, pinnedSlug, o
                   title={pinnedSlug === card.slug ? "Odopnúť projekt" : "Pripnúť projekt"}
                   className={`rounded p-1 hover:bg-[var(--color-surface-hover)] ${
                     pinnedSlug === card.slug
-                      ? "text-[var(--color-accent-primary)]"
+                      ? "text-[var(--color-accent-text)]"
                       : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
                   }`}
                 >

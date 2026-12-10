@@ -117,7 +117,7 @@ export default function ProjectCard({ card, statuses, draggable, ...actions }: P
           title={pinLabel}
           className={`shrink-0 rounded p-1 hover:bg-[var(--color-surface-hover)] ${
             actions.pinned
-              ? "text-[var(--color-accent-primary)]"
+              ? "text-[var(--color-accent-text)]"
               : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
           }`}
         >

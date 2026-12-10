@@ -35,7 +35,7 @@ jobs:
           tar -xzf "$tool/gitleaks.tar.gz" -C "$tool" gitleaks
           # Only what this push or pull request brings — the history before it is not this commit's to answer for.
           if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
-            && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            && git cat-file -e "${BEFORE}^{commit}"; then
             range="${BEFORE}..${HEAD_SHA}"
           else
             range="${HEAD_SHA}^!"
