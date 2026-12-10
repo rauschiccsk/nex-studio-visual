@@ -7,13 +7,15 @@ interface Props {
   name: string;
   /** A brand the caller already holds (the project list); otherwise the shared answer of GET /projects/brands. */
   brand?: Pick<ProjectBrand, "abbreviation" | "color">;
-  size?: "xs" | "sm" | "md";
+  size?: "xs" | "sm" | "base" | "md";
   className?: string;
 }
 
 const SIZES = {
   xs: "h-4 min-w-[1.75rem] px-1 text-[9px] rounded",
   sm: "h-5 min-w-[2rem] px-1.5 text-[10px] rounded-md",
+  // DEV-722 — on a card of the board, where nothing reads smaller than 13 points.
+  base: "h-6 min-w-[2.5rem] px-1.5 text-[13px] rounded-md",
   md: "h-10 min-w-[2.5rem] px-1.5 text-sm rounded-lg",
 };
 

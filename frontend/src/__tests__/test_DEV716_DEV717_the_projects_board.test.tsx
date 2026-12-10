@@ -172,8 +172,7 @@ describe("the board of Projekty (DEV-716)", () => {
     expect(within(card).getByTitle("Vlastník: Zoltán Rausch")).toHaveTextContent("ZR");
     expect(card).toHaveTextContent("2.1.0 · Programovanie · 12/21 úloh · čaká na teba");
     expect(within(card).getByText(/^čaká na teba · 2 h$/)).toBeInTheDocument();
-    expect(card).toHaveTextContent("UAT MÁGERSTAV s.r.o. 2.0.1 · 1/67");
-    expect(card).toHaveTextContent("PROD MÁGERSTAV s.r.o. 2.0.1");
+    expect(card).toHaveTextContent("MÁGERSTAV s.r.o.UAT 2.0.1 · 1/67PROD 2.0.1");
     await waitFor(() => expect(card.querySelectorAll('[data-health="up"]')).toHaveLength(1));
     expect(card.querySelectorAll('[data-health="down"]')).toHaveLength(1);
     expect(within(card).getByText("CI červené")).toBeInTheDocument();
@@ -223,6 +222,67 @@ describe("the board of Projekty (DEV-716)", () => {
   });
 });
 
+describe("the card reads well (DEV-721, DEV-722)", () => {
+  it("a customer's UAT and PROD stand on one line", async () => {
+    renderPage();
+
+    const card = await screen.findByRole("article", { name: "NEX Inbox" });
+    const rows = card.querySelectorAll("[data-installation-row]");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("MÁGERSTAV s.r.o.UAT 2.0.1 · 1/67PROD 2.0.1");
+    await waitFor(() => expect(rows[0]!.querySelectorAll("[data-health]")).toHaveLength(2));
+  });
+
+  it("nothing on a card is smaller than 13 points, and no line of it is framed", async () => {
+    renderPage();
+    await screen.findByRole("article", { name: "NEX Inbox" });
+    fireEvent.click(within(column("Archív")).getByRole("button", { name: "Rozbaliť Archív" }));
+
+    for (const card of screen.getAllByRole("article")) {
+      const small = [card, ...card.querySelectorAll("*")].filter((el) =>
+        [...el.classList].some((c) => /^text-(xs|\[(9|10|11|12)px\])$/.test(c)),
+      );
+      expect(small, card.getAttribute("aria-label") ?? "").toEqual([]);
+      const framed = [...card.querySelectorAll("[data-installation-row], [data-installation-row] *")].filter((el) =>
+        [...el.classList].some((c) => c.startsWith("border")),
+      );
+      expect(framed).toEqual([]);
+    }
+  });
+
+  it("the stripe carries the colour of the card's column", async () => {
+    renderPage();
+    await screen.findByRole("article", { name: "NEX Inbox" });
+    fireEvent.click(within(column("Archív")).getByRole("button", { name: "Rozbaliť Archív" }));
+
+    const stripes = screen.getAllByRole("article").map((a) => {
+      const stripe = a.querySelector("[data-stripe]") as HTMLElement;
+      return [a.getAttribute("aria-label"), stripe.dataset.stripe, stripe.className.match(/bg-\S+/)?.[0]];
+    });
+    expect(stripes).toEqual([
+      ["NEX Team Calendar", "new", "bg-[var(--color-text-primary)]"],
+      ["NEX Inbox", "development", "bg-[var(--color-accent-primary)]"],
+      ["NEX Finance", "testing", "bg-[var(--color-status-warning)]"],
+      ["NEX Shopify", "archived", "bg-[var(--color-text-muted)]"],
+    ]);
+  });
+
+  it("the pin is always in sight on a card and in the list, and pins the project", async () => {
+    renderPage();
+    const card = await screen.findByRole("article", { name: "NEX Finance" });
+
+    const pin = within(card).getByRole("button", { name: "Pripnúť projekt" });
+    expect(pin.closest("[data-card-menu]")).toBeNull();
+    fireEvent.click(pin);
+    expect(await within(card).findByRole("button", { name: "Odopnúť projekt" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Zoznam" }));
+    const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("NEX Finance"))!;
+    fireEvent.click(within(row).getByRole("button", { name: "Odopnúť projekt" }));
+    expect(within(row).getByRole("button", { name: "Pripnúť projekt" })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
 describe("the board shows at once (DEV-724)", () => {
   it("the cards are on the screen while Plane and GitHub still think; their part fills in when they answer", async () => {
     let answer: (extras: unknown[]) => void = () => undefined;
@@ -258,7 +318,7 @@ describe("the list, the search and the filters (DEV-717)", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "Zoznam" }));
     const names = () =>
-      screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0]!.querySelector("span.font-medium")?.textContent);
+      screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1]!.querySelector("span.font-medium")?.textContent);
     expect(names()).toEqual(["NEX Finance", "NEX Inbox", "NEX Shopify", "NEX Team Calendar"]);
     fireEvent.click(screen.getByRole("button", { name: /^Projekt/ }));
     expect(names()).toEqual(["NEX Team Calendar", "NEX Shopify", "NEX Inbox", "NEX Finance"]);

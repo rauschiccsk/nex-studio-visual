@@ -256,6 +256,8 @@ export default function ProjectsPage() {
               sort={view.sort}
               onSort={(sort) => setView({ sort })}
               onOpen={(card) => navigate(`/projects/${card.slug}`)}
+              pinnedSlug={selectedProject?.slug ?? null}
+              onPin={pin}
             />
           )}
           {shown.length === 0 && (

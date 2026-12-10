@@ -14,41 +14,35 @@ export const PROJECT_COLOURS = [
 ] as const;
 export type ProjectColour = (typeof PROJECT_COLOURS)[number];
 
-/** The classes of a colour: a tinted badge, the solid stripe of a card, a dot. Written out whole so Tailwind sees them. */
-const CLASSES: Record<ProjectColour, { badge: string; stripe: string; dot: string }> = {
+/** The classes of a colour: a tinted badge and a dot (a card's stripe carries its column, DEV-722). Written out whole so
+ * Tailwind sees them. */
+const CLASSES: Record<ProjectColour, { badge: string; dot: string }> = {
   accent: {
     badge: "bg-primary-600/20 border-primary-600/30 text-primary-700 dark:text-primary-400",
-    stripe: "bg-primary-600",
     dot: "bg-primary-600",
   },
   "category-1": {
     badge: "bg-[var(--color-category-1-solid)]/20 border-[var(--color-category-1-solid)]/30 text-[var(--color-category-1)]",
-    stripe: "bg-[var(--color-category-1-solid)]",
     dot: "bg-[var(--color-category-1-solid)]",
   },
   "category-2": {
     badge: "bg-[var(--color-category-2-solid)]/20 border-[var(--color-category-2-solid)]/30 text-[var(--color-category-2)]",
-    stripe: "bg-[var(--color-category-2-solid)]",
     dot: "bg-[var(--color-category-2-solid)]",
   },
   "category-3": {
     badge: "bg-[var(--color-category-3-solid)]/20 border-[var(--color-category-3-solid)]/30 text-[var(--color-category-3)]",
-    stripe: "bg-[var(--color-category-3-solid)]",
     dot: "bg-[var(--color-category-3-solid)]",
   },
   "category-4": {
     badge: "bg-[var(--color-category-4-solid)]/20 border-[var(--color-category-4-solid)]/30 text-[var(--color-category-4)]",
-    stripe: "bg-[var(--color-category-4-solid)]",
     dot: "bg-[var(--color-category-4-solid)]",
   },
   "category-5": {
     badge: "bg-[var(--color-category-5-solid)]/20 border-[var(--color-category-5-solid)]/30 text-[var(--color-category-5)]",
-    stripe: "bg-[var(--color-category-5-solid)]",
     dot: "bg-[var(--color-category-5-solid)]",
   },
   "category-6": {
     badge: "bg-[var(--color-category-6-solid)]/20 border-[var(--color-category-6-solid)]/30 text-[var(--color-category-6)]",
-    stripe: "bg-[var(--color-category-6-solid)]",
     dot: "bg-[var(--color-category-6-solid)]",
   },
 };
@@ -92,7 +86,6 @@ export interface Brand {
   abbreviation: string;
   colour: ProjectColour;
   badge: string;
-  stripe: string;
   dot: string;
 }
 

@@ -44,19 +44,19 @@ export default function ProjectBoard({ cards, statuses, folded, onFold, actionsO
             onDragLeave={() => setOver(null)}
             onDrop={drop(column.id)}
             className={`flex shrink-0 flex-col rounded-lg border bg-[var(--color-surface)] ${
-              isFolded ? "w-11" : "w-72"
+              isFolded ? "w-11" : "w-[21rem]"
             } ${over === column.id ? "border-[var(--color-accent-primary)]" : "border-[var(--color-border-default)]"}`}
           >
             <header className={`flex items-center gap-1.5 px-2.5 py-2 ${isFolded ? "flex-col" : ""}`}>
               <h2
-                className={`text-xs font-semibold text-[var(--color-role-heading,var(--color-text-primary))] ${
+                className={`text-sm font-semibold text-[var(--color-role-heading,var(--color-text-primary))] ${
                   isFolded ? "[writing-mode:vertical-rl]" : ""
                 }`}
                 title={column.hint}
               >
                 {column.label}
               </h2>
-              <span className="rounded-full bg-[var(--color-surface-active)] px-1.5 text-[10px] text-[var(--color-text-secondary)]">
+              <span className="rounded-full bg-[var(--color-surface-active)] px-2 text-[13px] text-[var(--color-text-secondary)]">
                 {inColumn.length}
               </span>
               {column.foldable && (
@@ -74,7 +74,7 @@ export default function ProjectBoard({ cards, statuses, folded, onFold, actionsO
             {!isFolded && (
               <div className="flex flex-col gap-2 px-2 pb-2">
                 {inColumn.length === 0 && (
-                  <p className="px-1 py-2 text-[11px] text-[var(--color-text-muted)]">{column.hint}</p>
+                  <p className="px-1 py-2 text-[13px] text-[var(--color-text-muted)]">{column.hint}</p>
                 )}
                 {inColumn.map((card) => (
                   <ProjectCard key={card.slug} card={card} statuses={statuses} draggable {...actionsOf(card)} />

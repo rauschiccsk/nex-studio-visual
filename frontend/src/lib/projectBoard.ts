@@ -1,15 +1,63 @@
 // DEV-716, DEV-717 — the board of Projekty: its columns, the filters that work on both views, the sorting of the list
 // and the words of time. Pure — the page and its components only draw what these say.
 import { waitsOnPerson } from "@/lib/buildLight";
-import type { BoardCard, BoardColumn } from "@/services/api/projectBoard";
+import type { BoardCard, BoardColumn, BoardInstallation } from "@/services/api/projectBoard";
 
-export const COLUMNS: { id: BoardColumn; label: string; hint: string; foldable: boolean }[] = [
-  { id: "new", label: "Nové", hint: "založené, ešte nič nenasadené", foldable: true },
-  { id: "development", label: "Vo vývoji", hint: "verzia v stavbe", foldable: false },
-  { id: "testing", label: "Na testovaní", hint: "v UAT čaká na zákazníka alebo na PROD", foldable: false },
-  { id: "production", label: "V prevádzke", hint: "PROD beží, nič rozrobené", foldable: false },
-  { id: "archived", label: "Archív", hint: "nevyvíja sa, inštalácie bežia ďalej", foldable: true },
+/**
+ * The columns of the board and the colour of a card's stripe in each (DEV-722 — 10.12.2026 the Director: „Dajme
+ * k tomu nejaký význam, farby bez nejakého významu sa mi nepáči. Dajme tie pruhy podľa toho v ktorom stlpci sú karty:
+ * Archív (sivaá), Nové (ostro-biela), vo vývoji (modrá), na testovaní (žltá) na prevádzke (zelená).“). „Ostro biela“
+ * is the strongest text colour: white in the dark mode, and dark in the light one, where white on a white card is not
+ * seen.
+ */
+export const COLUMNS: { id: BoardColumn; label: string; hint: string; foldable: boolean; stripe: string }[] = [
+  {
+    id: "new",
+    label: "Nové",
+    hint: "založené, ešte nič nenasadené",
+    foldable: true,
+    stripe: "bg-[var(--color-text-primary)]",
+  },
+  {
+    id: "development",
+    label: "Vo vývoji",
+    hint: "verzia v stavbe",
+    foldable: false,
+    stripe: "bg-[var(--color-accent-primary)]",
+  },
+  {
+    id: "testing",
+    label: "Na testovaní",
+    hint: "v UAT čaká na zákazníka alebo na PROD",
+    foldable: false,
+    stripe: "bg-[var(--color-status-warning)]",
+  },
+  {
+    id: "production",
+    label: "V prevádzke",
+    hint: "PROD beží, nič rozrobené",
+    foldable: false,
+    stripe: "bg-[var(--color-status-success)]",
+  },
+  {
+    id: "archived",
+    label: "Archív",
+    hint: "nevyvíja sa, inštalácie bežia ďalej",
+    foldable: true,
+    stripe: "bg-[var(--color-text-muted)]",
+  },
 ];
+
+/** DEV-721 — a customer's installations on one line: UAT and PROD side by side, in the order the board gave them. */
+export function byCustomer(card: BoardCard): { customerId: string; name: string; uat?: BoardInstallation; prod?: BoardInstallation }[] {
+  const rows = new Map<string, { customerId: string; name: string; uat?: BoardInstallation; prod?: BoardInstallation }>();
+  for (const i of card.installations ?? []) {
+    const row = rows.get(i.customer_id) ?? { customerId: i.customer_id, name: i.customer_name };
+    row[i.environment] = i;
+    rows.set(i.customer_id, row);
+  }
+  return [...rows.values()];
+}
 
 export const KIND_LABELS: Record<string, string> = { standard: "Štandardný", web: "Web projekt" };
 
