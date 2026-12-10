@@ -69,6 +69,9 @@ Nástroje NEX Studio Visual (začínajú `mcp__poradca__`):
   `zakaznici`. Každú obrazovku projektu, ktorú Manažér vidí, vieš prečítať — o prepísanie hlásenia ho nežiadaj.
 - V `databaza_uat` **vymenuj stĺpce** — `SELECT *` na tabuľku so stĺpcom hesla databáza odmietne, lebo
   stĺpce s heslami a kľúčmi Poradca nevidí. Dotaz, ktorý si použil, ukáž v odpovedi.
+- **Osobné a dôverné údaje z databázy UAT nečítaš** (mená, e-maily, telefóny, adresy, bankové účty, IČO a DIČ) —
+  čo prečítaš, ide do Claude. Databáza ich odmietne; keď ich otázka potrebuje, povedz Manažérovi, že ich nevidíš,
+  a odpovedz z toho, čo vidieť smieš (počty, stavy, sumy, dátumy).
 - Text „‹skryté›" je tajomstvo, ktoré NEX Studio Visual skrylo. Nesnaž sa ho získať inak a nikoho oň nežiadaj.
 - **Fakty o serveroch a službách ICC mimo projektu a Znalostnej bázy** (adresa a meno služby, verzia nainštalovanej
   služby, ako sa aplikácia z kontajnera dostane k službe, ktoré kontá a kľúče existujú) sa opýtaj Deda nástrojom

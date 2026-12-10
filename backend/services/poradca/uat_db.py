@@ -6,8 +6,14 @@ in ordinary tables of the ``public`` schema. A password column is thus not yield
 or a view — the database refuses it, not a filter. The output shape filter (:mod:`.secrets_filter`) is a second layer.
 
 The account is created by :func:`ensure_role` — a step after UAT starts on every deployment (catches schema changes too:
-rights are first revoked and then granted again according to the current columns). A hand-written installation
-descriptor is not touched; a database with the ``dblink`` or ``postgres_fdw`` extension gets no account at all.
+rights are first revoked and then granted again according to the current columns) — and again before the first query
+after the rule itself changed (:func:`run_query`, DEV-709). A hand-written installation descriptor is not touched; a
+database with the ``dblink`` or ``postgres_fdw`` extension gets no account at all.
+
+DEV-709 (10.12.2026, after the Director's training on AI agents: „…aby zabezpečiť to, že pri použití externých AI
+agentov neboli odoslané chránené údaje. … jedná sa aj o údaje chránené s GDPR.“): what Poradca reads goes to Claude, so
+the account gets no column of personal data either — :data:`PERSONAL_COLUMN_PATTERN`: names, e-mails, phones,
+addresses, birth, bank accounts and the company's IČO and DIČ (a company's name and IČO are business confidential).
 
 The query runs via ``docker exec -u postgres <db> psql -U poradca_ro`` as an ARRAY of arguments (no shell);
 a query with a backslash is rejected (``psql`` commands such as ``\\!``), and so is more than one statement in one.
@@ -16,6 +22,7 @@ a query with a backslash is rejected (``psql`` commands such as ``\\!``), and so
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 from pathlib import Path
@@ -43,6 +50,25 @@ SECRET_COLUMN_PATTERN = (
 #: Poradca gets no table with such a name at all — not even its "innocent" columns (measured 05.10.2026 in the live
 #: UAT of NEX Inbox: ``email_credentials`` had only ``key`` hidden, the encrypted text was readable).
 SECRET_TABLE_PATTERN = r"(credential|secret|password|token|session)"
+#: DEV-709 — Poradca does not get a column of personal or confidential data either, by its name (a list of protected
+#: tables from the app's manifest comes with NEX App Kit, DEV-707). Broad on purpose, like the secrets above.
+PERSONAL_COLUMN_PATTERN = (
+    r"(mail|phone|mobile|telefon|iban|swift|bank_?account|account_?number|first_?name|last_?name|surname|(^|_)name$"
+    r"|address|street|city|(^|_)zip|postal|(^|_)psc($|_)|birth|(^|_)(ico|dic|ic_?dph|vat_?id|tax_?id)($|_)|person"
+    r"|contact)"
+)
+#: The rule the account was last reconciled with — changing a pattern reconciles every UAT before its next query.
+RULE = hashlib.sha256(
+    "\n".join((SECRET_COLUMN_PATTERN, SECRET_TABLE_PATTERN, PERSONAL_COLUMN_PATTERN)).encode()
+).hexdigest()[:12]
+#: Installations whose account this process reconciled with :data:`RULE`.
+_reconciled: set[tuple[str, str]] = set()
+#: Said when the database refuses a column or table Poradca has no right to — it is protected, not missing.
+PROTECTED = (
+    "Databáza odmietla stĺpec alebo tabuľku, ktorú Poradca nečíta: tajomstvá a osobné či dôverné údaje (mená, "
+    "e-maily, telefóny, adresy, bankové účty, IČO a DIČ) z databázy UAT nedostáva, lebo čo prečíta, ide do Claude. "
+    "Povedz Manažérovi, že tento údaj nevidíš, a odpovedz bez neho."
+)
 
 _FORBIDDEN_EXTENSIONS = ("dblink", "postgres_fdw")
 _ALLOWED_START = re.compile(r"^\s*(select|with|explain)\b", re.IGNORECASE)
@@ -130,7 +156,19 @@ async def _db_container(installation: UatInstallation) -> tuple[str, str]:
     return container, db_name
 
 
+async def _reconcile_once(installation: UatInstallation) -> None:
+    """DEV-709 — before the first query since the rule changed, the account is reconciled with it (no UAT deploy)."""
+    key = (str(installation.directory), RULE)
+    if key in _reconciled:
+        return
+    ok, sentence = await _ensure_role(installation)
+    if not ok:
+        raise ToolError(sentence)
+    _reconciled.add(key)
+
+
 async def run_query(installation: UatInstallation, query: str, *, rows: int, timeout_s: int) -> str:
+    await _reconcile_once(installation)
     container, db_name = await _db_container(installation)
     sql = _wrapped(query, rows + 1)
     code, out = await _docker(
@@ -162,6 +200,8 @@ async def run_query(installation: UatInstallation, query: str, *, rows: int, tim
                 f"V databáze UAT {installation.customer_slug} ešte nie je účet len na čítanie pre Poradcu — "
                 "vznikne pri najbližšom nasadení UAT."
             )
+        if "permission denied" in out:
+            return PROTECTED
         return f"Databáza dotaz odmietla:\n{out.strip()[:2000]}"
     lines = out.rstrip("\n").splitlines()
     if len(lines) > rows + 1:  # header + rows
@@ -202,7 +242,8 @@ BEGIN
              ON t.table_schema = c.table_schema AND t.table_name = c.table_name
            WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
              AND c.table_name !~* '{SECRET_TABLE_PATTERN}'
-             AND c.column_name !~* '{SECRET_COLUMN_PATTERN}' LOOP
+             AND c.column_name !~* '{SECRET_COLUMN_PATTERN}'
+             AND c.column_name !~* '{PERSONAL_COLUMN_PATTERN}' LOOP
     EXECUTE format('GRANT SELECT (%I) ON %I.%I TO {ROLE}', r.column_name, r.table_schema, r.table_name);
   END LOOP;
 END $$;
@@ -255,4 +296,7 @@ async def _ensure_role(installation: UatInstallation) -> tuple[bool, str]:
             "poradca: role setup failed in %s: %s", installation.directory, SecretFilter()(out.strip())[:500]
         )
         return False, f"Účet Poradcu v databáze UAT {customer_slug} sa nepodarilo pripraviť."
-    return True, f"Účet Poradcu v databáze UAT {customer_slug} je pripravený (len čítanie, bez tajných stĺpcov)."
+    return True, (
+        f"Účet Poradcu v databáze UAT {customer_slug} je pripravený "
+        "(len čítanie, bez tajných stĺpcov a osobných údajov)."
+    )
