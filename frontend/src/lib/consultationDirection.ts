@@ -21,6 +21,7 @@
  */
 
 import type { ConsultationDirection, RoundGain } from "@/services/api/pipeline";
+import { countNoun } from "@/lib/slovakCount";
 
 /** Riadok pre človeka. `null`, keď ešte niet čo ukázať — prázdny riadok je horší než žiadny. */
 export function directionToRow(s: ConsultationDirection | null | undefined): string | null {
@@ -31,11 +32,7 @@ export function directionToRow(s: ConsultationDirection | null | undefined): str
 }
 
 /** Slovenský tvar podstatného mena po čísle: 1 nález, 2–4 nálezy, 0 a 5+ nálezov. */
-function poCisle(n: number, jeden: string, dvaAzStyri: string, viac: string): string {
-  if (n === 1) return jeden;
-  if (n >= 2 && n <= 4) return dvaAzStyri;
-  return viac;
-}
+const poCisle = countNoun;
 
 /**
  * DEV-5 — veta o tom, čo posledné kolo previerky ZÍSKALO, nie čo pribudlo. Nález, ktorý by neodhalila žiadna

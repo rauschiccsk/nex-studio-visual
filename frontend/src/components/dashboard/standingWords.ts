@@ -6,6 +6,7 @@ import { BLOCK_REASON_LABELS, PHASE_LABELS, type BuildPhase } from "@/components
 import type { BlockReason } from "@/services/api/pipeline";
 import type { OpenVersionStanding, ProjectStanding } from "@/services/api/standing";
 import { formatDayMonth } from "@/utils/format";
+import { countNoun, countWords } from "@/lib/slovakCount";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -13,8 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function daysWords(since: string, now: number = Date.now()): string {
   const days = Math.max(0, Math.floor((now - new Date(since).getTime()) / DAY_MS));
   if (days === 0) return "dnes";
-  if (days === 1) return "1 deň";
-  return days < 5 ? `${days} dni` : `${days} dní`;
+  return countWords(days, "deň", "dni", "dní");
 }
 
 const phase = (stage: string): string => PHASE_LABELS[stage as BuildPhase] ?? stage;
@@ -59,9 +59,7 @@ export function zOrZo(n: number): string {
 
 /** „hotová 1“, „hotové 3“, „hotových 7“ — the word agrees with the number. */
 function doneWords(n: number): string {
-  if (n === 1) return "hotová 1";
-  if (n >= 2 && n <= 4) return `hotové ${n}`;
-  return `hotových ${n}`;
+  return `${countNoun(n, "hotová", "hotové", "hotových")} ${n}`;
 }
 
 /** „NEX Manager 1.3.0 — Programovanie, hotových 7 zo 16 úloh“ */

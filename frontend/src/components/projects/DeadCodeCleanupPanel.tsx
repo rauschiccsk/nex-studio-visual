@@ -13,6 +13,7 @@ import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 
 import { getDeadCodeApi, type DeadCode } from "@/services/api/deadCode";
 import PreparedTicketDialog from "@/components/planeTickets/PreparedTicketDialog";
+import { countWords } from "@/lib/slovakCount";
 
 /** How many findings the panel lists before „Zobraziť všetky“. */
 const SHOWN = 5;
@@ -57,8 +58,8 @@ export default function DeadCodeCleanupPanel({ slug, canFile }: Props) {
       {count > 0 && (
         <>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-            Kontrola NEX Studio Visual našla v projekte {count}{" "}
-            {count === 1 ? "vec" : count < 5 ? "veci" : "vecí"}, ktoré nikto
+            Kontrola NEX Studio Visual našla v projekte{" "}
+            {countWords(count, "vec, ktorú", "veci, ktoré", "vecí, ktoré")} nikto
             nepoužíva. Nové verzie ďalší taký kód nepridajú — Verifikácia ich
             zastaví.
           </p>

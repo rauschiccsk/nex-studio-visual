@@ -36,6 +36,7 @@ import AppliedWithoutQuestion from "@/components/controlCenter/AppliedWithoutQue
 import ReviewWithPoradcaButton from "@/components/controlCenter/ReviewWithPoradcaButton";
 import type { AgreementProposal } from "@/services/api/agreement";
 import { reviewRequestFor } from "@/lib/poradcaReview";
+import { countNoun } from "@/lib/slovakCount";
 
 interface ConsultOption {
   id: string;
@@ -134,9 +135,7 @@ function znovuOtvara(context: DecisionCardContext | undefined): number {
 
 /** Slovak plural after a number: 1 uzavreté rozhodnutie, 2–4 uzavreté rozhodnutia, 5+ uzavretých rozhodnutí. */
 function uzavreteRozhodnutia(n: number): string {
-  if (n === 1) return "uzavreté rozhodnutie";
-  if (n >= 2 && n <= 4) return "uzavreté rozhodnutia";
-  return "uzavretých rozhodnutí";
+  return countNoun(n, "uzavreté rozhodnutie", "uzavreté rozhodnutia", "uzavretých rozhodnutí");
 }
 
 interface Consultation {

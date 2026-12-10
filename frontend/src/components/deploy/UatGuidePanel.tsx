@@ -496,7 +496,9 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
       <ErrorNote error={error} className="mt-3" />
       {earlier.length > 0 && customer && (
         <p className="mt-3 text-sm text-[var(--color-role-name,var(--color-text-secondary))]">
-          {`Na UAT je verzia ${version} a nesie aj verzie ${earlier.join(", ")}, ktoré ${customer.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
+          {`Na UAT je verzia ${version} a nesie aj ${earlier.length === 1 ? "verziu" : "verzie"} ${earlier.join(", ")}, ${
+            earlier.length === 1 ? "ktorú" : "ktoré"
+          } ${customer.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
         </p>
       )}
       {/* DEV-648 — said only when UAT runs another version or none: a version that runs there never „nebeží“. */}

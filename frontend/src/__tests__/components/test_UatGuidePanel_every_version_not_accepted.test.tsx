@@ -99,6 +99,17 @@ describe("UatGuidePanel — every version not accepted (DEV-247)", () => {
     ).toBeInTheDocument();
   });
 
+  it("one older version is said in the singular (DEV-723)", async () => {
+    const two = [{ ...ROWS[0], uat_versions_to_test: ["1.4.0", "1.4.1"] }] as unknown as DeployMatrixRow[];
+    render(two);
+
+    expect(
+      await screen.findByText(
+        "Na UAT je verzia 1.4.1 a nesie aj verziu 1.4.0, ktorú MÁGERSTAV ešte neakceptoval — vyskúšaj všetky.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("counts what was tried across all of them", async () => {
     render();
 

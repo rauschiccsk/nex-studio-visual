@@ -3,6 +3,7 @@
 
 import { formatDuration } from "@/lib/poradcaAnswer";
 import type { NodeSpend } from "@/types/task-plan";
+import { countWords } from "@/lib/slovakCount";
 
 const nf = (digits: number) =>
   new Intl.NumberFormat("sk-SK", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -11,9 +12,7 @@ const nf = (digits: number) =>
 export function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${nf(1).format(n / 1_000_000)} mil. tokenov`;
   if (n >= 1_000) return `${nf(1).format(n / 1_000)} tis. tokenov`;
-  if (n === 1) return "1 token";
-  if (n >= 2 && n <= 4) return `${n} tokeny`;
-  return `${n} tokenov`;
+  return countWords(n, "token", "tokeny", "tokenov");
 }
 
 function euros(eur: number): string {
@@ -37,7 +36,7 @@ export function spendDetail(spend: NodeSpend): string {
   const lines = [
     `Vstup ${int.format(t.input)} · výstup ${int.format(t.output)} · čítanie z vyrovnávacej pamäte ` +
       `${int.format(t.cache_read)} · zápis do nej ${int.format(t.cache_write)} tokenov`,
-    `Čas = práca agenta (${spend.turns} ${spend.turns === 1 ? "ťah" : spend.turns <= 4 ? "ťahy" : "ťahov"}), ` +
+    `Čas = práca agenta (${countWords(spend.turns, "ťah", "ťahy", "ťahov")}), ` +
       "bez čakania na Manažéra",
   ];
   if (spend.unpriced.length) lines.push(`Cena je neúplná: ${spend.unpriced.join("; ")}`);

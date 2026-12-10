@@ -3,6 +3,7 @@
  */
 
 import type { CiRun } from "@/services/api/ciRuns";
+import { countNoun } from "@/lib/slovakCount";
 
 export interface RunFilter {
   /** A run state (`success`, `failure`, …) or "" for all. */
@@ -45,6 +46,6 @@ export function duration(seconds: number | null | undefined): string {
 
 /** „zobrazených 12 z 100“ with the Slovak plural of the participle. */
 export function shownCount(shown: number, loaded: number): string {
-  const word = shown === 1 ? "zobrazený" : shown >= 2 && shown <= 4 ? "zobrazené" : "zobrazených";
+  const word = countNoun(shown, "zobrazený", "zobrazené", "zobrazených");
   return `${shown} ${word} z ${loaded}`;
 }

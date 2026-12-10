@@ -9,6 +9,7 @@ import CategoryPicker from "@/components/costs/CategoryPicker";
 import { BILLING_CATEGORIES, CATEGORY_NAMES, commonCategory, type BillingCategory } from "@/lib/billingCategory";
 import type { StatementTask } from "@/services/api/deliveryStatements";
 import { formatKiloTokens } from "@/utils/format";
+import { countWords } from "@/lib/slovakCount";
 
 const kt = formatKiloTokens;
 
@@ -49,7 +50,7 @@ export default function StatementTasks({
         className="flex items-center gap-1 text-left text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11"
       >
         {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        Kategórie úloh: {tasks.length} {tasks.length === 1 ? "úloha" : tasks.length < 5 ? "úlohy" : "úloh"}
+        Kategórie úloh: {countWords(tasks.length, "úloha", "úlohy", "úloh")}
         {counts.length > 0 && ` — ${counts.map(([c, n]) => `${CATEGORY_NAMES[c]} ${n}`).join(", ")}`}
       </button>
       {open && (

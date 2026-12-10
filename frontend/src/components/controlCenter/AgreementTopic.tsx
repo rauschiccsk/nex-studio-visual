@@ -5,6 +5,7 @@
 // niekde klikať inde. Intuitívnosť je práve v tom, že na prvý pohľad vidím čo sa stalo, čo sa deje. … Text má byť
 // výstižný ludsky.“
 import type { AgreementTopic } from "@/services/api/agreement";
+import { countWords } from "@/lib/slovakCount";
 
 type Status = AgreementTopic["status"];
 type Tone = "stavitel" | "poradca" | "agreed" | "disagreed" | "manazer" | "cockpit";
@@ -40,7 +41,7 @@ const STATUS_WORDS: Record<Status, string> = {
 const NAMED: Partial<Record<AgreementTopic["kind"], true>> = { spec: true, plan: true };
 
 function roundsWord(n: number): string {
-  return n === 1 ? "1 kolo" : n < 5 ? `${n} kolá` : `${n} kôl`;
+  return countWords(n, "kolo", "kolá", "kôl");
 }
 
 function Step({ tone, who, text, detail }: { tone: Tone; who: string; text: string; detail?: string }) {

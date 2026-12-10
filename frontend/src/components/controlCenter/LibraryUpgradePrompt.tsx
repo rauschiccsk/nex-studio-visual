@@ -1,5 +1,6 @@
 /** What an upgrade offer shows: the version the app builds with, the newest, how far behind, „Čo prinesie“ and the
  *  parts that move together. */
+import { countWords } from "@/lib/slovakCount";
 export interface UpgradeOffer {
   current: string | null;
   latest: string | null;
@@ -69,7 +70,7 @@ export function LibraryUpgradePrompt({
             <span className="font-mono text-sm font-semibold text-[var(--color-accent-text)]">v{target}</span>
           </div>
           <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)] whitespace-nowrap">
-            {status.behind} {status.behind === 1 ? "verzia" : status.behind < 5 ? "verzie" : "verzií"} pozadu
+            {countWords(status.behind, "verzia", "verzie", "verzií")} pozadu
           </span>
         </div>
 

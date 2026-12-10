@@ -24,6 +24,7 @@ import {
   type DedoSettingsProposal,
 } from "@/services/api/customers";
 import type { CustomerRead } from "@/types/customer";
+import { countWords } from "@/lib/slovakCount";
 
 interface Props {
   customerId: string;
@@ -88,7 +89,7 @@ export default function DedoSettingsProposalBar({ customerId, onApplied }: Props
     >
       <header className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[var(--color-state-info-fg)]">
         <Lightbulb className="h-4 w-4" aria-hidden="true" />
-        {`Dedo (náš technický tím) navrhuje ${n} ${n === 1 ? "nastavenie" : n < 5 ? "nastavenia" : "nastavení"}`}
+        {`Dedo (náš technický tím) navrhuje ${countWords(n, "nastavenie", "nastavenia", "nastavení")}`}
       </header>
       {notice && <p className="px-3 pb-1 text-xs text-[var(--color-text-secondary)]">{notice}</p>}
       <table className="w-full border-t border-[var(--color-border-default)] bg-[var(--color-surface)] text-xs">
