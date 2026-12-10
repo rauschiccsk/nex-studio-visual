@@ -7,6 +7,7 @@
  * user keeps a live session instead of being bounced to /login.
  */
 
+import { PASSWORD_MIN_LENGTH } from "@/lib/passwordPolicy";
 import { useState } from "react";
 
 import { ApiError } from "@/services/api";
@@ -32,8 +33,9 @@ export default function ChangeOwnPasswordForm({ onSuccess }: { onSuccess?: () =>
     e.preventDefault();
     setError(null);
     if (!user) return;
-    if (next.length < 5) {
-      setError("Nové heslo musí mať aspoň 5 znakov.");
+    // DEV-720 — no length limit: only an empty new password is refused.
+    if (next.length < PASSWORD_MIN_LENGTH) {
+      setError("Zadaj nové heslo.");
       return;
     }
     if (next !== confirm) {

@@ -4357,7 +4357,7 @@ def _render_task_plan_md(db: Session, version: Version, project: Project, stage:
         "",
         provenance,
         "",
-        f"**Súhrn:** {n_epics} epicov · {n_feats} featov · {n_tasks} úloh · {work}.",
+        f"**Súhrn:** {plan_counts(n_epics, n_feats, n_tasks).replace(', ', ' · ')} · {work}.",
         "",
     ]
     return "\n".join(header + body).rstrip() + "\n"
@@ -4842,9 +4842,7 @@ def _write_task_plan(
         author="system",
         recipient="manazer",
         kind="notification",
-        content=(
-            f"Plán úloh zapísaný: {n_epics} epicov, {n_feats} featov, {n_tasks} taskov. Dokument: spec/task-plan.md."
-        ),
+        content=(f"Plán úloh zapísaný: {plan_counts(n_epics, n_feats, n_tasks)}. Dokument: spec/task-plan.md."),
         payload={"task_plan_summary": {"epics": n_epics, "feats": n_feats, "tasks": n_tasks}, "phase": phase},
     )
     return None
@@ -12579,8 +12577,10 @@ async def _generate_incremental_plan(
         parser=skeleton_parser,
         activity="zostavuje kostru plánu úloh",
         label_fn=lambda s: (
-            f"Plán — kostra: {len(s.epics)} epík, "
-            f"{sum(len(e.feats) for e in s.epics)} funkcií; úlohy sa dopĺňajú per funkcia."
+            "Plán — kostra: "
+            f"{pipeline_activity.count_words(len(s.epics), 'epika', 'epiky', 'epík')}, "
+            f"{pipeline_activity.count_words(sum(len(e.feats) for e in s.epics), 'funkcia', 'funkcie', 'funkcií')}; "
+            "úlohy sa dopĺňajú po funkciách."
         ),
         on_event=on_event,
         on_message=on_message,
@@ -12644,7 +12644,9 @@ async def _generate_incremental_plan(
             prompt=_task_plan_feat_directive(feat.title, notes_by_feat.get(feat.title, ())),
             json_schema=TASK_PLAN_FEAT_TASKS_JSON_SCHEMA,
             parser=parse_task_plan_feat_tasks,
-            label_fn=lambda r, _t=feat.title: f"Plán — funkcia „{_t}“: {len(r.tasks)} úloh.",
+            label_fn=lambda r, _t=feat.title: (
+                f"Plán — funkcia „{_t}“: {pipeline_activity.count_words(len(r.tasks), 'úloha', 'úlohy', 'úloh')}."
+            ),
             on_event=on_event,
             on_message=on_message,
             stage=stage,
@@ -16870,9 +16872,13 @@ def _latest_manazer_message(db: Session, version_id: uuid.UUID) -> Optional[Pipe
     )
 
 
-def _count_words(n: int, one: str, few: str, many: str) -> str:
-    """„1 úloha“, „3 úlohy“, „20 úloh“."""
-    return f"{n} {one if n == 1 else few if 2 <= n <= 4 else many}"
+def plan_counts(epics: int, feats: int, tasks: int) -> str:
+    """DEV-719 — a plan's size in Slovak: „6 epík, 16 funkcií, 21 úloh“ (never „epicov, featov, taskov“)."""
+    count = pipeline_activity.count_words
+    return (
+        f"{count(epics, 'epika', 'epiky', 'epík')}, {count(feats, 'funkcia', 'funkcie', 'funkcií')}, "
+        f"{count(tasks, 'úloha', 'úlohy', 'úloh')}"
+    )
 
 
 async def _settle_at_plan_stop(
@@ -16912,8 +16918,7 @@ async def _settle_at_plan_stop(
             recipient="manazer",
             kind="notification",
             content=(
-                f"Plán úloh je zostavený: {_count_words(epics, 'epic', 'epicy', 'epicov')}, "
-                f"{_count_words(feats, 'feat', 'featy', 'featov')}, {_count_words(tasks, 'úloha', 'úlohy', 'úloh')}"
+                f"Plán úloh je zostavený: {plan_counts(epics, feats, tasks)}"
                 f"{work}. Programovanie sa začne, až keď ho spustíš: pozri si plán v Pláne úloh a klikni "
                 f"{_press('pokracovat')}, alebo plán vráť agentovi na úpravu tlačidlom {_press('uprav')} s "
                 "pripomienkou."
@@ -17191,7 +17196,8 @@ async def _run_build_round(
                 state.status = "blocked"
                 state.block_reason = "agent_error"
                 state.next_action = (
-                    f"{open_findings} úloh sa nepodarilo dokončiť — stavba ešte nie je hotová. "
+                    f"{pipeline_activity.count_words(open_findings, 'úlohu', 'úlohy', 'úloh')} sa nepodarilo dokončiť "
+                    "— stavba ešte nie je hotová. "
                     f"Napíš, čo treba opraviť, a stlač {_press('uprav')} — spustím stavbu znova."
                 )
                 db.flush()

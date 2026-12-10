@@ -24,7 +24,7 @@ export interface UserCreate {
   username: string;
   /** Contact email — unique across the system. Max 255 chars. */
   email: string;
-  /** Plaintext password (min 5, max 128 chars). Hashed server-side.
+  /** Plaintext password — any length but empty (DEV-720), at most 128 chars. Hashed server-side.
    *  Min 5 — Director directive 2026-05-13, NEX Studio is internal. */
   password: string;
   /** Access level: ``ri`` | ``ha`` | ``shu``. */

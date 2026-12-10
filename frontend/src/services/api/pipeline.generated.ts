@@ -4594,7 +4594,7 @@ export interface components {
             current_password?: string | null;
             /**
              * New Password
-             * @description New plaintext password (min 5, max 128 characters). Min 5 — decided 2026-05-13, NEX Studio Visual is internal.
+             * @description New plaintext password; any length but empty (DEV-720).
              */
             new_password: string;
         };
@@ -6751,6 +6751,8 @@ export interface components {
          * @description A customer's installation of one app in one environment.
          */
         InstallationEnvironment: {
+            /** Customer Machine */
+            customer_machine?: string | null;
             /** Deployed At */
             deployed_at?: string | null;
             /**
@@ -9562,8 +9564,8 @@ export interface components {
          *     database (``server_default='true'``); we mirror that default here so
          *     callers may omit it.
          *
-         *     The ``password`` field accepts a plaintext password (min 5, max 128
-         *     characters).  The service layer hashes it with bcrypt before persisting
+         *     The ``password`` field accepts a plaintext password of any length but empty, at most 128
+         *     characters (DEV-720).  The service layer hashes it with bcrypt before persisting
          *     to the ``password_hash`` column.
          *
          *     ``first_name`` / ``last_name`` are optional — the UI form may submit
@@ -9593,7 +9595,7 @@ export interface components {
             last_name?: string | null;
             /**
              * Password
-             * @description Plaintext password (hashed with bcrypt before storage). Min 5 — decided 2026-05-13, NEX Studio Visual is internal.
+             * @description Plaintext password (hashed with bcrypt before storage); any length but empty (DEV-720).
              */
             password: string;
             /**

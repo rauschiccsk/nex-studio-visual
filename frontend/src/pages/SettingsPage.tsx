@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PASSWORD_MIN_LENGTH } from "@/lib/passwordPolicy";
 import {
   SettingsShell,
   SystemSettingsPanel,
@@ -173,13 +174,12 @@ const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: "ri", label: "Manažér" },
 ];
 
-// Studio renders the full user field set; password min 5 mirrors the backend
-// Pydantic constraint (Director directive 2026-05-13, internal app).
+// Studio renders the full user field set; the password has no length limit, only empty is refused (DEV-720).
 const USER_FIELD_SCHEMA: UserFieldSchema = {
   username: true,
   names: true,
   telegram: true,
-  passwordMinLength: 5,
+  passwordMinLength: PASSWORD_MIN_LENGTH,
 };
 
 const SETTINGS_KIT_CONFIG: SettingsKitConfig = {
@@ -699,7 +699,7 @@ export default function SettingsPage() {
               onSaveProfile={handleSaveMyProfile}
               onChangePassword={handleChangeMyPassword}
               onTestTelegram={telegramTestApi}
-              passwordMinLength={5}
+              passwordMinLength={PASSWORD_MIN_LENGTH}
               theme={theme}
               onThemeChange={(next) => saveLayout({ theme: next })}
             />

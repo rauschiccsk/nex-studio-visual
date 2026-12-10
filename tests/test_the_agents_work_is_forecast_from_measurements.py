@@ -249,5 +249,5 @@ def test_the_plan_document_says_the_forecast_and_no_human_minutes(db_session):
 
     text = orchestrator._render_task_plan_md(db_session, current, project, "navrh")
 
-    assert "**Súhrn:** 1 epicov · 1 featov · 10 úloh · práca agenta na úlohách asi 40 min" in text, text
+    assert "**Súhrn:** 1 epika · 1 funkcia · 10 úloh · práca agenta na úlohách asi 40 min" in text, text
     assert " min" not in text.replace("asi 40 min", ""), "a task or feat still carries minutes of its own"

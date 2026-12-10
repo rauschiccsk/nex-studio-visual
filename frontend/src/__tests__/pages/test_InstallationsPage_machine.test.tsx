@@ -1,10 +1,12 @@
 /**
- * DEV-404 — a PROD installation says the machine it was deployed to, „stroj nezaznamenaný“ for a deploy that recorded
- * none, and that the customer is to be on another machine where nothing is deployed. Director 16.11.2026: „Súhlasím,
- * založ, ale teraz nerob.“; 18.11.2026 in the batch.
+ * DEV-404 — a PROD installation says the machine it was deployed to and that the customer is to be on another machine
+ * where nothing is deployed. Director 16.11.2026: „Súhlasím, založ, ale teraz nerob.“; 18.11.2026 in the batch.
+ * DEV-659 — the machine is a column „Server“ of its own, not a second line under the version; a deploy that recorded none
+ * shows the customer's machine of today greyed and saying so. The Director, 07.12.2026: „…aby aj tu riadky boli zúžené na
+ * minimum … pre prod pridajme ešte stĺpec SERVER…“; point 3 approved with the batch 10.12.2026: „Súhlasím“.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import "@testing-library/jest-dom/vitest";
 
@@ -45,7 +47,7 @@ const GROUPS = [
         project_slug: "nex-legal-watch",
         project_name: "NEX Legal Watch",
         uat: null,
-        prod: env("0.1.0", "https://icc-legal-watch.icc.sk", { machine: null }),
+        prod: env("0.1.0", "https://icc-legal-watch.icc.sk", { machine: null, customer_machine: "MAGER" }),
       },
     ],
   },
@@ -76,23 +78,41 @@ async function row(app: string): Promise<HTMLElement> {
   return rows.find((r) => within(r).getAllByRole("cell")[0]?.textContent === app) as HTMLElement;
 }
 
-describe("Inštalácie — stroj nasadenia (DEV-404)", () => {
-  it("says the machine of the deploy and that the customer is to be elsewhere", async () => {
+function serverOf(r: HTMLElement): HTMLElement {
+  return within(r).getAllByRole("cell").at(-1) as HTMLElement;
+}
+
+describe("Inštalácie — stroj nasadenia v stĺpci Server (DEV-404, DEV-659)", () => {
+  it("the PROD machine stands in its own column and no line under the version names it", async () => {
     renderPage();
 
     const career = await row("Career Asistent");
+    const icc = screen.getByRole("region", { name: "ICC s.r.o." });
 
-    expect(within(career).getByText("na stroji ANDROS")).toBeInTheDocument();
+    expect(within(icc).getByRole("columnheader", { name: "Server" })).toBeInTheDocument();
+    expect(serverOf(career)).toHaveTextContent(/^ANDROS$/);
+    expect(within(career).queryByText(/na stroji ANDROS/)).toBeNull();
     expect(within(career).getByText("zákazník má byť na stroji MAGER — tam nenasadené")).toBeInTheDocument();
-    expect(within(career).getAllByText(/na stroji ANDROS/)).toHaveLength(1);
   });
 
-  it("says „stroj nezaznamenaný“ for a deploy that recorded none and guesses nothing", async () => {
+  it("a deploy that recorded no machine shows the customer's machine greyed, and says why on hover", async () => {
     renderPage();
 
     const legal = await row("NEX Legal Watch");
+    const server = within(serverOf(legal)).getByText("MAGER");
 
-    expect(within(legal).getByText("stroj nezaznamenaný")).toBeInTheDocument();
+    expect(server).toHaveAttribute("title", "nasadenie stroj nezaznamenalo — podľa nastavenia zákazníka");
+    expect(server.className).toContain("text-muted");
+    expect(within(legal).queryByText("stroj nezaznamenaný")).toBeNull();
     expect(within(legal).queryByText(/zákazník má byť/)).toBeNull();
+  });
+
+  it("with only UAT shown there is no Server column", async () => {
+    renderPage();
+    await row("Career Asistent");
+
+    fireEvent.change(screen.getByLabelText(/Prostredie/), { target: { value: "uat" } });
+
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).not.toContain("Server");
   });
 });

@@ -277,3 +277,16 @@ async def test_an_installation_that_answers_at_its_address_is_not_asked_inside(d
     result = await I.status(db_session, world["rausch"], _icc_manager(db_session, world).id, "uat")
 
     assert result.state == "up" and seen == []
+
+
+def test_a_prod_installation_carries_the_customers_machine_of_today_and_a_uat_none(db_session, world):
+    """DEV-659 — the „Server“ column shows, greyed, the customer's PROD machine when the deploy recorded none."""
+    from backend.services import prod_machines
+
+    apps = {
+        (g["name"], a["project_name"]): a for g in I.list_installations(db_session, world["admin"]) for a in g["apps"]
+    }
+    manager_icc = apps[("ICC s.r.o.", "NEX Manager")]
+
+    assert manager_icc["prod"]["customer_machine"] == prod_machines.label(None)
+    assert manager_icc["uat"]["customer_machine"] is None

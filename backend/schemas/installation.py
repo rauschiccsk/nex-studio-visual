@@ -35,6 +35,9 @@ class InstallationEnvironment(BaseModel):
     machine: Optional[str] = None
     #: The customer's machine of today when the installation was deployed elsewhere — nothing is deployed there.
     planned_machine: Optional[str] = None
+    #: DEV-659 — the customer's PROD machine of today (its label); the „Server“ column shows it, greyed, when the deploy
+    #: recorded no machine. ``None`` for a UAT.
+    customer_machine: Optional[str] = None
 
 
 class InstallationApp(BaseModel):

@@ -16,9 +16,8 @@ and optional on the schemas because legacy rows (Director + seed users
 created before 2026-05-13) don't carry them. UI falls back to displaying
 ``username`` when both are empty.
 
-Password ``min_length=5`` follows Director directive 2026-05-13: NEX Studio
-is an internal application behind auth, bcrypt-hashed, no public exposure.
-The relaxed minimum is acceptable for internal team use.
+A password has no length limit — only an empty one is refused (DEV-720). The Director: „Už niekoľko krát som žiadal
+neobedzovať hesla. Zruš obmedzenie, ja sa rozhodnem aké dlhé má byť heslo.“ The 5 characters of 13.05.2026 are gone.
 """
 
 from __future__ import annotations
@@ -44,8 +43,8 @@ class UserCreate(BaseModel):
     database (``server_default='true'``); we mirror that default here so
     callers may omit it.
 
-    The ``password`` field accepts a plaintext password (min 5, max 128
-    characters).  The service layer hashes it with bcrypt before persisting
+    The ``password`` field accepts a plaintext password of any length but empty, at most 128
+    characters (DEV-720).  The service layer hashes it with bcrypt before persisting
     to the ``password_hash`` column.
 
     ``first_name`` / ``last_name`` are optional — the UI form may submit
@@ -66,12 +65,9 @@ class UserCreate(BaseModel):
     )
     password: str = Field(
         ...,
-        min_length=5,
+        min_length=1,
         max_length=128,
-        description=(
-            "Plaintext password (hashed with bcrypt before storage). "
-            "Min 5 — decided 2026-05-13, NEX Studio Visual is internal."
-        ),
+        description="Plaintext password (hashed with bcrypt before storage); any length but empty (DEV-720).",
     )
     role: UserRole = Field(
         ...,
@@ -156,12 +152,9 @@ class ChangePasswordRequest(BaseModel):
 
     new_password: str = Field(
         ...,
-        min_length=5,
+        min_length=1,
         max_length=128,
-        description=(
-            "New plaintext password (min 5, max 128 characters). Min 5 — decided 2026-05-13, NEX Studio Visual is "
-            "internal."
-        ),
+        description="New plaintext password; any length but empty (DEV-720).",
     )
     current_password: Optional[str] = Field(
         default=None,

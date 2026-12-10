@@ -138,6 +138,8 @@ def _environment(
             if environment == "prod" and machine is not None and machine != planned
             else None
         ),
+        # DEV-659: the customer's PROD machine of today — the „Server“ column's guess when the deploy recorded none.
+        "customer_machine": prod_machines.label(planned or None) if environment == "prod" else None,
         **_opening(customer, project, environment, managers),
         "version": version,
         "deployed_at": last.created_at if last is not None else None,

@@ -155,7 +155,8 @@ describe("Inštalácie (DEV-378)", () => {
     const tables = screen.getAllByRole("table");
     expect(tables.length).toBe(2);
     const widths = tables.map((t) => [...t.querySelectorAll("col")].map((c) => c.style.width));
-    expect(widths[0]).toEqual(filter === "all" ? ["22%", "39%", "39%"] : ["22%", "78%"]);
+    // DEV-659: PROD brings its own column „Server“ (10 %).
+    expect(widths[0]).toEqual(filter === "all" ? ["22%", "34%", "34%", "10%"] : ["22%", "68%", "10%"]);
     expect(widths.every((w) => JSON.stringify(w) === JSON.stringify(widths[0]))).toBe(true);
     expect(tables.every((t) => t.classList.contains("table-fixed"))).toBe(true);
   });
@@ -206,7 +207,7 @@ describe("Inštalácie (DEV-378)", () => {
 
     fireEvent.change(screen.getByLabelText(/Prostredie/), { target: { value: "prod" } });
     const icc = section("ICC s.r.o.");
-    expect(within(icc).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Aplikácia", "PROD"]);
+    expect(within(icc).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Aplikácia", "PROD", "Server"]);
     expect(within(icc).queryByText("NEX Legal Watch")).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/Prostredie/), { target: { value: "all" } });

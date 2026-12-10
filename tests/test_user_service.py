@@ -108,23 +108,23 @@ class TestUserService:
         assert created.first_name is None
         assert created.last_name is None
 
-    def test_create_rejects_password_under_min_length(self):
-        """Pydantic enforces min_length=5 on ``password`` (Director directive 2026-05-13)."""
+    def test_create_rejects_an_empty_password(self):
+        """DEV-720 — a password has no length limit; only an empty one is refused."""
         import pytest as _pt
         from pydantic import ValidationError
 
-        with _pt.raises(ValidationError, match="at least 5 characters"):
+        with _pt.raises(ValidationError):
             UserCreate(
-                username="tooshort",
+                username="prazdne",
                 email="x@y.sk",
-                password="abcd",  # 4 chars
+                password="",
                 role="ha",
             )
 
-    def test_create_accepts_password_exactly_5_chars(self, db_session):
-        """``password='abcde'`` (exactly 5) is the new minimum (was 8)."""
-        created = service.create(db_session, _payload(password="abcde"))
-        # Bcrypt-hashed plaintext was 5 chars; hash itself is 60 chars.
+    def test_create_accepts_a_one_character_password(self, db_session):
+        """DEV-720 — ``password='a'`` is taken: the Director decides how long a password is."""
+        created = service.create(db_session, _payload(password="a"))
+        # Bcrypt-hashed plaintext was 1 char; hash itself is 60 chars.
         assert len(created.password_hash) >= 50
 
     # ------------------------------------------------------------------- get

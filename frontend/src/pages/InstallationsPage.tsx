@@ -30,6 +30,7 @@ const ENV_LABEL: Record<Environment, string> = { uat: "UAT", prod: "PROD" };
 /** DEV-382: the width of the app's column in per cent, the same in every customer's table; the environments share
  *  the rest equally. */
 const APP_COLUMN_PERCENT = 22;
+const SERVER_COLUMN_PERCENT = 10;
 
 type Asked = InstallationStatus | "asking" | "unknown";
 
@@ -208,18 +209,29 @@ function EnvironmentCell({ app, environment, asked }: { app: InstallationApp; en
       {installation.last_attempt_failed && (
         <span className="text-xs text-[var(--color-status-warning)]">posledný pokus o nasadenie zlyhal</span>
       )}
-      {/* DEV-404: where it was deployed, not the customer's setting of today (a UAT runs on the cockpit's machine). */}
-      {environment === "prod" && (
-        <span className="text-xs text-[var(--color-text-muted)]">
-          {installation.machine ? `na stroji ${installation.machine}` : "stroj nezaznamenaný"}
-        </span>
-      )}
       {environment === "prod" && installation.planned_machine && (
         <span className="text-xs text-[var(--color-status-warning)]">
           zákazník má byť na stroji {installation.planned_machine} — tam nenasadené
         </span>
       )}
     </div>
+  );
+}
+
+const UNRECORDED_MACHINE = "nasadenie stroj nezaznamenalo — podľa nastavenia zákazníka";
+
+/** DEV-659 — the machine a PROD installation runs on (DEV-404: as its deploy recorded it); when the deploy recorded
+ *  none, the customer's machine of today, greyed and saying so on hover. */
+function ServerCell({ app }: { app: InstallationApp }) {
+  const prod = app.prod;
+  if (!prod) return <span className="text-xs text-[var(--color-text-muted)]">—</span>;
+  if (prod.machine) {
+    return <span className="text-xs text-[var(--color-text-primary)]">{prod.machine}</span>;
+  }
+  return (
+    <span className="text-xs text-[var(--color-text-muted)]" title={UNRECORDED_MACHINE} aria-label={`${prod.customer_machine ?? "—"} — ${UNRECORDED_MACHINE}`}>
+      {prod.customer_machine ?? "—"}
+    </span>
   );
 }
 
@@ -244,6 +256,8 @@ export default function InstallationsPage() {
     [groups],
   );
   const shownEnvironments = environment === "all" ? ENVIRONMENTS : [environment];
+  // DEV-659: the machine a PROD installation runs on is a column of its own, not a second line under its version.
+  const showsServer = shownEnvironments.includes("prod");
   const shown = useMemo(() => {
     const words = plain(query.trim());
     return (groups ?? [])
@@ -332,8 +346,12 @@ export default function InstallationsPage() {
                 <colgroup>
                   <col style={{ width: `${APP_COLUMN_PERCENT}%` }} />
                   {shownEnvironments.map((env) => (
-                    <col key={env} style={{ width: `${(100 - APP_COLUMN_PERCENT) / shownEnvironments.length}%` }} />
+                    <col
+                      key={env}
+                      style={{ width: `${(100 - APP_COLUMN_PERCENT - (showsServer ? SERVER_COLUMN_PERCENT : 0)) / shownEnvironments.length}%` }}
+                    />
                   ))}
+                  {showsServer && <col style={{ width: `${SERVER_COLUMN_PERCENT}%` }} />}
                 </colgroup>
                 <thead>
                   <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-role-heading,var(--color-text-muted))]">
@@ -343,6 +361,9 @@ export default function InstallationsPage() {
                         {ENV_LABEL[env]}
                       </th>
                     ))}
+                    {showsServer && (
+                      <th className="px-3 py-1.5 font-medium text-[var(--color-role-heading,currentColor)]">Server</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -351,7 +372,7 @@ export default function InstallationsPage() {
                       key={`${target.customer_id}`}
                       className="border-b border-[var(--color-border-default)] last:border-b-0 align-top"
                     >
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-1">
                         <button
                           type="button"
                           onClick={() => openDeployPage(target)}
@@ -367,7 +388,7 @@ export default function InstallationsPage() {
                         )}
                       </td>
                       {shownEnvironments.map((env) => (
-                        <td key={env} className="px-3 py-2">
+                        <td key={env} className="px-3 py-1">
                           <EnvironmentCell
                             app={target}
                             environment={env}
@@ -375,6 +396,11 @@ export default function InstallationsPage() {
                           />
                         </td>
                       ))}
+                      {showsServer && (
+                        <td className="px-3 py-1 align-middle">
+                          <ServerCell app={target} />
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

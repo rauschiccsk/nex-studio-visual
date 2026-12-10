@@ -7,15 +7,16 @@
  *   - mode="create": username editable, password required, no Active checkbox
  *   - mode="edit":   username disabled, password optional (empty=keep), Active checkbox
  *
- * Shared: identical layout + Tailwind, password min 5 validation, Cancel callback.
+ * Shared: identical layout + Tailwind, password rule of the cockpit (DEV-720: any length but empty), Cancel callback.
  *
  * CR-NS-079: UserForm moved to the shared SettingsKit (nex-shared) and became
  * role-agnostic + field-driven, so the tests now import it from `nex-shared`
  * and pass Studio's `roleOptions` (shu/ha/ri) + `fieldSchema` (all fields,
- * password min 5). The behavioural assertions are unchanged — this is the
+ * password any length but empty). The behavioural assertions are unchanged — this is the
  * regression proof that the extracted component behaves exactly as before.
  */
 
+import { PASSWORD_MIN_LENGTH } from "@/lib/passwordPolicy";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -32,7 +33,7 @@ const FIELD_SCHEMA: UserFieldSchema = {
   username: true,
   names: true,
   telegram: true,
-  passwordMinLength: 5,
+  passwordMinLength: PASSWORD_MIN_LENGTH,
 };
 
 function mkUser(overrides: Partial<UserRead> = {}): UserRead {
@@ -77,14 +78,15 @@ describe("UserForm — mode='create'", () => {
     expect(screen.getByLabelText(/používateľské meno/i)).not.toBeDisabled();
   });
 
-  it("disables Create button while password < 5 chars", () => {
+  it("DEV-720 — disables Create only while the password is empty", () => {
     render(
       <UserForm mode="create" roleOptions={ROLE_OPTIONS} fieldSchema={FIELD_SCHEMA} submitting={false} error="" onSubmit={vi.fn()} onCancel={vi.fn()} />,
     );
     fireEvent.change(screen.getByLabelText(/používateľské meno/i), { target: { value: "tibi" } });
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "tibi@icc.sk" } });
-    fireEvent.change(screen.getByLabelText(/heslo/i), { target: { value: "abc" } });
     expect(screen.getByRole("button", { name: /vytvoriť/i })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/heslo/i), { target: { value: "a" } });
+    expect(screen.getByRole("button", { name: /vytvoriť/i })).toBeEnabled();
   });
 
   it("enables Create button when all required fields valid", () => {
@@ -216,7 +218,7 @@ describe("UserForm — mode='edit'", () => {
     );
   });
 
-  it("password validation same min 5 — disables Save when password filled but < 5", () => {
+  it("DEV-720 — a one-character password is enough: Save stays on", () => {
     render(
       <UserForm
         mode="edit"
@@ -229,8 +231,8 @@ describe("UserForm — mode='edit'", () => {
         onCancel={vi.fn()}
       />,
     );
-    fireEvent.change(screen.getByLabelText(/heslo/i), { target: { value: "abc" } });
-    expect(screen.getByRole("button", { name: /uložiť/i })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/heslo/i), { target: { value: "a" } });
+    expect(screen.getByRole("button", { name: /uložiť/i })).toBeEnabled();
   });
 
   it("submit button reads 'Save' in edit mode (not 'Create')", () => {

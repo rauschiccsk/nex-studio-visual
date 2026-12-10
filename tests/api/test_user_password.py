@@ -5,7 +5,7 @@ Covers:
     * ``ha`` user changes own password WITH the correct current password → 200 (v4.0.32 self-service).
     * ``ha`` self change WITHOUT the current password → 400 (v4.0.32).
     * ``ha`` user attempts to change another user's password → 403.
-    * Short password (< 5 chars) → 422 validation error.
+    * Empty password → 422 validation error (DEV-720: no length limit beyond that).
     * Non-existent user_id → 404.
 """
 
@@ -94,15 +94,15 @@ class TestHaChangesOtherUser:
 class TestPasswordValidation:
     """Short password rejected by schema validation."""
 
-    def test_short_password_returns_422(self, client, db_session):
-        """Password below the schema min_length (5 — Director directive
-        2026-05-13) is rejected by Pydantic with 422."""
+    def test_empty_password_returns_422(self, client, db_session):
+        """DEV-720 — any length is taken (the Director: „Zruš obmedzenie, ja sa rozhodnem aké dlhé má byť heslo.“), only
+        an empty password is rejected by Pydantic with 422."""
         user = seed_user(db_session, username="admin2", password="Nex12345", role="ri")
         token = login_user(client, username="admin2", password="Nex12345")
 
         resp = client.post(
             f"/api/v1/users/{user.id}/change-password",
-            json={"new_password": "abc"},  # 3 chars, below min_length=5
+            json={"new_password": ""},
             headers={"Authorization": f"Bearer {token}"},
         )
 

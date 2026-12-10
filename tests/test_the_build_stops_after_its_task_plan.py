@@ -37,7 +37,7 @@ PLAN = [
 ]
 REWORKED = [("Foundation", [("Schema", [("users table", "migration", 60)])])]
 STOP_TEXT = (
-    "Plán úloh je zostavený: 2 epicy, 2 featy, 3 úlohy. Programovanie sa začne, až keď ho spustíš: pozri si plán "
+    "Plán úloh je zostavený: 2 epiky, 2 funkcie, 3 úlohy. Programovanie sa začne, až keď ho spustíš: pozri si plán "
     "v Pláne úloh a klikni „Spustiť programovanie“, alebo plán vráť agentovi na úpravu tlačidlom „Uprav“ "
     "s pripomienkou."
 )
@@ -122,7 +122,7 @@ async def test_the_stop_says_how_long_the_agent_will_work(db_session, monkeypatc
     version, _settled, _turns = await _at_plan_stop(db_session, monkeypatch, tmp_path)
 
     assert _msgs(db_session, version.id)[-1].content.startswith(
-        "Plán úloh je zostavený: 2 epicy, 2 featy, 3 úlohy; práca agenta asi 1 h 10 min ± 30 %. Programovanie"
+        "Plán úloh je zostavený: 2 epiky, 2 funkcie, 3 úlohy; práca agenta asi 1 h 10 min ± 30 %. Programovanie"
     )
 
 
@@ -162,7 +162,7 @@ async def test_uprav_at_the_stop_sends_the_plan_back_and_stops_again(db_session,
     assert [t.title for t in _tasks(db_session, version.id)] == ["users table"], "the plan is replaced"
     assert turns == [], "no task turn ran"
     assert (after.status, after.next_action) == ("awaiting_manazer", orchestrator.PLAN_STOP_NEXT_ACTION)
-    assert _msgs(db_session, version.id)[-1].content.startswith("Plán úloh je zostavený: 1 epic, 1 feat, 1 úloha.")
+    assert _msgs(db_session, version.id)[-1].content.startswith("Plán úloh je zostavený: 1 epika, 1 funkcia, 1 úloha.")
 
 
 async def test_a_question_at_the_stop_is_answered_and_the_build_stays_at_the_plan(db_session, monkeypatch, tmp_path):
@@ -214,9 +214,8 @@ async def test_after_the_first_task_started_uprav_goes_to_the_task_as_before(db_
 
 
 def test_the_counts_read_as_slovak():
-    assert orchestrator._count_words(1, "úloha", "úlohy", "úloh") == "1 úloha"
-    assert orchestrator._count_words(4, "úloha", "úlohy", "úloh") == "4 úlohy"
-    assert orchestrator._count_words(20, "úloha", "úlohy", "úloh") == "20 úloh"
+    # DEV-719: one counting helper, pipeline_activity.count_words.
+    assert orchestrator.plan_counts(1, 4, 20) == "1 epika, 4 funkcie, 20 úloh"
 
 
 async def test_a_version_without_a_plan_is_not_awaiting_its_start(db_session):

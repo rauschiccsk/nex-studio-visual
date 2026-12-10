@@ -79,8 +79,9 @@ _TURN_LINES = {
 TURN_STAGES = ("priprava", "navrh", "vizual", "programovanie", "verifikacia")
 
 
-def _count(n: int, one: str, few: str, many: str) -> str:
-    """A Slovak count: 1 úlohu, 2–4 úlohy, 0 and 5+ úloh."""
+def count_words(n: int, one: str, few: str, many: str) -> str:
+    """A Slovak count — the form follows the number: „1 úloha“, „2–4 úlohy“, „0 a 5+ úloh“ (the caller gives the three
+    forms in the case it needs: „1 úlohu“ as an object). The one counting helper of the cockpit (DEV-719)."""
     return f"{n} {one if n == 1 else few if 2 <= n <= 4 else many}"
 
 
@@ -105,13 +106,13 @@ def _handed_in(tool_input: dict) -> str:
     data = tool_input.get("result") if isinstance(tool_input.get("result"), dict) else tool_input
     tasks = data.get("tasks")
     if isinstance(tasks, list):
-        return f"odovzdáva {_count(len(tasks), 'úlohu', 'úlohy', 'úloh')}"
+        return f"odovzdáva {count_words(len(tasks), 'úlohu', 'úlohy', 'úloh')}"
     epics = data.get("epics")
     if isinstance(epics, list):
         feats = sum(len(e.get("feats") or []) for e in epics if isinstance(e, dict))
         return (
-            f"odovzdáva kostru plánu: {_count(len(epics), 'epiku', 'epiky', 'epík')}, "
-            f"{_count(feats, 'funkciu', 'funkcie', 'funkcií')}"
+            f"odovzdáva kostru plánu: {count_words(len(epics), 'epiku', 'epiky', 'epík')}, "
+            f"{count_words(feats, 'funkciu', 'funkcie', 'funkcií')}"
         )
     return _HANDED_IN.get(str(data.get("kind") or ""), RESULT)
 
@@ -222,7 +223,7 @@ def activity_line(evt: dict) -> tuple[Optional[str], str]:
     return None, ""
 
 
-def _slovak_helper_count(n: int) -> str:
+def _slovak_helpercount_words(n: int) -> str:
     """Grammatically-correct Slovak noun for ``n`` helpers.
 
     SK count grammar: 1 → ``pomocník``; 2–4 → ``pomocníci``; 0 & 5+ → ``pomocníkov``
@@ -280,7 +281,7 @@ class HelperTracker:
         if not self._active:
             return _EMPTY_FEED
         descs = tuple(self._active.values())
-        return HelperFeed(count=len(descs), line=f"+ {_slovak_helper_count(len(descs))}", descriptions=descs)
+        return HelperFeed(count=len(descs), line=f"+ {_slovak_helpercount_words(len(descs))}", descriptions=descs)
 
     def observe(self, evt: dict) -> Optional[HelperFeed]:
         """Process one stream-json event; return the new :class:`HelperFeed` IFF the
