@@ -461,6 +461,9 @@ def answer_question(
         where=where,
         question=row.question,
         created_at=row.created_at,
+        answer=row.answer,
+        measured=row.measured,
+        answered_at=row.answered_at,
     )
 
 

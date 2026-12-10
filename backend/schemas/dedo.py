@@ -212,6 +212,10 @@ class DedoQuestionRead(BaseModel):
     where: str
     question: str
     created_at: datetime
+    #: The answer as the cockpit stored it — returned by the answer door, so Dedo reads back what he wrote.
+    answer: Optional[str] = None
+    measured: Optional[str] = None
+    answered_at: Optional[datetime] = None
 
 
 class DedoQuestionAnswer(BaseModel):

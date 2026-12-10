@@ -109,6 +109,7 @@ def test_dedo_lists_the_waiting_questions_and_his_answer_shows_in_the_conversati
     )
 
     assert answered.status_code == 200, answered.text
+    assert (answered.json()["answer"], answered.json()["measured"]) == (ANSWER, MEASURED)
     db.expire_all()
     assert _dedo_messages(db, conversation.id) == [
         f"Otázka pre Deda:\n{QUESTION}\n\nOdpoveď Deda:\n{ANSWER}\n\nOverené: {MEASURED}"

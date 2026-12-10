@@ -5894,6 +5894,10 @@ export interface components {
          * @description DEV-714 — a question a cockpit's agent put to Dedo: who asked, where, what, and since when it waits.
          */
         DedoQuestionRead: {
+            /** Answer */
+            answer?: string | null;
+            /** Answered At */
+            answered_at?: string | null;
             /** Asked By */
             asked_by: string;
             /**
@@ -5911,6 +5915,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Measured */
+            measured?: string | null;
             /** Question */
             question: string;
             /** Where */
