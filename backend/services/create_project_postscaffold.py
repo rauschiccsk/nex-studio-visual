@@ -36,6 +36,10 @@ NEX_STUDIO_TEMPLATES = NEX_STUDIO_ROOT / "templates"
 CICD_TEMPLATE = NEX_STUDIO_TEMPLATES / "github-actions-workflow.yml"
 #: DEV-161: the public web's own CI (``.github/workflows/web.yml``) — a Web project's web/ checked like frontend/.
 WEB_WORKFLOW_TEMPLATE = NEX_STUDIO_TEMPLATES / "github-actions-web-workflow.yml"
+#: DEV-711 — the secret check of every new commit. NEX Studio Visual's own file in the project: written at the
+#: founding and at every template upgrade with the current rule (overwritten, never merged) — never an old one.
+SECRETS_WORKFLOW_TEMPLATE = NEX_STUDIO_TEMPLATES / "github-actions-secrets-workflow.yml"
+SECRETS_WORKFLOW = Path(".github") / "workflows" / "secrets.yml"
 WEB_WORKFLOW = Path(".github") / "workflows" / "web.yml"
 #: The ruff / type-check pre-commit hook (blocks a commit that CI Lint would reject) — copied into
 #: each new project's ``.githooks/`` and activated via ``core.hooksPath`` at scaffold time (v4.0.29).
@@ -890,6 +894,20 @@ def write_precommit_hook(target: Path) -> bool:
     return True
 
 
+def write_secrets_workflow(target: Path, slug: str) -> bool:
+    """DEV-711: render the secret check into ``.github/workflows/secrets.yml`` (``runs-on: andros-ubuntu-<slug>``) —
+    nothing is committed. The file is the cockpit's, so it is written over. False when the template is missing."""
+    if not SECRETS_WORKFLOW_TEMPLATE.is_file():
+        logger.warning("secret check wire-up SKIPPED — template missing at %s", SECRETS_WORKFLOW_TEMPLATE)
+        return False
+    workflow = target / SECRETS_WORKFLOW
+    workflow.parent.mkdir(parents=True, exist_ok=True)
+    workflow.write_text(
+        SECRETS_WORKFLOW_TEMPLATE.read_text(encoding="utf-8").replace("{{PROJECT_SLUG}}", slug), "utf-8"
+    )
+    return True
+
+
 def write_web_workflow(target: Path, slug: str) -> bool:
     """DEV-161: render the public web's CI into ``.github/workflows/web.yml`` (``runs-on: andros-ubuntu-<slug>``) —
     nothing is committed. Never overwrites a workflow the project already has. False when nothing was written."""
@@ -1013,6 +1031,8 @@ def _wire_cicd_workflow(target: Path, slug: str) -> None:
     paths_to_add = [".github/workflows/ci.yml"]
     if (target / "scripts" / "ci_render_dotenv.py").is_file():
         paths_to_add.append("scripts/ci_render_dotenv.py")
+    if write_secrets_workflow(target, slug):
+        paths_to_add.append(str(SECRETS_WORKFLOW))
 
     # Commit + push
     add_result = subprocess.run(

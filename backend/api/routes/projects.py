@@ -968,7 +968,7 @@ def upgrade_app_kit(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Povýšenie šablóny sa nepodarilo dokončiť — {problem}. Rám ani server sa nezmenili.",
         )
-    committed = app_kit_service.commit_upgrade(project.source_path, payload.target_version)
+    committed = app_kit_service.commit_upgrade(project.source_path, payload.target_version, project.slug)
     return AppKitUpgradeResult(upgraded=True, target_version=payload.target_version, committed=committed)
 
 
@@ -997,7 +997,7 @@ def commit_app_kit(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Šablóna aplikácie je v gite projektu uložená tak, ako ju majú jeho súbory — nie je čo uložiť.",
         )
-    committed = app_kit_service.commit_upgrade(project.source_path, version)
+    committed = app_kit_service.commit_upgrade(project.source_path, version, project.slug)
     if not committed:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

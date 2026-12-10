@@ -473,9 +473,17 @@ def _server_lock_problem(root: Path, poetry_lock: Path, target_version: str) -> 
     return None
 
 
-def commit_upgrade(source_path: str, target_version: str) -> bool:
+def commit_upgrade(source_path: str, target_version: str, slug: Optional[str] = None) -> bool:
     """One commit of both sides — the frame's pin and lockfile (DEV-526: of every frontend on the template), the
-    server's pin."""
+    server's pin. DEV-711: with the project's *slug* the secret check comes along, in its current version — a project
+    founded before it gets it at its next upgrade."""
+    from backend.services import create_project_postscaffold as postscaffold  # local — postscaffold imports widely
+
+    secrets = (
+        (str(postscaffold.SECRETS_WORKFLOW),)
+        if slug and postscaffold.write_secrets_workflow(Path(source_path), slug)
+        else ()
+    )
     return nexshared.commit_pin_upgrade(
         source_path,
         target_version,
@@ -484,5 +492,6 @@ def commit_upgrade(source_path: str, target_version: str) -> bool:
         # DEV-383: a poetry project's lock goes in the same commit — it is what its build installs; DEV-353: and so does
         # requirements.txt, which a server's image may be built from.
         also=(SERVER_PIN_FILE,)
-        + tuple(rel for rel in (POETRY_LOCK_FILE, REQUIREMENTS_FILE) if (Path(source_path) / rel).is_file()),
+        + tuple(rel for rel in (POETRY_LOCK_FILE, REQUIREMENTS_FILE) if (Path(source_path) / rel).is_file())
+        + secrets,
     )
