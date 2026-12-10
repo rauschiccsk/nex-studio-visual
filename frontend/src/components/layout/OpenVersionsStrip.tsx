@@ -5,6 +5,7 @@
  * showed one build and lit the „čaká na teba“ dot for that one alone: „…kokpit bude schopný robiť vývoj paralelne.
  * Chcel by som aby prepínanie medzi vetvami bolo jednoduché prehľadné a intuitívne.“
  */
+import { lightOf, waitsOnPerson } from "@/lib/buildLight";
 import ProjectBadge from "@/components/project/ProjectBadge";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -20,22 +21,7 @@ import { useJourneyStore } from "@/store/journeyStore";
 /** How often the strip asks where the builds stand — and at once when the window comes back to the front. */
 const STRIP_POLL_MS = 15000;
 
-type Light = { label: string; dot: string };
-const LIGHTS: Record<string, Light> = {
-  agent_working: { label: "agent pracuje", dot: "bg-[var(--color-status-success)]" },
-  awaiting_manazer: { label: "čaká na teba", dot: "bg-[var(--color-status-warning)]" },
-  blocked: { label: "zastavená", dot: "bg-[var(--color-status-error)]" },
-  paused: { label: "pozastavená", dot: "bg-[var(--color-text-muted)]" },
-};
-/** DEV-571: a build waiting on another project's version — nothing for the person to press, so not „čaká na teba“. */
-const waitsOn = (project: string): Light => ({ label: `čaká na ${project}`, dot: "bg-[var(--color-status-info)]" });
-/** DEV-663: a build waiting for its checks on GitHub — the cockpit goes on by itself, so not „čaká na teba“ either. */
-const WAITS_ON_CHECKS: Light = { label: "čaká na GitHub", dot: "bg-[var(--color-status-info)]" };
-/** Whom the build waits on, when it is not a person. */
-const waitsOnNoPerson = (version: OpenVersionStanding): Light | null =>
-  version.waits_on ? waitsOn(version.waits_on) : version.waits_on_checks ? WAITS_ON_CHECKS : null;
-/** The states in which the build waits on the person — counted in „čaká na teba“. */
-const WAITS_ON_PERSON = new Set(["awaiting_manazer", "blocked"]);
+
 
 interface Chip {
   project: ProjectStanding;
@@ -106,7 +92,7 @@ export default function OpenVersionsStrip() {
 
   if (chips.length === 0 && early.length === 0 && tests.length === 0) return null;
   const waiting = chips.filter(
-    (chip) => WAITS_ON_PERSON.has(chip.version.status) && !waitsOnNoPerson(chip.version),
+    (chip) => waitsOnPerson(chip.version),
   ).length;
 
   return (
@@ -119,7 +105,7 @@ export default function OpenVersionsStrip() {
         Rozpracované
       </span>
       {chips.map(({ project, version }) => {
-        const light = waitsOnNoPerson(version) ?? LIGHTS[version.status] ?? { label: version.status, dot: "bg-[var(--color-text-muted)]" };
+        const light = lightOf(version);
         const active = selectedVersion?.versionId === version.version_id;
         return (
           <button

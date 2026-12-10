@@ -8,7 +8,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { MemoryRouter } from "react-router-dom";
 
 const api = vi.hoisted(() => ({
   listProjectsApi: vi.fn(),
@@ -17,15 +16,8 @@ const api = vi.hoisted(() => ({
   restoreProjectApi: vi.fn(),
 }));
 vi.mock("@/services/api/projects", () => api);
-vi.mock("@/services/api/versions", () => ({ listVersions: vi.fn().mockResolvedValue([]) }));
-vi.mock("@/store/activeContextStore", () => ({
-  useActiveContextStore: (sel: (s: unknown) => unknown) =>
-    sel({ selectedProject: null, setSelectedProject: vi.fn(), setSelectedVersion: vi.fn() }),
-}));
-vi.mock("@/components/project/AdoptProjectDialog", () => ({ default: () => null }));
 
 import ProjectArchiveControl from "@/components/project/ProjectArchiveControl";
-import ProjectsPage from "@/pages/ProjectsPage";
 import { ARCHIVE_WHAT_HAPPENS, ARCHIVED_NOTE, workable } from "@/lib/projectArchive";
 
 const project = (name: string, status: "active" | "archived" | "paused") => ({
@@ -88,42 +80,8 @@ describe("the project page archives and brings back (DEV-703)", () => {
   });
 });
 
-describe("the project list folds the archived away (DEV-703)", () => {
-  it("the active and paused above, the archived under a folded „Archív (N)“", async () => {
-    api.listProjectsApi.mockResolvedValue({
-      items: [project("NEX Inbox", "active"), project("NEX Shopify", "archived"), project("NEX Legal Watch", "paused")],
-      total: 3,
-    });
-    render(
-      <MemoryRouter>
-        <ProjectsPage />
-      </MemoryRouter>,
-    );
-
-    await screen.findByText("NEX Inbox");
-    expect(screen.getByText("NEX Legal Watch")).toBeInTheDocument();
-    expect(screen.queryByText("NEX Shopify")).toBeNull();
-    const fold = within(screen.getByRole("region", { name: "Archív" })).getByRole("button", { name: /Archív \(1\)/ });
-    expect(fold).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(fold);
-
-    expect(fold).toHaveAttribute("aria-expanded", "true");
-    expect(within(screen.getByRole("region", { name: "Archív" })).getByText("NEX Shopify")).toBeInTheDocument();
-  });
-
-  it("with nothing archived there is no fold", async () => {
-    api.listProjectsApi.mockResolvedValue({ items: [project("NEX Inbox", "active")], total: 1 });
-    render(
-      <MemoryRouter>
-        <ProjectsPage />
-      </MemoryRouter>,
-    );
-
-    await screen.findByText("NEX Inbox");
-    expect(screen.queryByRole("region", { name: "Archív" })).toBeNull();
-  });
-});
+// DEV-716 moved the archived projects from a fold under the list into the board's folded column „Archív“ — its tests
+// are in test_DEV716_DEV717_the_projects_board.test.tsx.
 
 describe("pickers of work leave the archived out (DEV-703)", () => {
   it("keeps the active and the paused", () => {

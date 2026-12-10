@@ -9,8 +9,9 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { MemoryRouter } from "react-router-dom";
 
-const api = vi.hoisted(() => ({ listProjectsApi: vi.fn() }));
-vi.mock("@/services/api/projects", () => api);
+const api = vi.hoisted(() => ({ getProjectBoardApi: vi.fn() }));
+vi.mock("@/services/api/projectBoard", () => api);
+vi.mock("@/services/api/projects", () => ({ getProjectBrandsApi: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/services/api/versions", () => ({ listVersions: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/store/activeContextStore", () => ({
   useActiveContextStore: (sel: (s: unknown) => unknown) =>
@@ -22,7 +23,7 @@ import ProjectsPage from "@/pages/ProjectsPage";
 
 describe("Projekty open Nápady with the Projektant (DEV-343)", () => {
   it("both ways into Nápady say Projektant and nothing says Poradca", async () => {
-    api.listProjectsApi.mockResolvedValue({ items: [], total: 0 });
+    api.getProjectBoardApi.mockResolvedValue([]);
     render(
       <MemoryRouter>
         <ProjectsPage />

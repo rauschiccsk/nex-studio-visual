@@ -2047,6 +2047,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Board
+         * @description DEV-716 — every project the person sees as a card in the column of its real state (the board of Projekty).
+         */
+        get: operations["project_board_api_v1_projects_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/brands": {
         parameters: {
             query?: never;
@@ -4545,6 +4565,49 @@ export interface components {
             /** Work Kind */
             work_kind?: ("fix" | "change" | "gift") | null;
         };
+        /** BoardCard */
+        BoardCard: {
+            /** Abbreviation */
+            abbreviation?: string | null;
+            /** Ci Red */
+            ci_red?: string[];
+            /** Color */
+            color?: string | null;
+            /**
+             * Column
+             * @enum {string}
+             */
+            column: "new" | "development" | "testing" | "production" | "archived";
+            /** Installations */
+            installations?: components["schemas"]["BoardInstallation"][];
+            /** Kit Latest */
+            kit_latest?: string | null;
+            /** Kit Version */
+            kit_version?: string | null;
+            /**
+             * Last Change
+             * Format: date-time
+             */
+            last_change: string;
+            /** Name */
+            name: string;
+            /** Open Versions */
+            open_versions?: components["schemas"]["OpenVersionStanding"][];
+            /** Owner Initials */
+            owner_initials: string;
+            /** Owner Name */
+            owner_name?: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Slug */
+            slug: string;
+            tickets?: components["schemas"]["BoardTickets"] | null;
+            /** Type */
+            type: string;
+        };
         /**
          * BoardCiGate
          * @description DEV-261 — the step from Programovanie to Verifikácia held by the CI of the commit the cockpit pushed: still
@@ -4561,6 +4624,40 @@ export interface components {
             state: "pending" | "red";
         };
         /**
+         * BoardInstallation
+         * @description One installation of the project at a customer: its version; on UAT whether it waits for the customer.
+         */
+        BoardInstallation: {
+            /**
+             * Awaits Acceptance
+             * @default false
+             */
+            awaits_acceptance: boolean;
+            /**
+             * Awaits Prod
+             * @default false
+             */
+            awaits_prod: boolean;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Environment
+             * @enum {string}
+             */
+            environment: "uat" | "prod";
+            /** Tested */
+            tested?: number | null;
+            /** Total */
+            total?: number | null;
+            /** Version */
+            version: string;
+        };
+        /**
          * BoardTask
          * @description The Programovanie task currently in focus, for the who's-up status (WS-C2, CR-NS-035; v2 §4.4.2).
          */
@@ -4569,6 +4666,27 @@ export interface components {
             number: number;
             /** Title */
             title: string;
+        };
+        /**
+         * BoardTickets
+         * @description The open tickets of the project's module in the DEV register.
+         */
+        BoardTickets: {
+            /**
+             * In Review
+             * @default 0
+             */
+            in_review: number;
+            /**
+             * Other
+             * @default 0
+             */
+            other: number;
+            /**
+             * Todo
+             * @default 0
+             */
+            todo: number;
         };
         /** Body_upload_private_file_api_v1_pipeline__version_id__files_post */
         Body_upload_private_file_api_v1_pipeline__version_id__files_post: {
@@ -13926,6 +14044,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_board_api_v1_projects_board_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardCard"][];
                 };
             };
         };

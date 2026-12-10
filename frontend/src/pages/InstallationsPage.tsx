@@ -6,19 +6,18 @@
 // records): „Súhlasím, ideme to robiť.“ The list comes from the server (GET /installations); whether an installation
 // lives is asked a few at a time (SETTINGS.INSTALLATION_STATUS_CONCURRENCY) — the server asks the installation at its
 // own address and shares the answer. Nothing here deploys or deletes.
+import { statusKey, useInstallationStatuses, type Asked } from "@/hooks/useInstallationStatuses";
 import ProjectBadge from "@/components/project/ProjectBadge";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { SETTINGS } from "@/config/settings";
 import {
-  getInstallationStatusApi,
   listInstallationsApi,
   type Environment,
   type InstallationApp,
   type InstallationCustomer,
   type InstallationEnvironment,
-  type InstallationStatus,
 } from "@/services/api/installations";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { appTabName, openInAppTab } from "@/lib/appTab";
@@ -33,45 +32,18 @@ const ENV_LABEL: Record<Environment, string> = { uat: "UAT", prod: "PROD" };
 const APP_COLUMN_PERCENT = 22;
 const SERVER_COLUMN_PERCENT = 10;
 
-type Asked = InstallationStatus | "asking" | "unknown";
-
-function statusKey(customerId: string, environment: Environment): string {
-  return `${customerId}:${environment}`;
-}
 
 /** Accents and case do not matter in the search — „mager“ finds MÁGERSTAV. */
 function plain(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
-/** Asks every deployed installation whether it lives — `limit` at a time, in the order of the list. */
+/** The installations of the page, as the shared asking takes them (DEV-716 moved it to a hook). */
 function useStatuses(groups: InstallationCustomer[] | null, limit: number): Record<string, Asked> {
-  const [statuses, setStatuses] = useState<Record<string, Asked>>({});
-  useEffect(() => {
-    if (!groups) return;
-    const queue = groups.flatMap((g) =>
-      g.apps.flatMap((app) => ENVIRONMENTS.filter((env) => app[env]).map((env) => [app.customer_id, env] as const)),
-    );
-    let live = true;
-    setStatuses(Object.fromEntries(queue.map(([id, env]) => [statusKey(id, env), "asking" as Asked])));
-    const work = async () => {
-      for (let next = queue.shift(); next && live; next = queue.shift()) {
-        const [id, env] = next;
-        let answer: Asked;
-        try {
-          answer = await getInstallationStatusApi(id, env);
-        } catch {
-          answer = "unknown";
-        }
-        if (live) setStatuses((s) => ({ ...s, [statusKey(id, env)]: answer }));
-      }
-    };
-    void Promise.all(Array.from({ length: Math.max(1, limit) }, work));
-    return () => {
-      live = false;
-    };
-  }, [groups, limit]);
-  return statuses;
+  const targets = groups
+    ? groups.flatMap((g) => g.apps.flatMap((app) => ENVIRONMENTS.filter((env) => app[env]).map((env) => [app.customer_id, env] as const)))
+    : null;
+  return useInstallationStatuses(targets, limit);
 }
 
 function StatusChip({ asked }: { asked: Asked | undefined }) {
@@ -343,7 +315,8 @@ export default function InstallationsPage() {
             <h2 className="mb-1.5 text-sm font-semibold text-[var(--color-text-primary)]">{group.name}</h2>
             <div className="overflow-x-auto rounded-lg border border-[var(--color-border-default)]">
               {/* DEV-382: the same columns for every customer — not split by each table's own content. */}
-              <table className="w-full table-fixed text-left">
+              {/* DEV-659: with the Server column a phone scrolls the table sideways instead of squeezing its cells. */}
+              <table className="w-full min-w-[44rem] table-fixed text-left">
                 <colgroup>
                   <col style={{ width: `${APP_COLUMN_PERCENT}%` }} />
                   {shownEnvironments.map((env) => (

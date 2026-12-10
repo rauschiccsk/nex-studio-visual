@@ -1081,6 +1081,70 @@ export function registerFixtures(): void {
     skip: 0,
     limit: 50,
   });
+  // DEV-718: the abbreviation and colour of every project, for every screen that names one.
+  answer("get", "/api/v1/projects/brands", [
+    { slug: "nex-inbox", name: "NEX Inbox", abbreviation: "NIB", color: "category-2" },
+    { slug: "nex-manager", name: "NEX Manager", abbreviation: "NMG", color: "category-4" },
+  ]);
+  // DEV-716: the board of Projekty — a long name, a build waiting on the person, installations, every warning.
+  answer("get", "/api/v1/projects/board", [
+    {
+      project_id: PROJECT.id,
+      slug: "nex-inbox",
+      name: "NEX Inbox pre MÁGERSTAV s dlhým menom, ktoré sa musí zalomiť",
+      type: "standard",
+      abbreviation: "NIB",
+      color: "category-2",
+      owner_initials: "ZR",
+      owner_name: "Zoltán Rausch",
+      column: "development",
+      open_versions: [
+        {
+          version_id: "22222222-2222-4222-8222-222222222222",
+          version_number: "2.1.0",
+          stage: "programovanie",
+          status: "awaiting_manazer",
+          block_reason: null,
+          waiting_since: "2026-12-10T10:00:00Z",
+          tasks_done: 12,
+          tasks_total: 21,
+          fast_fix: false,
+          waits_on: null,
+          waits_on_checks: false,
+          created_at: "2026-12-09T08:00:00Z",
+        },
+      ],
+      installations: [
+        { environment: "uat", customer_id: "c1", customer_name: "MÁGERSTAV s.r.o.", version: "2.0.1", awaits_acceptance: false, awaits_prod: false, tested: 1, total: 67 },
+        { environment: "prod", customer_id: "c1", customer_name: "MÁGERSTAV s.r.o.", version: "2.0.1", awaits_acceptance: false, awaits_prod: false, tested: null, total: null },
+      ],
+      ci_red: ["CI"],
+      kit_version: "0.32.1",
+      kit_latest: "0.33.0",
+      tickets: { todo: 3, in_review: 1, other: 0 },
+      last_change: "2026-12-10T10:00:00Z",
+    },
+    {
+      project_id: "33333333-3333-4333-8333-333333333333",
+      slug: "nex-manager",
+      name: "NEX Manager",
+      type: "standard",
+      abbreviation: "NMG",
+      color: "category-4",
+      owner_initials: "ZR",
+      owner_name: "Zoltán Rausch",
+      column: "production",
+      open_versions: [],
+      installations: [
+        { environment: "prod", customer_id: "c2", customer_name: "ICC s.r.o.", version: "1.9.0", awaits_acceptance: false, awaits_prod: false, tested: null, total: null },
+      ],
+      ci_red: [],
+      kit_version: null,
+      kit_latest: null,
+      tickets: null,
+      last_change: "2026-12-06T10:00:00Z",
+    },
+  ]);
   // DEV-378 — „Inštalácie“: a customer with a long name, an app on UAT and PROD, one only on UAT, a Web project's two
   // frontends — the widest row the page draws. DEV-391: a token app opening signed in (UAT) and from the customer's NEX
   // Manager (PROD, with its address and without).

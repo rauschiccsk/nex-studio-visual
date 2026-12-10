@@ -44,7 +44,7 @@ export function useProjectBrands(): Map<string, ProjectBrand> | null {
   return brands;
 }
 
-/** Only for tests — the shared answer is per process. */
+/** The shared answer is per process; a test starts clean. @internal — exported for its test. */
 export function forgetProjectBrands(): void {
   brands = null;
   asking = null;

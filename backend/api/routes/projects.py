@@ -78,6 +78,7 @@ from backend.schemas.project import (
     TemplateOption,
     UpgradeBrief,
 )
+from backend.schemas.project_board import BoardCard
 from backend.schemas.version import VersionCreate
 from backend.services import app_kit as app_kit_service
 from backend.services import (
@@ -104,6 +105,7 @@ from backend.services import github_validation as github_validation_service
 from backend.services import nexshared as nexshared_service
 from backend.services import port_registry as port_registry_service
 from backend.services import project as project_service
+from backend.services import project_board as project_board_service
 from backend.services import project_surfaces as project_surfaces_service
 from backend.services import system_setting as system_setting_service
 from backend.services import version as version_service
@@ -476,6 +478,15 @@ def list_projects(
         skip=skip,
         limit=limit,
     )
+
+
+@router.get("/board", response_model=list[BoardCard])
+def project_board(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[BoardCard]:
+    """DEV-716 — every project the person sees as a card in the column of its real state (the board of Projekty)."""
+    return project_board_service.board(db, current_user)
 
 
 @router.get("/brands", response_model=list[ProjectBrand])
