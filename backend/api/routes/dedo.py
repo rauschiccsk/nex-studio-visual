@@ -63,6 +63,7 @@ from sqlalchemy.orm import Session
 from backend.core.dedo_auth import require_dedo_identity
 from backend.db.models.dedo_proposal import DedoProjectProposal
 from backend.db.models.pipeline import PipelineMessage, PipelineState
+from backend.db.models.poradca import PoradcaConversation
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import get_db
@@ -72,6 +73,8 @@ from backend.schemas.dedo import (
     DedoProjectProposalCreate,
     DedoProjectProposalRead,
     DedoProposalCreate,
+    DedoQuestionAnswer,
+    DedoQuestionRead,
     DedoSettingsProposalCreate,
     DedoSettingsProposalRead,
     DedoUnblockRequest,
@@ -80,6 +83,7 @@ from backend.schemas.pipeline import PipelineMessageRead
 from backend.services import action_labels as action_labels_service
 from backend.services import dedo_message as dedo_message_service
 from backend.services import dedo_project_proposal as dedo_project_proposal_service
+from backend.services import dedo_questions as dedo_questions_service
 from backend.services import dedo_settings_proposal as dedo_settings_proposal_service
 from backend.services import dedo_unblock as dedo_unblock_service
 from backend.services import plane_tickets
@@ -401,6 +405,63 @@ def propose_customer_settings(
     db.commit()
     logger.info("Dedo (API) proposed settings for customer %s (proposal %s)", customer_id, row.id)
     return DedoSettingsProposalRead.model_validate(row)
+
+
+@router.get("/questions", response_model=list[DedoQuestionRead])
+def list_questions(db: Session = Depends(get_db)) -> list[DedoQuestionRead]:
+    """The questions the cockpit's agents put to Dedo and he has not answered yet, the oldest first (DEV-714)."""
+    return [
+        DedoQuestionRead(
+            id=question.id,
+            conversation_id=question.conversation_id,
+            asked_by=question.asked_by,
+            where=dedo_questions_service.where_of(db, conversation),
+            question=question.question,
+            created_at=question.created_at,
+        )
+        for question, conversation in dedo_questions_service.open_questions(db)
+    ]
+
+
+@router.post("/questions/{question_id}/answer", response_model=DedoQuestionRead)
+def answer_question(
+    question_id: uuid.UUID,
+    body: DedoQuestionAnswer,
+    db: Session = Depends(get_db),
+) -> DedoQuestionRead:
+    """Dedo's answer to an agent's question — the ninth door (DEV-714).
+
+    10.12.2026 the Director, after copying the Projektant's questions to Dedo and the answers back: „…ako projektant by
+    mohol opýtať niečo do teba priamo a nie takýmto spôsobom.“ — the batch with DEV-714: „Súhlasím“.
+
+    ⚠️ **What it reaches**: the agent of ONE conversation, and only with the answer to the question that agent asked
+    itself — the rule of ``post_build_message`` (a message only to a build that asked), applied to Poradca and the
+    Projektant. Once per question (409 on a second answer), never a secret (409 when the secret filter would change
+    the text), always with its measurement; the Manažér sees the question and the answer in the conversation and the
+    agent gets it at the start of its next turn, which the Manažér starts. An unknown question is 404.
+    """
+    try:
+        row = dedo_questions_service.answer(db, question_id, body.answer, body.measured)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Otázka {question_id} neexistuje.") from exc
+    except ValueError as exc:
+        # Every refusal comes before any change — nothing to roll back.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    conversation = db.get(PoradcaConversation, row.conversation_id)
+    where = dedo_questions_service.where_of(db, conversation)
+    db.commit()
+    from backend.services.poradca.runner import hub
+
+    hub.publish(row.conversation_id, {"type": "dedo_answered", "message_id": str(row.message_id)})
+    logger.info("Dedo (API) answered question %s", question_id)
+    return DedoQuestionRead(
+        id=row.id,
+        conversation_id=row.conversation_id,
+        asked_by=row.asked_by,
+        where=where,
+        question=row.question,
+        created_at=row.created_at,
+    )
 
 
 @router.post("/builds/{version_id}/unblock", response_model=DedoBuildRead)

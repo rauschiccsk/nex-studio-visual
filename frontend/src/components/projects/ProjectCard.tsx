@@ -7,7 +7,7 @@ import ProjectBadge from "@/components/project/ProjectBadge";
 import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
 import { lightOf, waitsOnPerson } from "@/lib/buildLight";
 import { brandOf } from "@/lib/projectBrand";
-import { sinceWords } from "@/lib/projectBoard";
+import { sinceWords } from "@/utils/elapsed";
 import { statusKey, type Asked } from "@/hooks/useInstallationStatuses";
 import type { BoardCard, BoardInstallation } from "@/services/api/projectBoard";
 

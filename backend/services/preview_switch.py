@@ -36,6 +36,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from backend.services.pipeline_activity import count_words
+
 #: The app's frontend source, relative to the project root.
 FRONTEND_SRC = Path("frontend") / "src"
 #: The build config's name in ``frontend/`` (``vite.config.ts``, ``.mjs``, …). ``vitest.config.*`` is test tooling, and
@@ -147,9 +149,7 @@ def finding_lines(found: list[PreviewDecision]) -> list[str]:
 
 def places(count: int) -> str:
     """``1 miesto`` · ``3 miesta`` · ``5 miest`` — the Slovak plural the Manažér reads."""
-    if count == 1:
-        return "1 miesto"
-    return f"{count} miesta" if 2 <= count <= 4 else f"{count} miest"
+    return count_words(count, "miesto", "miesta", "miest")
 
 
 def fix_instruction() -> str:

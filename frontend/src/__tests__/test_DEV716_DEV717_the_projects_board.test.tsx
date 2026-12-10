@@ -23,7 +23,7 @@ vi.mock("@/services/api/versions", () => ({ listVersions: vi.fn(() => Promise.re
 vi.mock("@/components/project/AdoptProjectDialog", () => ({ default: () => null }));
 
 import ProjectsPage from "@/pages/ProjectsPage";
-import { sinceWords } from "@/lib/projectBoard";
+import { sinceWords } from "@/utils/elapsed";
 
 const NOW = new Date().toISOString();
 const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();

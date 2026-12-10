@@ -29,6 +29,8 @@ export type PoradcaEvent =
   | { type: "step"; message_id: string; tool: string; target: string }
   | { type: "queued"; message_id: string; limit: number }
   | { type: "finished"; message_id: string; status: string }
+  // DEV-714: Dedo answered the agent's question — the conversation shows the answer.
+  | { type: "dedo_answered"; message_id: string }
   | { type: "deleted" };
 
 /** DEV-318 — Nápady: a new idea talked over with Poradca before any project exists, and where it ended. */

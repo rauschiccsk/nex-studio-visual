@@ -6,6 +6,7 @@ from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 from backend.db.models.credentials import Credential
 from backend.db.models.customers import Customer, CustomerSecretReveal
 from backend.db.models.dedo_proposal import DedoProjectProposal, DedoSettingsProposal
+from backend.db.models.dedo_question import DedoQuestion
 from backend.db.models.delivered_authorship import DeliveredAuthorship
 from backend.db.models.delivery_statement import DeliveryStatement
 from backend.db.models.deploy import DeployEvent, DeployRefusal
@@ -49,6 +50,7 @@ __all__ = [
     "TimestampMixin",
     "Credential",
     "Customer",
+    "DedoQuestion",
     "CustomerSecretReveal",
     "DeployEvent",
     "DeployRefusal",

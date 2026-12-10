@@ -53,7 +53,15 @@ from backend.db.models.poradca import (
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal
-from backend.services import app_languages, build_db, build_sandbox, project_surfaces, system_setting, usage_ledger
+from backend.services import (
+    app_languages,
+    build_db,
+    build_sandbox,
+    dedo_questions,
+    project_surfaces,
+    system_setting,
+    usage_ledger,
+)
 from backend.services import create_project_postscaffold as postscaffold
 from backend.services.claude_agent import UsageMetadata, _usage_from
 from backend.services.poradca import attachments, block_language, references, sandbox
@@ -480,11 +488,18 @@ _CHARTER_REFRESH = (
 
 
 def _prompt(
-    scope: str, asker: str, question: str, charter_refresh: Optional[str] = None, agent: Optional[Agent] = None
+    scope: str,
+    asker: str,
+    question: str,
+    charter_refresh: Optional[str] = None,
+    agent: Optional[Agent] = None,
+    dedo_answers: Optional[str] = None,
 ) -> str:
     whom = (agent or PORADCA).whom
     refresh = _CHARTER_REFRESH.format(charter=charter_refresh, whom=whom) if charter_refresh else ""
-    return f"{refresh}[Kontext z NEX Studio Visual]\n{scope}\nPýta sa: {asker}.\n\n{question}"
+    # DEV-714: Dedo's answers to the agent's questions open its next turn — the Manažér copies nothing.
+    answers = dedo_answers or ""
+    return f"{refresh}{answers}[Kontext z NEX Studio Visual]\n{scope}\nPýta sa: {asker}.\n\n{question}"
 
 
 def _builtin_target(name: str, args: dict, project_dir: str) -> str:
@@ -524,6 +539,7 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
     secret_filter = SecretFilter()
     charter, charter_sha = "", ""
     charter_refresh = False
+    dedo_answers, dedo_answer_ids = None, []
     try:
         with SessionLocal() as db:
             conversation = db.get(PoradcaConversation, conversation_id)
@@ -542,7 +558,12 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
                 slug, idea_id = project.slug, None
                 from backend.services.poradca.tools import build_tools
 
-                tools = build_tools(project_id=project.id, version_id=conversation.version_id, user_id=user_id)
+                tools = build_tools(
+                    project_id=project.id,
+                    version_id=conversation.version_id,
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                )
             else:
                 charter = _idea_charter_text()
                 idea = db.get(Idea, conversation.idea_id)
@@ -551,13 +572,14 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
                 slug, idea_id = None, conversation.idea_id
                 from backend.services.poradca.idea_tools import build_idea_tools
 
-                tools = build_idea_tools(user_id=user_id)
+                tools = build_idea_tools(user_id=user_id, conversation_id=conversation_id)
             charter_sha = _charter_sha(charter)
             entry.agent = agent_of(conversation)
             secret_filter = SecretFilter(known_secret_values(db, project))
             entry.secret_filter = secret_filter
             # DEV-30: Claude Code ignores a new charter on --resume — a changed one goes into the question itself.
             charter_refresh = not first and conversation.charter_sha != charter_sha
+            dedo_answers, dedo_answer_ids = dedo_questions.pending(db, conversation_id)
 
         if _slots.active >= max(1, limit):
             hub.publish(
@@ -604,7 +626,9 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
                 token=token,
                 network=network,
                 call=sandbox.ClaudeCall(
-                    prompt=_prompt(scope, asker, question, charter if charter_refresh else None, entry.agent),
+                    prompt=_prompt(
+                        scope, asker, question, charter if charter_refresh else None, entry.agent, dedo_answers
+                    ),
                     claude_session_id=session_id,
                     charter_text=charter if first else None,
                     model=model,
@@ -703,6 +727,8 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
                     finished_at=datetime.now(timezone.utc),
                 )
             )
+            if status == DONE and dedo_answer_ids:
+                dedo_questions.mark_delivered(db, dedo_answer_ids)
             if status == DONE and (first or charter_refresh):
                 # The conversation now carries this charter — only an answered question proves it arrived.
                 db.execute(

@@ -31,7 +31,9 @@ from backend.db.models.pipeline import STAGE_VALUES
 #: Who speaks in the conversation: the human (the author of the conversation) or Poradca.
 AUTHOR_HUMAN = "human"
 AUTHOR_PORADCA = "poradca"
-MESSAGE_AUTHORS = (AUTHOR_HUMAN, AUTHOR_PORADCA)
+#: DEV-714 — a question the agent put to Dedo, and Dedo's answer to it.
+AUTHOR_DEDO = "dedo"
+MESSAGE_AUTHORS = (AUTHOR_HUMAN, AUTHOR_PORADCA, AUTHOR_DEDO)
 
 #: State of a Poradca answer. The human's question is always ``done`` — it is complete the moment they send it.
 RUNNING = "running"

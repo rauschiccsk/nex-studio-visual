@@ -576,7 +576,8 @@ async def test_an_idea_question_runs_in_its_own_folder_with_the_idea_rules_and_t
         "[Kontext z NEX Studio Visual]\nRozhovor „Matrika“ — projekt zatiaľ neexistuje."
     )
     assert seen["prepared_for"] == idea.id
-    assert seen["tools_for"] == {"user_id": world["user"].id}
+    # DEV-714: the Projektant's tools are bound to its conversation too — its question for Dedo lands there.
+    assert seen["tools_for"] == {"user_id": world["user"].id, "conversation_id": conversation.id}
 
     # The idea ended in a project: the conversation goes on there, with the project's rules once (DEV-30).
     conversation = db.get(PoradcaConversation, conversation.id)

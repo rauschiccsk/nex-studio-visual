@@ -29,6 +29,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import notify, project_wait, system_setting
+from backend.services.pipeline_activity import count_words
 from backend.services.pipeline_runner import _cockpit_link, _notify_chat_ids, waits_on_others
 from backend.services.pipeline_ws import registry
 
@@ -65,9 +66,7 @@ Sender = Callable[[str, str], Awaitable[bool]]
 
 def days_words(days: int) -> str:
     """„1 deň“, „3 dni“, „5 dní“."""
-    if days == 1:
-        return "1 deň"
-    return f"{days} dni" if 2 <= days <= 4 else f"{days} dní"
+    return count_words(days, "deň", "dni", "dní")
 
 
 def what_it_takes(state: PipelineState) -> str:

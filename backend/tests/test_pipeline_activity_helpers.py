@@ -30,8 +30,8 @@ from backend.services import orchestrator
 from backend.services.pipeline_activity import (
     HelperFeed,
     HelperTracker,
-    _slovak_helper_count,
     activity_line,
+    count_words,
 )
 from backend.services.pipeline_ws import registry
 
@@ -97,7 +97,7 @@ def tool_evt(name: str, tool_id: str, *, role: str | None = None) -> dict:
     return evt
 
 
-# ── _slovak_helper_count grammar ──────────────────────────────────────────────────────────
+# ── the helpers' count in Slovak (through the one counting helper, DEV-719) ────────────────
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ def tool_evt(name: str, tool_id: str, *, role: str | None = None) -> dict:
     ],
 )
 def test_slovak_helper_count_grammar(n, expected):
-    assert _slovak_helper_count(n) == expected
+    assert count_words(n, "pomocník", "pomocníci", "pomocníkov") == expected
 
 
 # ── HelperTracker lifecycle ───────────────────────────────────────────────────────────────

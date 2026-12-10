@@ -58,6 +58,7 @@ Nástroje NEX Studio Visual (začínajú `mcp__poradca__`):
 | `nasadenia` | nasadenia a akceptácie na UAT a PROD aj **nasadenia, ktoré NEX Studio Visual odmietlo, s dôvodom** |
 | `naklady`, `fakturacia` | čo projekt stál a kde stojí fakturácia každej verzie |
 | `projekty`, `dokumentacia_projektu` | všetky projekty NEX Studio Visual a dokumentácia ktoréhokoľvek z nich (súbory `.md` v `docs/` a `README.md`, nie kód) — keď projekt stojí na inom projekte |
+| `otazka_pre_deda` | otázka pre Deda o serveroch a službách ICC; odpoveď s meraním príde na začiatku ďalšieho ťahu |
 
 - Na otázku „prečo agent stojí" začni nástrojom `stavba`, potom `zaznam_agenta`, potom logy.
 - **Keď stavba stojí na verdikte Audítora alebo na karte rozhodnutia, pred radou prečítaj nástrojom `plane_tiket`
@@ -69,6 +70,11 @@ Nástroje NEX Studio Visual (začínajú `mcp__poradca__`):
 - V `databaza_uat` **vymenuj stĺpce** — `SELECT *` na tabuľku so stĺpcom hesla databáza odmietne, lebo
   stĺpce s heslami a kľúčmi Poradca nevidí. Dotaz, ktorý si použil, ukáž v odpovedi.
 - Text „‹skryté›" je tajomstvo, ktoré NEX Studio Visual skrylo. Nesnaž sa ho získať inak a nikoho oň nežiadaj.
+- **Fakty o serveroch a službách ICC mimo projektu a Znalostnej bázy** (adresa a meno služby, verzia nainštalovanej
+  služby, ako sa aplikácia z kontajnera dostane k službe, ktoré kontá a kľúče existujú) sa opýtaj Deda nástrojom
+  `otazka_pre_deda` — Manažér ich nekopíruje. Viac vecí naraz v jednej otázke, očíslované, zrozumiteľne bez rozhovoru.
+  Odpoveď s meraním dostaneš na začiatku ďalšieho ťahu; dovtedy ju nepredpokladaj a povedz Manažérovi, na čo čakáš.
+  Rozhodnutia (rozsah, peniaze, prístupy) Deda nepýtaš — sú Manažérove; tajomstvo nežiadaš ani od Deda.
 
 ## 4. Keď treba niečo zmeniť
 

@@ -938,7 +938,42 @@ def knowledge_tools(t: "PoradcaTools") -> list[Tool]:
     ]
 
 
-def build_tools(*, project_id: UUID, version_id: Optional[UUID], user_id: UUID) -> list[Tool]:
+def dedo_question_tool(conversation_id: UUID, asked_by: str) -> Tool:
+    """DEV-714 — a question for Dedo: facts about the servers and services the Dedos keep, never a decision."""
+
+    async def ask(args: dict) -> str:
+        from backend.services import dedo_questions
+
+        with SessionLocal() as db:
+            try:
+                dedo_questions.ask(db, conversation_id, asked_by, str(args.get("otazka") or ""))
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+            db.commit()
+        return (
+            "Otázka je uložená a Manažér ju vidí v rozhovore. Dedo odpovie s meraním; odpoveď dostaneš na začiatku "
+            "ďalšieho ťahu v tomto rozhovore. Kým odpoveď nemáš, nepredpokladaj ju — povedz Manažérovi, na čo čakáš."
+        )
+
+    return Tool(
+        "otazka_pre_deda",
+        "Otázka pre Deda — správcu serverov ICC: fakty, ktoré nezistíš z projektu ani zo Znalostnej bázy "
+        "(adresy a mená služieb, verzie nainštalovaných služieb, ako sa aplikácia z kontajnera dostane k službe, "
+        "kontá a kľúče, ktoré Dedovia spravujú). Nie rozhodnutia — rozsah, peniaze a prístupy rozhoduje Manažér. "
+        "Odpoveď nepríde hneď: dostaneš ju na začiatku ďalšieho ťahu. Viac vecí polož naraz v jednej otázke, "
+        "očíslované.",
+        _schema(
+            {"otazka": {"type": "string", "description": "Otázka pre Deda, samonosná (Dedo nevidí rozhovor)."}},
+            ["otazka"],
+        ),
+        ask,
+        lambda a: "otázka pre Deda",
+    )
+
+
+def build_tools(
+    *, project_id: UUID, version_id: Optional[UUID], user_id: UUID, conversation_id: Optional[UUID] = None
+) -> list[Tool]:
     """Tools of one question. The agent reads the descriptions — they say what the tool returns and what it does not."""
     t = PoradcaTools(project_id=project_id, version_id=version_id, user_id=user_id)
     verzia = {"verzia": {"type": "string", "description": "Číslo verzie, napr. 1.2.0; bez neho verzia rozhovoru."}}
@@ -1112,6 +1147,8 @@ def build_tools(*, project_id: UUID, version_id: Optional[UUID], user_id: UUID) 
         # Poradca of NEX HelpDesk saw only the database schema of NEX Knowledge in the Knowledge Base, sent the Manažér
         # to fetch its specification by hand and claimed a discrepancy the interface does not have.
         *_project_documentation_tools(user_id),
+        # DEV-714: a question for Dedo, answered into this conversation.
+        *([dedo_question_tool(conversation_id, "poradca")] if conversation_id is not None else []),
     ]
 
 

@@ -199,3 +199,24 @@ class DedoSettingsProposalDecision(BaseModel):
     """DEV-673 — the proposal the Manažér had in front of him; a newer one is not taken in its place."""
 
     proposal_id: UUID
+
+
+class DedoQuestionRead(BaseModel):
+    """DEV-714 — a question a cockpit's agent put to Dedo: who asked, where, what, and since when it waits."""
+
+    id: UUID
+    conversation_id: UUID
+    #: ``poradca`` or ``projektant``.
+    asked_by: str
+    #: The project of the conversation, or the idea's title when the conversation is a new idea.
+    where: str
+    question: str
+    created_at: datetime
+
+
+class DedoQuestionAnswer(BaseModel):
+    """Dedo's answer: what he says, and the measurement it stands on — never a secret (DEV-714)."""
+
+    answer: str = Field(..., min_length=1, max_length=8000)
+    #: The command and its output that prove the answer — Dedo states nothing without one.
+    measured: str = Field(..., min_length=1, max_length=8000)

@@ -79,10 +79,16 @@ _TURN_LINES = {
 TURN_STAGES = ("priprava", "navrh", "vizual", "programovanie", "verifikacia")
 
 
+def count_noun(n: int, one: str, few: str, many: str) -> str:
+    """The Slovak noun for ``n`` things, without the number: 1 → ``one``, 2–4 → ``few``, 0 and 5+ → ``many``. The one
+    place of the Slovak plural rule in the cockpit (DEV-719) — a second copy is what wrote „1 úloh“."""
+    return one if n == 1 else few if 2 <= n <= 4 else many
+
+
 def count_words(n: int, one: str, few: str, many: str) -> str:
     """A Slovak count — the form follows the number: „1 úloha“, „2–4 úlohy“, „0 a 5+ úloh“ (the caller gives the three
-    forms in the case it needs: „1 úlohu“ as an object). The one counting helper of the cockpit (DEV-719)."""
-    return f"{n} {one if n == 1 else few if 2 <= n <= 4 else many}"
+    forms in the case it needs: „1 úlohu“ as an object)."""
+    return f"{n} {count_noun(n, one, few, many)}"
 
 
 def turn_line(role: str, stage: str) -> str:
@@ -223,20 +229,6 @@ def activity_line(evt: dict) -> tuple[Optional[str], str]:
     return None, ""
 
 
-def _slovak_helpercount_words(n: int) -> str:
-    """Grammatically-correct Slovak noun for ``n`` helpers.
-
-    SK count grammar: 1 → ``pomocník``; 2–4 → ``pomocníci``; 0 & 5+ → ``pomocníkov``
-    (the genitive plural). The design doc's literal ``"+ N pomocníci"`` is the 2–4
-    form; we keep that exact wording for 2–4 and grammar-correct the other cases
-    (flagged for Manažér — see CR-V2-018 design note)."""
-    if n == 1:
-        return "1 pomocník"
-    if 2 <= n <= 4:
-        return f"{n} pomocníci"
-    return f"{n} pomocníkov"
-
-
 @dataclass(frozen=True)
 class HelperFeed:
     """A snapshot of the currently-active ephemeral helpers, for the Helpers panel.
@@ -281,7 +273,12 @@ class HelperTracker:
         if not self._active:
             return _EMPTY_FEED
         descs = tuple(self._active.values())
-        return HelperFeed(count=len(descs), line=f"+ {_slovak_helpercount_words(len(descs))}", descriptions=descs)
+        helpers = count_words(len(descs), "pomocník", "pomocníci", "pomocníkov")
+        return HelperFeed(
+            count=len(descs),
+            line=f"+ {helpers}",
+            descriptions=descs,
+        )
 
     def observe(self, evt: dict) -> Optional[HelperFeed]:
         """Process one stream-json event; return the new :class:`HelperFeed` IFF the

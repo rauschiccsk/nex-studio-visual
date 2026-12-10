@@ -17,6 +17,7 @@ import { onServerChange } from "nex-shared";
 
 import ErrorNote from "@/components/common/ErrorNote";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
+import DedoQuestionCard from "@/components/poradca/DedoQuestionCard";
 import PoradcaComposer from "@/components/poradca/PoradcaComposer";
 import { Linked } from "@/components/deploy/UatGuidePanel";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
@@ -589,6 +590,8 @@ export default function UatWalkthrough({
           {(detail?.messages ?? []).map((m) =>
             m.author === "poradca" ? (
               <PoradcaAnswer key={m.id} message={m} scopeVersion={null} />
+            ) : m.author === "dedo" ? (
+              <DedoQuestionCard key={m.id} message={m} agentName="Poradca" />
             ) : (
               <p
                 key={m.id}

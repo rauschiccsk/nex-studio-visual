@@ -2717,7 +2717,7 @@ def _applied_lines(consultation: dict[str, Any]) -> str:
 
 
 def _corrections(n: int) -> str:
-    return "technickú opravu" if n == 1 else ("technické opravy" if 2 <= n <= 4 else "technických opráv")
+    return pipeline_activity.count_noun(n, "technickú opravu", "technické opravy", "technických opráv")
 
 
 def _consultation_directive(
@@ -3026,7 +3026,7 @@ async def _settle_for_consultation(
     n = len(usable_consultation.decisions)
     state.status = "blocked"
     state.block_reason = "decision_needed"
-    word = "rozhodnutie" if n == 1 else ("rozhodnutia" if 2 <= n <= 4 else "rozhodnutí")
+    word = pipeline_activity.count_noun(n, "rozhodnutie", "rozhodnutia", "rozhodnutí")
     kolo = consult_count + 1
     state.next_action = f"Manažér: rozhodni 1/{n} ({n} {word}, konzultácia — kolo {kolo} z {AUDITOR_LOOP_MAX})."
 
@@ -11621,7 +11621,7 @@ def _settle_priprava_cards(db: Session, state: PipelineState, count: int) -> Pip
         cards.payload = payload
     state.status = "blocked"
     state.block_reason = "decision_needed"
-    word = "otázka" if count == 1 else ("otázky" if 2 <= count <= 4 else "otázok")
+    word = pipeline_activity.count_noun(count, "otázka", "otázky", "otázok")
     state.next_action = f"Manažér: rozhodni 1/{count} ({count} {word} Prípravy naraz)."
     db.flush()
     return state
@@ -16017,11 +16017,7 @@ def _directive_for_build_task(
 
 def _pokusy(n: int) -> str:
     """Slovak plural for the attempt count (1 pokus / 2–4 pokusy / 5+ pokusov)."""
-    if n == 1:
-        return "1 pokus"
-    if 2 <= n <= 4:
-        return f"{n} pokusy"
-    return f"{n} pokusov"
+    return pipeline_activity.count_words(n, "pokus", "pokusy", "pokusov")
 
 
 async def _record_task_summary(

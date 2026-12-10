@@ -734,6 +734,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dedo/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Questions
+         * @description The questions the cockpit's agents put to Dedo and he has not answered yet, the oldest first (DEV-714).
+         */
+        get: operations["list_questions_api_v1_dedo_questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dedo/questions/{question_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Question
+         * @description Dedo's answer to an agent's question — the ninth door (DEV-714).
+         *
+         *     10.12.2026 the Director, after copying the Projektant's questions to Dedo and the answers back: „…ako projektant by
+         *     mohol opýtať niečo do teba priamo a nie takýmto spôsobom.“ — the batch with DEV-714: „Súhlasím“.
+         *
+         *     ⚠️ **What it reaches**: the agent of ONE conversation, and only with the answer to the question that agent asked
+         *     itself — the rule of ``post_build_message`` (a message only to a build that asked), applied to Poradca and the
+         *     Projektant. Once per question (409 on a second answer), never a secret (409 when the secret filter would change
+         *     the text), always with its measurement; the Manažér sees the question and the answer in the conversation and the
+         *     agent gets it at the start of its next turn, which the Manažér starts. An unknown question is 404.
+         */
+        post: operations["answer_question_api_v1_dedo_questions__question_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dedo/waiting": {
         parameters: {
             query?: never;
@@ -5831,6 +5880,43 @@ export interface components {
             text: string;
         };
         /**
+         * DedoQuestionAnswer
+         * @description Dedo's answer: what he says, and the measurement it stands on — never a secret (DEV-714).
+         */
+        DedoQuestionAnswer: {
+            /** Answer */
+            answer: string;
+            /** Measured */
+            measured: string;
+        };
+        /**
+         * DedoQuestionRead
+         * @description DEV-714 — a question a cockpit's agent put to Dedo: who asked, where, what, and since when it waits.
+         */
+        DedoQuestionRead: {
+            /** Asked By */
+            asked_by: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /** Where */
+            where: string;
+        };
+        /**
          * DedoSettingsProposalCreate
          * @description DEV-673 — values of a customer's settings Dedo proposes: only ``@customer`` ones, never a secret.
          */
@@ -7858,6 +7944,20 @@ export interface components {
             version_number?: string | null;
         };
         /**
+         * PoradcaDedoQuestionRead
+         * @description DEV-714 — the agent's question for Dedo in the conversation, and his answer with its measurement once given.
+         */
+        PoradcaDedoQuestionRead: {
+            /** Answer */
+            answer?: string | null;
+            /** Answered At */
+            answered_at?: string | null;
+            /** Measured */
+            measured?: string | null;
+            /** Question */
+            question: string;
+        };
+        /**
          * PoradcaHandedOff
          * @description DEV-431 — when the answer was put into Riadiace centrum.
          */
@@ -7878,7 +7978,7 @@ export interface components {
              * Author
              * @enum {string}
              */
-            author: "human" | "poradca";
+            author: "human" | "poradca" | "dedo";
             /** Choices */
             choices?: components["schemas"]["PoradcaChoiceRead"][];
             /** Content */
@@ -7890,6 +7990,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            dedo_question?: components["schemas"]["PoradcaDedoQuestionRead"] | null;
             /** Duration Seconds */
             duration_seconds?: number | null;
             /** Error */
@@ -11725,6 +11826,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DedoProjectProposalRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_questions_api_v1_dedo_questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedoQuestionRead"][];
+                };
+            };
+        };
+    };
+    answer_question_api_v1_dedo_questions__question_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DedoQuestionAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedoQuestionRead"];
                 };
             };
             /** @description Validation Error */

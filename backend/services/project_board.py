@@ -27,6 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.core import authz
+from backend.core.test_seam import for_tests
 from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
@@ -66,8 +67,9 @@ def _remember(key: str, ask: Callable[[], object]) -> object:
     return value
 
 
+@for_tests
 def forget() -> None:
-    """Only for tests and after a change the board must show at once."""
+    """Drop what GitHub and Plane answered — for tests."""
     with _lock:
         _remembered.clear()
 

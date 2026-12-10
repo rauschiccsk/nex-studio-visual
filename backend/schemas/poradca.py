@@ -123,11 +123,20 @@ class PoradcaReferencesStarted(BaseModel):
     count: int
 
 
+class PoradcaDedoQuestionRead(BaseModel):
+    """DEV-714 — the agent's question for Dedo in the conversation, and his answer with its measurement once given."""
+
+    question: str
+    answer: Optional[str] = None
+    measured: Optional[str] = None
+    answered_at: Optional[datetime] = None
+
+
 class PoradcaMessageRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    author: Literal["human", "poradca"]
+    author: Literal["human", "poradca", "dedo"]
     content: str
     steps: list[PoradcaStep] = Field(default_factory=list)
     #: DEV-52 / DEV-389 — the screenshots and documents the Manažér attached to the question.
@@ -169,6 +178,8 @@ class PoradcaMessageRead(BaseModel):
     #: DEV-513 — the documents from the internet the answer offers to download into the project („Stiahnuť do
     #: projektu“); a list in a brief of a new project is the founding's, not this.
     references: list[PoradcaReferenceRead] = Field(default_factory=list)
+    #: DEV-714 — a message of the author ``dedo``: the agent's question for Dedo and his answer; ``None`` otherwise.
+    dedo_question: Optional[PoradcaDedoQuestionRead] = None
 
 
 class PoradcaAgentTicketsAttached(BaseModel):

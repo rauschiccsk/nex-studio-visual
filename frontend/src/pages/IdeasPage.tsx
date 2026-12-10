@@ -21,6 +21,7 @@ import IdeaOutcomeActions from "@/components/poradca/IdeaOutcomeActions";
 import IdeaProjectChoice, { NEW_PROJECT } from "@/components/poradca/IdeaProjectChoice";
 import IdeaProjectTicket from "@/components/poradca/IdeaProjectTicket";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
+import DedoQuestionCard from "@/components/poradca/DedoQuestionCard";
 import PoradcaComposer, { AGREE, type IncomingQuestion } from "@/components/poradca/PoradcaComposer";
 import PoradcaConversationItem, {
   type Removal,
@@ -530,7 +531,9 @@ export default function IdeasPage() {
             </div>
           )}
           {(detail?.messages ?? []).map((m) =>
-            m.author === "human" ? (
+            m.author === "dedo" ? (
+              <DedoQuestionCard key={m.id} message={m} agentName="Projektant" />
+            ) : m.author === "human" ? (
               <div
                 key={m.id}
                 className="ml-auto max-w-[80%] whitespace-pre-wrap rounded-lg border border-[var(--color-accent-primary)]/30 bg-[var(--color-accent-primary)]/10 px-3 py-2 text-sm text-[var(--color-text-primary)]"

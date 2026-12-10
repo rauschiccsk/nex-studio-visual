@@ -1,7 +1,8 @@
 // DEV-717 — Projekty as a dense table: the project, its column, the version, UAT, PROD, CI, the owner and the last
 // change; every column sorts.
 import ProjectBadge from "@/components/project/ProjectBadge";
-import { COLUMNS, currentVersion, sinceWords, sortCards, type SortKey } from "@/lib/projectBoard";
+import { COLUMNS, currentVersion, sortCards, type SortKey } from "@/lib/projectBoard";
+import { sinceWords } from "@/utils/elapsed";
 import { waitsOnPerson } from "@/lib/buildLight";
 import type { BoardCard } from "@/services/api/projectBoard";
 

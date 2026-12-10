@@ -598,6 +598,17 @@ class TestNothingBeyondTheCharter:
         # under HIS account, through the same update his form makes. Plain ``@customer`` settings only — a secret is
         # refused. Pinned by ``tests/test_DEV673_dedo_proposes_the_customers_settings.py``.
         ("POST", "/customers/{customer_id}/settings-proposals", "propose_customer_settings"),
+        # GRANTED by the Director 10.12.2026 (DEV-714). WHERE THE DECISION IS RECORDED: ticket DEV-714 in the DEV
+        # register — „…ako projektant by mohol opýtať niečo do teba priamo a nie takýmto spôsobom.“; the ticket's
+        # change 2 („Dedo si otázky prečíta svojimi dverami … a odpovie nimi; odpoveď sa vráti agentovi do toho
+        # istého rozhovoru“) approved with the batch: „Súhlasím“. Read it with `icc_ticket.py citaj 714 --projekt dev`.
+        #
+        # THIS ONE DOES REACH AN AGENT — by the rule of ``post_build_message``: only the agent that asked, only with
+        # the answer to its own question, once, never a secret, always with the measurement, and in front of the
+        # Manažér, who starts the turn that carries it. The list is a read. Pinned by
+        # ``tests/test_DEV714_an_agent_asks_dedo_directly.py``.
+        ("GET", "/questions", "list_questions"),
+        ("POST", "/questions/{question_id}/answer", "answer_question"),
     }
 
     #: MOUNTED BUT NOT YET GRANTED — kept in its own set so the difference is impossible to overlook.

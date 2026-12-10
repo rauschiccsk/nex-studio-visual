@@ -16,6 +16,7 @@ import { MessageSquarePlus } from "lucide-react";
 
 import ErrorNote from "@/components/common/ErrorNote";
 import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
+import DedoQuestionCard from "@/components/poradca/DedoQuestionCard";
 import PoradcaComposer, { AGREE, type IncomingQuestion } from "@/components/poradca/PoradcaComposer";
 import PoradcaConversationItem from "@/components/poradca/PoradcaConversationItem";
 import QuestionAttachments from "@/components/poradca/QuestionAttachments";
@@ -453,7 +454,9 @@ export default function PoradcaPage() {
             </div>
           )}
           {(detail?.messages ?? []).map((m) =>
-            m.author === "human" ? (
+            m.author === "dedo" ? (
+              <DedoQuestionCard key={m.id} message={m} agentName="Poradca" />
+            ) : m.author === "human" ? (
               <div
                 key={m.id}
                 className="ml-auto max-w-[80%] whitespace-pre-wrap rounded-lg border border-[var(--color-accent-primary)]/30 bg-[var(--color-accent-primary)]/10 px-3 py-2 text-sm text-[var(--color-text-primary)]"

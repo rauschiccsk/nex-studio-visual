@@ -13,4 +13,9 @@ export const SETTINGS = {
    * fifty customers' servers in one burst; the server shares each answer for a while.
    */
   INSTALLATION_STATUS_CONCURRENCY: 4,
+  /**
+   * DEV-714: after how long a question an agent put to Dedo, still unanswered, is shown to the Manažér as overdue — so
+   * he decides whether to wait or go on without the answer.
+   */
+  DEDO_QUESTION_OVERDUE_HOURS: 4,
 } as const;

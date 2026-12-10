@@ -46,9 +46,10 @@ from backend.config.settings import settings
 from backend.core import authz
 from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.core.security import get_current_user, require_shu_or_above, verify_ws_token
+from backend.db.models.dedo_question import DedoQuestion
 from backend.db.models.foundation import User
 from backend.db.models.pipeline import PipelineState
-from backend.db.models.poradca import AUTHOR_PORADCA, RUNNING, PoradcaConversation, PoradcaMessage
+from backend.db.models.poradca import AUTHOR_DEDO, AUTHOR_PORADCA, RUNNING, PoradcaConversation, PoradcaMessage
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal, get_db
@@ -70,6 +71,7 @@ from backend.schemas.poradca import (
     PoradcaConversationCreate,
     PoradcaConversationDetail,
     PoradcaConversationRead,
+    PoradcaDedoQuestionRead,
     PoradcaHandedOff,
     PoradcaMessageRead,
     PoradcaProjectContext,
@@ -222,6 +224,17 @@ def _message_read(db: Session, msg: PoradcaMessage) -> PoradcaMessageRead:
         ]
         if done_answer
         else [],
+        dedo_question=_dedo_question(db, msg) if msg.author == AUTHOR_DEDO else None,
+    )
+
+
+def _dedo_question(db: Session, msg: PoradcaMessage) -> Optional[PoradcaDedoQuestionRead]:
+    """DEV-714 — the question this message shows, and Dedo's answer once he gave it."""
+    row = db.execute(select(DedoQuestion).where(DedoQuestion.message_id == msg.id)).scalar_one_or_none()
+    if row is None:
+        return None
+    return PoradcaDedoQuestionRead(
+        question=row.question, answer=row.answer, measured=row.measured, answered_at=row.answered_at
     )
 
 

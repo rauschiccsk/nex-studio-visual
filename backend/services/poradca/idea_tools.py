@@ -189,11 +189,15 @@ def project_documentation_tools(*, user_id: UUID, why: str) -> list[Tool]:
     ]
 
 
-def build_idea_tools(*, user_id: UUID) -> list[Tool]:
+def build_idea_tools(*, user_id: UUID, conversation_id: Optional[UUID] = None) -> list[Tool]:
     """Tools of one question in a new idea. The agent reads the descriptions — they say what each returns."""
+    from backend.services.poradca.tools import dedo_question_tool
+
     t = IdeaTools(user_id=user_id)
     projekt = _PROJEKT
     return [
+        # DEV-714: the Projektant asks Dedo directly — the Manažér copies nothing.
+        *([dedo_question_tool(conversation_id, "projektant")] if conversation_id is not None else []),
         *knowledge_tools(PoradcaTools(project_id=None, version_id=None, user_id=user_id)),
         *project_documentation_tools(user_id=user_id, why="aby si nový nápad porovnal s tým, čo už máme."),
         Tool(

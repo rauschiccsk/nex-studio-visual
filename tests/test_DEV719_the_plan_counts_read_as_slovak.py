@@ -51,3 +51,23 @@ def test_no_count_in_the_backend_is_put_together_by_hand():
     ]
 
     assert found == []
+
+
+#: The Slovak plural rule itself — „2 až 4“ chooses the form. 10.12.2026 six copies of it stood beside count_words
+#: (orchestrator, preview_switch, build_reminders, pipeline_activity's helpers); one of them is what wrote „1 úloh“.
+PLURAL_RULE = re.compile(
+    r"2\s*<=\s*[\w.()\[\]]+\s*<=\s*4|in\s*\(\s*2\s*,\s*3\s*,\s*4\s*\)|in\s+range\(\s*2\s*,\s*5\s*\)"
+)
+
+
+def test_the_plural_rule_lives_in_one_place():
+    """Every count chooses its form through ``pipeline_activity.count_noun`` — no module keeps its own rule."""
+    found = [
+        f"{path.relative_to(BACKEND)}: {line.strip()[:100]}"
+        for path in sorted(BACKEND.rglob("*.py"))
+        if "tests" not in path.parts
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if PLURAL_RULE.search(line)
+    ]
+
+    assert found == ["services/pipeline_activity.py: return one if n == 1 else few if 2 <= n <= 4 else many"], found
