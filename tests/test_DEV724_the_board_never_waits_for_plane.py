@@ -8,7 +8,6 @@ of the DEV register. On the proposal: „Súhlasím a potom môžeš začať imp
 from __future__ import annotations
 
 import threading
-import time
 import uuid
 
 import pytest
@@ -53,14 +52,13 @@ def _quiet(monkeypatch):
 
 
 class _Plane:
-    """Plane that answers slowly and remembers which modules it was asked about and how many at once."""
+    """Plane that remembers which modules it was asked about. With ``together`` set, every question waits until that
+    many are asked at once — asked one after another, the first one never gets its answer (the barrier breaks)."""
 
-    def __init__(self, delay: float = 0.2):
-        self.delay = delay
+    def __init__(self, together: int = 0):
         self.asked: list[str] = []
-        self.at_once = 0
-        self.most_at_once = 0
         self._lock = threading.Lock()
+        self._barrier = threading.Barrier(together) if together else None
 
     def state_names(self):
         return {"s-todo": ("Todo", "unstarted"), "s-review": ("In Review", "started"), "s-done": ("Done", "completed")}
@@ -68,11 +66,8 @@ class _Plane:
     def module_tickets(self, module_id):
         with self._lock:
             self.asked.append(module_id)
-            self.at_once += 1
-            self.most_at_once = max(self.most_at_once, self.at_once)
-        time.sleep(self.delay)
-        with self._lock:
-            self.at_once -= 1
+        if self._barrier is not None:
+            self._barrier.wait(timeout=10)
         return [{"state": "s-todo"}, {"state": "s-review"}, {"state": "s-done"}]
 
     def modules(self):  # pragma: no cover — the board must never list every module again
@@ -113,7 +108,12 @@ def test_the_board_answers_without_asking_plane_or_github(client, db_session, mo
     assert asked == []
 
 
-def test_the_extras_ask_plane_only_about_the_modules_on_the_board_and_at_once(client, db_session, plane):
+def test_the_extras_ask_plane_only_about_the_modules_on_the_board_and_at_once(client, db_session, monkeypatch):
+    from backend.services import app_template, plane_tickets
+
+    plane = _Plane(together=4)
+    monkeypatch.setattr(plane_tickets, "gateway", lambda: plane)
+    monkeypatch.setattr(app_template, "latest_kit_version", lambda: "0.33.0")
     owner, other = _user(db_session), _user(db_session)
     mine = [_project(db_session, owner, f"m-{i}") for i in range(4)]
     _project(db_session, owner, None)
@@ -121,15 +121,12 @@ def test_the_extras_ask_plane_only_about_the_modules_on_the_board_and_at_once(cl
     user_id = owner.id
     app.dependency_overrides[get_current_user] = lambda: db_session.get(User, user_id)
 
-    started = time.monotonic()
     extras = client.get("/api/v1/projects/board/extras").json()
-    took = time.monotonic() - started
 
     assert sorted(plane.asked) == ["m-0", "m-1", "m-2", "m-3"]
-    assert plane.most_at_once == 4
-    assert took < 4 * plane.delay, f"asked one after another ({took:.2f} s)"
+    # All four met at the barrier — asked at once; one after another, the first would have waited in vain.
     by_project = {e["project_id"]: e["tickets"] for e in extras}
-    assert by_project[str(mine[0].id)] == {"todo": 1, "in_review": 1, "other": 0}
+    assert [by_project[str(p.id)] for p in mine] == [{"todo": 1, "in_review": 1, "other": 0}] * 4
 
 
 def test_plane_is_asked_once_for_a_while(db_session, plane):

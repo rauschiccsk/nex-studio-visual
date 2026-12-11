@@ -682,6 +682,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       uat_last_attempt_failed: false,
       prod_version: "1.7.1",
       prod_url: "https://magerstav-inbox.icc.sk",
+      // DEV-728: the customer's NEX Manager in UAT, offered beside a token app.
+      manager_uat_url: "https://uat-magerstav-manager.icc.sk",
       prod_last_deploy_at: "2026-10-11T19:53:00Z",
       prod_last_deploy_detail: "Nasadené na MAGER; verejná adresa odpovedá.",
       // DEV-129: a long warning the row must wrap, not push the page sideways.
@@ -715,6 +717,7 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       uat_last_attempt_failed: false,
       prod_version: null,
       prod_url: null,
+      manager_uat_url: null,
       prod_last_deploy_at: null,
       prod_last_deploy_detail: null,
       prod_last_deploy_warnings: [],

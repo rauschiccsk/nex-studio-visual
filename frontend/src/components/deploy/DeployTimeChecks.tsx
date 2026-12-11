@@ -71,7 +71,7 @@ function Customer({ slug, row, verified }: { slug: string; row: DeployMatrixRow;
 
   return (
     <section aria-label={`Skúšky pri nasadení na PROD — ${row.customer_name}`} className="space-y-3">
-      <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">{row.customer_name}</h3>
+      <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">Skúšky pri nasadení — {row.customer_name}</h3>
       <p className="text-xs text-[var(--color-text-secondary)]">
         Tieto zmeny sa dajú vyskúšať len pri nasadení: čo návod chce „pred nasadením“, urob skôr, než stlačíš „Nasadiť“,
         a výsledok over hneď po nasadení.
