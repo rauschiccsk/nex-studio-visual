@@ -28,9 +28,12 @@ class FakePlane:
         drop_labels: bool = False,
         ignore_patch: bool = False,
         drop_comments: bool = False,
+        fail_writes: int | None = None,
     ):
         self.status, self.drop_labels, self.ignore_patch = status, drop_labels, ignore_patch
         self.drop_comments = drop_comments
+        #: Plane that reads but refuses every write with this status (a ticket read, but not moved).
+        self.fail_writes = fail_writes
         self.requests: list[httpx.Request] = []
         self.labels = [
             {"id": "l-task", "name": "Typ: Task"},
@@ -54,6 +57,8 @@ class FakePlane:
         self.requests.append(request)
         if self.status:
             return httpx.Response(self.status, json={"detail": "nope"})
+        if self.fail_writes and request.method != "GET":
+            return httpx.Response(self.fail_writes, json={"detail": "nope"})
         path, method = request.url.path, request.method
         body = json.loads(request.content) if request.content else {}
         if path == "/api/v1/users/me/":

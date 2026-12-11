@@ -175,7 +175,7 @@ def mark_rejected(db: Session, proposal: DedoProjectProposal, *, user_id: uuid.U
 def brief_tickets(db: Session, plane: PlaneGateway, project_id: uuid.UUID, identifiers: Sequence[str]) -> list[dict]:
     """The DEV tickets of Dedo's brief as Plane has them — each a ticket of the project's module that no version and
     no fast fix solves yet; else :class:`ProposalError` with the sentence — Plane's own when it did not answer, or
-    the ticket is not there. Kept without their text: the brief Dedo wrote from them carries it."""
+    the ticket is not there. Their text is read at the founding (:func:`brief_ticket_texts`), the freshest one."""
     project = db.get(Project, project_id)
     if project is None:
         raise ProposalNotFound(f"Projekt {project_id} neexistuje")
@@ -206,10 +206,35 @@ def brief_tickets(db: Session, plane: PlaneGateway, project_id: uuid.UUID, ident
     return found
 
 
-def put_tickets_in(db: Session, proposal: DedoProjectProposal, version: Version, user: User) -> tuple[list, list[str]]:
-    """The brief's tickets go into the version founded from it — ``(the links made, sentences of those that could not
-    go in)``. Database only; Plane follows apart (:func:`follow_put_in`). A ticket the Manažér put into another version
-    meanwhile stays there — the sentence says so and the version is founded all the same."""
+def brief_ticket_texts(plane_factory, module_id: Optional[str], project_name: str, tickets: Sequence[dict]) -> dict:
+    """DEV-736 — the text of each ticket of the brief, read from Plane at the founding the same way as for a ticket the
+    Manažér puts in (:func:`version_tickets.project_ticket`): ``{issue_id: text}``. Plane is asked only when the brief
+    has tickets. Raises :class:`ProposalError` with the sentence when a ticket cannot be read — the version is then not
+    founded at all, never without the content the Staviteľ works from. Blocking (Plane)."""
+    if not tickets:
+        return {}
+    plane = plane_factory()
+    texts: dict[str, str] = {}
+    for ref in tickets:
+        try:
+            _issue, texts[ref["issue_id"]] = version_tickets.project_ticket(
+                plane, module_id, project_name, ref["issue_id"]
+            )
+        except (ValueError, PlaneError) as exc:
+            raise ProposalError(
+                f"Tiket {ref['identifier']} sa z Plane nedá prečítať: {exc} Verzia sa nezaložila — Staviteľ by "
+                "nedostal jeho obsah. Zadanie ostáva, založenie môžeš zopakovať."
+            ) from exc
+    return texts
+
+
+def put_tickets_in(
+    db: Session, proposal: DedoProjectProposal, version: Version, user: User, texts: dict
+) -> tuple[list, list[str]]:
+    """The brief's tickets go into the version founded from it, each with its text read at the founding (*texts*,
+    :func:`brief_ticket_texts`) — ``(the links made, sentences of those that could not go in)``. Database only; Plane
+    follows apart (:func:`follow_put_in`). A ticket the Manažér put into another version meanwhile stays there — the
+    sentence says so and the version is founded all the same."""
     made: list[VersionTicket] = []
     warnings: list[str] = []
     for ref in proposal.tickets or []:
@@ -229,8 +254,7 @@ def put_tickets_in(db: Session, proposal: DedoProjectProposal, version: Version,
             plane_identifier=ref["identifier"],
             plane_url=ref.get("url"),
             title=ref["title"],
-            # The brief Dedo wrote from the ticket carries its content — the Príprava lists the ticket by name.
-            text="",
+            text=texts[ref["issue_id"]],
             added_by=user.id,
         )
         db.add(link)

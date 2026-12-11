@@ -2084,6 +2084,27 @@ async def send_dedo_proposal(
     if verb == "fast_fix":
         # DEV-492: a fast fix is founded as a version and started from its tickets — never from a proposal's text.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=dedo_message_service.FAST_FIX_IS_A_TICKET)
+    # DEV-736: the brief's tickets are read before anything is founded — the Staviteľ gets each one's whole text, and a
+    # ticket Plane cannot give stops the founding with its sentence instead of founding a version without it.
+    try:
+        texts = await run_blocking(
+            dedo_proposal_service.brief_ticket_texts,
+            plane_tickets.gateway,
+            project.plane_module_id,
+            project.name,
+            list(proposal.tickets or []),
+            cap=60,
+        )
+    except dedo_proposal_service.ProposalError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except BlockingWorkTimedOut as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Plane do minúty neodpovedal — tikety zadania sa nedali prečítať. Verzia sa nezaložila — Staviteľ by "
+                "nedostal ich obsah. Zadanie ostáva, založenie môžeš zopakovať."
+            ),
+        ) from exc
     try:
         # DEV-149: the number the Manažér had on screen — Dedo's proposed one or the suggestion.
         number = payload.version_number or dedo_proposal_service.founding_number(db, proposal)
@@ -2125,7 +2146,7 @@ async def send_dedo_proposal(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     # DEV-623: the tickets the brief was written from go into the version — the database first, Plane after the commit.
-    made, warnings = dedo_proposal_service.put_tickets_in(db, proposal, version, current_user)
+    made, warnings = dedo_proposal_service.put_tickets_in(db, proposal, version, current_user, texts)
     moved = [(link.plane_issue_id, link.plane_identifier) for link in made]
     version_label = f"v{version.version_number}"
     dedo_proposal_service.mark_sent(db, proposal, user_id=current_user.id, version_id=version.id)

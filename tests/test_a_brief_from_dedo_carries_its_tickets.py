@@ -7,6 +7,10 @@ DEV-587 stood in Todo long after they were built. Director: „Začni riešiť t
 
 Dedo's door checks the tickets in Plane when the brief comes; the Manažér sees them; „Založiť novú verziu“ puts them
 into the version — the database first, Plane after it, and the version is founded even when a ticket cannot go in.
+
+DEV-736 — each ticket goes in with its whole text, read at the founding like a ticket the Manažér puts in. 11.12.2026
+NEX Inbox 2.2.0 was founded from Dedo's brief with four tickets kept without text; the Staviteľ got only their names
+and wrote „obsah tiketu DEV-612 nemám“ — the bounds of the work stood only in the ticket. Director: „Súhlasím“.
 """
 
 from __future__ import annotations
@@ -195,10 +199,13 @@ def test_founding_puts_the_tickets_into_the_version_and_moves_them(client, setup
     assert founded.json()["warnings"] == []
     version_id = founded.json()["version_id"]
     links = _links(db_session, version_id)
-    assert [(link.plane_identifier, link.title, link.text) for link in links] == [
-        ("DEV-541", "Tiket x541", ""),
-        ("DEV-542", "Tiket x542", ""),
+    assert [(link.plane_identifier, link.title) for link in links] == [
+        ("DEV-541", "Tiket x541"),
+        ("DEV-542", "Tiket x542"),
     ]
+    for link in links:
+        assert link.text.startswith("NEX Manager otvorí spúšťanú aplikáciu na celú obrazovku."), link.text
+        assert "Robí:" not in link.text
     assert {plane.issues[i]["state"] for i in ("x541", "x542")} == {"s-ip"}
     assert _comments(plane, "x541") == [
         f"<p>Tiket je zaradený do verzie v1.8.0 projektu {project.name}. Zaradil: Zoltán Rausch.</p>"
@@ -206,15 +213,65 @@ def test_founding_puts_the_tickets_into_the_version_and_moves_them(client, setup
     assert no_dispatch == [], "founding from the brief started the build"
 
 
-def test_the_pripravas_brief_names_the_tickets_and_leaves_their_content_to_the_brief(client, setup, plane, db_session):
+def test_the_pripravas_brief_carries_each_tickets_whole_text(client, setup, plane, db_session):
     user, project = setup
     proposal = _propose(client, project, ["DEV-541"]).json()
     version_id = _found(client, user, project, proposal["id"]).json()["version_id"]
 
     block = orchestrator._backlog_scope_block(db_session, version_id)
 
-    assert "- DEV-541: Tiket x541\n" in block
-    assert "Ako som to zmeral" not in block and "launchWindow" not in block
+    assert "- DEV-541: Tiket x541 — NEX Manager otvorí spúšťanú aplikáciu na celú obrazovku." in block
+    assert "launchWindow" in block, "the ticket's measurement did not reach the Staviteľ"
+    assert "Robí:" not in block
+
+
+def test_the_text_is_the_one_plane_has_at_the_founding(client, setup, plane, db_session):
+    user, project = setup
+    proposal = _propose(client, project, ["DEV-541"]).json()
+    plane.issues["x541"]["description_html"] = "<p>Robí: Andros Dedo</p><p>Doplnené po odoslaní zadania.</p>"
+
+    founded = _found(client, user, project, proposal["id"])
+
+    assert founded.status_code == 200, founded.text
+    assert [link.text for link in _links(db_session, founded.json()["version_id"])] == ["Doplnené po odoslaní zadania."]
+
+
+def test_plane_that_does_not_answer_at_the_founding_founds_nothing(client, setup, plane, db_session, no_dispatch):
+    user, project = setup
+    proposal = _propose(client, project, ["DEV-541"]).json()
+    plane.status = 503
+
+    founded = _found(client, user, project, proposal["id"])
+
+    assert founded.status_code == 409, founded.text
+    detail = founded.json()["detail"]
+    assert detail.startswith("Tiket DEV-541 sa z Plane nedá prečítať: "), detail
+    assert detail.endswith(
+        "Verzia sa nezaložila — Staviteľ by nedostal jeho obsah. Zadanie ostáva, založenie môžeš zopakovať."
+    ), detail
+    db_session.expire_all()
+    assert db_session.execute(select(Version).where(Version.version_number == "1.8.0")).scalars().all() == []
+    assert db_session.execute(select(VersionTicket)).scalars().all() == []
+    assert (
+        client.get(f"/api/v1/projects/{project.id}/dedo-proposal", headers=_bearer(user)).json()["id"] == proposal["id"]
+    )
+
+
+def test_a_ticket_gone_from_the_project_since_the_brief_founds_nothing(client, setup, plane, db_session):
+    user, project = setup
+    proposal = _propose(client, project, ["DEV-541", "DEV-542"]).json()
+    plane.issues["x542"]["archived_at"] = "2026-12-11T17:00:00Z"
+
+    founded = _found(client, user, project, proposal["id"])
+
+    assert founded.status_code == 409, founded.text
+    assert founded.json()["detail"] == (
+        f"Tiket DEV-542 sa z Plane nedá prečítať: Tiket v module projektu {project.name} nie je (zmazaný, archivovaný "
+        "alebo z iného projektu). Verzia sa nezaložila — Staviteľ by nedostal jeho obsah. Zadanie ostáva, založenie "
+        "môžeš zopakovať."
+    )
+    db_session.expire_all()
+    assert db_session.execute(select(VersionTicket)).scalars().all() == []
 
 
 def test_a_ticket_put_elsewhere_meanwhile_does_not_stop_the_version(client, setup, plane, db_session):
@@ -240,7 +297,7 @@ def test_a_ticket_put_elsewhere_meanwhile_does_not_stop_the_version(client, setu
 def test_a_ticket_plane_does_not_move_stays_in_the_version_with_a_sentence(client, setup, plane, db_session):
     user, project = setup
     proposal = _propose(client, project, ["DEV-541"]).json()
-    plane.status = 503
+    plane.fail_writes = 503
 
     founded = _found(client, user, project, proposal["id"])
 

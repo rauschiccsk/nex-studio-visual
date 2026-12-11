@@ -95,6 +95,16 @@ def open_versions(db: Session, project_id) -> list[Version]:
     return [v for v in versions if assign_refusal(db, v) is None]
 
 
+def project_ticket(plane: PlaneGateway, module_id: Optional[str], project_name: str, issue_id: str) -> tuple[dict, str]:
+    """The project's ticket as Plane has it now, and its text as the agent gets it — one way for a ticket the Manažér
+    puts into a version and for one of Dedo's brief (DEV-736: the brief's tickets came with no text, so the Staviteľ
+    got only their names; 11.12.2026 NEX Inbox 2.2.0 — „obsah tiketu DEV-612 nemám“).
+
+    Raises ValueError (not a live ticket of the project's module) or :class:`PlaneError` (Plane did not answer)."""
+    issue = plane_tickets.find_project_ticket(plane, module_id, project_name, issue_id)
+    return issue, plane_tickets.ticket_text(issue)
+
+
 def of_issue(db: Session, issue_id: str) -> Optional[VersionTicket]:
     return db.execute(select(VersionTicket).where(VersionTicket.plane_issue_id == issue_id)).scalar_one_or_none()
 
@@ -166,14 +176,14 @@ def assign(
     refusal = assign_refusal(db, version)
     if refusal:
         raise TicketRefused(refusal)
-    issue = plane_tickets.find_project_ticket(plane, project.plane_module_id, project.name, issue_id)
+    issue, text = project_ticket(plane, project.plane_module_id, project.name, issue_id)
     link = VersionTicket(
         version_id=version.id,
         plane_issue_id=issue["id"],
         plane_identifier=plane_tickets.identifier(plane, issue),
         plane_url=plane.ticket_url(issue),
         title=(issue.get("name") or "Tiket z Plane")[:500],
-        text=plane_tickets.ticket_text(issue),
+        text=text,
         added_by=user.id,
     )
     db.add(link)
