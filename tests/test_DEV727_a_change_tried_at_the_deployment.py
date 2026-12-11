@@ -96,6 +96,12 @@ def test_the_change_is_known_by_its_line_or_by_its_steps():
         ("## Po nasadení na ostrú inštaláciu je skúška vypnutá\n1. Otvor Nastavenia.\nOčakávané: vypnutá.\n", True),
         ("## X\n1. Ešte pred nasadením si poznač interval.\nOčakávané: rovnaký.\nKedy: kedykoľvek\n", False),
         ("## X\n1. Otvor Nasadenia a klikni Nasadiť.\nOčakávané: nasadené.\n", False),
+        # 11.12.2026 NEX Inbox 1.12.0, changes 6, 8 and 14 — ordinary changes, tried in UAT:
+        ("## Najdlhšie prihlásenie je 8 hodín\n1. Po nasadení otvor Inbox z NEX Managera ako správca.\n", False),
+        ("## X\n1. Zadaj 1,50.\nOčakávané: Ak bol strop nastavený už pred nasadením, ukazuje sa v eurách.\n", False),
+        ("## X\n1. Otvor Moje konto.\nOčakávané: Ostatné obrazovky fungujú ako pred nasadením.\n", False),
+        ("## X\n1. Porovnaj dlaždice s Prehľadom pred nasadením.\nOčakávané: rovnaké.\n", True),
+        ("## PROD po nasadení\n1. Po nasadení na ostrú inštaláciu prejdi tie isté kroky.\n", True),
     ],
 )
 def test_a_card_ties_itself_to_the_deployment_only_by_before_or_after_it(card, at_deploy):

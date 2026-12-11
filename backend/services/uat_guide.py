@@ -62,8 +62,12 @@ DEPENDS = "závisí"
 #: Director: „…absolútne nie je jasné čo máme robiť.“
 WHEN_PREFIX = "Kedy:"
 AT_DEPLOY = "pri nasadení"
-#: A guide without the line says it in its steps: „pred nasadením“, „po nasadení“.
-_AT_DEPLOY_TEXT_RE = re.compile(r"\b(pred|po)\s+nasaden", re.IGNORECASE)
+#: A guide without the line says it by what it asks to do: something „pred nasadením“ (before the deployment — gone
+#: in UAT, where the version runs), or a check on the production installation („ostrá inštalácia“). „Po nasadení
+#: otvor…“ alone, or „ako pred nasadením“ in the expectation, is an ordinary change — 11.12.2026 that reading marked
+#: NEX Inbox 1.12.0's changes 6, 8 and 14, which the Manažér tries in UAT.
+_BEFORE_DEPLOY_RE = re.compile(r"\bpred\s+nasaden", re.IGNORECASE)
+_PRODUCTION_RE = re.compile(r"\bostr\w*\s+inštaláci", re.IGNORECASE)
 
 #: DEV-340 — the placeholder the guide writes for an address of the installation, by frontend (``""`` is the
 #: installation's main address, the others a Web project's frontends — :mod:`project_surfaces`). The first one is the
@@ -155,7 +159,8 @@ class Section:
         said = (self.when or "").casefold()
         if said:
             return said.startswith(AT_DEPLOY)
-        return any(_AT_DEPLOY_TEXT_RE.search(text) for text in (self.title, *self.steps, *self.expected))
+        asked = (self.title, *self.steps)
+        return any(_BEFORE_DEPLOY_RE.search(text) or _PRODUCTION_RE.search(text) for text in asked)
 
     @property
     def prerequisite(self) -> Optional[tuple[str, str]]:
