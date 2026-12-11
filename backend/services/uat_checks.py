@@ -36,6 +36,11 @@ POSTPONED_WITHOUT_WHY = "Napíš, prečo sa zmena teraz vyskúšať nedá."
 WAITS_FOR = "čaká na {app} {version} v UAT — {now}"
 WAITS_NOW_RUNS = "teraz tam beží {running}"
 WAITS_NOT_THERE = "u zákazníka tam nebeží"
+#: DEV-727 — a change tried at the moment of a deployment: in UAT the version already runs.
+AT_DEPLOY_WAITS = (
+    "skúša sa pri nasadení na PROD — kroky pred nasadením a po ňom sa v UAT, kde verzia už beží, urobiť nedajú; "
+    "obrazovka PROD ich ponúkne pri nasadení"
+)
 #: DEV-595 — 02.12.2026 checks of Orthodox Typikon 1.1.1 were recorded at SKIT o.z. before 1.1.1 reached its UAT; what
 #: was tried was 1.1.0. ``running`` is „ (beží tam 1.1.0)“, or empty without a UAT installation.
 NOT_ON_UAT = (
@@ -95,20 +100,23 @@ class Progress:
         return [i for i in self.items if i in self.checks and self.checks[i].clear is False]
 
 
-def scope_for(db: Session, version: Version, repo: Path) -> tuple[list[str], set[str], dict[str, tuple[str, str]]]:
+def scope_for(
+    db: Session, version: Version, repo: Path
+) -> tuple[list[str], set[str], dict[str, tuple[str, str]], set[str]]:
     """The changes to try — the guide's sections, else the release note's changes, of the commit that was verified —
     (DEV-634) those the guide calls the same at every customer and (DEV-690) what app in what version each change
     needs in the customer's UAT, from one reading of the guide. A version without a guide has none the same for all:
-    everything is tried at each."""
+    everything is tried at each. DEV-727 — and the changes tried at the moment of a deployment."""
     sha, _source = delivery_statement.delivered_commit(db, version, repo)
     found = uat_guide.for_commit(repo, version.version_number, sha)
     if found.source != uat_guide.GUIDE:
-        return list(found.changes), set(), {}
+        return list(found.changes), set(), {}, set()
     sections = found.guide.sections
     return (
         [s.title for s in sections],
         {s.title for s in sections if s.same_for_all is True},
         {s.title: s.prerequisite for s in sections if s.prerequisite is not None},
+        {s.title for s in sections if s.at_deploy},
     )
 
 
@@ -150,6 +158,7 @@ def progress(
     changes: list[str],
     same_for_all: Collection[str] = (),
     requires: Mapping[str, tuple[str, str]] | None = None,
+    at_deploy: Collection[str] = (),
 ) -> Progress:
     """What was tried at the customer. DEV-634 — a change ``same_for_all`` not recorded here takes the record of
     another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest. DEV-690 — a change
@@ -176,7 +185,10 @@ def progress(
     elsewhere = _elsewhere(db, customer_id, version, changes, same_for_all, firm)
     recorded = {**own, **elsewhere}
     needs = {item: need for item, need in (requires or {}).items() if item in changes and item not in recorded}
-    return Progress(items=list(changes), checks=recorded, waiting=waiting_for(db, customer_id, needs))
+    waiting = waiting_for(db, customer_id, needs)
+    # DEV-727: a change tried at a deployment waits for the deployment to PROD — never counted as not tried in UAT.
+    waiting.update({item: AT_DEPLOY_WAITS for item in at_deploy if item in changes and item not in recorded})
+    return Progress(items=list(changes), checks=recorded, waiting=waiting)
 
 
 def _elsewhere(

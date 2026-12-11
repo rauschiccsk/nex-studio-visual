@@ -20,6 +20,7 @@ import {
   type DeployProgress,
 } from "@/services/api/deploy";
 import UatGuidePanel from "@/components/deploy/UatGuidePanel";
+import DeployTimeChecks from "@/components/deploy/DeployTimeChecks";
 import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
 import { openUatApp } from "@/lib/uatLaunch";
 import { ApiError } from "@/services/api";
@@ -968,6 +969,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           appName={selectedProject.name}
         />
       )}
+      {/* DEV-727: on PROD, the changes tried at the deployment of the versions it brings each customer. */}
+      {environment === "prod" && slug && <DeployTimeChecks slug={slug} rows={rows} verified={verified} />}
       {/* DEV-90: what to try in UAT — the agent's test guide of the version, under the table. */}
       {environment === "uat" && slug && (
         <UatGuidePanel

@@ -212,6 +212,7 @@ def get_uat_guide(
                 same_for_all=s.same_for_all,
                 customer_reason=s.customer_reason,
                 requires=s.requires,
+                at_deploy=s.at_deploy,
             )
             for s in found.guide.sections
         ],
@@ -614,8 +615,10 @@ def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
         return None
     project = db.get(Project, customer.project_id)
-    changes, same_for_all, requires = uat_checks.scope_for(db, version, claude_agent.PROJECTS_ROOT / project.slug)
-    return customer, version, changes, same_for_all, requires
+    changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
+        db, version, claude_agent.PROJECTS_ROOT / project.slug
+    )
+    return customer, version, changes, same_for_all, requires, at_deploy
 
 
 def _not_on_uat(db: Session, customer: Customer, version_number: str) -> Optional[str]:
@@ -640,7 +643,9 @@ def _acceptance_detail(db: Session, customer_id: UUID, version_number: str) -> O
     for number in numbers:
         scope = _uat_scope(db, customer_id, number, required=False)
         if scope is not None:
-            found.append((number, uat_checks.progress(db, customer_id, scope[1], scope[2], scope[3], scope[4])))
+            found.append(
+                (number, uat_checks.progress(db, customer_id, scope[1], scope[2], scope[3], scope[4], scope[5]))
+            )
     return uat_checks.acceptance_detail(uat_checks.combine(found)) if found else None
 
 
@@ -679,8 +684,8 @@ def get_uat_checks(
 ) -> UatProgressRead:
     """DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each."""
     authz.assert_customer_access(db, current_user, customer_id)
-    _customer, row, changes, same_for_all, requires = _uat_scope(db, customer_id, version)
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires))
+    _customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, version)
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy))
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
@@ -692,9 +697,11 @@ def put_uat_check(
 ) -> UatProgressRead:
     """DEV-91 — record that a change was tried or does not work (with what happened), or take the record back."""
     authz.assert_customer_access(db, current_user, customer_id)
-    customer, row, changes, same_for_all, requires = _uat_scope(db, customer_id, payload.version_number)
+    customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, payload.version_number)
     refused = _not_on_uat(db, customer, payload.version_number)
-    if refused is not None:
+    # DEV-727: a change tried at the deployment is recorded at the deployment to PROD — of a version already accepted.
+    at_prod = payload.item in at_deploy and payload.version_number in deploy_service.accepted_versions(db, customer_id)
+    if refused is not None and not at_prod:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused)
     try:
         uat_checks.record(
@@ -712,7 +719,7 @@ def put_uat_check(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     db.commit()
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires))
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy))
 
 
 @router.post("/customers/{customer_id}/accept", response_model=DeployEventRead)

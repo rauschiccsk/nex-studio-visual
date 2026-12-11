@@ -56,6 +56,14 @@ _PREREQUISITE_RE = re.compile(
 )
 SAME_FOR_ALL = "rovnaké pre všetkých"
 DEPENDS = "závisí"
+#: DEV-727 — a change tried only at the moment of a deployment (a value noted before it and compared after it):
+#: „Kedy: pri nasadení“. In UAT the version already runs, so Sprievodca offers it at the deployment to PROD.
+#: 11.12.2026 NEX Inbox 1.12.0 at MÁGERSTAV — „Ešte pred nasadením 1.12.0 si … poznač…“ in a UAT running 2.1.0; the
+#: Director: „…absolútne nie je jasné čo máme robiť.“
+WHEN_PREFIX = "Kedy:"
+AT_DEPLOY = "pri nasadení"
+#: A guide without the line says it in its steps: „pred nasadením“, „po nasadení“.
+_AT_DEPLOY_TEXT_RE = re.compile(r"\b(pred|po)\s+nasaden", re.IGNORECASE)
 
 #: DEV-340 — the placeholder the guide writes for an address of the installation, by frontend (``""`` is the
 #: installation's main address, the others a Web project's frontends — :mod:`project_surfaces`). The first one is the
@@ -111,6 +119,9 @@ BRIEF_RULE = (
     "Zákazník: rovnaké pre všetkých | závisí — <prečo>\n"
     "Predpoklad: <meno inej aplikácie, ako ho má NEX Studio Visual> <najnižšia verzia> (len keď zmena potrebuje inú "
     "aplikáciu v UAT toho istého zákazníka, napríklad `Predpoklad: NEX DualBook 0.5.0`)\n"
+    "Kedy: pri nasadení (len keď sa zmena dá vyskúšať iba v okamihu nasadenia — napríklad hodnota, ktorú si treba "
+    "zapísať pred nasadením a porovnať po ňom; v UAT už verzia beží, NEX Studio Visual ju ponúkne pri nasadení "
+    "na PROD)\n"
     + _ADDRESS_RULE
     + _CARD_RULE
     + "Pri každej zmene povedz riadkom `Zákazník:`, či jej skúška závisí od zákazníka: `rovnaké pre všetkých`, keď je "
@@ -134,6 +145,17 @@ class Section:
     customer: Optional[str] = None
     #: DEV-690 — the line :data:`PREREQUISITE_PREFIX` as written, ``None`` without it.
     requires: Optional[str] = None
+    #: DEV-727 — the line :data:`WHEN_PREFIX` as written, ``None`` without it.
+    when: Optional[str] = None
+
+    @property
+    def at_deploy(self) -> bool:
+        """The change is tried at the moment of a deployment — the guide says „Kedy: pri nasadení“, or (a guide without
+        the line) its title, steps or expectation tie it to the deployment."""
+        said = (self.when or "").casefold()
+        if said:
+            return said.startswith(AT_DEPLOY)
+        return any(_AT_DEPLOY_TEXT_RE.search(text) for text in (self.title, *self.steps, *self.expected))
 
     @property
     def prerequisite(self) -> Optional[tuple[str, str]]:
@@ -206,6 +228,8 @@ def parse(text: str) -> Guide:
             current.customer = line[len(CUSTOMER_PREFIX) :].strip() or None
         elif line.startswith(PREREQUISITE_PREFIX):
             current.requires = line[len(PREREQUISITE_PREFIX) :].strip() or None
+        elif line.startswith(WHEN_PREFIX):
+            current.when = line[len(WHEN_PREFIX) :].strip() or None
     return guide
 
 

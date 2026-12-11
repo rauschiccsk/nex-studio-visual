@@ -138,10 +138,15 @@ def uat_tests(db: Session, user: User) -> list[UatTestStanding]:
                 version = versions.get(number)
                 if version is None:
                     continue
-                changes, same_for_all, requires = uat_checks.scope_for(
+                changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
                     db, version, claude_agent.PROJECTS_ROOT / project.slug
                 )
-                found.append((number, uat_checks.progress(db, customer.id, version, changes, same_for_all, requires)))
+                found.append(
+                    (
+                        number,
+                        uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy),
+                    )
+                )
             combined = uat_checks.combine(found)
             tried = [
                 i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)

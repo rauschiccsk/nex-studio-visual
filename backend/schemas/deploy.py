@@ -435,6 +435,9 @@ class UatGuideSectionRead(BaseModel):
     customer_reason: Optional[str] = None
     #: DEV-690 — the app (and its least version) the change needs in the customer's UAT, as the card writes it.
     requires: Optional[str] = None
+    #: DEV-727 — ``True``: the change is tried at the moment of a deployment (in UAT it waits, PROD offers it at the
+    #: deployment); ``None`` or ``False`` an ordinary change.
+    at_deploy: Optional[bool] = None
 
 
 class UatGuideLoginRead(BaseModel):

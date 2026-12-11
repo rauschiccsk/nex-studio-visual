@@ -9711,6 +9711,8 @@ export interface components {
          * @description DEV-90 — one change of the UAT test guide: where, with what, the steps and what has to happen.
          */
         UatGuideSectionRead: {
+            /** At Deploy */
+            at_deploy?: boolean | null;
             /** Customer Reason */
             customer_reason?: string | null;
             /** Data */
