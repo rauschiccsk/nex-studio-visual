@@ -283,6 +283,36 @@ describe("the card reads well (DEV-721, DEV-722)", () => {
   });
 });
 
+describe("an archived project waits on nobody (DEV-725)", () => {
+  it("its old build stays on the card, but no „čaká na teba“, and the filter does not count it", async () => {
+    const archived = {
+      ...CARDS[3],
+      project_id: "p-np",
+      slug: "nex-productcatalogs",
+      name: "NEX ProductCatalogs",
+      abbreviation: "NP",
+      open_versions: [version("0.1.1", "awaiting_manazer")],
+    };
+    board.getProjectBoardApi.mockResolvedValue(
+      [...CARDS, archived].map((c) =>
+        Object.fromEntries(Object.entries(c).filter(([key]) => key !== "kit_latest" && key !== "tickets")),
+      ),
+    );
+    renderPage();
+    await screen.findByRole("article", { name: "NEX Inbox" });
+    fireEvent.click(within(column("Archív")).getByRole("button", { name: "Rozbaliť Archív" }));
+
+    const card = screen.getByRole("article", { name: "NEX ProductCatalogs" });
+    expect(card).toHaveTextContent("0.1.1 · Programovanie · 12/21 úloh · stojí v archíve");
+    expect(within(card).queryByText(/čaká na teba/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Len čakajúce na mňa (1)" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Zoznam" }));
+    const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("NEX ProductCatalogs"))!;
+    expect(row).not.toHaveTextContent("čaká na teba");
+  });
+});
+
 describe("the board shows at once (DEV-724)", () => {
   it("the cards are on the screen while Plane and GitHub still think; their part fills in when they answer", async () => {
     let answer: (extras: unknown[]) => void = () => undefined;

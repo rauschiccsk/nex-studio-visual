@@ -77,8 +77,15 @@ function plain(text: string): string {
 }
 
 /** The card waits on the person: one of its builds stops on the Manažér. */
+/** The builds of the card that wait on the person — none in the archive: an archived project is not developed, so it
+ * waits on nobody (DEV-725 — 11.12.2026 NEX ProductCatalogs, archived, showed „čaká na teba · 5. 9.“ and counted in
+ * „Len čakajúce na mňa“). Its build line stays on the card: that is what comes back with it. */
+export function waitingOnMe(card: BoardCard): NonNullable<BoardCard["open_versions"]> {
+  return card.column === "archived" ? [] : (card.open_versions ?? []).filter(waitsOnPerson);
+}
+
 export function waitsOnMe(card: BoardCard): boolean {
-  return (card.open_versions ?? []).some(waitsOnPerson);
+  return waitingOnMe(card).length > 0;
 }
 
 function customersOf(card: BoardCard): string[] {

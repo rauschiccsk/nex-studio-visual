@@ -9,8 +9,8 @@ import type { DragEvent, MouseEvent } from "react";
 import { Pin, PinOff } from "lucide-react";
 import ProjectBadge from "@/components/project/ProjectBadge";
 import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
-import { lightOf, waitsOnPerson } from "@/lib/buildLight";
-import { byCustomer, COLUMNS } from "@/lib/projectBoard";
+import { lightOf } from "@/lib/buildLight";
+import { byCustomer, COLUMNS, waitingOnMe } from "@/lib/projectBoard";
 import { sinceWords } from "@/utils/elapsed";
 import { statusKey, type Asked } from "@/hooks/useInstallationStatuses";
 import type { BoardCard, BoardInstallation } from "@/services/api/projectBoard";
@@ -67,13 +67,17 @@ function Environment({ installation, asked }: { installation: BoardInstallation;
   );
 }
 
+const ARCHIVED_LIGHT = { dot: "bg-[var(--color-text-muted)]", label: "stojí v archíve" };
+
 const ACTION_CLS =
   "rounded px-2 py-1 text-[13px] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]";
 
 export default function ProjectCard({ card, statuses, draggable, ...actions }: Props) {
   const column = COLUMNS.find((c) => c.id === card.column);
   const build = card.open_versions?.[0];
-  const waiting = (card.open_versions ?? []).filter(waitsOnPerson);
+  const waiting = waitingOnMe(card);
+  // DEV-725 — an archived project's build waits on nobody: its line says it stands in the archive, not „čaká na teba“.
+  const light = build && card.column === "archived" ? ARCHIVED_LIGHT : build ? lightOf(build) : null;
   const more = (card.open_versions?.length ?? 0) - 1;
   const stop = (fn?: () => void) => (e: MouseEvent) => {
     e.stopPropagation();
@@ -133,11 +137,11 @@ export default function ProjectCard({ card, statuses, draggable, ...actions }: P
 
       {build && (
         <p className="mt-2 flex items-center gap-1.5 text-[var(--color-text-secondary)]">
-          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${lightOf(build).dot}`} aria-hidden="true" />
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${light!.dot}`} aria-hidden="true" />
           <span className="truncate">
             <span className="font-mono text-[var(--color-role-version,currentColor)]">{build.version_number}</span> ·{" "}
             {PHASE_LABELS[build.stage as BuildPhase] ?? build.stage}
-            {build.tasks_total ? ` · ${build.tasks_done}/${build.tasks_total} úloh` : ""} · {lightOf(build).label}
+            {build.tasks_total ? ` · ${build.tasks_done}/${build.tasks_total} úloh` : ""} · {light!.label}
             {more > 0 ? ` · +${more} ďalšie` : ""}
           </span>
         </p>

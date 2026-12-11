@@ -65,7 +65,7 @@ import { SpecMarkdown } from "../markdown/SpecMarkdown";
 import { humanizeApiError, type HumanError } from "../../services/apiError";
 import ErrorNote from "../common/ErrorNote";
 import { emptyPlanSentence } from "./emptyPlan";
-import { ProgressBar } from "@/components/common/ProgressBar";
+import { ProgressBar } from "nex-shared";
 
 interface Props {
   versionId: string | null;

@@ -7,7 +7,7 @@
  * z 6 · krok 26 z 128". Okrem toho nemal by podľa mňa byť aktívny link na spustenie aplikácie "Otvoriť aplikáciu".
  * Dalej indikátor by som chcel mať zelenou farbou a s percentami, podobne ako to máme v pláne úloh.“
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,10 +89,11 @@ describe("the bar of a running deploy", () => {
     expect(screen.getByRole("status", { name: "Priebeh nasadenia" }).className).not.toMatch(/max-w-/);
   });
 
-  it("the task plan and the deploy draw one bar", () => {
+  it("the task plan and the deploy draw one bar — nex-shared's, the same the apps draw (DEV-730)", () => {
     for (const file of ["components/controlCenter/TaskPlanRail.tsx", "components/deploy/DeployProgressPanel.tsx"]) {
-      expect(readFileSync(resolve(SRC, file), "utf8")).toContain('import { ProgressBar } from "@/components/common/ProgressBar";');
+      expect(readFileSync(resolve(SRC, file), "utf8")).toContain('import { ProgressBar } from "nex-shared";');
     }
+    expect(existsSync(resolve(SRC, "components/common/ProgressBar.tsx"))).toBe(false);
   });
 });
 

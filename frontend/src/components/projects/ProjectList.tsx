@@ -2,9 +2,8 @@
 // change; every column sorts. DEV-722 — the pin on every row, always in sight, and nothing smaller than 13 points.
 import { Pin, PinOff } from "lucide-react";
 import ProjectBadge from "@/components/project/ProjectBadge";
-import { COLUMNS, currentVersion, sortCards, type SortKey } from "@/lib/projectBoard";
+import { COLUMNS, currentVersion, sortCards, waitsOnMe, type SortKey } from "@/lib/projectBoard";
 import { sinceWords } from "@/utils/elapsed";
-import { waitsOnPerson } from "@/lib/buildLight";
 import type { BoardCard } from "@/services/api/projectBoard";
 
 interface Props {
@@ -97,7 +96,7 @@ export default function ProjectList({ cards, sort, onSort, onOpen, pinnedSlug, o
               </td>
               <td className="whitespace-nowrap px-3 py-1 text-[var(--color-text-secondary)]">
                 {COLUMN_LABEL[card.column]}
-                {(card.open_versions ?? []).some(waitsOnPerson) && (
+                {waitsOnMe(card) && (
                   <span className="ml-1.5 rounded bg-[var(--color-state-warning-bg)] px-1.5 text-[var(--color-state-warning-fg)]">
                     čaká na teba
                   </span>

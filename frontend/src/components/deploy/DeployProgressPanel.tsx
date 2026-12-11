@@ -3,7 +3,7 @@ import { Check, Circle, Loader2 } from "lucide-react";
 import type { DeployProgress, DeployStep } from "@/services/api/deploy";
 import { formatTime } from "@/utils/format";
 
-import { ProgressBar } from "@/components/common/ProgressBar";
+import { ProgressBar } from "nex-shared";
 
 import { donePercent } from "./donePercent";
 import { fmtDuration } from "./duration";
