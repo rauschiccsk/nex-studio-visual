@@ -33,6 +33,6 @@ ktorej iná ukazuje starý údaj, kým sa stránka neobnoví, je **FAIL**.
 **„Ciele používateľov“** — čo chce človek v aplikácii urobiť —, a z nej sú kroky: **každá dôležitá akcia má krok, každá
 obrazovka z ľavého panela aspoň jeden**, tlačidlo kroku nesie `{...guideTarget("<id>")}` a kontroly `isDone`
 a `isAvailable` sa pýtajú rozhrania aplikácie (postup a vzor v zručnosti `sablona-aplikacie`). Nová obrazovka či akcia
-prichádza aj s krokom. Kľúč `guide` v manifeste mení len NEX Studio Visual (vypínač na stránke projektu) — nepíšeš ho. NEX Studio Visual pred
+prichádza aj s krokom. Sprievodca je povinný v každej aplikácii: kľúč `guide` v manifeste nepíšeš, a keď tam je, odstrániš ho. NEX Studio Visual pred
 Overením overí, že katalóg je úplný; Audítor: obrazovka alebo dôležitá akcia bez kroku, či krok, ktorého `isDone`
 nespozná hotovú vec, je **FAIL**.

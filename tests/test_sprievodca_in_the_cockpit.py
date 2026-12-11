@@ -1,6 +1,10 @@
-"""DEV-536 — Sprievodca in the cockpit: the switch on the project page (on by default, off for a special app), the
-standard that puts a missing catalog of steps into a version's scope, the check of the catalog before Overenie, and the
-rules the Staviteľ reads.
+"""DEV-536 — Sprievodca in the cockpit: the standard that puts a missing catalog of steps into a version's scope, the
+check of the catalog before Overenie, and the rules the Staviteľ reads.
+
+DEV-735 — Sprievodca is mandatory: no switch on the project page, and a manifest saying "guide": false is a fault the
+checks name. 11.12.2026 the Manažér pressed „Vypnúť Sprievodcu“ on NEX Finance's project page, thinking it stopped the
+running one; one click wrote "guide": false into the app and turned its CI red. Director: „Je to KRITICKÉ pretože ja
+potrebujem sprievodcu všade“.
 
 Stage 1 (nex-app-kit 0.24.0) gave apps on the template „Ako urobiť“ and the guiding step by step — through the app's
 catalog of steps only. The Director 28.11.2026: „Najprv treba upraviť kokpit tak aby dokázal doplniť do aplikácie túto
@@ -10,12 +14,11 @@ plan of stage 2: „Súhlasím“."""
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from backend.services import app_guide, app_languages, app_template, claude_agent, orchestrator
+from backend.services import app_languages, app_template, claude_agent, orchestrator
 from backend.services import create_project_postscaffold as postscaffold
 from tests.test_web_project_surfaces import _as, _project, _user
 
@@ -259,15 +262,37 @@ def test_an_address_that_only_shares_the_beginning_is_no_step_of_the_screen(tmp_
 
 
 @pytest.mark.parametrize(
-    ("manifest", "kit"),
-    [({**MANIFEST, "guide": False}, KIT), (MANIFEST, "0.23.0"), (MANIFEST, None)],
-    ids=["switched off", "a template without Sprievodca", "a template that cannot be read"],
+    "kit", ["0.23.0", None], ids=["a template without Sprievodca", "a template that cannot be read"]
 )
-def test_nothing_is_asked_where_the_app_has_no_sprievodca(tmp_path, manifest, kit):
-    root = app(tmp_path, manifest)
+def test_nothing_is_asked_where_the_template_has_no_sprievodca(tmp_path, kit):
+    root = app(tmp_path, {**MANIFEST, "guide": False})
     (root / "frontend/src/guide.ts").unlink()
 
     assert orchestrator.check_guide_catalog(root, kit) == []
+
+
+def test_sprievodca_switched_off_is_a_fault_even_with_a_whole_catalog(tmp_path):
+    root = app(tmp_path, {**MANIFEST, "guide": False})
+
+    assert orchestrator.check_guide_catalog(root, KIT) == [
+        'Sprievodca je vypnutý — frontend/app.manifest.json má "guide": false; Sprievodca je povinný v každej '
+        "aplikácii na šablóne, kľúč guide z manifestu odstráň"
+    ]
+
+
+def test_sprievodca_switched_off_does_not_hide_what_its_catalog_lacks(tmp_path):
+    root = app(tmp_path, {**MANIFEST, "guide": False})
+    (root / "frontend/src/guide.ts").unlink()
+
+    assert orchestrator.check_guide_catalog(root, KIT) == [
+        orchestrator.GUIDE_SWITCHED_OFF,
+        "chýba katalóg krokov Sprievodcu — frontend/src/guide.ts s `export const guide: GuideCatalog` "
+        "(zručnosť sablona-aplikacie)",
+    ]
+
+
+def test_sprievodca_written_on_is_no_fault(tmp_path):
+    assert orchestrator.check_guide_catalog(app(tmp_path, {**MANIFEST, "guide": True}), KIT) == []
 
 
 # --- the standard in the version's scope ------------------------------------------------------------------------------
@@ -292,18 +317,21 @@ def test_a_catalog_that_is_not_whole_enters_the_versions_scope_with_the_goals_of
         "frontend/src/guide.ts",
         "guideTarget",
         "sablona-aplikacie",
+        'Sprievodca je povinný v každej aplikácii: kľúč guide v frontend/app.manifest.json ("guide": false ho vypína) '
+        "sa odstráni.",
     ):
         assert words in standard.scope_sentence
 
 
-def test_an_app_with_sprievodca_switched_off_or_without_the_template_is_not_asked(tmp_path, monkeypatch):
+def test_an_app_with_sprievodca_switched_off_enters_the_versions_scope_one_without_the_template_does_not(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr(app_languages, "kit_version", lambda _path: KIT)
     off = app(tmp_path / "off", {**MANIFEST, "guide": False})
-    _no_steps(off)
     plain = tmp_path / "plain"
     write(plain, "frontend/src/App.tsx", "export const App = () => null;\n")
 
-    assert "sprievodca" not in _keys(off)
+    assert "sprievodca" in _keys(off)
     assert "sprievodca" not in _keys(plain)
 
 
@@ -339,14 +367,24 @@ def test_a_whole_catalog_lets_the_boot_check_go_on(monkeypatch, tmp_path):
     assert orchestrator._smoke_compose_target("ukazka")[2] is None
 
 
-def test_a_catalog_that_is_not_whole_stops_the_boot_check_and_says_where_it_is_switched_off(monkeypatch, tmp_path):
+def test_a_catalog_that_is_not_whole_stops_the_boot_check_and_offers_no_switching_off(monkeypatch, tmp_path):
     root = _on_disk(monkeypatch, tmp_path)
     _screen_without_step(root)
 
     assert orchestrator._smoke_compose_target("ukazka")[2] == (
         False,
         "Katalóg krokov Sprievodcu nie je úplný: obrazovka „Sklad“ (/stock) z ľavého panela nemá v katalógu Sprievodcu "
-        "ani jeden krok. Pri špeciálnej aplikácii sa Sprievodca dá vypnúť na stránke projektu.",
+        "ani jeden krok.",
+    )
+
+
+def test_sprievodca_switched_off_stops_the_boot_check(monkeypatch, tmp_path):
+    root = _on_disk(monkeypatch, tmp_path)
+    edit(root, "frontend/app.manifest.json", '"initials": "NU",', '"initials": "NU", "guide": false,')
+
+    assert orchestrator._smoke_compose_target("ukazka")[2] == (
+        False,
+        "Katalóg krokov Sprievodcu nie je úplný: " + orchestrator.GUIDE_SWITCHED_OFF + ".",
     )
 
 
@@ -359,137 +397,29 @@ def test_the_agents_of_a_project_on_the_template_read_how_to_give_sprievodca_its
         "„Ciele používateľov“",
         "frontend/src/guide.ts",
         'guideTarget("<id>")',
-        "Kľúč `guide` v manifeste mení len NEX Studio Visual",
+        "Sprievodca je povinný v každej aplikácii: kľúč `guide` v manifeste nepíšeš, a keď tam je, odstrániš ho.",
     ):
         assert words in rules
+    assert "vypínač" not in rules
     skill = (postscaffold.SKILLS_TEMPLATE_DIR / "sablona-aplikacie" / postscaffold.SKILL_FILE).read_text(
         encoding="utf-8"
     )
     assert "## Krok Sprievodcu (nex-app-kit od 0.24.0)" in skill
+    assert "Sprievodca je povinný v každej aplikácii: kľúč `guide`" in skill
+    assert "Sprievodcu vypína" not in skill
     assert "Sprievodca" not in postscaffold.project_type_rules("standard", None)
 
 
-# --- the switch on the project page ---------------------------------------------------------------------------------
+# --- no switch (DEV-735) ---------------------------------------------------------------------------------------------
 
 
-def _git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True).stdout.strip()
-
-
-@pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    """The app's workspace as a real git repository with an origin to push to."""
-    origin = tmp_path / "origin.git"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
-    root = app(tmp_path / "work")
-    _git(root, "init", "-q", "-b", "main")
-    _git(root, "config", "user.email", "test@icc.sk")
-    _git(root, "config", "user.name", "Test")
-    _git(root, "remote", "add", "origin", str(origin))
-    _git(root, "add", "-A")
-    _git(root, "commit", "-q", "-m", "init")
-    monkeypatch.setattr(app_languages, "kit_version", lambda _path: KIT)
-    monkeypatch.setattr("backend.api.routes.project_guide.chown_workspace", lambda _path: None)
-    return root
-
-
-def _on_template(db, root: Path):
-    owner = _user(db)
-    project = _project(db, owner)
-    project.template = "nsv-standard"
-    project.source_path = str(root)
-    db.flush()
-    _as(db, owner)
-    return project
-
-
-def _manifest(root: Path) -> dict:
-    return json.loads((root / "frontend/app.manifest.json").read_text(encoding="utf-8"))
-
-
-def test_sprievodca_is_on_by_default_and_the_switch_turns_it_off_and_on_in_the_manifest(client, db_session, workspace):
-    project = _on_template(db_session, workspace)
-    url = f"/api/v1/projects/{project.id}/guide"
-    assert client.get(url).json() == {
-        "applies": True,
-        "on": True,
-        "refusal": None,
-        "kit_version": KIT,
-        "needed": "0.24.0",
-        "warnings": [],
-    }
-
-    off = client.put(url, json={"on": False})
-
-    assert off.status_code == 200 and off.json()["on"] is False and off.json()["warnings"] == []
-    assert _manifest(workspace)["guide"] is False
-    assert _git(workspace, "log", "-1", "--format=%s") == app_guide.COMMIT_OFF
-    assert _git(workspace, "status", "--porcelain") == ""
-    assert _git(workspace, "rev-parse", "HEAD") == _git(workspace, "rev-parse", "origin/main")
-
-    on = client.put(url, json={"on": True})
-
-    assert on.json()["on"] is True
-    assert "guide" not in _manifest(workspace) and _manifest(workspace)["nav"] == MANIFEST["nav"]
-    assert _git(workspace, "log", "-1", "--format=%s") == app_guide.COMMIT_ON
-
-
-def test_a_switch_to_the_state_it_is_in_writes_nothing(client, db_session, workspace):
-    project = _on_template(db_session, workspace)
-    head = _git(workspace, "rev-parse", "HEAD")
-
-    answer = client.put(f"/api/v1/projects/{project.id}/guide", json={"on": True})
-
-    assert answer.json()["on"] is True and _git(workspace, "rev-parse", "HEAD") == head
-
-
-def test_unsaved_work_in_the_manifest_waits_and_nothing_is_written(client, db_session, workspace):
-    project = _on_template(db_session, workspace)
-    edit(workspace, "frontend/app.manifest.json", '"Oblasti"', '"Oblasti a súbory"')
-    sentence = (
-        "V manifeste aplikácie (frontend/app.manifest.json) sú neuložené zmeny — Sprievodcu prepni, keď ich Staviteľ "
-        "uloží."
-    )
-
-    assert client.get(f"/api/v1/projects/{project.id}/guide").json()["refusal"] == sentence
-    refused = client.put(f"/api/v1/projects/{project.id}/guide", json={"on": False})
-
-    assert (refused.status_code, refused.json()["detail"]) == (409, sentence)
-    assert "guide" not in _manifest(workspace) and _git(workspace, "log", "-1", "--format=%s") == "init"
-
-
-def test_a_project_on_a_template_without_sprievodca_is_told_to_upgrade_it(client, db_session, workspace, monkeypatch):
-    monkeypatch.setattr(app_languages, "kit_version", lambda _path: "0.23.0")
-    project = _on_template(db_session, workspace)
-    sentence = (
-        "Sprievodcu pozná šablóna od verzie nex-app-kit 0.24.0, projekt stojí na 0.23.0. "
-        "Najprv povýš šablónu aplikácie."
-    )
-
-    found = client.get(f"/api/v1/projects/{project.id}/guide").json()
-    refused = client.put(f"/api/v1/projects/{project.id}/guide", json={"on": False})
-
-    assert (found["applies"], found["on"], found["refusal"]) == (True, False, sentence)
-    assert (refused.status_code, refused.json()["detail"]) == (409, sentence)
-
-
-def test_a_project_without_the_template_has_no_sprievodca(client, db_session):
+def test_nex_studio_visual_has_no_way_to_switch_sprievodca(client, db_session):
     owner = _user(db_session)
     project = _project(db_session, owner)
     _as(db_session, owner)
 
-    assert client.get(f"/api/v1/projects/{project.id}/guide").json()["applies"] is False
-    refused = client.put(f"/api/v1/projects/{project.id}/guide", json={"on": False})
-    assert (refused.status_code, refused.json()["detail"]) == (
-        409,
-        "Projekt nie je na šablóne aplikácie — Sprievodcu nemá.",
-    )
+    assert client.get(f"/api/v1/projects/{project.id}/guide").status_code == 404
+    assert client.put(f"/api/v1/projects/{project.id}/guide", json={"on": False}).status_code == 404
+    from backend.main import app as cockpit
 
-
-def test_someone_else_s_project_is_neither_read_nor_switched(client, db_session, workspace):
-    project = _on_template(db_session, workspace)
-    _as(db_session, _user(db_session, role="ha"))
-
-    assert client.get(f"/api/v1/projects/{project.id}/guide").status_code in (403, 404)
-    assert client.put(f"/api/v1/projects/{project.id}/guide", json={"on": False}).status_code in (403, 404)
-    assert "guide" not in _manifest(workspace)
+    assert [r.path for r in cockpit.routes if "guide" in getattr(r, "path", "") and "uat-guide" not in r.path] == []
