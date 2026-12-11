@@ -89,13 +89,13 @@ describe("a UAT test in progress in the strip (DEV-694)", () => {
 
   it("the UAT page opens Sprievodca at the customer the strip led to", async () => {
     window.sessionStorage.setItem("nex-uat-walk:nex-finance", "c-mager");
-    render(<UatWalkthroughSection byTicket={false} slug="nex-finance" rows={[ROW]} onAccept={vi.fn()} onProd={vi.fn()} />);
+    render(<UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-finance" rows={[ROW]} onAccept={vi.fn()} onProd={vi.fn()} />);
 
     expect(await screen.findByRole("region", { name: "Skúška so Sprievodcom" })).toBeInTheDocument();
   });
 
   it("an open walkthrough is remembered until „Zavrieť skúšku“", async () => {
-    render(<UatWalkthroughSection byTicket={false} slug="nex-finance" rows={[ROW]} onAccept={vi.fn()} onProd={vi.fn()} />);
+    render(<UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-finance" rows={[ROW]} onAccept={vi.fn()} onProd={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Skúšať so Sprievodcom/ }));
     expect(window.sessionStorage.getItem("nex-uat-walk:nex-finance")).toBe("c-mager");

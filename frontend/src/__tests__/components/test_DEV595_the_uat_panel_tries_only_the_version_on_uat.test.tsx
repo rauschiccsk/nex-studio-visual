@@ -64,7 +64,7 @@ beforeEach(() => {
 
 describe("a version the customer's UAT does not run", () => {
   it("is there to read — its changes and steps — with no mark and no ticket, and the sentence which version runs", async () => {
-    render(<UatGuidePanel byTicket={false} slug="orthodox-typikon" versions={["1.1.1", "1.1.0"]} rows={rows({})} />);
+    render(<UatGuidePanel appName="NEX Inbox" byTicket={false} slug="orthodox-typikon" versions={["1.1.1", "1.1.0"]} rows={rows({})} />);
 
     expect(await within(panel()).findByText(CHANGE)).toBeInTheDocument();
     expect(within(panel()).getByText("Klikni „Pridať časť“.")).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe("a version the customer's UAT does not run", () => {
 
   it("at a customer without a UAT installation says so", async () => {
     render(
-      <UatGuidePanel
+      <UatGuidePanel appName="NEX Inbox"
         byTicket={false}
         slug="orthodox-typikon"
         versions={["1.1.1"]}
@@ -101,7 +101,7 @@ describe("a version the customer's UAT does not run", () => {
 
 describe("a version the customer's UAT runs or carries", () => {
   it("is tried — marks, no sentence", async () => {
-    render(<UatGuidePanel byTicket={false} slug="orthodox-typikon" versions={["1.1.1", "1.1.0"]} rows={rows({})} />);
+    render(<UatGuidePanel appName="NEX Inbox" byTicket={false} slug="orthodox-typikon" versions={["1.1.1", "1.1.0"]} rows={rows({})} />);
     fireEvent.change(await screen.findByLabelText("Verzia, ktorú skúšaš"), { target: { value: "1.1.0" } });
 
     expect(await within(panel()).findByRole("button", { name: "Nefunguje" })).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe("a version the customer's UAT runs or carries", () => {
 
   it("an earlier version the UAT carries, picked alone, is tried too", async () => {
     render(
-      <UatGuidePanel
+      <UatGuidePanel appName="NEX Inbox"
         byTicket={false}
         slug="orthodox-typikon"
         versions={["1.1.1", "1.1.0"]}

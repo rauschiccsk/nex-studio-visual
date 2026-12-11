@@ -44,7 +44,6 @@ from backend.db.models.projects import Project
 from backend.services import (
     claude_agent,
     deploy,
-    launch_pairing,
     orchestrator,
     prod_machines,
     project_archive,
@@ -86,19 +85,6 @@ def _visible_projects(db: Session, user: User) -> list[Project]:
     if not authz.is_admin(user):
         query = query.where(Project.created_by == user.id)
     return list(db.execute(query).scalars().all())
-
-
-def _manager_prod_urls(db: Session) -> dict[str, str]:
-    """DEV-391 — the PROD address of every customer's NEX Manager that is deployed, by the customer's folder name (the
-    customer is one across projects — ``deploy._customer_dir_slug``)."""
-    manager = db.execute(select(Project).where(Project.slug == launch_pairing.MANAGER_PROJECT)).scalar_one_or_none()
-    if manager is None:
-        return {}
-    found = {}
-    for customer in db.execute(select(Customer).where(Customer.project_id == manager.id)).scalars():
-        if deploy.current_version(db, customer.id, "prod"):
-            found[deploy._customer_dir_slug(customer)] = deploy._instance_url(customer, "prod", manager)
-    return found
 
 
 def _opening(customer: Customer, project: Project, environment: str, managers: dict[str, str]) -> dict:
@@ -155,7 +141,7 @@ def list_installations(db: Session, user: User) -> list[dict]:
     its UAT and PROD (``None`` where not deployed). A customer is one across projects — known by the name of its
     installations' folder (``deploy._customer_dir_slug``), the same in every project."""
     groups: dict[str, dict] = {}
-    managers = _manager_prod_urls(db)
+    managers = deploy.manager_urls(db, "prod")
     for project in _visible_projects(db, user):
         customers = db.execute(select(Customer).where(Customer.project_id == project.id)).scalars().all()
         for customer in customers:

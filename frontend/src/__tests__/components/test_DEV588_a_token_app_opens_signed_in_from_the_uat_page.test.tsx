@@ -167,7 +167,7 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
   it("„Otvoriť v UAT“ opens the app with a ticket in the name of who clicked", async () => {
     const walkthrough = await openTheWholePage("token");
 
-    fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť v UAT" }));
+    fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
 
     await waitFor(() => expect(opened).toHaveBeenCalledWith(LAUNCH, appTabName(LAUNCH)));
     expect(deploy.uatLaunch).toHaveBeenCalledWith("cust-icc", "nex-dualbook");
@@ -179,7 +179,8 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
     const steps = screen.getAllByRole("button", { name: APP });
     const pages = screen.getAllByRole("button", { name: `${APP}/settings` });
     expect([steps.length, pages.length]).toEqual([2, 2]);
-    const ways = [...steps, ...pages, screen.getByRole("button", { name: "UAT" })];
+    const panel = screen.getByRole("region", { name: "Čo otestovať vo verzii" });
+    const ways = [...steps, ...pages, within(panel).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" })];
 
     for (const way of ways) {
       deploy.uatLaunch.mockClear();
@@ -197,7 +198,7 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
     deploy.uatLaunch.mockRejectedValue(new ApiError(400, why));
     const walkthrough = await openTheWholePage("token");
 
-    fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť v UAT" }));
+    fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
 
     expect(await within(walkthrough).findByText(why)).toBeInTheDocument();
     expect(opened).not.toHaveBeenCalled();
@@ -208,9 +209,9 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
     deploy.uatLaunch.mockRejectedValue(new ApiError(400, why));
     await openTheWholePage("token");
 
-    fireEvent.click(screen.getByRole("button", { name: "UAT" }));
-
     const panel = screen.getByRole("region", { name: "Čo otestovať vo verzii" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
+
     expect(await within(panel).findByText(why)).toBeInTheDocument();
   });
 });
@@ -219,7 +220,7 @@ describe("an app that signs in by a password", () => {
   it("keeps plain links — it has its own sign-in page", async () => {
     const walkthrough = await openTheWholePage("password");
 
-    expect(within(walkthrough).getByRole("link", { name: /Otvoriť v UAT/ })).toHaveAttribute("href", APP);
+    expect(within(walkthrough).getByRole("link", { name: /Otvoriť NEX DualBook v UAT/ })).toHaveAttribute("href", APP);
     expect(plainLinksIntoTheApp()).toContain(`${APP}/settings`);
     expect(deploy.uatLaunch).not.toHaveBeenCalled();
   });

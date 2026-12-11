@@ -87,7 +87,7 @@ beforeEach(() => {
 });
 
 const walkthrough = (onAccept = vi.fn()) =>
-  render(<UatWalkthrough byTicket={false} slug="nex-finance" row={ROW} version="0.2.0" onAccept={onAccept} />);
+  render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-finance" row={ROW} version="0.2.0" onAccept={onAccept} />);
 
 describe("Sprievodca goes on past a change that cannot be tried now (DEV-690)", () => {
   it("a change waiting for another app is skipped, and its chip says why", async () => {
@@ -161,7 +161,7 @@ describe("the list says why a change cannot be tried now (DEV-690)", () => {
     );
     render(
       <MemoryRouter>
-        <UatGuidePanel byTicket={false} slug="nex-finance" versions={["0.2.0"]} rows={[ROW]} />
+        <UatGuidePanel appName="NEX Inbox" byTicket={false} slug="nex-finance" versions={["0.2.0"]} rows={[ROW]} />
       </MemoryRouter>,
     );
 

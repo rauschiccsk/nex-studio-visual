@@ -62,11 +62,11 @@ describe("the walkthrough", () => {
   it("one change at a time — „Funguje“ asks whether it was clear, and „Áno“ moves on (DEV-550)", async () => {
     deploy.getUatChecks.mockResolvedValue(progress([]));
     deploy.setUatCheck.mockResolvedValue(progress([{ item: "Nová oblasť", status: "tested", clear: true }]));
-    render(<UatWalkthrough byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
 
     expect(await screen.findByText("Zmena 1 z 2")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nová oblasť" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Otvoriť v UAT/ })).toHaveAttribute("href", ROW.uat_url);
+    expect(screen.getByRole("link", { name: /Otvoriť NEX Inbox v UAT/ })).toHaveAttribute("href", ROW.uat_url);
     fireEvent.click(screen.getByRole("button", { name: "Funguje" }));
     const question = screen.getByRole("group", { name: "Bolo to pre teba jasné?" });
     expect(deploy.setUatCheck).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe("the walkthrough", () => {
         { id: "m2", author: "poradca", content: "Tlačidlo Uložiť dajme hore — navrhujem tiket." },
       ],
     });
-    render(<UatWalkthrough byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Funguje" }));
     fireEvent.click(screen.getByRole("button", { name: "Nie celkom" }));
@@ -130,7 +130,7 @@ describe("the walkthrough", () => {
         { id: "m2", author: "poradca", content: "Je to chyba aplikácie — navrhujem tiket." },
       ],
     });
-    render(<UatWalkthrough byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Nefunguje" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Čo sa stalo" }), { target: { value: "PDF je prázdne." } });
@@ -154,7 +154,7 @@ describe("the walkthrough", () => {
   it("everything works — the summary offers Akceptovať", async () => {
     deploy.getUatChecks.mockResolvedValue(progress(SECTIONS.map((s) => ({ item: s.title, status: "tested" }))));
     const accept = vi.fn();
-    render(<UatWalkthrough byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={accept} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={accept} />);
 
     const summary = await screen.findByRole("status");
     expect(summary).toHaveTextContent("Funguje: 2 · Nefunguje: 0 · Nebolo jasné: 0 · Spolu: 2");
@@ -169,7 +169,7 @@ describe("the walkthrough", () => {
         { item: "Export do PDF", status: "tested", clear: false, note: "Nevedel som, kde je Export." },
       ]),
     );
-    render(<UatWalkthrough byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
 
     const summary = await screen.findByRole("status");
     expect(summary).toHaveTextContent("Funguje: 2 · Nefunguje: 0 · Nebolo jasné: 1 · Spolu: 2");
@@ -181,7 +181,7 @@ describe("the walkthrough", () => {
     deploy.getUatChecks.mockResolvedValue(
       progress([{ item: "Nová oblasť", status: "tested" }, { item: "Export do PDF", status: "broken" }]),
     );
-    render(<UatWalkthrough byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-knowledge" row={ROW} version="1.3.0" onAccept={vi.fn()} />);
 
     const summary = await screen.findByRole("status");
     expect(summary).toHaveTextContent("Nefunguje: Export do PDF.");
@@ -193,7 +193,7 @@ describe("the section on the UAT tab", () => {
   it("offers the walkthrough of the customer running a version on UAT, and opens it", async () => {
     deploy.getUatChecks.mockResolvedValue(progress([]));
     const rows = [{ ...ROW, uat_version: null, customer_id: "c0", customer_name: "Nikto" }, ROW] as DeployMatrixRow[];
-    render(<UatWalkthroughSection byTicket={false} slug="nex-knowledge" rows={rows} onAccept={vi.fn()} onProd={vi.fn()} />);
+    render(<UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-knowledge" rows={rows} onAccept={vi.fn()} onProd={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Skúšať so Sprievodcom — 1.3.0 u ICC" }));
 

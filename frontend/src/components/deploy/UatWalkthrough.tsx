@@ -12,7 +12,6 @@
  * spustenie“ — 01.12.2026 NEX DualBook 0.2.2 at ICC s.r.o.
  */
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink } from "lucide-react";
 import { onServerChange } from "nex-shared";
 
 import ErrorNote from "@/components/common/ErrorNote";
@@ -20,7 +19,8 @@ import PoradcaAnswer from "@/components/poradca/PoradcaAnswer";
 import DedoQuestionCard from "@/components/poradca/DedoQuestionCard";
 import PoradcaComposer from "@/components/poradca/PoradcaComposer";
 import { Linked } from "@/components/deploy/UatGuidePanel";
-import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
+import type { UatOpening } from "@/components/deploy/UatAppLink";
+import { AsAnotherPerson, UatOpenButtons } from "@/components/deploy/UatOpenLinks";
 import {
   changesOf,
   clarityQuestion,
@@ -45,6 +45,8 @@ import type { PoradcaStatus } from "@/types/poradca";
 
 interface Props {
   slug: string;
+  /** DEV-728: the app's name — its button says what it opens. */
+  appName: string;
   row: DeployMatrixRow;
   version: string;
   onAccept: (row: DeployMatrixRow) => void;
@@ -72,6 +74,7 @@ function rememberedConversation(key: string): string | null {
  * UatWalkthroughSection. */
 export default function UatWalkthrough({
   slug,
+  appName,
   row,
   version,
   onAccept,
@@ -360,17 +363,14 @@ export default function UatWalkthrough({
                 <Linked text={e} addresses={addresses} opening={opening} />
               </p>
             ))}
+            <AsAnotherPerson appName={appName} row={row} byTicket={byTicket} />
             <div className="flex flex-wrap gap-2">
-              {row.uat_url && (
-                <UatAppLink
-                  url={row.uat_url}
-                  opening={opening}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />{" "}
-                  Otvoriť v UAT
-                </UatAppLink>
-              )}
+              <UatOpenButtons
+                appName={appName}
+                row={row}
+                opening={opening}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]"
+              />
               <button
                 type="button"
                 disabled={busy}
@@ -672,6 +672,7 @@ export function UatWalkthroughSection({
   onAccept,
   onProd,
   byTicket,
+  appName,
 }: {
   slug: string;
   rows: DeployMatrixRow[];
@@ -680,6 +681,8 @@ export function UatWalkthroughSection({
   onProd: () => void;
   /** DEV-588: the app signs in by a ticket from NEX Manager. */
   byTicket: boolean;
+  /** DEV-728: the app's name for its buttons. */
+  appName: string;
 }) {
   const onUat = rows.filter((r) => r.uat_version);
   // Picked by the Manažér, else the first not accepted yet — chosen from the rows as they are now, also when they
@@ -769,6 +772,7 @@ export function UatWalkthroughSection({
         <UatWalkthrough
           key={`${row.customer_id}:${row.uat_version}`}
           slug={slug}
+          appName={appName}
           row={row}
           version={row.uat_version}
           onAccept={onAccept}

@@ -6274,6 +6274,11 @@ export interface components {
             /** Customer Slug */
             customer_slug: string;
             /**
+             * Manager Uat Url
+             * @description DEV-728: a token app's customer's NEX Manager in UAT — where one signs in as another person and opens the app from; None for an app with its own sign-in, NEX Manager itself, or a customer without that UAT.
+             */
+            manager_uat_url?: string | null;
+            /**
              * Prod Last Attempt Failed
              * @description True when the customer's newest PROD deploy attempt FAILED — same honest flag as UAT (#5).
              * @default false

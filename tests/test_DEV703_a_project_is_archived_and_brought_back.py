@@ -196,7 +196,7 @@ def test_the_installations_of_an_archived_project_stay_on_the_page_marked(db_ses
     project.status = "archived"
     db_session.flush()
     monkeypatch.setattr(installations, "_environment", lambda db, c, p, env, managers: {"version": "0.1.1"})
-    monkeypatch.setattr(installations, "_manager_prod_urls", lambda db: {})
+    monkeypatch.setattr(installations.deploy, "manager_urls", lambda db, environment: {})
 
     groups = installations.list_installations(db_session, owner)
 

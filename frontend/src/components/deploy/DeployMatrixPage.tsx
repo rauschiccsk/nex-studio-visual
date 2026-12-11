@@ -965,11 +965,18 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           onAccept={(row) => void handleAccept(row)}
           onProd={() => navigate("/prod")}
           byTicket={matrix?.auth_mode === "token"}
+          appName={selectedProject.name}
         />
       )}
       {/* DEV-90: what to try in UAT — the agent's test guide of the version, under the table. */}
       {environment === "uat" && slug && (
-        <UatGuidePanel slug={slug} versions={verified} rows={rows} byTicket={matrix?.auth_mode === "token"} />
+        <UatGuidePanel
+          slug={slug}
+          versions={verified}
+          rows={rows}
+          byTicket={matrix?.auth_mode === "token"}
+          appName={selectedProject.name}
+        />
       )}
 
       {/* DEV-238: „Postaviť nanovo“ on UAT — only after the explicit consent in the dialog. */}

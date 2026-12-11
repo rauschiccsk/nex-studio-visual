@@ -60,7 +60,7 @@ function progress(tested: number, total = 8, broken: string[] = []): UatProgress
 
 function section(rows: DeployMatrixRow[], onAccept = vi.fn(), onProd = vi.fn()) {
   const drawn = render(
-    <UatWalkthroughSection byTicket={false} slug="nex-manager" rows={rows} onAccept={onAccept} onProd={onProd} />,
+    <UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-manager" rows={rows} onAccept={onAccept} onProd={onProd} />,
   );
   return { onAccept, onProd, drawn };
 }
@@ -103,7 +103,7 @@ describe("the offer of the guided test", () => {
     deploy.getUatChecks.mockResolvedValue(progress(0));
     const { onAccept, onProd, drawn } = section([]);
     drawn.rerender(
-      <UatWalkthroughSection byTicket={false} slug="nex-manager" rows={[SKIT, ICC]} onAccept={onAccept} onProd={onProd} />,
+      <UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-manager" rows={[SKIT, ICC]} onAccept={onAccept} onProd={onProd} />,
     );
 
     expect(await within(offer()).findByRole("button", { name: "Skúšať so Sprievodcom — 1.8.0 u ICC s.r.o." })).toBeInTheDocument();

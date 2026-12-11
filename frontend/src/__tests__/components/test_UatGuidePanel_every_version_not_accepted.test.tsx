@@ -64,7 +64,7 @@ const PROGRESS: Record<string, UatProgress> = {
 function render(rows: DeployMatrixRow[] = ROWS, versions = ["1.4.1", "1.2.2"]) {
   return rtlRender(
     <MemoryRouter>
-      <UatGuidePanel byTicket={false} slug="nex-manager" versions={versions} rows={rows} />
+      <UatGuidePanel appName="NEX Inbox" byTicket={false} slug="nex-manager" versions={versions} rows={rows} />
     </MemoryRouter>,
   );
 }

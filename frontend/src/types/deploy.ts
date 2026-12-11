@@ -121,6 +121,8 @@ export interface DeployMatrixRow {
   uat_url: string | null;
   /** Link to the customer's live PROD instance (the PROD tab link); null until a PROD deploy. */
   prod_url: string | null;
+  /** DEV-728: a token app's customer's NEX Manager in UAT — where one signs in as another person; null otherwise. */
+  manager_uat_url?: string | null;
   /** DEV-164: a Web project's link for every frontend (Administrácia, Web); empty for one frontend. */
   uat_urls?: FrontendLink[];
   prod_urls?: FrontendLink[];

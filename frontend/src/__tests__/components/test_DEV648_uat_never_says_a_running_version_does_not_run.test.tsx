@@ -52,7 +52,7 @@ beforeEach(() => {
 describe("the sentence that a version does not run in UAT", () => {
   it("⚠️ is never said of the version UAT runs — even when nothing is left to test there", async () => {
     render(
-      <UatGuidePanel
+      <UatGuidePanel appName="NEX Inbox"
         byTicket={false}
         slug="nex-inbox"
         versions={["1.7.1"]}
@@ -66,7 +66,7 @@ describe("the sentence that a version does not run in UAT", () => {
 
   it("is said when UAT runs another version", async () => {
     render(
-      <UatGuidePanel
+      <UatGuidePanel appName="NEX Inbox"
         byTicket={false}
         slug="nex-inbox"
         versions={["1.7.1", "1.6.0"]}

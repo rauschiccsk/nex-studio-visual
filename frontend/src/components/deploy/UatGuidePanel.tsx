@@ -29,6 +29,7 @@ import PreparedTicketDialog, { type PreparedText } from "@/components/planeTicke
 import { changesOf, combineProgress, versionsToTry, type Change } from "@/lib/uatTesting";
 import { addressesOf, withAddresses } from "@/lib/uatAddresses";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
+import { UatOpenButtons } from "@/components/deploy/UatOpenLinks";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 
 interface Props {
@@ -38,6 +39,8 @@ interface Props {
   rows: DeployMatrixRow[];
   /** DEV-588: the app signs in by a ticket from NEX Manager — its addresses open through the launch. */
   byTicket: boolean;
+  /** DEV-728: the app's name — its link says what it opens. */
+  appName: string;
 }
 
 
@@ -126,7 +129,7 @@ export function Linked({
   );
 }
 
-export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props) {
+export default function UatGuidePanel({ slug, versions, rows, byTicket, appName }: Props) {
   const [version, setVersion] = useState<string>(versions[0] ?? "");
   const [customerId, setCustomerId] = useState<string>(() => defaultCustomer(rows, versions[0] ?? ""));
   const [guides, setGuides] = useState<Record<string, UatGuide>>({});
@@ -462,13 +465,12 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket }: Props)
               <li key={r.customer_id} className="flex flex-wrap items-center gap-x-2">
                 <span className="font-medium text-[var(--color-role-name,var(--color-text-primary))]">{r.customer_name}:</span>
                 {(r.uat_urls ?? []).length === 0 ? (
-                  <UatAppLink
-                    url={r.uat_url ?? ""}
+                  <UatOpenButtons
+                    appName={appName}
+                    row={r}
                     opening={{ slug, customerId: r.customer_id, byTicket, onSaid: setLaunchSaid }}
                     className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden /> UAT
-                  </UatAppLink>
+                  />
                 ) : (
                   // DEV-164: a Web project — the administration and the web each have their address.
                   (r.uat_urls ?? []).map((link) => (

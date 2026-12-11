@@ -99,7 +99,7 @@ beforeEach(() => {
 describe("„Čo otestovať“ at the second customer", () => {
   it("the change tried at SKIT is verified there; only the one depending on ICC is offered", async () => {
     deploy.getUatChecks.mockResolvedValue(progress("tested"));
-    render(<UatGuidePanel slug="nex-manager" versions={["1.8.0"]} rows={[ICC]} byTicket={false} />);
+    render(<UatGuidePanel appName="NEX Inbox" slug="nex-manager" versions={["1.8.0"]} rows={[ICC]} byTicket={false} />);
 
     await screen.findByRole("heading", { name: SAME });
     const same = changeItem(SAME);
@@ -116,7 +116,7 @@ describe("„Čo otestovať“ at the second customer", () => {
 
   it("a change the same for all that does not work at SKIT does not work here either", async () => {
     deploy.getUatChecks.mockResolvedValue(progress("broken", "Okno ostalo malé."));
-    render(<UatGuidePanel slug="nex-manager" versions={["1.8.0"]} rows={[ICC]} byTicket={false} />);
+    render(<UatGuidePanel appName="NEX Inbox" slug="nex-manager" versions={["1.8.0"]} rows={[ICC]} byTicket={false} />);
 
     await screen.findByRole("heading", { name: SAME });
     expect(
@@ -128,7 +128,7 @@ describe("„Čo otestovať“ at the second customer", () => {
 
   it("a change the guide calls the same for all, tried nowhere yet, says it is enough to try it once", async () => {
     deploy.getUatChecks.mockResolvedValue({ ...progress("tested"), checks: [], tested: 0, untested: [SAME, DEPENDS] });
-    render(<UatGuidePanel slug="nex-manager" versions={["1.8.0"]} rows={[ICC]} byTicket={false} />);
+    render(<UatGuidePanel appName="NEX Inbox" slug="nex-manager" versions={["1.8.0"]} rows={[ICC]} byTicket={false} />);
 
     await screen.findByRole("heading", { name: SAME });
     expect(within(changeItem(SAME)).getByText("Rovnaké pre všetkých zákazníkov — stačí vyskúšať u jedného.")).toBeInTheDocument();
@@ -139,7 +139,7 @@ describe("„Čo otestovať“ at the second customer", () => {
 describe("the guided test at the second customer", () => {
   it("skips the change tried at SKIT and counts it in the summary", async () => {
     deploy.getUatChecks.mockResolvedValue(progress("tested"));
-    render(<UatWalkthrough byTicket={false} slug="nex-manager" row={ICC} version="1.8.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-manager" row={ICC} version="1.8.0" onAccept={vi.fn()} />);
 
     expect(await screen.findByText("Zmena 2 z 2")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: DEPENDS })).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe("the guided test at the second customer", () => {
       tested: 2,
       untested: [],
     });
-    render(<UatWalkthrough byTicket={false} slug="nex-manager" row={ICC} version="1.8.0" onAccept={vi.fn()} />);
+    render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-manager" row={ICC} version="1.8.0" onAccept={vi.fn()} />);
 
     expect(await screen.findByText("Súhrn skúšky")).toBeInTheDocument();
     expect(

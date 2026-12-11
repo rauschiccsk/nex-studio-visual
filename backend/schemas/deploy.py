@@ -249,6 +249,13 @@ class DeployMatrixRow(BaseModel):
         default=None,
         description="Link to the customer's live PROD instance (the PROD tab link); None until a PROD deploy.",
     )
+    manager_uat_url: Optional[str] = Field(
+        default=None,
+        description=(
+            "DEV-728: a token app's customer's NEX Manager in UAT — where one signs in as another person and opens the "
+            "app from; None for an app with its own sign-in, NEX Manager itself, or a customer without that UAT."
+        ),
+    )
     uat_urls: list[FrontendLinkRead] = Field(
         default_factory=list,
         description="DEV-164: a Web project's UAT link for every frontend (Administrácia, Web); empty otherwise.",

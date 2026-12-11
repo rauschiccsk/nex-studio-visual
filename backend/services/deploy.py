@@ -885,6 +885,13 @@ def build_matrix(
         .all()
     )
 
+    # DEV-728 — a token app's walkthrough offers its customer's NEX Manager in UAT (sign in as another person there).
+    manager_uat = (
+        manager_urls(db, "uat")
+        if project.auth_mode == "token" and project.slug != launch_pairing.MANAGER_PROJECT
+        else {}
+    )
+
     # DEV-584/585 — what each customer lacks before a deploy, read from the working tree as the customer form reads the
     # settings it asks for; the deploy reads the same from what it deploys, before any teardown.
     from backend.services import claude_agent, deploy_readiness, env_contract
@@ -948,6 +955,7 @@ def build_matrix(
                 # Each tab links to its live instance only once it has a deploy there (§3.5 "link to the URL");
                 # None hides the link. Audit Theme 4: PROD now carries its own link, mirroring UAT.
                 "uat_url": _instance_url(customer, "uat", project) if uat_version else None,
+                "manager_uat_url": manager_uat.get(_customer_dir_slug(customer)),
                 "prod_url": _instance_url(customer, "prod", project) if prod_version else None,
                 # DEV-164: a Web project's installation has an address for every frontend.
                 "uat_urls": _frontend_urls(_instance_url(customer, "uat", project), project) if uat_version else [],
@@ -1898,6 +1906,20 @@ def instance_url_on(customer: Customer, environment: str, project: Project, mach
         return _instance_url(customer, environment, project)
     base, app = _customer_dir_slug(customer), uat_provisioner.derive_uat_slug(project.slug)
     return _prod_url(base, app, prod_host=machine or None)
+
+
+def manager_urls(db: Session, environment: str) -> dict[str, str]:
+    """The address of every customer's NEX Manager deployed in *environment*, by the customer's folder name (the
+    customer is one across projects — :func:`_customer_dir_slug`). DEV-391 opens a PROD token app from it; DEV-728
+    offers the UAT one beside a token app's walkthrough, to open the app as another person."""
+    manager = db.execute(select(Project).where(Project.slug == launch_pairing.MANAGER_PROJECT)).scalar_one_or_none()
+    if manager is None:
+        return {}
+    found = {}
+    for customer in db.execute(select(Customer).where(Customer.project_id == manager.id)).scalars():
+        if current_version(db, customer.id, environment):
+            found[_customer_dir_slug(customer)] = _instance_url(customer, environment, manager)
+    return found
 
 
 def _instance_url(customer: Customer, environment: str, project: Project) -> str:

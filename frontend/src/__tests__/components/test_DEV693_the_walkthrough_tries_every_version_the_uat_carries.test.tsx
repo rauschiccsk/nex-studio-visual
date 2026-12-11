@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 const walkthrough = (row = ROW, onAccept = vi.fn()) =>
-  render(<UatWalkthrough byTicket={false} slug="nex-finance" row={row} version="0.2.0" onAccept={onAccept} />);
+  render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-finance" row={row} version="0.2.0" onAccept={onAccept} />);
 
 async function works() {
   fireEvent.click(await screen.findByRole("button", { name: "Funguje" }));
