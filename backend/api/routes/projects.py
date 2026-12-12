@@ -1403,7 +1403,10 @@ def create_project(
                 app_template_service.apply_template(
                     PROJECTS_ROOT / project.slug,
                     app_template_service.TemplateChoice(
-                        template=payload.template, ai=payload.ai, languages=tuple(payload.languages)
+                        template=payload.template,
+                        ai=payload.ai,
+                        languages=tuple(payload.languages),
+                        guide=payload.guide,
                     ),
                     name=project.name,
                     slug=project.slug,

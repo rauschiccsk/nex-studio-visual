@@ -112,6 +112,8 @@ export default function NewProjectPage() {
   const [templates, setTemplates] = useState<NonNullable<ProjectCreatePresets["templates"]>>([]);
   const [template, setTemplate] = useState("");
   const [ai, setAi] = useState(false);
+  // DEV-737: whether the app has Sprievodca is chosen here, once, like AI — on by default (Director 28.11.2026).
+  const [guide, setGuide] = useState(true);
   // DEV-523: the template has a web too — a Web project takes it as a Štandardný one does.
   const chosenTemplate = template;
   // DEV-395: the languages the app speaks — offered with a template (its texts live in the catalogs of languages).
@@ -172,6 +174,7 @@ export default function NewProjectPage() {
         if (brief.type === "standard" || brief.type === "web") setType(brief.type);
         if (brief.auth_mode === "password" || brief.auth_mode === "token") setAuthMode(brief.auth_mode);
         if (brief.ai != null) setAi(brief.ai);
+        if (brief.guide != null) setGuide(brief.guide);
         if (brief.template != null) {
           ideaTemplate.current = brief.template;
           setTemplate(brief.template);
@@ -344,6 +347,7 @@ export default function NewProjectPage() {
         custom_development_enabled: customDevelopment,
         template: chosenTemplate || null,
         ai: chosenTemplate ? ai : false,
+        guide: chosenTemplate ? guide : true,
         languages: chosenTemplate ? languages : ["sk"],
       });
       // DEV-718: the founded project's abbreviation and colour reach every screen at once.
@@ -550,6 +554,23 @@ export default function NewProjectPage() {
                       Aplikácia používa AI agentov
                       <span className="block text-xs text-[var(--color-text-muted)]">
                         V Nastaveniach pribudne záložka Agenti — model a úsilie pre každú rolu agenta.
+                      </span>
+                    </span>
+                  </label>
+                )}
+                {chosenTemplate && (
+                  <label className="mt-3 flex items-start gap-3 text-sm text-[var(--color-text-primary)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={guide}
+                      onChange={(e) => setGuide(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[var(--color-border-default)] bg-[var(--color-canvas)] text-primary-500 focus:ring-primary-500"
+                    />
+                    <span>
+                      Aplikácia má Sprievodcu
+                      <span className="block text-xs text-[var(--color-text-muted)]">
+                        „Ako urobiť“ vedie človeka krok za krokom; Staviteľ pripraví kroky ku každej obrazovke. Volí sa
+                        raz, pri založení projektu.
                       </span>
                     </span>
                   </label>

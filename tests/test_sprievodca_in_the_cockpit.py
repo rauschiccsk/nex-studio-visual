@@ -1,10 +1,10 @@
 """DEV-536 — Sprievodca in the cockpit: the standard that puts a missing catalog of steps into a version's scope, the
 check of the catalog before Overenie, and the rules the Staviteľ reads.
 
-DEV-735 — Sprievodca is mandatory: no switch on the project page, and a manifest saying "guide": false is a fault the
-checks name. 11.12.2026 the Manažér pressed „Vypnúť Sprievodcu“ on NEX Finance's project page, thinking it stopped the
-running one; one click wrote "guide": false into the app and turned its CI red. Director: „Je to KRITICKÉ pretože ja
-potrebujem sprievodcu všade“.
+DEV-735 — no switch on the project page: 11.12.2026 the Manažér pressed „Vypnúť Sprievodcu“ on NEX Finance's page,
+thinking it stopped the running one. DEV-737 — whether the app has Sprievodca is chosen once, when the project is
+founded, like AI; an app founded without it ("guide": false) is asked for no catalog. Director: „Budeme mať aj
+aplikácie bez sprievodcu. … nemá to byť tlačidlo ale má to byť vlastnosť projektu (checkbox)“.
 
 Stage 1 (nex-app-kit 0.24.0) gave apps on the template „Ako urobiť“ and the guiding step by step — through the app's
 catalog of steps only. The Director 28.11.2026: „Najprv treba upraviť kokpit tak aby dokázal doplniť do aplikácie túto
@@ -262,37 +262,26 @@ def test_an_address_that_only_shares_the_beginning_is_no_step_of_the_screen(tmp_
 
 
 @pytest.mark.parametrize(
-    "kit", ["0.23.0", None], ids=["a template without Sprievodca", "a template that cannot be read"]
+    ("manifest", "kit"),
+    [({**MANIFEST, "guide": False}, KIT), (MANIFEST, "0.23.0"), (MANIFEST, None)],
+    ids=["founded without Sprievodca", "a template without Sprievodca", "a template that cannot be read"],
 )
-def test_nothing_is_asked_where_the_template_has_no_sprievodca(tmp_path, kit):
-    root = app(tmp_path, {**MANIFEST, "guide": False})
+def test_nothing_is_asked_where_the_app_has_no_sprievodca(tmp_path, manifest, kit):
+    root = app(tmp_path, manifest)
     (root / "frontend/src/guide.ts").unlink()
 
     assert orchestrator.check_guide_catalog(root, kit) == []
 
 
-def test_sprievodca_switched_off_is_a_fault_even_with_a_whole_catalog(tmp_path):
-    root = app(tmp_path, {**MANIFEST, "guide": False})
+def test_an_app_with_sprievodca_written_on_is_asked_for_its_catalog(tmp_path):
+    root = app(tmp_path, {**MANIFEST, "guide": True})
+    assert orchestrator.check_guide_catalog(root, KIT) == []
 
-    assert orchestrator.check_guide_catalog(root, KIT) == [
-        'Sprievodca je vypnutý — frontend/app.manifest.json má "guide": false; Sprievodca je povinný v každej '
-        "aplikácii na šablóne, kľúč guide z manifestu odstráň"
-    ]
-
-
-def test_sprievodca_switched_off_does_not_hide_what_its_catalog_lacks(tmp_path):
-    root = app(tmp_path, {**MANIFEST, "guide": False})
     (root / "frontend/src/guide.ts").unlink()
-
     assert orchestrator.check_guide_catalog(root, KIT) == [
-        orchestrator.GUIDE_SWITCHED_OFF,
         "chýba katalóg krokov Sprievodcu — frontend/src/guide.ts s `export const guide: GuideCatalog` "
-        "(zručnosť sablona-aplikacie)",
+        "(zručnosť sablona-aplikacie)"
     ]
-
-
-def test_sprievodca_written_on_is_no_fault(tmp_path):
-    assert orchestrator.check_guide_catalog(app(tmp_path, {**MANIFEST, "guide": True}), KIT) == []
 
 
 # --- the standard in the version's scope ------------------------------------------------------------------------------
@@ -317,21 +306,20 @@ def test_a_catalog_that_is_not_whole_enters_the_versions_scope_with_the_goals_of
         "frontend/src/guide.ts",
         "guideTarget",
         "sablona-aplikacie",
-        'Sprievodca je povinný v každej aplikácii: kľúč guide v frontend/app.manifest.json ("guide": false ho vypína) '
-        "sa odstráni.",
+        "O tom, či aplikácia Sprievodcu má, rozhodlo založenie projektu — kľúč guide v frontend/app.manifest.json sa "
+        "nepíše ani nemení.",
     ):
         assert words in standard.scope_sentence
 
 
-def test_an_app_with_sprievodca_switched_off_enters_the_versions_scope_one_without_the_template_does_not(
-    tmp_path, monkeypatch
-):
+def test_an_app_founded_without_sprievodca_or_without_the_template_is_not_asked(tmp_path, monkeypatch):
     monkeypatch.setattr(app_languages, "kit_version", lambda _path: KIT)
     off = app(tmp_path / "off", {**MANIFEST, "guide": False})
+    _no_steps(off)
     plain = tmp_path / "plain"
     write(plain, "frontend/src/App.tsx", "export const App = () => null;\n")
 
-    assert "sprievodca" in _keys(off)
+    assert "sprievodca" not in _keys(off)
     assert "sprievodca" not in _keys(plain)
 
 
@@ -378,14 +366,12 @@ def test_a_catalog_that_is_not_whole_stops_the_boot_check_and_offers_no_switchin
     )
 
 
-def test_sprievodca_switched_off_stops_the_boot_check(monkeypatch, tmp_path):
+def test_an_app_founded_without_sprievodca_and_its_catalog_lets_the_boot_check_go_on(monkeypatch, tmp_path):
     root = _on_disk(monkeypatch, tmp_path)
     edit(root, "frontend/app.manifest.json", '"initials": "NU",', '"initials": "NU", "guide": false,')
+    (root / "frontend/src/guide.ts").unlink()
 
-    assert orchestrator._smoke_compose_target("ukazka")[2] == (
-        False,
-        "Katalóg krokov Sprievodcu nie je úplný: " + orchestrator.GUIDE_SWITCHED_OFF + ".",
-    )
+    assert orchestrator._smoke_compose_target("ukazka")[2] is None
 
 
 # --- the rules the agents read --------------------------------------------------------------------------------------
@@ -397,7 +383,7 @@ def test_the_agents_of_a_project_on_the_template_read_how_to_give_sprievodca_its
         "„Ciele používateľov“",
         "frontend/src/guide.ts",
         'guideTarget("<id>")',
-        "Sprievodca je povinný v každej aplikácii: kľúč `guide` v manifeste nepíšeš, a keď tam je, odstrániš ho.",
+        "Sprievodcu volí založenie projektu: kľúč `guide` v manifeste nepíšeš ani nemeníš.",
     ):
         assert words in rules
     assert "vypínač" not in rules
@@ -405,7 +391,8 @@ def test_the_agents_of_a_project_on_the_template_read_how_to_give_sprievodca_its
         encoding="utf-8"
     )
     assert "## Krok Sprievodcu (nex-app-kit od 0.24.0)" in skill
-    assert "Sprievodca je povinný v každej aplikácii: kľúč `guide`" in skill
+    assert "Sprievodcu volí založenie projektu: kľúč `guide`" in skill
+    assert "povinný v každej aplikácii" not in skill
     assert "Sprievodcu vypína" not in skill
     assert "Sprievodca" not in postscaffold.project_type_rules("standard", None)
 

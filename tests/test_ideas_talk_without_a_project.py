@@ -193,6 +193,10 @@ def test_the_briefs_are_read_from_the_answer():
         False,
     )
     assert brief.description == "Pravoslávna matrika — evidencia krstov, sobášov a pohrebov"
+    # DEV-737: the line „sprievodca“ fills the field „Aplikácia má Sprievodcu“; without it the form keeps it on.
+    assert brief.guide is None
+    assert handoff.project_brief(BRIEF.replace("ai: nie", "ai: nie\nsprievodca: nie")).guide is False
+    assert handoff.project_brief(BRIEF.replace("ai: nie", "ai: nie\nsprievodca: áno")).guide is True
     assert brief.brief.startswith("## Prečo\nFarnosť vedie matriku")
     addition = handoff.project_addition(ADDITION)
     assert (addition.project_slug, addition.title) == ("nex-manager", "Skupiny podľa farností")

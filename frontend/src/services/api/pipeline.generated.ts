@@ -6858,6 +6858,8 @@ export interface components {
             brief: string;
             /** Description */
             description?: string | null;
+            /** Guide */
+            guide?: boolean | null;
             /** Languages */
             languages?: string[] | null;
             /** Name */
@@ -8649,6 +8651,12 @@ export interface components {
              * @default false
              */
             guardian_enabled: boolean;
+            /**
+             * Guide
+             * @description The app has Sprievodca (only with a template; on by default).
+             * @default true
+             */
+            guide: boolean;
             /**
              * Kb Path
              * @description Filesystem path to the project knowledge base directory.

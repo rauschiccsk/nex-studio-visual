@@ -156,6 +156,8 @@ class ProjectBrief:
     brief: str
     #: DEV-395 — the languages the app speaks, the main one first; ``None`` when not named or not all known.
     languages: Optional[list[str]] = None
+    #: DEV-737 — the app has Sprievodca (``sprievodca: ano|nie``); ``None`` when not named — the form keeps it on.
+    guide: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -198,6 +200,7 @@ def project_brief(text: str) -> Optional[ProjectBrief]:
         work_kind=IDEA_WORK_KINDS.get(values.get("druh", "").casefold()),
         brief=brief,
         languages=_idea_languages(values.get("jazyky")),
+        guide=_IDEA_YES.get(values.get("sprievodca", "").casefold()),
     )
 
 

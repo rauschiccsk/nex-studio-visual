@@ -1863,8 +1863,8 @@ def customer_settings_check(proj_root: Path) -> Optional[str]:
 
 
 def _check_guide_standard(proj_root: Path) -> Optional[str]:
-    """DEV-536: aplikácia na šablóne so Sprievodcom (nex-app-kit 0.24.0+) má úplný katalóg krokov a Sprievodcu zapnutého
-    (DEV-735). Projekt bez šablóny alebo na staršej šablóne nemá čo dopĺňať."""
+    """DEV-536: aplikácia na šablóne so Sprievodcom (nex-app-kit 0.24.0+) má úplný katalóg krokov. Projekt bez šablóny,
+    založený bez Sprievodcu (DEV-737) alebo na staršej šablóne nemá čo dopĺňať."""
     if not (Path(proj_root) / app_guide.MANIFEST).is_file():
         return None
     problems = check_guide_catalog(Path(proj_root), app_languages.kit_version(str(proj_root)))
@@ -1917,8 +1917,9 @@ ICC_STANDARDS: tuple[IccStandard, ...] = (
             "dajú do aplikácie: katalóg vo frontend/src/guide.ts (export const guide: GuideCatalog, app.ts ho dáva "
             "rámu), každá dôležitá akcia má krok, každá obrazovka z ľavého panela aspoň jeden, tlačidlo kroku nesie "
             "{...guideTarget(id)} a kontroly isDone/isAvailable sa pýtajú rozhrania aplikácie — postup je v zručnosti "
-            "sablona-aplikacie. Sprievodca je povinný v každej aplikácii: kľúč guide v frontend/app.manifest.json "
-            '("guide": false ho vypína) sa odstráni. NEX Studio Visual pred Overením overí, že katalóg je úplný.'
+            "sablona-aplikacie. O tom, či aplikácia Sprievodcu má, rozhodlo založenie projektu — kľúč guide "
+            "v frontend/app.manifest.json sa nepíše ani nemení. NEX Studio Visual pred Overením overí, že katalóg je "
+            "úplný."
         ),
         check=_check_guide_standard,
     ),
@@ -10566,10 +10567,10 @@ def check_template_frame(proj_root: Path, template: str) -> list[str]:
 
 
 # ── DEV-536: Sprievodca's catalog of steps ───────────────────────────────────────────────────────────────────────────
-# An app on nex-app-kit 0.24.0+ has Sprievodca — mandatory since DEV-735, a manifest saying "guide": false is a fault;
-# it guides only through the app's catalog of steps (frontend/src/guide.ts). Director 28.11.2026: the cockpit adds
-# the layer to the app — so a catalog that lacks a screen, a step whose button is nowhere, or a button pointing at no
-# step is said before anything is built for Overenie, one sentence each.
+# An app on nex-app-kit 0.24.0+ has Sprievodca unless it was founded without it ("guide": false, chosen when the project
+# is founded — DEV-737); it guides only through the app's catalog of steps (frontend/src/guide.ts). Director
+# 28.11.2026: the cockpit adds the layer to the app — so a catalog that lacks a screen, a step whose button is nowhere,
+# or a button pointing at no step is said before anything is built for Overenie, one sentence each.
 
 _GUIDE_STEP_ID_RE = re.compile(r"""\bid\s*:\s*["']([^"']+)["']""")
 _GUIDE_TARGET_RE = re.compile(r"""\btarget\s*:\s*["']([^"']+)["']""")
@@ -10675,35 +10676,27 @@ def _screen_of(path: str) -> str:
     return re.split(r"[?#]", path, maxsplit=1)[0].rstrip("/") or "/"
 
 
-#: DEV-735 — the manifest switches Sprievodca off; it is mandatory in every app on the template. Director 11.12.2026:
-#: „ja potrebujem sprievodcu všade“.
-GUIDE_SWITCHED_OFF = (
-    'Sprievodca je vypnutý — frontend/app.manifest.json má "guide": false; Sprievodca je povinný v každej aplikácii '
-    "na šablóne, kľúč guide z manifestu odstráň"
-)
-
-
 def check_guide_catalog(proj_root: Path, kit_version: Optional[str]) -> list[str]:
     """DEV-536 (STATIC, pure) — what is wrong with Sprievodca's catalog of steps in an app on the template, one Slovak
-    sentence per problem; ``[]`` when it is whole or when the app builds with a release of nex-app-kit that has no
-    Sprievodca (*kit_version* below 0.24.0). DEV-735: Sprievodca is mandatory — a manifest that switches it off
-    (``"guide": false``) is the first problem, and the catalog is checked all the same."""
+    sentence per problem; ``[]`` when it is whole, when the app was founded without Sprievodca (``"guide": false`` —
+    DEV-737, chosen like AI when the project is founded) or when the app builds with a release of nex-app-kit that has
+    no Sprievodca (*kit_version* below 0.24.0)."""
     root = Path(proj_root)
     try:
         manifest = app_guide.read_manifest(root)
     except (OSError, ValueError):
         return []  # the frame check says what is wrong with the manifest
-    if not app_guide.kit_knows_guide(kit_version):
+    if not app_guide.is_on(manifest) or not app_guide.kit_knows_guide(kit_version):
         return []
-    problems: list[str] = [] if app_guide.is_on(manifest) else [GUIDE_SWITCHED_OFF]
     catalog_path = root / app_guide.CATALOG_FILE
     try:
         catalog = _strip_ts_comments(catalog_path.read_text(encoding="utf-8"))
     except OSError:
-        return problems + [
+        return [
             f"chýba katalóg krokov Sprievodcu — {app_guide.CATALOG_FILE} s `export const guide: GuideCatalog` "
             "(zručnosť sablona-aplikacie)"
         ]
+    problems: list[str] = []
     if not _GUIDE_EXPORT_RE.search(catalog):
         problems.append(
             f"{app_guide.CATALOG_FILE} nevydáva katalóg — `export const guide: GuideCatalog = {{ steps: [...] }}`"
@@ -10913,8 +10906,7 @@ def _smoke_compose_target(
                 uat_provisioner.identify_service_roles(services),
                 (False, failure_framing.TEMPLATE_FRAME_INCOMPLETE + "; ".join(problems) + "."),
             )
-        # DEV-536: Sprievodca guides through a whole catalog of steps — said before anything is built.
-        # DEV-735: Sprievodca is never off.
+        # DEV-536: Sprievodca, when the app has it, guides through a whole catalog of steps — said before building.
         root = claude_agent.PROJECTS_ROOT / project_slug
         guide_problems = check_guide_catalog(root, app_languages.kit_version(str(root)))
         if guide_problems:

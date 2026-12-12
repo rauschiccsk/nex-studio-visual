@@ -76,9 +76,9 @@ z časti „Ciele používateľov“ Špecifikácie.
    a `isAvailable` sa pýtajú rozhrania aplikácie (nie stavu obrazovky) a odpovedajú do 5 s.
    Meno kroku píš doslovne — `id: "area.create"` v objekte kroku, alebo prvým argumentom pomocnej funkcie
    `step("area.create", { … })`; meno skladané za behu (`` step(`${kind}.open`, …) ``) kontrola neprečíta (DEV-545).
-4. Sprievodca je povinný v každej aplikácii: kľúč `guide` v `frontend/app.manifest.json` nepíšeš, a keď tam je, odstrániš ho.
+4. Sprievodcu volí založenie projektu: kľúč `guide` v `frontend/app.manifest.json` nepíšeš ani nemeníš.
 
-**Kontrola katalógu (pred Overením)** — každý problém jednou vetou, oprav všetky naraz:
+**Kontrola katalógu (pred Overením, keď aplikácia Sprievodcu má)** — každý problém jednou vetou, oprav všetky naraz:
 `frontend/src/guide.ts` je a vydáva `guide`; `app.ts` ho dáva v `defineApp`; katalóg má aspoň jeden krok a žiadne `id`
 dvakrát; každý krok má tlačidlo s `guideTarget` (alebo `data-guide`) vo `frontend/src` a adresu ako text; žiadne
 tlačidlo neukazuje na krok, ktorý katalóg nemá; každá obrazovka z ľavého panela (`nav`) má krok, ktorého adresa je

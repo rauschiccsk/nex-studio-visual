@@ -56,6 +56,7 @@ const nsv = () => screen.getByRole("button", { name: /^NSV štandard/ });
 const none = () => screen.getByRole("button", { name: /^Bez šablóny/ });
 const aiBox = () => screen.queryByRole("checkbox", { name: /Aplikácia používa AI agentov/ });
 const web = () => screen.getByRole("button", { name: /^Web/ });
+const guideBox = () => screen.queryByRole("checkbox", { name: /Aplikácia má Sprievodcu/ });
 
 function renderForm() {
   return render(
@@ -99,6 +100,40 @@ describe("DEV-253 — „Šablóna aplikácie“ when founding a project", () =>
     fireEvent.click(aiBox()!);
 
     expect(await create()).toMatchObject({ template: "nsv-standard", ai: true });
+  });
+
+  // DEV-737 — Director: „Čí aplikácia bude mať Sprievodcu alebo nie sa rozhodne pri založení projektu, podobne ako to,
+  // že aplikácia nepoužíva alebo používa AI. … má to byť vlastnosť projektu (checkbox)“.
+  it("Sprievodca is ticked by default and goes with the template", async () => {
+    api.getProjectCreatePresetsApi.mockResolvedValue(presets());
+    renderForm();
+    await waitFor(() => expect(guideBox()).toBeInTheDocument());
+
+    expect(guideBox()).toBeChecked();
+    expect(screen.getByText(/Volí sa raz, pri založení projektu\./)).toBeInTheDocument();
+    expect(await create()).toMatchObject({ template: "nsv-standard", guide: true });
+  });
+
+  it("Sprievodca unticked founds the app without it", async () => {
+    api.getProjectCreatePresetsApi.mockResolvedValue(presets());
+    renderForm();
+    await waitFor(() => expect(guideBox()).toBeInTheDocument());
+
+    fireEvent.click(guideBox()!);
+
+    expect(await create()).toMatchObject({ template: "nsv-standard", guide: false });
+  });
+
+  it("without a template there is no Sprievodca field", async () => {
+    api.getProjectCreatePresetsApi.mockResolvedValue(presets());
+    renderForm();
+    await waitFor(() => expect(guideBox()).toBeInTheDocument());
+
+    fireEvent.click(guideBox()!);
+    fireEvent.click(none());
+
+    expect(guideBox()).not.toBeInTheDocument();
+    expect(await create()).toMatchObject({ template: null, guide: true });
   });
 
   it("„Bez šablóny“ founds as before — no template, and no AI agents even if they were ticked", async () => {

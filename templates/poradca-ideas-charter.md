@@ -133,6 +133,7 @@ nie je po slovensky, ti NEX Studio Visual vráti na prepísanie a človeku ho ne
   prihlasenie: password
   sablona: nsv-standard
   ai: nie
+  sprievodca: ano
   jazyky: sk, hu, en
   druh: poziadavka
   ---
@@ -141,7 +142,8 @@ nie je po slovensky, ti NEX Studio Visual vráti na prepísanie a človeku ho ne
   ```
 
   `typ` je `standard` alebo `web`, `prihlasenie` `password` (meno a heslo) alebo `token` (aplikáciu spúšťa NEX
-  Manager), `sablona` id šablóny z `moznosti_zalozenia` alebo `ziadna`, `ai` `ano` alebo `nie`, `jazyky` kódy jazykov
+  Manager), `sablona` id šablóny z `moznosti_zalozenia` alebo `ziadna`, `ai` `ano` alebo `nie`, `sprievodca` `ano` (predvolene — aplikácia má Sprievodcu „Ako urobiť“) alebo `nie`
+  (len keď zo zámeru vyplýva aplikácia bez neho; volí sa raz, pri založení projektu), `jazyky` kódy jazykov
   aplikácie z `moznosti_zalozenia` oddelené čiarkou, hlavný prvý — predvolene `sk, hu, en` (iné než len `sk` len so
   šablónou; iné jazyky či iný hlavný jazyk napíš, len keď to vyplýva zo zámeru), `druh` `poziadavka` (prvú verziu
   platí zákazník) alebo `dar` (ICC ju robí zadarmo) — bez neho NEX Studio Visual projekt nezaloží. Zadanie píšeš po slovensky aj

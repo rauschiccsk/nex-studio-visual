@@ -99,6 +99,24 @@ def test_a_project_on_a_template_remembers_it_and_gets_its_frame(client, manager
     }
 
 
+def test_sprievodca_is_chosen_when_the_project_is_founded_on_by_default(client, manager, db_session):
+    """DEV-737 — Director: „Čí aplikácia bude mať Sprievodcu alebo nie sa rozhodne pri založení projektu, podobne ako
+    to, že aplikácia nepoužíva alebo používa AI.“"""
+    recorder = Recorder()
+    with patch.object(app_template, "apply_template", recorder):
+        without = client.post("/api/v1/projects", json=payload(manager, guide=False))
+        unsaid = client.post(
+            "/api/v1/projects",
+            json=payload(
+                manager, name="NEX Druhá", slug="nex-druha", backend_port=10200, frontend_port=10201, db_port=10202
+            ),
+        )
+
+    assert without.status_code == 201, without.text
+    assert unsaid.status_code == 201, unsaid.text
+    assert [choice.guide for _target, choice, _kwargs in recorder.calls] == [False, True]
+
+
 def test_a_web_project_on_a_template_gets_its_web_from_the_template_too(client, manager, db_session):
     """DEV-523 — the template has a web: a Web project on it is founded with the administration and the web from it,
     on the project's web port."""

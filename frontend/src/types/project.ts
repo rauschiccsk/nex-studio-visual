@@ -71,6 +71,8 @@ export interface ProjectCreate {
   ai?: boolean;
   /** DEV-395: the languages the app speaks, the main one first; more than Slovak only with a template. */
   languages?: string[];
+  /** DEV-737: the app has Sprievodca — chosen once, at creation, like ``ai``; only with a template. Default true. */
+  guide?: boolean;
 }
 
 /**

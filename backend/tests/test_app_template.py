@@ -126,6 +126,19 @@ def test_the_project_s_choices_become_the_scaffold_s_values():
     )
 
 
+def test_sprievodca_chosen_at_the_founding_reaches_the_scaffold_only_when_the_app_is_without_it():
+    """DEV-737 — whether the app has Sprievodca is chosen when the project is founded, like AI; the template's default
+    is on, so only an app founded without it gives the scaffold a value."""
+    common = {"name": "A", "slug": "a", "auth_mode": "password", "ai": False, "ports": (1, 2, 3)}
+
+    assert app_template.scaffold_values(**common, version="0.35.0", guide=False)["guide"] is False
+    assert "guide" not in app_template.scaffold_values(**common, version="0.35.0", guide=True)
+    assert "guide" not in app_template.scaffold_values(**common, version="0.34.0")
+    with pytest.raises(app_template.AppTemplateError) as refused:
+        app_template.scaffold_values(**common, version="0.34.0", guide=False)
+    assert str(refused.value) == "Aplikáciu bez Sprievodcu vie založiť šablóna od verzie 0.35.0 — najnovšia je 0.34.0."
+
+
 def test_the_template_is_filled_over_the_project_then_locked_and_committed(tmp_path):
     target = founded(tmp_path)
     run = FakeRunner()

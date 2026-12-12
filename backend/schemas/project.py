@@ -306,6 +306,8 @@ class ProjectCreate(BaseModel):
     )
     #: DEV-253: the app runs AI agents — the template's manifest gets an agent role and Nastavenia the tab Agenti.
     ai: bool = Field(default=False, description="The app runs AI agents (only with a template).")
+    #: DEV-737: the app has Sprievodca — chosen once, here, like AI; the template writes it, nothing changes it later.
+    guide: bool = Field(default=True, description="The app has Sprievodca (only with a template; on by default).")
     languages: list[str] = Field(
         default_factory=lambda: ["sk"],
         description="DEV-395: the languages the app speaks, the main one first; more than Slovak needs a template.",

@@ -79,6 +79,8 @@ class IdeaProjectBriefRead(BaseModel):
     brief: str
     #: DEV-395 — the languages the app speaks, the main one first; ``None`` — not named, the form keeps Slovak.
     languages: Optional[list[str]] = None
+    #: DEV-737 — the app has Sprievodca; ``None`` — not named, the form keeps it on.
+    guide: Optional[bool] = None
 
 
 class IdeaAdditionRead(BaseModel):

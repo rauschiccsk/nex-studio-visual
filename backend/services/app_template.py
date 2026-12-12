@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from backend.services import app_languages, nexshared
+from backend.services import app_guide, app_languages, nexshared
 from backend.services import create_project_postscaffold as postscaffold
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,8 @@ class TemplateChoice:
     ai: bool
     #: DEV-395 — the languages the app speaks, the main one first; its catalogs are scaffolded for each.
     languages: tuple[str, ...] = ("sk",)
+    #: DEV-737 — the app has Sprievodca; chosen once, when the project is founded, like AI.
+    guide: bool = True
 
 
 def template_of_slug(slug: str) -> str | None:
@@ -116,8 +118,15 @@ def scaffold_values(
     version: str,
     languages: tuple[str, ...] = ("sk",),
     web_port: int | None = None,
+    guide: bool = True,
 ) -> dict:
     backend_port, frontend_port, db_port = ports
+    # DEV-737: only an app founded without Sprievodca says so — the scaffold before 0.35.0 does not know the value.
+    if not guide and app_languages._key(version) < app_languages._key(app_guide.FOUND_WITHOUT_SINCE):
+        raise AppTemplateError(
+            f"Aplikáciu bez Sprievodcu vie založiť šablóna od verzie {app_guide.FOUND_WITHOUT_SINCE} — najnovšia je "
+            f"{version}."
+        )
     # DEV-395: only a multilingual app names its languages — a kit release before 0.14.1 does not know the key, and a
     # Slovak app's scaffold stays what it was.
     told = {"languages": list(languages)} if app_languages.is_multilingual(languages) else {}
@@ -136,6 +145,7 @@ def scaffold_values(
         **told,
         # DEV-523: a Web project on the template — its web (web/) beside the administration, on the web's port.
         **({"web": True, "web_port": web_port} if web_port is not None else {}),
+        **({} if guide else {"guide": False}),
     }
 
 
@@ -215,6 +225,7 @@ def apply_template(
         version=version,
         languages=choice.languages,
         web_port=web_port,
+        guide=choice.guide,
     )
     with tempfile.TemporaryDirectory(prefix="nex-app-kit-") as tmp:
         _render(choice.template, values, "--into", target, Path(tmp), run, fetch_kit)
