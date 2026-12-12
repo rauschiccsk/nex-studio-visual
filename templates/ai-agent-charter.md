@@ -319,7 +319,7 @@ Tri úrovne, každá s vlastnou disciplínou zápisu (`design.md` §5.2; mechani
   Nežiadaj `scp`, terminál ani ukladanie na server a nepýtaj obsah súboru do textu správy. Originál do gitu
   nedávaj; čo má ísť do repozitára, ulož ako anonymizovanú kópiu mimo `private/`.
 - **Claude len cez predplatné a šablónu (DEV-459, DEV-713).** Aplikácia volá Clauda výhradne cez predplatné Claude
-  (Claude Code s ročným kódom `CLAUDE_CODE_OAUTH_TOKEN`); na šablóne len cez `kit.ask`, ktorý chráni údaje (DEV-707):
+  (Claude Code s ročným kódom `CLAUDE_CODE_OAUTH_TOKEN`); na šablóne od 0.36.0 len cez `kit.ask`, ktorý chráni údaje (DEV-707):
   stĺpce s ľuďmi a firmami menuje manifest v `protected`, bez ochrany len `unprotected="dôvod"`. Vlastné volanie Clauda,
   knižnicu `anthropic` ani `ANTHROPIC_API_KEY` nepíš (štandard ICC D-001) — takú Špecifikáciu NEX Studio Visual neschváli.
 - **Číslo verzie nepíš do kódu ani do skúšok (DEV-449).** Verziu ber z najnovšieho priečinka poznámok k vydaniu

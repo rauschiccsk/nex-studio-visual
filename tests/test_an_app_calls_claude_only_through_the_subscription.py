@@ -95,11 +95,15 @@ def test_both_charters_carry_the_rule():
         "**Claude len cez predplatné a šablónu (DEV-459, DEV-713).** Aplikácia volá Clauda výhradne cez predplatné "
         "Claude" in builder
     )
-    assert "na šablóne len cez `kit.ask`, ktorý chráni údaje (DEV-707)" in builder
+    assert "na šablóne od 0.36.0 len cez `kit.ask`, ktorý chráni údaje (DEV-707)" in builder
     assert 'stĺpce s ľuďmi a firmami menuje manifest v `protected`, bez ochrany len `unprotected="dôvod"`' in builder
     assert "Vlastné volanie Clauda, knižnicu `anthropic` ani `ANTHROPIC_API_KEY` nepíš" in builder
     assert "**Claude len cez predplatné a šablónu (DEV-459, DEV-713)**" in auditor
     assert "vlastné volanie Clauda mimo `kit.ask` (aj `claude -p` či priamo `nex_app_kit.claude.ask`)" in auditor
+    # An app on an older template has no kit.ask yet — its own call waits for the next upgrade, it does not fail now
+    # (12.12.2026: NEX Inbox 2.2.0 and NEX Finance 0.4.0 were in their builds on nex-app-kit 0.34.0).
+    assert "Na šablóne od 0.36.0 aj: vlastné volanie Clauda" in auditor
+    assert "Na staršej šablóne je vlastné volanie poznámka pre najbližšie povýšenie šablóny, nie FAIL" in auditor
     assert "`unprotected` bez pravdivého dôvodu" in auditor
     assert "bez ich stĺpcov v `protected` manifestu" in auditor and "Blokujúci nález (FAIL)" in auditor
     skill = (TEMPLATES / "skills" / "sablona-aplikacie" / "SKILL.md").read_text(encoding="utf-8")

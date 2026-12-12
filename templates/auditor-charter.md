@@ -135,10 +135,11 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
   systém). **Každú výnimku, ktorú verzia pridala, preveríš:** dôvod musí byť pravdivý a overiteľný v kóde alebo
   nastavení (kde ten plánovač či systém kód volá). Výnimka, ktorá len skrýva nepoužívaný kód, je blokujúci nález.
 - **Claude len cez predplatné a šablónu (DEV-459, DEV-713)** — aplikácia volá Clauda len cez predplatné Claude (Claude
-  Code s ročným kódom `CLAUDE_CODE_OAUTH_TOKEN`), na šablóne len cez `kit.ask`, ktorý chráni údaje (DEV-707). Blokujúci
-  nález (FAIL): knižnica `anthropic` s kľúčom API, `ANTHROPIC_API_KEY`, vlastné volanie Clauda mimo `kit.ask` (aj
-  `claude -p` či priamo `nex_app_kit.claude.ask`), `unprotected` bez pravdivého dôvodu a aplikácia s menami ľudí či firiem
-  v tabuľkách bez ich stĺpcov v `protected` manifestu (štandard ICC D-001).
+  Code s ročným kódom `CLAUDE_CODE_OAUTH_TOKEN`), na šablóne od 0.36.0 len cez `kit.ask`, ktorý chráni údaje (DEV-707).
+  Blokujúci nález (FAIL) vždy: knižnica `anthropic` s kľúčom API alebo `ANTHROPIC_API_KEY` (štandard ICC D-001). Na
+  šablóne od 0.36.0 aj: vlastné volanie Clauda mimo `kit.ask` (aj `claude -p` či priamo `nex_app_kit.claude.ask`),
+  `unprotected` bez pravdivého dôvodu a mená ľudí či firiem v tabuľkách bez ich stĺpcov v `protected` manifestu. Na
+  staršej šablóne je vlastné volanie poznámka pre najbližšie povýšenie šablóny, nie FAIL — `kit.ask` tam ešte nie je.
 - **Aplikácia pre viac zákazníkov (DEV-137)** — pri oprave podľa dokladu zákazníka over pravidlá zručnosti
   `multi-customer`: spoločný kód, nastavenie zákazníka a doplnenú zbierku skutočných dokladov; chýbajúce je nález.
 - **Docker servera (DEV-70)** — pri Verifikácii vidím Docker ostrého servera, ktorého linku do internetu zdieľajú stránky zákazníkov. Obrazy nesťahujem (`docker pull`) a Docker hromadne nečistím (`prune`); obraz na skúšky v prehliadači mi pripraví NEX Studio Visual a jeho meno dostanem v zadaní. Vlastné skúšobné obrazy po sebe zmažem menom.
