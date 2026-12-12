@@ -4,9 +4,9 @@ Director 20.10.2026 (a project in progress must not be forgotten; NEX Manager 1.
 agent since 15.10.2026): „Súhlasím“ to the plan — DEV-152. The cockpit sent ONE message at the moment a build stopped
 on a person (:func:`backend.services.pipeline_runner._maybe_notify`); nothing after it.
 
-* Only a build waiting on the Manažér — at a schvaľovací bod, the Špecifikácia or a question of the agent. Not one
-  the Manažér paused himself (his decision; „Kde sme skončili“ says why), not one stopped on a fault of NEX Studio
-  (the technical team's, not his).
+* Only a build waiting on the Manažér — at a schvaľovací bod, the Špecifikácia or a question of the agent — of a project
+  that is worked on (DEV-738: not archived, as the strip of work in progress). Not one the Manažér paused himself
+  (his decision; „Kde sme skončili“ says why), not one stopped on a fault of NEX Studio (the technical team's, not his).
 * The interval is in Nastavenia (``build_reminder_after_days``), not in the code.
 * The same recipients as the message of the moment (``_notify_chat_ids``); nobody is pinged while someone watches the
   build and nobody stepped away — they see it.
@@ -28,7 +28,7 @@ from backend.core.local_time import local_time
 from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
-from backend.services import notify, project_wait, system_setting
+from backend.services import notify, project_archive, project_wait, system_setting
 from backend.services.pipeline_activity import count_words
 from backend.services.pipeline_runner import _cockpit_link, _notify_chat_ids, waits_on_others
 from backend.services.pipeline_ws import registry
@@ -107,8 +107,14 @@ async def remind_once(db: Session, now: Optional[datetime] = None, send: Sender 
     now = now or datetime.now(timezone.utc)
     after = timedelta(days=max(1, system_setting.get_int(db, SETTING)))
     states = db.execute(
-        select(PipelineState).where(
-            PipelineState.status.in_(WAITING), PipelineState.awaiting_director_since.is_not(None)
+        select(PipelineState)
+        .join(Version, Version.id == PipelineState.version_id)
+        .join(Project, Project.id == Version.project_id)
+        .where(
+            PipelineState.status.in_(WAITING),
+            PipelineState.awaiting_director_since.is_not(None),
+            # DEV-738: a build of an archived project waits on nobody — the same rule as the strip of work in progress.
+            project_archive.worked_on(),
         )
     ).scalars()
     delivered = 0

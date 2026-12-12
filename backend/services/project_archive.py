@@ -39,6 +39,13 @@ IS_ARCHIVED = (
 )
 
 
+def worked_on():
+    """DEV-738 — the clause of a project that is worked on: the strip of work in progress, the reminder of a waiting
+    build — one rule where a build of an archived (or paused) project waits on nobody. 12.12.2026 NEX ProductCatalogs,
+    archived, still reminded the Director of its version 0.1.1 waiting since 05.09.2026 (97 days)."""
+    return Project.status == ACTIVE
+
+
 def is_archived(project: Optional[Project]) -> bool:
     return project is not None and project.status == ARCHIVED
 

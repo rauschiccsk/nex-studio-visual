@@ -144,6 +144,24 @@ async def test_silent_for_a_build_the_manazer_paused_and_for_a_fault_of_nex_stud
     assert telegram.sent == []
 
 
+async def test_an_archived_project_reminds_nobody_and_brought_back_it_does_again(db_session):
+    """DEV-738 — 12.12.2026 NEX ProductCatalogs, archived, still reminded the Director of its version 0.1.1 waiting
+    since 05.09.2026: „Pravidelne dostávam toto hlásenie, a pritom tento projekt je už v Archíve.“"""
+    state = _build(db_session, "awaiting_manazer", name="NEX ProductCatalogs")
+    project = db_session.get(Project, db_session.get(Version, state.version_id).project_id)
+    project.status = "archived"
+    db_session.flush()
+    telegram = Telegram()
+
+    assert await build_reminders.remind_once(db_session, NOW, telegram) == 0
+    assert telegram.sent == []
+
+    project.status = "active"
+    db_session.flush()
+    assert await build_reminders.remind_once(db_session, NOW, telegram) == 1
+    assert telegram.sent[0][0].startswith("🔔 Pripomienka: NEX ProductCatalogs 1.3.0 čaká na teba od 19.10.")
+
+
 async def test_a_reminder_that_reached_nobody_is_tried_again(db_session):
     state = _build(db_session)
 

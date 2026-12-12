@@ -28,7 +28,7 @@ from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
 from backend.db.models.versions import Version
 from backend.schemas.standing import OpenVersionStanding, ProjectStanding, UatTestStanding
-from backend.services import project_wait
+from backend.services import project_archive, project_wait
 
 #: Waiting on a person first, then the agent at work, then a build the Manažér paused.
 _ORDER = {"awaiting_manazer": 0, "blocked": 0, "agent_working": 1, "paused": 2}
@@ -101,7 +101,7 @@ def _rank(project: ProjectStanding) -> tuple:
 
 def _projects_of(db: Session, user: User) -> list[Project]:
     """Every active project the person works on — as the project list: the admin all, anyone else their own."""
-    query = select(Project).where(Project.status == "active")
+    query = select(Project).where(project_archive.worked_on())
     if not authz.is_admin(user):
         query = query.where(Project.created_by == user.id)
     return list(db.execute(query).scalars())
