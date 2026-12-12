@@ -162,6 +162,20 @@ Práca, ktorá beží dlhšie ako pár sekúnd, sa ukazuje prvkom kitu — vlast
 Roly v manifeste: `"ai": { "roles": [{ "id": "assistant", "label": "Asistent" }] }` — každá dostane model a úsilie
 v Nastavenia → Agenti. Server ich číta `kit.agent_choice("assistant")`; model natvrdo nepíš.
 
+**Otázka do AI len cez `kit.ask` (nex-app-kit od 0.36.0; DEV-707, DEV-713).** Parametre ako `claude.ask` (rodina z
+`kit.agent_choice`, `system`, `schema`, čas). Pred odoslaním nahradí chránené údaje značkami (`[OSOBA-0012]`) a odpoveď
+vráti s hodnotami; tabuľka značiek ostáva v databáze aplikácie.
+1. Stĺpce s menami ľudí, firiem a adresami vymenuj v manifeste:
+   `"protected": [{ "table": "suppliers", "column": "name", "kind": "company" }]` (druhy `person`, `company`,
+   `address`, `email`, `phone`, `iban`, `birth_number`, `ico`, `dic`, `ic_dph`). Hodnoty, ktoré stĺpcom nie sú, daj
+   pri volaní: `kit.ask(..., known={"person": mena})`. Rodné číslo, IBAN, e-mail, telefón, IČO, DIČ a heslá šablóna
+   pozná sama.
+2. Strážca zastaví otázku s údajom, ktorý ostal (`ClaudeFailure` s kódom `protected_data_left`) — obrazovka povie jeho
+   vetu (`failure.sentence(jazyk)`), nikdy ticho.
+3. Bez ochrany len s pravdivým dôvodom v kóde: `kit.ask(..., unprotected="obraz faktúry sa zameniť nedá")`; obrázok
+   inak nejde. `nex_app_kit.claude.ask` priamo, `claude -p` ani vlastné volanie nepíš — Audítor to hodnotí FAIL.
+4. Vlastná kontrola údajov (pred uložením, prehľad): `nex_app_kit.protected.kinds(text, known)` — druhy a počty.
+
 ## Náhľad Vizuálu
 `frontend/src/preview/handlers.ts`: `export const handlers = [...previewHandlers({ manifest }), ...vlastné]` — rám
 (prihlásenie, Nastavenia, Aktualizácie, Ako začať) odpovedá sám. Doplníš len vlastné cesty, napr.

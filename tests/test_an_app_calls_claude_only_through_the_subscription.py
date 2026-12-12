@@ -85,9 +85,23 @@ async def test_the_design_document_is_read_too_and_the_subscription_passes(db_se
 
 
 def test_both_charters_carry_the_rule():
+    """DEV-713 — the app calls Claude only through the template's protected kit.ask (DEV-707); the Auditor fails an own
+    call, an exception without its reason and protected tables the manifest does not name. Director: on DEV-707 and
+    DEV-713 „Súhlasím, zostávame pri 3 krokovom pláne, začni krokom 1.“"""
     builder = " ".join((TEMPLATES / "ai-agent-charter.md").read_text(encoding="utf-8").split())
     auditor = " ".join((TEMPLATES / "auditor-charter.md").read_text(encoding="utf-8").split())
 
-    assert "**Claude len cez predplatné (DEV-459).** Aplikácia volá Clauda výhradne cez predplatné Claude" in builder
-    assert "`nex_app_kit.claude`" in builder and "ANTHROPIC_API_KEY` nenavrhuj" in builder
-    assert "**Claude len cez predplatné (DEV-459)**" in auditor and "je blokujúci nález" in auditor
+    assert (
+        "**Claude len cez predplatné a šablónu (DEV-459, DEV-713).** Aplikácia volá Clauda výhradne cez predplatné "
+        "Claude" in builder
+    )
+    assert "na šablóne len cez `kit.ask`, ktorý chráni údaje (DEV-707)" in builder
+    assert 'stĺpce s ľuďmi a firmami menuje manifest v `protected`, bez ochrany len `unprotected="dôvod"`' in builder
+    assert "Vlastné volanie Clauda, knižnicu `anthropic` ani `ANTHROPIC_API_KEY` nepíš" in builder
+    assert "**Claude len cez predplatné a šablónu (DEV-459, DEV-713)**" in auditor
+    assert "vlastné volanie Clauda mimo `kit.ask` (aj `claude -p` či priamo `nex_app_kit.claude.ask`)" in auditor
+    assert "`unprotected` bez pravdivého dôvodu" in auditor
+    assert "bez ich stĺpcov v `protected` manifestu" in auditor and "Blokujúci nález (FAIL)" in auditor
+    skill = (TEMPLATES / "skills" / "sablona-aplikacie" / "SKILL.md").read_text(encoding="utf-8")
+    assert "**Otázka do AI len cez `kit.ask` (nex-app-kit od 0.36.0; DEV-707, DEV-713).**" in skill
+    assert '`"protected": [{ "table": "suppliers", "column": "name", "kind": "company" }]`' in skill
