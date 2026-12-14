@@ -274,3 +274,10 @@ if [[ -n "$BE_TAG" && -n "$FE_TAG" && "$BE_TAG" != "$FE_TAG" ]]; then
   echo "    Panel v kokpite to odteraz ukáže obom číslami, takže nikto nenahlási nesprávne vydanie."
   echo "    Ak to tak nemá zostať:  scripts/deploy-prod.sh --version ${BE_TAG} frontend"
 fi
+
+# ── Old versions (DEV-758) ──────────────────────────────────────────────────────────────────────────
+# Every deploy built two images and nothing removed them — 1 130 of them on 14.12.2026, the disk of ANDROS at 85 %
+# (ICCINT-342). Only now, with the new stack up: a deploy that failed has left by ``set -e`` above and keeps every
+# image. A clean-up that cannot run says what stayed and leaves the deploy as it is.
+"${REPO_ROOT}/scripts/prune-cockpit-images.sh" "$VERSION" \
+  || echo "⚠️  nasadenie je hotové, len staré obrazy kokpitu ostali (dôvod vyššie) — uprac ich: scripts/prune-cockpit-images.sh ${VERSION}" >&2
