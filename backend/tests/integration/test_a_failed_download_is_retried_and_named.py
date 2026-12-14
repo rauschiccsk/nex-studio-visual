@@ -108,24 +108,29 @@ def _last(db, version_id) -> PipelineMessage:
     )
 
 
-async def test_a_failed_download_is_retried_once_and_a_good_second_try_hands_over(db_session, monkeypatch):
+# DEV-757: the second try moved into the start check itself (:func:`orchestrator._boot_smoke_stack`), which the
+# Verifikácia shares — pinned in test_DEV757_a_failed_download_in_the_verification.py. The check after a fix measures
+# once; a download it reports has already failed twice.
+
+
+async def test_the_check_after_a_fix_measures_once_the_start_check_tries_twice_itself(db_session, monkeypatch):
     version, state = _seed(db_session)
-    calls = _measured(monkeypatch, (False, DOWNLOAD), (True, "aplikácia sa spustila"))
+    calls = _measured(monkeypatch, (True, "aplikácia sa spustila"))
 
     blocked = await orchestrator._settle_fix_boot_recheck(db_session, state)
 
-    assert blocked is False and len(calls) == 2
+    assert blocked is False and len(calls) == 1
     assert state.block_reason is None
     assert _last(db_session, version.id).content.startswith("Kontrola po oprave — aplikácia sa spustila.")
 
 
 async def test_a_download_failing_twice_says_so_and_offers_the_retry_without_writing(db_session, monkeypatch):
     version, state = _seed(db_session)
-    calls = _measured(monkeypatch, (False, DOWNLOAD), (False, DOWNLOAD))
+    calls = _measured(monkeypatch, (False, DOWNLOAD))
 
     blocked = await orchestrator._settle_fix_boot_recheck(db_session, state)
 
-    assert blocked is True and len(calls) == 2
+    assert blocked is True and len(calls) == 1
     assert (state.status, state.block_reason) == ("blocked", "check_failed")
     msg = _last(db_session, version.id)
     assert msg.content.startswith("Kontrola po oprave neprešla — pri stavbe aplikácie sa nepodarilo stiahnuť balík")
@@ -157,7 +162,7 @@ def test_the_text_for_people_names_no_code_words():
 # ── the board tells the screen, so „Skús znova“ sends no bug hunt ───────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("measured", "expected"), [((DOWNLOAD, DOWNLOAD), True), ((TYPO,), False)])
+@pytest.mark.parametrize(("measured", "expected"), [((DOWNLOAD,), True), ((TYPO,), False)])
 async def test_the_board_says_whether_the_check_failed_on_a_download(db_session, monkeypatch, measured, expected):
     version, state = _seed(db_session)
     _measured(monkeypatch, *[(False, d) for d in measured])
@@ -174,7 +179,7 @@ async def test_the_board_says_whether_the_check_failed_on_a_download(db_session,
 
 async def test_after_a_failed_download_the_next_round_tells_the_stavitel_to_change_no_code(db_session, monkeypatch):
     version, state = _seed(db_session)
-    _measured(monkeypatch, (False, DOWNLOAD), (False, DOWNLOAD))
+    _measured(monkeypatch, (False, DOWNLOAD))
     await orchestrator._settle_fix_boot_recheck(db_session, state)
     seen = []
 

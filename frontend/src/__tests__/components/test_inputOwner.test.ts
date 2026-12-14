@@ -28,6 +28,14 @@ describe("inputOwner", () => {
     expect(inputOwner({ status: "blocked", block_reason: reason, current_stage: "navrh" }) === "odpoved").toBe(owned);
   });
 
+  it("DEV-757: a Verifikácia stopped by a failed download takes no answer — its one button runs it again", () => {
+    const stopped = { status: "blocked", block_reason: "check_failed" as BlockReason, current_stage: "verifikacia" };
+    expect(inputOwner(stopped)).toBe("rozhovor");
+    expect(blockRecoveryOwnsInput(stopped)).toBe(false);
+    // the check after a fix in Programovanie keeps its recovery bar
+    expect(blockRecoveryOwnsInput({ ...stopped, current_stage: "programovanie" })).toBe(true);
+  });
+
   it("a consultation is answered on the Decision Card", () => {
     expect(inputOwner({ status: "blocked", block_reason: "decision_needed", current_stage: "navrh" })).toBe("karta");
   });

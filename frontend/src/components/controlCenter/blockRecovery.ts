@@ -70,6 +70,9 @@ export function inputOwner(state: OwnerState): InputOwner | null {
   if (!state) return null;
   if (state.current_stage === "done") return null;
   if (state.status !== "blocked" || !state.block_reason) return "rozhovor";
+  // DEV-757: in the Verifikácia a negative check is its start check that could not build the app (a download failed
+  // twice). No text moves it on — its one button (ReverifyNoFixBar) runs it again; the conversation box stays open.
+  if (state.current_stage === "verifikacia" && state.block_reason === "check_failed") return "rozhovor";
   const owner = BLOCKED_INPUT_OWNER[state.block_reason];
   // `null` is a decision (no box takes it); only a reason this build of the screen does not know falls back.
   return owner === undefined ? "rozhovor" : owner;
@@ -77,5 +80,5 @@ export function inputOwner(state: OwnerState): InputOwner | null {
 
 /** The one gate both readers ask. */
 export function blockRecoveryOwnsInput(state: OwnerState): boolean {
-  return state?.status === "blocked" && !!state.block_reason && BLOCKED_INPUT_OWNER[state.block_reason] === "odpoved";
+  return state?.status === "blocked" && !!state.block_reason && inputOwner(state) === "odpoved";
 }

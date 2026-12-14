@@ -894,9 +894,7 @@
   "resume": null,
   "pause_reason": null,
   "available_actions": [
-   "answer",
-   "ask",
-   "uprav"
+   "overit_bez_opravy"
   ]
  },
  {
@@ -1887,10 +1885,8 @@
   "resume": null,
   "pause_reason": null,
   "available_actions": [
-   "answer",
-   "ask",
    "na_riadnu_verziu",
-   "uprav"
+   "overit_bez_opravy"
   ]
  },
  {

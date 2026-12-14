@@ -45,6 +45,16 @@ describe("ReverifyNoFixBar — clean re-verify (context-aware copy)", () => {
     expect(screen.queryByText(/mimo tohto projektu/)).not.toBeInTheDocument();
   });
 
+  it("DEV-757: a Verifikácia stopped by a failed download says so, not that it stalled", () => {
+    const board = { ...boardWith(["overit_bez_opravy"], "verifikacia"), check_failed_on_download: true };
+    render(<ReverifyNoFixBar board={board} versionId="v-1" onBoard={vi.fn()} />);
+    expect(screen.getByText("Nepodarilo sa stiahnuť balík — spusti overenie znova")).toBeInTheDocument();
+    expect(screen.getByText(/ani na druhý pokus nepodarilo stiahnuť balík/)).toBeInTheDocument();
+    expect(screen.getByText(/„Znova spustiť overenie“ zopakuje koncové overenie/)).toBeInTheDocument();
+    expect(screen.queryByText(/zasekol/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Znova spustiť overenie/ })).toBeInTheDocument();
+  });
+
   it("in a programovanie fix-loop shows the 'mimo projektu' copy", () => {
     render(
       <ReverifyNoFixBar board={boardWith(["overit_bez_opravy"], "programovanie")} versionId="v-1" onBoard={vi.fn()} />,

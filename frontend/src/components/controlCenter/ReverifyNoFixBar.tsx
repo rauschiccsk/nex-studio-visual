@@ -43,14 +43,20 @@ export default function ReverifyNoFixBar({ board, versionId, onBoard }: Props) {
   // DEV-231: the round cap is in Verifikácia too, but there the check RAN and failed — that is the "mimo projektu" case.
   const isVerifStall =
     board.state?.current_stage === "verifikacia" && board.state?.block_reason !== "decision_needed";
-  const heading = isVerifStall
-    ? "Overenie sa zaseklo — spusti ho znova"
-    : "Chyba bola mimo projektu? Znova over bez opravy";
-  const explanation = isVerifStall
-    ? "Predchádzajúci overovací beh sa zasekol (časový limit) — nie je to chyba aplikácie, tá prešla skúškou po spustení. „Znova spustiť overenie“ zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo)."
-    : "Ak sa blokujúca chyba vyriešila mimo tohto projektu (v samotnom NEX Studio Visual), v projekte niet čo opravovať. „Znova overiť“ preskočí opravnú úlohu a rovno zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo).";
+  // DEV-757: the Verifikácia could not build the app — a download failed twice; the board says so.
+  const onDownload = isVerifStall && board.check_failed_on_download === true;
   // DEV-373: named by the cockpit for this state (a stalled Verifikácia reruns, a fix loop skips the fix).
   const buttonLabel = actionLabel(board, "overit_bez_opravy");
+  const heading = onDownload
+    ? "Nepodarilo sa stiahnuť balík — spusti overenie znova"
+    : isVerifStall
+      ? "Overenie sa zaseklo — spusti ho znova"
+      : "Chyba bola mimo projektu? Znova over bez opravy";
+  const explanation = onDownload
+    ? `Pri stavbe aplikácie na skúšku spustenia sa ani na druhý pokus nepodarilo stiahnuť balík z internetu. Nie je to chyba aplikácie a Staviteľ nemá čo opraviť. „${buttonLabel}“ zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo).`
+    : isVerifStall
+    ? "Predchádzajúci overovací beh sa zasekol (časový limit) — nie je to chyba aplikácie, tá prešla skúškou po spustení. „Znova spustiť overenie“ zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo)."
+    : "Ak sa blokujúca chyba vyriešila mimo tohto projektu (v samotnom NEX Studio Visual), v projekte niet čo opravovať. „Znova overiť“ preskočí opravnú úlohu a rovno zopakuje koncové overenie (spustí aplikáciu a nezávislý Audítor ju posúdi). Ak prejde, verzia je pripravená na schválenie (Hotovo).";
 
   async function submit() {
     setError(null);

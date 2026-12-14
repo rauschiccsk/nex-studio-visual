@@ -868,6 +868,12 @@ def determine_available_actions(state: PipelineState) -> set[str]:
     if status == "blocked" and state.block_reason == "framework_issue":
         return {"nahlasit_znova"} | prenos
 
+    # DEV-757: the Verifikácia could not build the app — a download failed twice. Nothing to fix and nobody to answer:
+    # the one move is to run the same Verifikácia again. MUST precede the universal ask+uprav defaults below — „Skús
+    # znova“ (``uprav``) would send the fixer hunting a bug that is not there.
+    if status == "blocked" and stage == "verifikacia" and state.block_reason == "check_failed":
+        return {"overit_bez_opravy"} | prenos
+
     # CR-V2-041: a multi-decision CONSULTATION blocks with block_reason="decision_needed" — the Manažér
     # resolves it via Decision Cards (``decide``), one decision at a time, NEVER the raw free-text
     # answer/uprav box (a non-expert must not face a blank box). ``ask`` stays so the Manažér can probe a
@@ -9944,9 +9950,19 @@ async def _boot_smoke_stack(project_slug: str, compose: Path, roles: dict[str, O
         # DEV-255: what an earlier run left in this project (a crash before its teardown, a container of a profile) is
         # cleared first — the states this check judges are this run's only.
         await _compose_smoke_step(base + _SMOKE_DOWN, 120, env=compose_env)
+        up = base + ["up", "-d", "--build", "--wait"]
         stack.up_rc, stack.up_detail = await _compose_smoke_step(
-            base + ["up", "-d", "--build", "--wait"], settings.deploy_build_timeout_seconds, env=compose_env
+            up, settings.deploy_build_timeout_seconds, env=compose_env
         )
+        if _up_failed_on_download(stack.up_rc, stack.up_detail):
+            # DEV-757: a download that failed while building is mostly momentary — build once more HERE, so every
+            # caller of the start check gets the same second try. DEV-371 had it in the check after a fix only, and
+            # 14.12.2026 the Verifikácia of NEX Inbox 2.3.0 failed on one timed-out download and ended blocked.
+            logger.info("smoke stack: a download failed while building, building once more (slug=%s)", project_slug)
+            await _compose_smoke_step(base + _SMOKE_DOWN, 120, env=compose_env)
+            stack.up_rc, stack.up_detail = await _compose_smoke_step(
+                up, settings.deploy_build_timeout_seconds, env=compose_env
+            )
         yield stack
     finally:
         # Teardown — ALWAYS: tear the isolated stack (+ its volumes) down and drop the temp override.
@@ -11150,6 +11166,12 @@ def _build_failure_excerpt(output: str) -> str:
             causes.append(line)
     causes = causes[-BUILD_ERROR_LINES_MAX:]
     return "\n".join([*causes, "…", tail]) if causes else tail
+
+
+def _up_failed_on_download(rc: int, output: str) -> bool:
+    """DEV-757: did ``docker compose up`` fail because a download failed — judged on the same excerpt the start check
+    reports (:func:`_build_failure_excerpt`), so the second try and the sentence after it never disagree."""
+    return rc != 0 and is_download_failure(f"up exit {rc}: {_build_failure_excerpt(output)}")
 
 
 def is_download_failure(detail: str) -> bool:
@@ -14260,6 +14282,55 @@ async def _documents_into_git_before_verification(
             await on_message(msg)
 
 
+#: DEV-757 — the release start check could not build the app: a download failed, on the second try too. Until
+#: 14.12.2026 this was an Auditor FAIL „Aplikácia sa nespustila“: on NEX Inbox 2.3.0 it opened a fix card, sent the
+#: Staviteľ hunting a bug that was not there (0,52 €), and the build ended blocked as a bug of the cockpit.
+RELEASE_DOWNLOAD_FAILED_SMOKE = (
+    "Skúška spustenia (interné fixtúry) — aplikáciu sa nepodarilo postaviť: ani na druhý pokus sa nepodarilo "
+    "stiahnuť balík z internetu"
+)
+RELEASE_DOWNLOAD_FAILED_CONTENT = (
+    "Overenie sa nedalo dokončiť — pri stavbe aplikácie na skúšku spustenia sa ani na druhý pokus nepodarilo stiahnuť "
+    "balík z internetu. Nie je to chyba v kóde aplikácie a Staviteľ nemá čo opraviť. "
+    f"Stlač {_press('overit_bez_opravy')} — overenie spustím znova. Výpis je nižšie v technickom detaile."
+)
+RELEASE_DOWNLOAD_FAILED_NEXT_ACTION = (
+    "Overenie sa nedalo dokončiť — nepodarilo sa stiahnuť balík (výpadok sťahovania, nie chyba kódu). "
+    f"Stlač {_press('overit_bez_opravy')}, nič netreba písať."
+)
+
+
+async def _settle_release_download_failed(
+    db: Session,
+    state: PipelineState,
+    detail: str,
+    *,
+    on_message: Optional[MessageCallback] = None,
+) -> PipelineState:
+    """DEV-757: the Verifikácia stops on a download that failed twice — no Auditor turn, no verdict, no fix round.
+
+    ``check_failed`` as in the check after a fix (DEV-371): a check the engine ran itself came back negative. In the
+    Verifikácia its only way on is :func:`apply_action` ``overit_bez_opravy`` — the same run once more."""
+    # DEV-376: settled first — the message names its button as the screen draws it at this stop.
+    state.status = "blocked"
+    state.block_reason = "check_failed"
+    state.next_action = RELEASE_DOWNLOAD_FAILED_NEXT_ACTION
+    msg = _record_message(
+        db,
+        version_id=state.version_id,
+        stage="verifikacia",
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content=RELEASE_DOWNLOAD_FAILED_CONTENT,
+        payload={"phase": "verifikacia", "release_download_failed": True, "technical_detail": detail},
+    )
+    if on_message is not None:
+        await on_message(msg)
+    db.flush()
+    return state
+
+
 async def _run_verifikacia_round(
     db: Session,
     state: PipelineState,
@@ -14344,10 +14415,16 @@ async def _run_verifikacia_round(
     )
     # Plain-language framing (self-sufficiency kernel): the manager-facing content is the HUMANISED WHY, never
     # the raw probe detail; the raw rides in payload.technical_detail for the FE's collapsible "Technický detail".
+    # DEV-757: the app could not even be built — a download failed, on the second try too (:func:`_boot_smoke_stack`).
+    download_failed = not smoke_ok and is_download_failure(smoke_detail)
     smoke_content = (
         "Skúška spustenia (interné fixtúry) — aplikácia sa spustila ✓"
         if smoke_ok
-        else f"Skúška spustenia (interné fixtúry) — {failure_framing.humanize_release_failure(smoke_detail)}"
+        else (
+            RELEASE_DOWNLOAD_FAILED_SMOKE
+            if download_failed
+            else f"Skúška spustenia (interné fixtúry) — {failure_framing.humanize_release_failure(smoke_detail)}"
+        )
     )
     smoke_msg = _record_message(
         db,
@@ -14365,6 +14442,9 @@ async def _run_verifikacia_round(
     )
     if on_message is not None:
         await on_message(smoke_msg)
+    if download_failed:
+        # DEV-757: no code to fix and no verdict to give — said plainly, with the one button that runs it again.
+        return await _settle_release_download_failed(db, state, smoke_detail, on_message=on_message)
     # The acceptance leg only ran if boot passed (else None). Record it + build the Slovak block for the brief.
     if acceptance is not None:
         acc_ok, acc_detail, acc_skipped = acceptance
@@ -14878,18 +14958,22 @@ def _download_failure_notice(db: Session, version_id: uuid.UUID) -> Optional[str
 
 
 def check_failed_on_download(db: Session, version_id: uuid.UUID) -> bool:
-    """DEV-371: did the LATEST start check after a fix fail on a download? The board hands it to the screen, so an
-    empty „Skús znova“ sends a plain retry instead of „find the cause and fix it“."""
+    """DEV-371, DEV-757: did the LATEST start check fail on a download — the one after a fix, or the Verifikácia's? The
+    board hands it to the screen, so an empty „Skús znova“ sends a plain retry instead of „find the cause and fix it“,
+    and the Verifikácia's one button says why it is there."""
     payload = db.execute(
         select(PipelineMessage.payload)
         .where(
             PipelineMessage.version_id == version_id,
-            PipelineMessage.payload["fix_boot_recheck"].astext == "true",
+            or_(
+                PipelineMessage.payload["fix_boot_recheck"].astext == "true",
+                PipelineMessage.payload["release_download_failed"].astext == "true",
+            ),
         )
         .order_by(PipelineMessage.seq.desc())
         .limit(1)
     ).scalar()
-    return bool(payload) and payload.get("download_failed") is True
+    return bool(payload) and (payload.get("download_failed") is True or payload.get("release_download_failed") is True)
 
 
 def _recheck_headline(detail: str) -> str:
@@ -14932,10 +15016,8 @@ async def _settle_fix_boot_recheck(
     So the engine points its own instrument back at the fix. The `SYSTÉM` line the Manažér reads now means a
     measurement, not a relayed claim."""
     slug = _project_slug_for_version(db, state.version_id)
+    # DEV-371, DEV-757: a failed download was already built twice inside the start check (:func:`_boot_smoke_stack`).
     ok, detail = await _app_starts_after_fix(slug)
-    if not ok and is_download_failure(detail):
-        # DEV-371: a download that failed is mostly momentary — measure once more before anyone is asked.
-        ok, detail = await _app_starts_after_fix(slug)
     if ok:
         msg = _record_message(
             db,
@@ -18640,7 +18722,11 @@ async def apply_action(
             and state.block_reason in VERIF_STALL_BLOCK_REASONS
         )
         _released = released_in_verifikacia_fix_loop(db, version_id, state)  # DEV-411
-        if not (_fix_loop or _verif_stall or _released or verifikacia_round_cap_reached(state)):
+        # DEV-757: (c) the Verifikácia could not build the app — a download failed twice; run it again.
+        _download = (
+            state.current_stage == "verifikacia" and state.status == "blocked" and state.block_reason == "check_failed"
+        )
+        if not (_fix_loop or _verif_stall or _released or _download or verifikacia_round_cap_reached(state)):
             raise OrchestratorError(
                 "Znova spustiť overenie je platné len v opravnej slučke po Verifikácii, "
                 "alebo keď zlyhal samotný overovací beh vo Verifikácii."
