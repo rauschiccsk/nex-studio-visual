@@ -438,6 +438,12 @@ class UatGuideSectionRead(BaseModel):
     #: DEV-727 — ``True``: the change is tried at the moment of a deployment (in UAT it waits, PROD offers it at the
     #: deployment); ``None`` or ``False`` an ordinary change.
     at_deploy: Optional[bool] = None
+    #: DEV-749 — how the test data comes about: steps on the screens before step 1, in order.
+    preparation: list[str] = Field(default_factory=list)
+    #: DEV-751 — files of the version's test set the card uses (``skuska/<meno>``), offered for download.
+    files: list[str] = Field(default_factory=list)
+    #: DEV-749 — the day from which the change can be tried (``Kedy: od …``), ISO; ``None`` any day.
+    available_from: Optional[str] = None
 
 
 class UatGuideLoginRead(BaseModel):

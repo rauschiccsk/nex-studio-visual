@@ -1,4 +1,4 @@
-import api from "../api";
+import api, { downloadFile } from "../api";
 import type {
   AcceptRequest,
   DeployEventRead,
@@ -34,6 +34,22 @@ export function getDeployMatrix(slug: string): Promise<DeployMatrix> {
 /** DEV-90 — what to try in UAT for one version: the agent's test guide, or an older version's release-note changes. */
 export function getUatGuide(slug: string, version: string): Promise<UatGuide> {
   return api.get<UatGuide>(`/projects/${slug}/uat-guide?version=${encodeURIComponent(version)}`);
+}
+
+/** DEV-751 — one file of the version's test set a card names, downloaded under its own name. */
+export function downloadUatTestFile(slug: string, version: string, path: string): Promise<void> {
+  return downloadFile(
+    `/projects/${slug}/uat-guide/file?version=${encodeURIComponent(version)}&path=${encodeURIComponent(path)}`,
+    path.split("/").pop() ?? path,
+  );
+}
+
+/** DEV-751 — the version's whole test set as one zip, prepared before the test. */
+export function downloadUatTestSet(slug: string, version: string): Promise<void> {
+  return downloadFile(
+    `/projects/${slug}/uat-guide/files.zip?version=${encodeURIComponent(version)}`,
+    `skuska-${slug}-${version}.zip`,
+  );
 }
 
 /** DEV-91 — the changes to try in a version for one customer and what was recorded for each. */

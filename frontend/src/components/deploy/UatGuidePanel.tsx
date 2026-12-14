@@ -27,6 +27,7 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { uatTicket } from "@/lib/preparedTicket";
 import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
 import { changesOf, combineProgress, versionsToTry, type Change } from "@/lib/uatTesting";
+import { CardPreparation } from "@/components/deploy/UatPreparation";
 import { addressesOf, withAddresses } from "@/lib/uatAddresses";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { UatOpenButtons } from "@/components/deploy/UatOpenLinks";
@@ -311,6 +312,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName 
                         )}
                       </p>
                     )}
+                    <CardPreparation change={change} slug={slug} version={v} className="mt-2" />
                     {change.steps.length > 0 && (
                       <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm text-[var(--color-text-primary)]">
                         {change.steps.map((step, j) => (

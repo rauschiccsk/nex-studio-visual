@@ -36,6 +36,8 @@ GUIDE = (
     "## Detail faktúry v Chrome 109\n"
     "Obrazovka: Faktúry → detail\n"
     "Testovacie údaje: faktúra EMOS\n"
+    # DEV-749 — how the data comes about, on a screen.
+    "Príprava: Pošli faktúru EMOS e-mailom do schránky inštalácie.\n"
     "1. Otvor zoznam faktúr.\n"
     "2. Klikni na faktúru EMOS.\n"
     "Očakávané: Detail sa otvorí aj s PDF.\n"

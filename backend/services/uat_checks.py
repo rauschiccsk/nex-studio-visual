@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -41,6 +41,11 @@ AT_DEPLOY_WAITS = (
     "skúša sa pri nasadení na PROD — kroky pred nasadením a po ňom sa v UAT, kde verzia už beží, urobiť nedajú; "
     "obrazovka PROD ich ponúkne pri nasadení"
 )
+#: DEV-749 — a change that can be tried only from a day on („Kedy: od 1. 1. 2027“).
+WAITS_FROM = "skúša sa až od {day} — dovtedy sa urobiť nedá; NEX Studio Visual ju v ten deň ponúkne"
+#: DEV-750 — a change an older version describes and a newer one changed: its card is not offered.
+REPLACED = "nahradená zmenou „{title}“ verzie {version} — skúša sa tá"
+REPLACED_BY_NOTE = "nahradená: {why}"
 #: DEV-595 — 02.12.2026 checks of Orthodox Typikon 1.1.1 were recorded at SKIT o.z. before 1.1.1 reached its UAT; what
 #: was tried was 1.1.0. ``running`` is „ (beží tam 1.1.0)“, or empty without a UAT installation.
 NOT_ON_UAT = (
@@ -100,23 +105,83 @@ class Progress:
         return [i for i in self.items if i in self.checks and self.checks[i].clear is False]
 
 
+def today() -> date:
+    """The day a change's „Kedy: od …“ is compared with — one place for the tests to move."""
+    return datetime.now(UTC).date()
+
+
+def _said(day: date) -> str:
+    return f"{day.day}. {day.month}. {day.year}"
+
+
+def _same_title(a: str, b: str) -> bool:
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def replaced_in(db: Session, version: Version, repo: Path) -> dict[str, str]:
+    """DEV-750 — the cards of *version* a newer finished version of the project replaces („Nahrádza: <nadpis>
+    (<verzia>)“ in its guide), or the project's note of replacements (:data:`uat_guide.SUPPLEMENT_PATH`, as the project
+    has it now) names; with why. 14.12.2026 NEX DualBook: cards of 0.1.0–0.4.0 described „Správa“, „Zmeniť“ and three
+    themes, which 0.3.0–0.5.0 had changed — the Manažér would have written them down as not working."""
+    from backend.db.models.pipeline import PipelineState
+    from backend.services.deploy import VERIFIED_STAGE
+    from backend.services.version import number_order_key
+
+    mine = number_order_key(version.version_number)
+    newer = [
+        v
+        for v in db.execute(
+            select(Version)
+            .join(PipelineState, PipelineState.version_id == Version.id)
+            .where(Version.project_id == version.project_id, PipelineState.current_stage == VERIFIED_STAGE)
+        ).scalars()
+        if number_order_key(v.version_number) > mine
+    ]
+    out: dict[str, str] = {}
+    for other in sorted(newer, key=lambda v: number_order_key(v.version_number)):
+        sha, _source = delivery_statement.delivered_commit(db, other, repo)
+        found = uat_guide.for_commit(repo, other.version_number, sha)
+        if found.source != uat_guide.GUIDE:
+            continue
+        for section in found.guide.sections:
+            for title, old in section.replaced:
+                if old == version.version_number:
+                    out.setdefault(title, REPLACED.format(title=section.title, version=other.version_number))
+    note = uat_guide.read_at(repo, "HEAD", uat_guide.SUPPLEMENT_PATH)
+    for section in uat_guide.parse(note or "").sections:
+        for title, old in section.replaced:
+            if old == version.version_number:
+                out.setdefault(title, REPLACED_BY_NOTE.format(why=section.title))
+    return out
+
+
 def scope_for(
     db: Session, version: Version, repo: Path
-) -> tuple[list[str], set[str], dict[str, tuple[str, str]], set[str]]:
+) -> tuple[list[str], set[str], dict[str, tuple[str, str]], dict[str, str]]:
     """The changes to try — the guide's sections, else the release note's changes, of the commit that was verified —
     (DEV-634) those the guide calls the same at every customer and (DEV-690) what app in what version each change
     needs in the customer's UAT, from one reading of the guide. A version without a guide has none the same for all:
-    everything is tried at each. DEV-727 — and the changes tried at the moment of a deployment."""
+    everything is tried at each. DEV-727 — and the changes that wait, with why: tried at the moment of a deployment,
+    (DEV-749) tried only from a day on, (DEV-750) replaced by a newer version."""
     sha, _source = delivery_statement.delivered_commit(db, version, repo)
     found = uat_guide.for_commit(repo, version.version_number, sha)
     if found.source != uat_guide.GUIDE:
-        return list(found.changes), set(), {}, set()
+        return list(found.changes), set(), {}, {}
     sections = found.guide.sections
+    waits: dict[str, str] = {s.title: AT_DEPLOY_WAITS for s in sections if s.at_deploy}
+    for s in sections:
+        if s.title not in waits and s.available_from is not None and today() < s.available_from:
+            waits[s.title] = WAITS_FROM.format(day=_said(s.available_from))
+    replaced = replaced_in(db, version, repo)
+    for s in sections:
+        why = next((reason for title, reason in replaced.items() if _same_title(title, s.title)), None)
+        if why is not None:
+            waits[s.title] = why
     return (
         [s.title for s in sections],
         {s.title for s in sections if s.same_for_all is True},
         {s.title: s.prerequisite for s in sections if s.prerequisite is not None},
-        {s.title for s in sections if s.at_deploy},
+        waits,
     )
 
 
@@ -158,7 +223,7 @@ def progress(
     changes: list[str],
     same_for_all: Collection[str] = (),
     requires: Mapping[str, tuple[str, str]] | None = None,
-    at_deploy: Collection[str] = (),
+    at_deploy: Collection[str] | Mapping[str, str] = (),
 ) -> Progress:
     """What was tried at the customer. DEV-634 — a change ``same_for_all`` not recorded here takes the record of
     another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest. DEV-690 — a change
@@ -187,7 +252,10 @@ def progress(
     needs = {item: need for item, need in (requires or {}).items() if item in changes and item not in recorded}
     waiting = waiting_for(db, customer_id, needs)
     # DEV-727: a change tried at a deployment waits for the deployment to PROD — never counted as not tried in UAT.
-    waiting.update({item: AT_DEPLOY_WAITS for item in at_deploy if item in changes and item not in recorded})
+    # DEV-749/750: one tried only from a day on waits for the day, one replaced by a newer version is not offered;
+    # *at_deploy* then carries why (``scope_for``), a plain collection is tried at the deployment.
+    why = at_deploy if isinstance(at_deploy, Mapping) else {item: AT_DEPLOY_WAITS for item in at_deploy}
+    waiting.update({item: reason for item, reason in why.items() if item in changes and item not in recorded})
     return Progress(items=list(changes), checks=recorded, waiting=waiting)
 
 

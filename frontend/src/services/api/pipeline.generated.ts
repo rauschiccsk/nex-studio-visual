@@ -3330,6 +3330,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{slug}/uat-guide/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Uat Guide File
+         * @description DEV-751 — one file of the version's test set (``skuska/<meno>``) the card names, as the verified commit has
+         *     it — what the Manažér sends or uploads in the card's preparation.
+         */
+        get: operations["get_uat_guide_file_api_v1_projects__slug__uat_guide_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{slug}/uat-guide/files.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Uat Guide Files
+         * @description DEV-751 — the version's whole test set at once, prepared before the test as the overview of preparation says.
+         */
+        get: operations["get_uat_guide_files_api_v1_projects__slug__uat_guide_files_zip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rag/document": {
         parameters: {
             query?: never;
@@ -9668,12 +9709,18 @@ export interface components {
         UatGuideSectionRead: {
             /** At Deploy */
             at_deploy?: boolean | null;
+            /** Available From */
+            available_from?: string | null;
             /** Customer Reason */
             customer_reason?: string | null;
             /** Data */
             data?: string | null;
             /** Expected */
             expected?: string[];
+            /** Files */
+            files?: string[];
+            /** Preparation */
+            preparation?: string[];
             /** Requires */
             requires?: string | null;
             /** Same For All */
@@ -16158,6 +16205,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UatGuideRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_uat_guide_file_api_v1_projects__slug__uat_guide_file_get: {
+        parameters: {
+            query: {
+                version: string;
+                path: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_uat_guide_files_api_v1_projects__slug__uat_guide_files_zip_get: {
+        parameters: {
+            query: {
+                version: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -9669,6 +9669,56 @@ async def _task_source_language(slug: str, baseline_sha: Optional[str], version_
     )
 
 
+#: DEV-748 — where an app pins the version of Claude Code its AI runs on: NEX Inbox's pin file, or an install line.
+_PIN_TOOL_RE = re.compile(r'^\s*tool_version\s*=\s*"(?P<version>\d+\.\d+\.\d+)"', re.MULTILINE)
+_PIN_NPM_RE = re.compile(r"@anthropic-ai/claude-code@(?P<version>\d+\.\d+\.\d+)")
+_VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)")
+
+
+def _app_claude_code_pin(repo: Path) -> Optional[str]:
+    """The Claude Code version the app's image installs — ``None`` when it pins none (it takes the newest)."""
+    pin = repo / "backend" / "claude_code_pin.toml"
+    if pin.is_file():
+        found = _PIN_TOOL_RE.search(pin.read_text(encoding="utf-8", errors="replace"))
+        if found:
+            return found.group("version")
+    for dockerfile in sorted(repo.glob("*/Dockerfile*")) + sorted(repo.glob("Dockerfile*")):
+        found = _PIN_NPM_RE.search(dockerfile.read_text(encoding="utf-8", errors="replace"))
+        if found:
+            return found.group("version")
+    return None
+
+
+@functools.lru_cache(maxsize=1)
+def _cockpit_claude_code_version() -> Optional[str]:
+    """The Claude Code version the cockpit itself runs (``claude --version``) — ``None`` when it cannot tell."""
+    try:
+        done = subprocess.run(
+            [settings.claude_cli_path, "--version"], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = _VERSION_RE.search(done.stdout or "")
+    return found.group(1) if done.returncode == 0 and found else None
+
+
+def _claude_code_pin_notes(slug: str) -> list[str]:
+    """DEV-748 — a note (never a FAIL) when the app pins an older Claude Code than the cockpit runs: its AI then reads
+    with older models. 14.12.2026 NEX Inbox pinned 2.1.197 since 22.11. — Opus 4.8 read the invoices while the
+    cockpit's agents used Opus 5.5 since 08.10.; for three weeks no check said so. The Director: „Tieto verzie nesedia -
+    prečo?“"""
+    from backend.services.version import number_order_key
+
+    app = _app_claude_code_pin(claude_agent.PROJECTS_ROOT / slug)
+    mine = _cockpit_claude_code_version()
+    if not app or not mine or number_order_key(app) >= number_order_key(mine):
+        return []
+    return [
+        f"Upozornenie: aplikácia zamyká Claude Code {app}, NEX Studio Visual beží na {mine} — jej AI tak používa "
+        "staršie modely. Povýšenie zámku je samostatná verzia aplikácie podľa jej postupu."
+    ]
+
+
 def _uat_guide_finding(
     slug: str, version_label: str, known_apps: Optional[list[str]] = None
 ) -> Optional[dict[str, Any]]:
@@ -9680,7 +9730,15 @@ def _uat_guide_finding(
     repo = claude_agent.PROJECTS_ROOT / slug
     if not (repo / ".git").exists():
         return None
-    found = uat_guide.problems(uat_guide.read_worktree(repo, version_label), known_apps)
+    # DEV-749 / DEV-751 — the card must be doable on the screens: the files of the test set it names are beside the
+    # guide, and the buttons it names are texts of the app's screens.
+    guide_dir = uat_guide.test_set_dir(repo, version_label).parent
+    found = uat_guide.problems(
+        uat_guide.read_worktree(repo, version_label),
+        known_apps,
+        has_file=lambda name: (guide_dir / name).is_file(),
+        texts=uat_guide.screen_texts(repo),
+    )
     if not found:
         return None
     path = uat_guide.relative_path(version_label)
@@ -9689,8 +9747,9 @@ def _uat_guide_finding(
             f"Návod na skúšku v UAT ({path}) "
             f"{'chýba' if found == ['chýba'] else 'nie je v poriadku: ' + '; '.join(found)}"
             " — doplň ho v tvare zo zadania úloh: pri každej zmene, ktorú používateľ uvidí, nadpis „## …“, "
-            "„Obrazovka: …“, očíslované kroky a „Očakávané: …“; každá zmena je jedna vec na kontrolu (DEV-689), "
-            "priveľkú rozdeľ na viac zmien; keď verzia nemení nič viditeľné, jediný riadok „Nie je čo skúšať: …“."
+            "„Obrazovka: …“, príprava údajov („Príprava: …“ alebo „Súbor: skuska/…“), očíslované kroky a "
+            "„Očakávané: …“; každá zmena je jedna vec na kontrolu (DEV-689), priveľkú rozdeľ na viac zmien; keď verzia "
+            "nemení nič viditeľné, jediný riadok „Nie je čo skúšať: …“."
         ),
         "blocking": True,
         "escapes_tests": False,
@@ -14500,7 +14559,7 @@ async def _run_verifikacia_round(
         after_seq=before_turn,
         content=(f"Verzia funguje, ale {' a '.join(floor_sentences)}. " if floor_only else "")
         + (review.summary or f"Verifikácia {verdict_str}.")
-        + "".join(f" {note}" for note in [*dead_code_notes, *languages_notes]),
+        + "".join(f" {note}" for note in [*dead_code_notes, *languages_notes, *_claude_code_pin_notes(slug)]),
         payload={
             "verdict": verdict_str,
             "findings": (

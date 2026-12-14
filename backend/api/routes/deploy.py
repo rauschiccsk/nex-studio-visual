@@ -20,13 +20,15 @@ the deploy backend points into; ``detail`` is a non-secret summary only.
 from __future__ import annotations
 
 import logging
+import mimetypes
 import time
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 from uuid import UUID
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -213,6 +215,9 @@ def get_uat_guide(
                 customer_reason=s.customer_reason,
                 requires=s.requires,
                 at_deploy=s.at_deploy,
+                preparation=s.preparation,
+                files=s.files,
+                available_from=s.available_from.isoformat() if s.available_from else None,
             )
             for s in found.guide.sections
         ],
@@ -228,6 +233,66 @@ def get_uat_guide(
             for placeholder, url in uat_guide.addresses(deploy_service.uat_addresses(c, project)).items()
         ],
     )
+
+
+def _verified_guide_commit(db: Session, user: User, slug: str, version: str) -> tuple[Path, Version, Optional[str]]:
+    authz.assert_project_slug_access(db, user, slug)
+    project = _resolve_project(db, slug)
+    row = db.execute(
+        select(Version).where(Version.project_id == project.id, Version.version_number == version)
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version} v projekte nie je.")
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    sha, _source = delivery_statement.delivered_commit(db, row, repo)
+    return repo, row, sha
+
+
+def _download(content: bytes, name: str) -> Response:
+    media = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return Response(
+        content=content,
+        media_type=media,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
+@router.get("/projects/{slug}/uat-guide/file")
+def get_uat_guide_file(
+    slug: str,
+    version: str,
+    path: str,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+) -> Response:
+    """DEV-751 — one file of the version's test set (``skuska/<meno>``) the card names, as the verified commit has
+    it — what the Manažér sends or uploads in the card's preparation."""
+    repo, row, sha = _verified_guide_commit(db, _current_user, slug, version)
+    content = uat_guide.test_set_file(repo, row.version_number, sha, path)
+    if content is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Súbor „{path}“ v skúšobnej sade verzie {row.version_number} nie je.",
+        )
+    return _download(content, Path(path).name)
+
+
+@router.get("/projects/{slug}/uat-guide/files.zip")
+def get_uat_guide_files(
+    slug: str,
+    version: str,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+) -> Response:
+    """DEV-751 — the version's whole test set at once, prepared before the test as the overview of preparation says."""
+    repo, row, sha = _verified_guide_commit(db, _current_user, slug, version)
+    content = uat_guide.test_set_archive(repo, row.version_number, sha)
+    if content is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Verzia {row.version_number} nemá skúšobnú sadu.",
+        )
+    return _download(content, f"skuska-{slug}-{row.version_number}.zip")
 
 
 # ---------------------------------------------------------------------------
@@ -700,7 +765,11 @@ def put_uat_check(
     customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, payload.version_number)
     refused = _not_on_uat(db, customer, payload.version_number)
     # DEV-727: a change tried at the deployment is recorded at the deployment to PROD — of a version already accepted.
-    at_prod = payload.item in at_deploy and payload.version_number in deploy_service.accepted_versions(db, customer_id)
+    # DEV-727: only a change tried at the deployment is recorded for an accepted version off UAT — not one waiting for
+    # its day or replaced by a newer version (DEV-749, DEV-750).
+    at_prod = at_deploy.get(payload.item) == uat_checks.AT_DEPLOY_WAITS and payload.version_number in (
+        deploy_service.accepted_versions(db, customer_id)
+    )
     if refused is not None and not at_prod:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused)
     try:

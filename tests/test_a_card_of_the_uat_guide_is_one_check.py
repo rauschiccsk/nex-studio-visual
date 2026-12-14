@@ -59,7 +59,11 @@ def test_the_card_of_nex_finance_is_too_big_and_the_check_says_what_and_by_how_m
     assert uat_guide.problems(FINANCE_CARD) == [
         "zmena „Začiatok evidencie sa nastaví sám podľa NEX DualBook“ je na jednu kartu priveľká — obrazovky: 5 "
         "(najviac 1), kroky: 6 (najviac 4), vety v „Očakávané“: 5 (najviac 2), znaky v „Očakávané“: 592 (najviac 300); "
-        "rozdeľ ju na viac zmien, každú s jednou obrazovkou a jedným výsledkom"
+        "rozdeľ ju na viac zmien, každú s jednou obrazovkou a jedným výsledkom",
+        # DEV-749 — the real card has test data and no word how to get them.
+        "zmena „Začiatok evidencie sa nastaví sám podľa NEX DualBook“ má „Testovacie údaje:“, ale nepovie, ako ich "
+        "pripraviť — doplň riadky „Príprava: …“ (kroky na obrazovkách aplikácie, tlačidlá presne ako na obrazovke) "
+        "alebo „Súbor: skuska/…“ (súbor zo skúšobnej sady verzie)",
     ]
 
 

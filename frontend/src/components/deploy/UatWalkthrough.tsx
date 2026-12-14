@@ -21,6 +21,7 @@ import PoradcaComposer from "@/components/poradca/PoradcaComposer";
 import { Linked } from "@/components/deploy/UatGuidePanel";
 import type { UatOpening } from "@/components/deploy/UatAppLink";
 import { AsAnotherPerson, UatOpenButtons } from "@/components/deploy/UatOpenLinks";
+import { CardPreparation, PreparationOverview } from "@/components/deploy/UatPreparation";
 import {
   changesOf,
   clarityQuestion,
@@ -286,6 +287,8 @@ export default function UatWalkthrough({
       className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5"
     >
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4 lg:col-span-3">
+        {/* DEV-749/751 — before the test: what every change needs and how to get it, the test sets at once. */}
+        <PreparationOverview changes={changes} slug={slug} />
         <ol aria-label="Zmeny na vyskúšanie" className="flex flex-wrap gap-1.5">
           {changes.map((c, i) => {
             const s = checkOf(c)?.status;
@@ -347,6 +350,7 @@ export default function UatWalkthrough({
                 )}
               </p>
             )}
+            <CardPreparation change={change} slug={slug} version={change.version} />
             <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--color-text-primary)]">
               {change.steps.map((step, i) => (
                 <li key={i}>

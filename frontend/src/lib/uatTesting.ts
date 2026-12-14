@@ -85,12 +85,22 @@ export interface Change {
   customer_reason?: string | null;
   /** DEV-690 — the app (and its least version) the change needs in the customer's UAT, as the card writes it. */
   requires?: string | null;
+  /** DEV-749 — how the test data come about: steps on the screens before step 1, in order. */
+  preparation?: string[];
+  /** DEV-751 — files of the version's test set the card uses (`skuska/<meno>`). */
+  files?: string[];
 }
 
 /** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */
 export function changesOf(guide: UatGuide | undefined): Change[] {
   return guide?.source === "guide"
-    ? (guide.sections ?? []).map((s) => ({ ...s, steps: s.steps ?? [], expected: s.expected ?? [] }))
+    ? (guide.sections ?? []).map((s) => ({
+        ...s,
+        steps: s.steps ?? [],
+        expected: s.expected ?? [],
+        preparation: s.preparation ?? [],
+        files: s.files ?? [],
+      }))
     : (guide?.changes ?? []).map((c) => ({ title: c, steps: [], expected: [] }));
 }
 
@@ -102,6 +112,9 @@ function changeLines(version: string, customer: string, change: Change): string[
     `Skúšam v UAT verziu ${version} u zákazníka ${customer.replace(/\.+$/, "")}. Zmena: „${change.title}“.`,
     change.screen ? `Obrazovka: ${change.screen}.` : "",
     change.data ? `Údaje: ${change.data}.` : "",
+    // DEV-749/751 — Poradca knows how the data came about, to tell an unclear preparation from a fault.
+    change.preparation?.length ? `Príprava:\n${change.preparation.map((p) => `- ${p}`).join("\n")}` : "",
+    change.files?.length ? `Súbory zo skúšobnej sady: ${change.files.join(", ")}.` : "",
     steps ? `Kroky:\n${steps}` : "",
     change.expected.length ? `Očakávané: ${change.expected.join(" ")}` : "",
   ];

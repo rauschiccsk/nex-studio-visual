@@ -24,8 +24,9 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -68,6 +69,47 @@ AT_DEPLOY = "pri nasadení"
 #: NEX Inbox 1.12.0's changes 6, 8 and 14, which the Manažér tries in UAT.
 _BEFORE_DEPLOY_RE = re.compile(r"\bpred\s+nasaden", re.IGNORECASE)
 _PRODUCTION_RE = re.compile(r"\bostr\w*\s+inštaláci", re.IGNORECASE)
+#: DEV-749 — a change tried only when an installation is updated from an older version („Pred aktualizáciou…“): like
+#: a deployment, gone in a UAT that already runs the version. 14.12.2026 NEX DualBook 0.4.0, its change 66.
+AT_UPDATE = "pri aktualizácii"
+_BEFORE_UPDATE_RE = re.compile(r"\bpred\s+aktualizáci", re.IGNORECASE)
+#: DEV-749 — a change that can be tried only from a day on („Kedy: od 1. 1. 2027“ — a VAT closing of December exists
+#: only once December is over). Sprievodca lets it wait until that day. 14.12.2026 NEX DualBook: 8 such cards said
+#: nothing.
+_FROM_RE = re.compile(r"^od\s+(?P<day>\d{1,2})\.\s*(?P<month>\d{1,2})\.\s*(?P<year>\d{4})\b")
+
+#: DEV-749 — how the test data comes about: one line per step the Manažér does on the screens before step 1 (of this
+#: app or another app of the cockpit), buttons named as on the screen. 14.12.2026 NEX Inbox 1.12.0, change 10 of 71:
+#: its steps began with „find the invoice with NIB-032“, and only its line of test data said the admin had to switch the
+#: AI tool's sign-in off — on no screen at all. 50 of the 71 cards of that test had test data and not one said how to
+#: get it. The Director: „Postup musí byť systematický a vykonateľný.“
+PREPARATION_PREFIX = "Príprava:"
+#: DEV-751 — a file of the version's test set the card uses (an invoice in PDF, an e-invoice, a bank statement, a file
+#: to import), kept beside the guide in :data:`TEST_SET_DIR` and offered for download by the UAT tab.
+FILE_PREFIX = "Súbor:"
+TEST_SET_DIR = "skuska"
+_FILE_RE = re.compile(rf"^{TEST_SET_DIR}/(?!.*\.\.)[^\s\\]+$")
+#: DEV-750 — a change of this version that changes what a card of an older version describes: „Nahrádza: <nadpis>
+#: (<verzia>)“. The UAT tab does not offer the replaced card as one to try. 14.12.2026 NEX DualBook: „Správa“ became
+#: „Firma a evidencia“, „Zmeniť“ and „Odstrániť“ a pencil and a bin, three colour themes went — the old cards stayed.
+REPLACES_PREFIX = "Nahrádza:"
+#: DEV-750 — the project's note of replacements for versions already released, whose verified guides no longer change:
+#: „## <prečo>“ and „Nahrádza: <nadpis> (<verzia>)“ lines, read as the project has it now.
+SUPPLEMENT_PATH = "docs/specs/UAT_NAHRADY.md"
+_REPLACES_RE = re.compile(r"^(?P<title>.+?)\s*\((?:verzia\s+)?v?(?P<version>\d+\.\d+\.\d+)\)\s*$")
+#: DEV-749 — what the Manažér cannot do on any screen: a server, its configuration, its log, its database. Such a
+#: check belongs to the release gate, never to a card. „Prevodný príkaz“ (a payment order) is no command line.
+_OFF_SCREEN_RE = re.compile(
+    r"(?<!\w)(?:terminál\w*|príkazov\w+\s+riad\w*|kontajner\w*|docker\w*|premenn\w+\s+prostredia|záznam\w*\s+servera"
+    r"|log\w*\s+servera|na\s+serveri|\.env\b|SSH|SQL|prihlásen\w*\s+(?:nástroja\s+)?AI|dočasne\s+nedostupn\w*)",
+    re.IGNORECASE,
+)
+#: DEV-749 — a button, a tab or a menu item the card names after the verb that uses it, quoted („…“) or bold (**…**).
+_NAMED_RE = re.compile(
+    r"(?:tlačidl\w*|klikn\w*(?:\s+na)?|stlač\w*|zvoľ\w*|vyber\w*|záložk\w*|položk\w*|paneli\s+otvor\w*)\s+(?:na\s+)?"
+    r"(?:„(?P<quoted>[^“”„]{2,60})[“”]|\*\*(?P<bold>[^*]{2,60})\*\*)",
+    re.IGNORECASE,
+)
 
 #: DEV-340 — the placeholder the guide writes for an address of the installation, by frontend (``""`` is the
 #: installation's main address, the others a Web project's frontends — :mod:`project_surfaces`). The first one is the
@@ -116,16 +158,30 @@ BRIEF_RULE = (
     "a bez technického žargónu:\n"
     "## <zmena tak, ako ju pomenuje používateľ>\n"
     "Obrazovka: <kde to nájde — jedna obrazovka>\n"
-    "Testovacie údaje: <čo zadať alebo použiť> (len keď treba)\n"
+    "Testovacie údaje: <čo karta potrebuje> (len keď treba)\n"
+    "Príprava: <ako to Manažér pripraví — jeden krok na obrazovke tejto alebo inej aplikácie NEX Studio Visual, "
+    "tlačidlá presne ako na obrazovke> (riadok na každý krok; povinné, keď má karta Testovacie údaje)\n"
+    "Súbor: skuska/<meno súboru> (súbor zo skúšobnej sady verzie — faktúra v PDF, eFaktúra, výpis z banky, súbor na "
+    "import; ulož ho vedľa návodu do priečinka `skuska/`, len so skúšobnými stranami a PDF s nápisom „SKÚŠOBNÝ "
+    "DOKLAD“; NEX Studio Visual ho Manažérovi ponúkne na stiahnutie)\n"
     "1. <krok — kam kliknúť, čo zadať; tlačidlá presne tak, ako sú na obrazovke>\n"
     "2. <ďalší krok>\n"
     "Očakávané: <čo sa má stať>\n"
     "Zákazník: rovnaké pre všetkých | závisí — <prečo>\n"
     "Predpoklad: <meno inej aplikácie, ako ho má NEX Studio Visual> <najnižšia verzia> (len keď zmena potrebuje inú "
     "aplikáciu v UAT toho istého zákazníka, napríklad `Predpoklad: NEX DualBook 0.5.0`)\n"
-    "Kedy: pri nasadení (len keď sa zmena dá vyskúšať iba v okamihu nasadenia — napríklad hodnota, ktorú si treba "
-    "zapísať pred nasadením a porovnať po ňom; v UAT už verzia beží, NEX Studio Visual ju ponúkne pri nasadení "
-    "na PROD)\n"
+    "Kedy: pri nasadení | pri aktualizácii | od <d. m. rrrr> (len keď sa zmena dá vyskúšať iba v okamihu nasadenia — "
+    "napríklad hodnota, ktorú si treba zapísať pred nasadením a porovnať po ňom —, iba pri aktualizácii zo staršej "
+    "verzie, alebo až od určitého dňa, napríklad uzávierka DPH za december `Kedy: od 1. 1. 2027`; NEX Studio Visual "
+    "ju dovtedy odloží)\n"
+    "Nahrádza: <nadpis karty staršej verzie> (<jej verzia>) (len keď táto úloha mení obrazovku, slovo alebo "
+    "tlačidlo, ktoré opisuje karta staršej verzie — NEX Studio Visual starú kartu potom neponúkne; kartu už vydanej "
+    "verzie, ktorá prestala platiť bez tvojej zmeny, zapíš do `docs/specs/UAT_NAHRADY.md` ako „## <prečo>“ a pod ním "
+    "„Nahrádza: <nadpis> (<verzia>)“)\n"
+    "Karta musí byť vykonateľná na obrazovkách: nič, čo Manažér neurobí na obrazovke (server, terminál, premenná "
+    "prostredia, záznam servera, databáza), do návodu nepíš — také overenie patrí do skúšky vydania. Tlačidlá, "
+    "záložky a položky píš presne tak, ako ich ukazuje obrazovka, na ktorej sú — Verifikácia ich porovná s textami "
+    "aplikácie. "
     + _ADDRESS_RULE
     + _CARD_RULE
     + "Pri každej zmene povedz riadkom `Zákazník:`, či jej skúška závisí od zákazníka: `rovnaké pre všetkých`, keď je "
@@ -151,16 +207,43 @@ class Section:
     requires: Optional[str] = None
     #: DEV-727 — the line :data:`WHEN_PREFIX` as written, ``None`` without it.
     when: Optional[str] = None
+    #: DEV-749 — the lines :data:`PREPARATION_PREFIX`, in order.
+    preparation: list[str] = field(default_factory=list)
+    #: DEV-751 — the lines :data:`FILE_PREFIX`: paths in the version's test set, relative to the guide's directory.
+    files: list[str] = field(default_factory=list)
+    #: DEV-750 — the lines :data:`REPLACES_PREFIX` as written.
+    replaces: list[str] = field(default_factory=list)
 
     @property
     def at_deploy(self) -> bool:
-        """The change is tried at the moment of a deployment — the guide says „Kedy: pri nasadení“, or (a guide without
-        the line) its title, steps or expectation tie it to the deployment."""
+        """The change is tried at the moment of a deployment — the guide says „Kedy: pri nasadení“ (or, DEV-749, „Kedy:
+        pri aktualizácii“), or (a guide without the line) its title or steps tie it to the deployment or the update."""
         said = (self.when or "").casefold()
         if said:
-            return said.startswith(AT_DEPLOY)
+            return said.startswith(AT_DEPLOY) or said.startswith(AT_UPDATE)
         asked = (self.title, *self.steps)
-        return any(_BEFORE_DEPLOY_RE.search(text) or _PRODUCTION_RE.search(text) for text in asked)
+        return any(
+            _BEFORE_DEPLOY_RE.search(text) or _PRODUCTION_RE.search(text) or _BEFORE_UPDATE_RE.search(text)
+            for text in asked
+        )
+
+    @property
+    def available_from(self) -> Optional[date]:
+        """DEV-749 — the day from which the change can be tried („Kedy: od 1. 1. 2027“), ``None`` when the guide names
+        none (or a day that does not exist — :func:`problems` says so)."""
+        found = _FROM_RE.match((self.when or "").strip().casefold())
+        if not found:
+            return None
+        try:
+            return date(int(found.group("year")), int(found.group("month")), int(found.group("day")))
+        except ValueError:
+            return None
+
+    @property
+    def replaced(self) -> list[tuple[str, str]]:
+        """DEV-750 — ``(title, version)`` of each older card this change replaces; a line in another shape is left out
+        here and named by :func:`problems`."""
+        return [(m.group("title").strip(), m.group("version")) for m in map(_REPLACES_RE.match, self.replaces) if m]
 
     @property
     def prerequisite(self) -> Optional[tuple[str, str]]:
@@ -235,6 +318,18 @@ def parse(text: str) -> Guide:
             current.requires = line[len(PREREQUISITE_PREFIX) :].strip() or None
         elif line.startswith(WHEN_PREFIX):
             current.when = line[len(WHEN_PREFIX) :].strip() or None
+        elif line.startswith(PREPARATION_PREFIX):
+            said = line[len(PREPARATION_PREFIX) :].strip()
+            if said:
+                current.preparation.append(said)
+        elif line.startswith(FILE_PREFIX):
+            said = line[len(FILE_PREFIX) :].strip().strip("`")
+            if said:
+                current.files.append(said)
+        elif line.startswith(REPLACES_PREFIX):
+            said = line[len(REPLACES_PREFIX) :].strip()
+            if said:
+                current.replaces.append(said)
     return guide
 
 
@@ -293,9 +388,165 @@ def _prerequisite_problem(s: Section, known_apps: Optional[Collection[str]]) -> 
     return None
 
 
-def problems(text: Optional[str], known_apps: Optional[Collection[str]] = None) -> list[str]:
+def _when_problem(s: Section) -> Optional[str]:
+    """DEV-749 — a line „Kedy:“ the cockpit cannot read: the change would neither wait nor be offered right."""
+    said = (s.when or "").strip()
+    low = said.casefold()
+    if not said or low.startswith(AT_DEPLOY) or low.startswith(AT_UPDATE) or s.available_from is not None:
+        return None
+    return (
+        f"zmena „{s.title}“ má „{WHEN_PREFIX} {said}“, ktorému NEX Studio Visual nerozumie — tvar je „{WHEN_PREFIX} "
+        f"{AT_DEPLOY}“, „{WHEN_PREFIX} {AT_UPDATE}“ alebo „{WHEN_PREFIX} od 1. 1. 2027“"
+    )
+
+
+def _preparation_problem(s: Section) -> Optional[str]:
+    """DEV-749 — test data the card needs without a word how to get them: the Manažér stands at a card he cannot do."""
+    if not s.data or s.preparation or s.files:
+        return None
+    return (
+        f"zmena „{s.title}“ má „{DATA_PREFIX}“, ale nepovie, ako ich pripraviť — doplň riadky „{PREPARATION_PREFIX} …“ "
+        f"(kroky na obrazovkách aplikácie, tlačidlá presne ako na obrazovke) alebo „{FILE_PREFIX} {TEST_SET_DIR}/…“ "
+        "(súbor zo skúšobnej sady verzie)"
+    )
+
+
+def _off_screen_problem(s: Section) -> Optional[str]:
+    """DEV-749 — a step the Manažér cannot do on any screen (a server, its configuration, log or database)."""
+    for text in (s.data or "", *s.preparation, *s.steps):
+        found = _OFF_SCREEN_RE.search(text)
+        if found:
+            return (
+                f"zmena „{s.title}“ chce krok mimo obrazovky aplikácie („{found.group(0)}“) — Manažér ho neurobí; také "
+                "overenie patrí do skúšky vydania, nie do návodu"
+            )
+    return None
+
+
+def _file_problems(s: Section, has_file: Optional[Callable[[str], bool]]) -> list[str]:
+    """DEV-751 — a file of the test set in a shape the cockpit cannot offer, or one the set does not have."""
+    out = []
+    for path in s.files:
+        if not _FILE_RE.match(path):
+            out.append(
+                f"zmena „{s.title}“ má „{FILE_PREFIX} {path}“ — súbor patrí do sady verzie: "
+                f"„{FILE_PREFIX} {TEST_SET_DIR}/<meno>“"
+            )
+        elif has_file is not None and not has_file(path):
+            out.append(
+                f"zmena „{s.title}“ chce súbor „{path}“, ktorý v skúšobnej sade verzie nie je — pridaj ho vedľa návodu"
+            )
+    return out
+
+
+def _replaces_problems(s: Section) -> list[str]:
+    """DEV-750 — a line „Nahrádza:“ the cockpit cannot read: the old card would still be offered."""
+    return [
+        f"zmena „{s.title}“ má „{REPLACES_PREFIX} {said}“ — tvar je „{REPLACES_PREFIX} <nadpis karty> (<verzia>)“, "
+        f"napríklad „{REPLACES_PREFIX} Správa sa otvorí (0.2.0)“"
+        for said in s.replaces
+        if not _REPLACES_RE.match(said)
+    ]
+
+
+def named(text: str) -> list[str]:
+    """DEV-749 — the buttons, tabs and menu items *text* names after the verb that uses them, as written; a path through
+    a menu („Nastavenia → Systém“) gives each of its parts."""
+    out = []
+    for found in _NAMED_RE.finditer(text):
+        for part in (found.group("quoted") or found.group("bold") or "").split("→"):
+            name = part.strip().rstrip(".…:,;").strip()
+            if name:
+                out.append(name)
+    return out
+
+
+def _on_screen(name: str, texts: Collection[str]) -> bool:
+    """Whether *name* is a text of the app's screens — whole, or the start of one (a count or a value may follow:
+    „Prevziať vybrané (N)“ is „Prevziať vybrané ({n})“ in the code)."""
+    head = name.split(" (")[0].strip()
+    if not head or head in texts:
+        return True
+    return any(text.startswith(head) for text in texts)
+
+
+def _name_problems(s: Section, texts: Optional[Collection[str]]) -> list[str]:
+    """DEV-749 — a button the card names that the app's screens do not have under that name. 14.12.2026 NEX Inbox: the
+    hint at NIB-032 and its card sent the Manažér to „Skúsiť znova“, the invoice's screen had „Vyriešiť“."""
+    if texts is None:
+        return []
+    missing: list[str] = []
+    for text in (*s.preparation, *s.steps):
+        for name in named(text):
+            if name not in missing and not _on_screen(name, texts):
+                missing.append(name)
+    return [
+        f"zmena „{s.title}“ menuje „{name}“, ale taký nápis obrazovky aplikácie nemajú — napíš ho presne tak, ako je "
+        "na obrazovke"
+        for name in missing
+    ]
+
+
+#: DEV-749 — a string the app's code holds: a quoted literal, a template, or the text between two tags.
+_LITERAL_RE = re.compile(
+    r"\"((?:[^\"\\\n]|\\.){2,200})\"|'((?:[^'\\\n]|\\.){2,200})'|`([^`]{2,200})`|>([^<>{}]{2,200})<"
+)
+_SCREEN_SOURCES = (".ts", ".tsx", ".js", ".mjs", ".json")
+
+
+def _strings(path: Path) -> list[str]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    out = []
+    for found in _LITERAL_RE.finditer(text):
+        said = next((g for g in found.groups() if g is not None), "")
+        said = " ".join(said.split())
+        if said:
+            out.append(said)
+    return out
+
+
+def screen_texts(repo: Path) -> Optional[set[str]]:
+    """DEV-749 — the texts the app's screens can show: the strings of its frontends' sources and of the libraries the
+    frame comes from (nex-app-kit, nex-shared), with the app's own locale files. ``None`` when they cannot all be read
+    — the check then names nothing rather than a button it only failed to find."""
+    frontend = repo / "frontend"
+    if not (frontend / "src").is_dir():
+        return None
+    roots = [frontend / "src", repo / "web" / "src"]
+    try:
+        package = (frontend / "package.json").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for library in ("nex-app-kit", "nex-shared"):
+        if f'"{library}"' in package:
+            dist = frontend / "node_modules" / library / "dist"
+            if not dist.is_dir():
+                return None
+            roots.append(dist)
+    texts: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix in _SCREEN_SOURCES and ".test." not in path.name and "__tests__" not in path.parts:
+                texts.update(_strings(path))
+    return texts
+
+
+def problems(
+    text: Optional[str],
+    known_apps: Optional[Collection[str]] = None,
+    *,
+    has_file: Optional[Callable[[str], bool]] = None,
+    texts: Optional[Collection[str]] = None,
+) -> list[str]:
     """Why the guide is not good enough to test from — ``[]`` when it is. ``None`` = the file is missing. *known_apps* —
-    the names of the cockpit's projects a „Predpoklad:“ may name (DEV-690); ``None`` does not check them."""
+    the names of the cockpit's projects a „Predpoklad:“ may name (DEV-690); ``None`` does not check them. *has_file*
+    (DEV-751) — whether the version's test set has a file; *texts* (DEV-749) — the texts of the app's screens
+    (:func:`screen_texts`); ``None`` does not check them."""
     if text is None:
         return ["chýba"]
     guide = parse(text)
@@ -321,7 +572,18 @@ def problems(text: Optional[str], known_apps: Optional[Collection[str]] = None) 
         prerequisite = _prerequisite_problem(s, known_apps)
         if prerequisite:
             out.append(prerequisite)
+        for found in (_when_problem(s), _preparation_problem(s), _off_screen_problem(s)):
+            if found:
+                out.append(found)
+        out.extend(_file_problems(s, has_file))
+        out.extend(_replaces_problems(s))
+        out.extend(_name_problems(s, texts))
     return out
+
+
+def test_set_dir(repo: Path, version_number: str) -> Path:
+    """DEV-751 — where the version's test set lies: beside its guide."""
+    return path_for(repo, version_number).parent / TEST_SET_DIR
 
 
 def read_worktree(repo: Path, version_number: str) -> Optional[str]:
@@ -374,6 +636,47 @@ class VersionGuide:
     source: str
     guide: Guide = field(default_factory=Guide)
     changes: list[str] = field(default_factory=list)
+
+
+def test_set_file(repo: Path, version_number: str, sha: Optional[str], name: str) -> Optional[bytes]:
+    """DEV-751 — a file of the version's test set (``skuska/<meno>``) as the verified commit has it; ``None`` when the
+    name is outside the set, the version is not verified, or the commit has no such file."""
+    if not sha or not _FILE_RE.match(name):
+        return None
+    rel = (Path(relative_path(version_number)).parent / name).as_posix()
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "show", f"{sha}:{rel}"], capture_output=True, timeout=GIT_TIMEOUT_S, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def test_set_archive(repo: Path, version_number: str, sha: Optional[str]) -> Optional[bytes]:
+    """DEV-751 — the whole test set of the version (a zip of ``skuska/``) as the verified commit has it; ``None`` when
+    the version has none."""
+    if not sha:
+        return None
+    rel = (Path(relative_path(version_number)).parent / TEST_SET_DIR).as_posix()
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", sha, "--", rel],
+            capture_output=True,
+            timeout=GIT_TIMEOUT_S,
+            check=False,
+        )
+        if listed.returncode != 0 or not listed.stdout.strip():
+            return None
+        done = subprocess.run(
+            ["git", "-C", str(repo), "archive", "--format=zip", sha, "--", rel],
+            capture_output=True,
+            timeout=GIT_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
 
 
 def for_commit(repo: Path, version_number: str, sha: Optional[str]) -> VersionGuide:
