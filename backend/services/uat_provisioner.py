@@ -3863,6 +3863,10 @@ def build_uat_compose(
         # NEX Inbox 1.8.0 on MAGER). Its inherited check is off unless the source compose gave the step one of its own.
         if svc["restart"] == "no" and "healthcheck" not in svc:
             svc["healthcheck"] = {"disable": True}
+        # DEV-763: an init as process 1 reaps what the app's programs leave behind. 14.12.2026 MAGER held 2 890 zombie
+        # processes of Orthodox Typikon — pdftoppm starts gpgconf, gpg and gpgsm, they outlive it and land on uvicorn,
+        # which never waits for them. A project's explicit ``init: false`` stays.
+        svc.setdefault("init", True)
 
         # Built services → tag + absolutize context; image-only services pass through.
         build = svc.get("build")
