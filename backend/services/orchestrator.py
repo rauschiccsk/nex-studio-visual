@@ -2127,8 +2127,12 @@ async def _library_upgrades(db: Session, state: PipelineState) -> str:
     version = db.get(Version, state.version_id)
     steps = delivery_statement.base_plan(db, version)
     repo = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, state.version_id)
+    # DEV-761: the whole change notes lie beside the Zadanie; the brief only names them.
+    notes_rel = f"{_version_spec_rel(version.version_number)}/{library_upgrades.NOTES_FILE}"
     try:
-        return await run_blocking(library_upgrades.brief_for, repo, steps, cap=settings.library_upgrades_cap_seconds)
+        return await run_blocking(
+            library_upgrades.brief_for, repo, steps, notes_rel, cap=settings.library_upgrades_cap_seconds
+        )
     except BlockingWorkTimedOut:
         return library_upgrades.UNKNOWN
 

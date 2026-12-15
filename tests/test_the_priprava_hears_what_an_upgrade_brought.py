@@ -71,35 +71,42 @@ def _notes(url: str) -> str:
 
 def test_the_brief_names_each_package_its_releases_and_the_changes_between(tmp_path):
     repo = _repo(tmp_path / "p")
+    found = library_upgrades.upgrades(repo, [("tag", "1.0.0")], changelog=_notes)
 
-    block = library_upgrades.brief_block(library_upgrades.upgrades(repo, [("tag", "1.0.0")], changelog=_notes))
+    block = library_upgrades.brief_block(found, "docs/specs/versions/v1.1.0/notes.md")
+    notes = library_upgrades.notes_document(found)
 
     assert "- šablóna aplikácie nex-app-kit: z v0.9.0 na v0.11.2\n- nex-shared: z v0.29.0 na v0.35.0" in block
-    assert "migrácia kit_0002 ruší jedinečnosť e-mailu" in block and "pravidlo shared-copies" in block
-    assert "nové tlačidlá" in block
-    assert "budúca verzia" not in block and "už bolo" not in block, "only the changes between the two releases"
+    assert "- nex-app-kit: v0.10.0, v0.11.2\n- nex-shared: v0.35.0" in block
     assert "Nepíš, že verzia je bez povýšenia." in block
+    # DEV-761: the notes ride in the file beside the Zadanie, whole.
+    assert "migrácia kit_0002 ruší jedinečnosť e-mailu" in notes and "pravidlo shared-copies" in notes
+    assert "nové tlačidlá" in notes
+    assert "budúca verzia" not in notes and "už bolo" not in notes, "only the changes between the two releases"
 
 
 def test_a_version_without_an_upgrade_hears_nothing_more(tmp_path):
     repo = _repo(tmp_path / "p", now=("0.9.0", "0.29.0"))
 
-    assert library_upgrades.brief_for(repo, [("tag", "1.0.0")]) == ""
+    assert library_upgrades.brief_for(repo, [("tag", "1.0.0")], "notes.md") == ""
+    assert not (repo / "notes.md").exists()
 
 
 def test_a_first_version_hears_nothing_more(tmp_path):
     repo = _repo(tmp_path / "p")
 
-    assert library_upgrades.brief_for(repo, []) == ""
+    assert library_upgrades.brief_for(repo, [], "notes.md") == ""
 
 
 def test_change_notes_that_cannot_be_read_are_said_so(tmp_path):
     repo = _repo(tmp_path / "p")
 
-    block = library_upgrades.brief_block(library_upgrades.upgrades(repo, [("tag", "1.0.0")], changelog=lambda _u: ""))
+    found = library_upgrades.upgrades(repo, [("tag", "1.0.0")], changelog=lambda _u: "")
+    block = library_upgrades.brief_block(found, "notes.md")
 
     assert "z v0.9.0 na v0.11.2" in block
-    assert "Zápisy zmien nex-app-kit sa nepodarilo načítať" in block
+    assert "- nex-app-kit: zápisy zmien sa nepodarilo načítať" in block
+    assert "Zápisy zmien nex-app-kit sa nepodarilo načítať" in library_upgrades.notes_document(found)
 
 
 @pytest.fixture
@@ -116,20 +123,24 @@ def founded_on_an_upgrade(db_session, monkeypatch, tmp_path):
     return version
 
 
-async def test_the_priprava_round_carries_it(db_session, founded_on_an_upgrade, monkeypatch):
+async def test_the_priprava_round_carries_it(db_session, founded_on_an_upgrade, monkeypatch, tmp_path):
     captured = _stub_invoke(monkeypatch, _gate_report("priprava"))
 
     await orchestrator.run_dispatch(db_session, founded_on_an_upgrade.id)
 
+    notes_rel = f"docs/specs/versions/v1.1.0/{library_upgrades.NOTES_FILE}"
     assert library_upgrades.HEADING in captured["prompt"]
     assert "šablóna aplikácie nex-app-kit: z v0.9.0 na v0.11.2" in captured["prompt"]
-    assert "migrácia kit_0002 ruší jedinečnosť e-mailu" in captured["prompt"]
+    assert f"sú v súbore {notes_rel}." in captured["prompt"]
+    # DEV-761: beside the Zadanie, in the project the Staviteľ works in.
+    [project] = [p for p in tmp_path.iterdir() if (p / notes_rel).is_file()]
+    assert "migrácia kit_0002 ruší jedinečnosť e-mailu" in (project / notes_rel).read_text(encoding="utf-8")
 
 
 async def test_a_reading_that_does_not_finish_tells_where_to_look(db_session, founded_on_an_upgrade, monkeypatch):
     from backend.config.settings import settings
 
-    def _slow(_repo, _steps):
+    def _slow(_repo, _steps, _notes_rel):
         import time
 
         time.sleep(1)
