@@ -167,9 +167,11 @@ def test_the_runner_survives_its_own_update(template: dict) -> None:
     """ICCINT-165: with the image's default command an update ends the container, Docker restarts it halfway through
     the swap of ``bin`` and the runner is left without it (03.10.2026) or on a version GitHub no longer serves
     (19.10.2026). ``run.sh`` relaunches the listener in the same container. And the runner must be allowed to update:
-    on 24.09.2026 runners that were not went into a nine-day restart loop."""
+    on 24.09.2026 runners that were not went into a nine-day restart loop. DEV-765: ``run.sh`` runs behind the network
+    watch, which hands the container's main process over to it (exec) — pinned in
+    tests/services/test_a_ci_runner_follows_its_helpers_new_network.py."""
     runner = template["services"]["runner"]
-    assert runner["command"] == ["./run.sh"]
+    assert runner["command"] == ["/ci-hooks/network-watch.sh", "./run.sh"]
     assert "DISABLE_AUTO_UPDATE" not in runner["environment"]
 
 

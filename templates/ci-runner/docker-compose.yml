@@ -134,8 +134,9 @@ services:
     restart: unless-stopped
     # run.sh, not the image's default command: on an update it waits for the swap of bin and relaunches the listener
     # in the SAME container. With the default one the container ends, Docker restarts it halfway through the swap and
-    # the runner is left without bin (03.10.2026) or on the old version (19.10.2026).
-    command: ["./run.sh"]
+    # the runner is left without bin (03.10.2026) or on the old version (19.10.2026). It runs behind the network watch
+    # (DEV-765, configs below), which ends it when it lost the network of its helper.
+    command: ["/ci-hooks/network-watch.sh", "./run.sh"]
     network_mode: service:docker
     depends_on:
       docker:
@@ -173,6 +174,9 @@ services:
       - source: git-identity
         target: /home/runner/.gitconfig
         mode: 0444
+      - source: network-watch
+        target: /ci-hooks/network-watch.sh
+        mode: 0555
 
 configs:
   # cleanup.sh next to this file, handed over by whoever runs compose (ci_runner.compose_env).
@@ -183,6 +187,38 @@ configs:
       [user]
       	name = ICC CI
       	email = ci@icc.sk
+  # DEV-765: the runner has no network of its own, it shares its helper's (network_mode: service:docker). When the
+  # helper restarts it gets a new network and the runner stays in the old one with nothing but lo: DNS fails and
+  # GitHub sees it offline. After the boot of 15.12.2026 three of 34 runners stayed so and nothing said so. The watch
+  # looks every 30 s; once only lo is left AND the helper's daemon answers again, it ends the runner and Docker
+  # (restart: unless-stopped) starts it into the helper's new network — nothing is left to finish without a network.
+  # Never before: Docker cannot start a container into the network of a stopped one and then leaves it stopped for
+  # good (measured 15.12.2026: "cannot join network namespace of a non running container"). The runner itself stays
+  # the container's main command (exec), so run.sh keeps its place, its signals and its update relaunch.
+  # Compose fills in a lone dollar sign itself — every one meant for bash is doubled.
+  network-watch:
+    content: |
+      #!/usr/bin/env bash
+      set -u
+      [ $$# -gt 0 ] || { echo "network-watch: no runner command given" >&2; exit 2; }
+      net_dir=$${CI_NETWORK_DIR:-/sys/class/net}
+      every=$${CI_NETWORK_WATCH_SECONDS:-30}
+      runner=$$$$
+      has_network() {
+        local i
+        for i in "$$net_dir"/*; do
+          [ -e "$$i" ] && [ "$${i##*/}" != lo ] && return 0
+        done
+        return 1
+      }
+      while sleep "$$every" && kill -0 "$$runner" 2>/dev/null; do
+        if ! has_network && timeout 10 docker info >/dev/null 2>&1; then
+          echo "network-watch: only lo is left and the helper's Docker answers again - ending the runner, Docker starts it into the helper's new network (DEV-765)"
+          kill -KILL "$$runner"
+          exit 0
+        fi
+      done &
+      exec "$$@"
   # DEV-167: the namespace of the rootless daemon (user rootless, 1000). Its ids 1… map in file order: far above the
   # server's own, except the runner's user 1001 and groups 121 and 500, which map to themselves.
   rootless-subuid:
