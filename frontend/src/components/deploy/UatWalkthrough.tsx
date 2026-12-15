@@ -38,6 +38,7 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import {
   askPoradcaApi,
+  continueWithDedoApi,
   createPoradcaConversationApi,
   getPoradcaStatusApi,
 } from "@/services/api/poradca";
@@ -104,6 +105,12 @@ export default function UatWalkthrough({
     rememberedConversation(key),
   );
   const { detail, setDetail } = usePoradcaConversation(conversationId);
+  const running = !!detail?.messages?.some((m) => m.status === "running");
+  // DEV-766 — „Pokračovať s odpoveďou Deda“: Poradca's next turn, opened by Dedo's answer.
+  async function continueWithDedo() {
+    if (!conversationId) return;
+    setDetail(await continueWithDedoApi(conversationId));
+  }
 
   useEffect(() => {
     let live = true;
@@ -595,7 +602,13 @@ export default function UatWalkthrough({
             m.author === "poradca" ? (
               <PoradcaAnswer key={m.id} message={m} scopeVersion={null} />
             ) : m.author === "dedo" ? (
-              <DedoQuestionCard key={m.id} message={m} agentName="Poradca" />
+              <DedoQuestionCard
+                key={m.id}
+                message={m}
+                agentName="Poradca"
+                running={running}
+                onContinue={continueWithDedo}
+              />
             ) : (
               <p
                 key={m.id}

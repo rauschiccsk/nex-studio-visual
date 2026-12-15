@@ -35,6 +35,9 @@ NO_MEASUREMENT = "Odpoveď Deda nesie meranie — príkaz a jeho výstup, ktorý
 ALREADY = "Na túto otázku už Dedo odpovedal."
 GONE = "Rozhovor s touto otázkou Manažér vymazal — odpoveď by nemal kto čítať."
 CARRIES_SECRET = "Odpoveď nesie tajomstvo (heslo, kľúč či token) — tajomstvá Dedo agentovi nedáva; prepíš ju bez neho."
+#: DEV-766 — what the Manažér's „Pokračovať s odpoveďou Deda“ says in the conversation and to the agent.
+CONTINUE_WITH_ANSWERS = "Pokračuj s odpoveďou Deda."
+NOTHING_TO_CONTINUE = "Na odpoveď Deda tu nič nečaká — Dedo ešte neodpovedal, alebo ju agent už dostal."
 
 
 def _text(question: DedoQuestion) -> str:
@@ -131,6 +134,11 @@ def pending(db: Session, conversation_id: UUID) -> tuple[Optional[str], list[UUI
     parts = ["[Dedo odpovedal na tvoje otázky]"]
     parts += [f"Otázka: {row.question}\nOdpoveď: {row.answer}\nOverené: {row.measured}" for row in rows]
     return "\n\n".join(parts) + "\n\n", [row.id for row in rows]
+
+
+def waits_for_agent(db: Session, conversation_id: UUID) -> bool:
+    """DEV-766 — an answer of Dedo the agent has not had yet: the Manažér may let the agent go on with it."""
+    return bool(pending(db, conversation_id)[1])
 
 
 def mark_delivered(db: Session, question_ids: list[UUID]) -> None:

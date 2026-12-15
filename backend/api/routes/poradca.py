@@ -91,6 +91,7 @@ from backend.schemas.poradca import (
 )
 from backend.services import (
     claude_agent,
+    dedo_questions,
     metrics,
     pipeline_publish,
     plane_tickets,
@@ -234,7 +235,11 @@ def _dedo_question(db: Session, msg: PoradcaMessage) -> Optional[PoradcaDedoQues
     if row is None:
         return None
     return PoradcaDedoQuestionRead(
-        question=row.question, answer=row.answer, measured=row.measured, answered_at=row.answered_at
+        question=row.question,
+        answer=row.answer,
+        measured=row.measured,
+        answered_at=row.answered_at,
+        delivered_at=row.delivered_at,
     )
 
 
@@ -735,6 +740,22 @@ async def ask(
 ) -> PoradcaConversationDetail:
     conversation, _project = _conversation_for(db, current_user, conversation_id)
     _ask(db, conversation, payload.question, current_user, _accept_attachments(payload.attachments))
+    return _detail(db, conversation)
+
+
+@router.post("/conversations/{conversation_id}/continue-with-dedo", response_model=PoradcaConversationDetail)
+async def continue_with_dedo(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PoradcaConversationDetail:
+    """DEV-766 — „Pokračovať s odpoveďou Deda“: the agent's next turn, opened by Dedo's answers, without the Manažér
+    writing anything. Only while an answer waits for the agent — the button is shown by the same rule (409 otherwise);
+    while the agent works, 409 like any question."""
+    conversation, _project = _conversation_for(db, current_user, conversation_id)
+    if not dedo_questions.waits_for_agent(db, conversation.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=dedo_questions.NOTHING_TO_CONTINUE)
+    _ask(db, conversation, dedo_questions.CONTINUE_WITH_ANSWERS, current_user)
     return _detail(db, conversation)
 
 

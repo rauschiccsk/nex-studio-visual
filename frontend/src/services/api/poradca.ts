@@ -68,6 +68,11 @@ export function askPoradcaApi(
   return api.post<PoradcaConversationDetail>(`/poradca/conversations/${id}/messages`, { question, attachments });
 }
 
+/** DEV-766 — „Pokračovať s odpoveďou Deda“: the agent's next turn, opened by Dedo's answers, without writing. */
+export function continueWithDedoApi(id: string): Promise<PoradcaConversationDetail> {
+  return api.post<PoradcaConversationDetail>(`/poradca/conversations/${id}/continue-with-dedo`, {});
+}
+
 /** DEV-514 — what became of the documents the answer offers (paired with the project's last download). */
 export type PoradcaReferencesState = components["schemas"]["PoradcaReferencesState"];
 

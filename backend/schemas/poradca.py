@@ -132,6 +132,8 @@ class PoradcaDedoQuestionRead(BaseModel):
     answer: Optional[str] = None
     measured: Optional[str] = None
     answered_at: Optional[datetime] = None
+    #: DEV-766 — when the agent's turn carrying the answer finished; ``None`` while the answer still waits for it.
+    delivered_at: Optional[datetime] = None
 
 
 class PoradcaMessageRead(BaseModel):

@@ -1540,6 +1540,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/poradca/conversations/{conversation_id}/continue-with-dedo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue With Dedo
+         * @description DEV-766 — „Pokračovať s odpoveďou Deda“: the agent's next turn, opened by Dedo's answers, without the Manažér
+         *     writing anything. Only while an answer waits for the agent — the button is shown by the same rule (409 otherwise);
+         *     while the agent works, 409 like any question.
+         */
+        post: operations["continue_with_dedo_api_v1_poradca_conversations__conversation_id__continue_with_dedo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/poradca/conversations/{conversation_id}/messages": {
         parameters: {
             query?: never;
@@ -7986,6 +8008,8 @@ export interface components {
             answer?: string | null;
             /** Answered At */
             answered_at?: string | null;
+            /** Delivered At */
+            delivered_at?: string | null;
             /** Measured */
             measured?: string | null;
             /** Question */
@@ -13304,6 +13328,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_with_dedo_api_v1_poradca_conversations__conversation_id__continue_with_dedo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoradcaConversationDetail"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -52,6 +52,7 @@ import { listProjectsApi } from "@/services/api/projects";
 import { workable } from "@/lib/projectArchive";
 import {
   askPoradcaApi,
+  continueWithDedoApi,
   getPoradcaStatusApi,
   renamePoradcaConversationApi,
 } from "@/services/api/poradca";
@@ -219,6 +220,12 @@ export default function IdeasPage() {
     conversationId,
   );
   const running = !!detail?.messages?.some((m) => m.status === "running");
+  // DEV-766 — „Pokračovať s odpoveďou Deda“: the Projektant's next turn, opened by Dedo's answer.
+  async function continueWithDedo() {
+    if (!conversationId) return;
+    thread.follow();
+    setDetail(await continueWithDedoApi(conversationId));
+  }
   // DEV-432 — only the newest proposal of the idea's conversation puts something into Riadiace centrum.
   const latestProposal = latestProposalId(detail?.messages ?? []);
   const notReady =
@@ -532,7 +539,13 @@ export default function IdeasPage() {
           )}
           {(detail?.messages ?? []).map((m) =>
             m.author === "dedo" ? (
-              <DedoQuestionCard key={m.id} message={m} agentName="Projektant" />
+              <DedoQuestionCard
+                key={m.id}
+                message={m}
+                agentName="Projektant"
+                running={running}
+                onContinue={continueWithDedo}
+              />
             ) : m.author === "human" ? (
               <div
                 key={m.id}

@@ -27,6 +27,7 @@ import { useActiveContextStore } from "@/store/activeContextStore";
 import { useAuthStore } from "@/store/authStore";
 import {
   askPoradcaApi,
+  continueWithDedoApi,
   createPoradcaConversationApi,
   deletePoradcaConversationApi,
   getPoradcaContextApi,
@@ -133,6 +134,12 @@ export default function PoradcaPage() {
     conversationId,
   );
   const wasRunning = useRef(false);
+  // DEV-766 — „Pokračovať s odpoveďou Deda“: Poradca's next turn, opened by Dedo's answer.
+  async function continueWithDedo() {
+    if (!conversationId) return;
+    thread.follow();
+    setDetail(await continueWithDedoApi(conversationId));
+  }
   useEffect(() => {
     if (wasRunning.current && !running) void refreshList();
     wasRunning.current = running;
@@ -455,7 +462,13 @@ export default function PoradcaPage() {
           )}
           {(detail?.messages ?? []).map((m) =>
             m.author === "dedo" ? (
-              <DedoQuestionCard key={m.id} message={m} agentName="Poradca" />
+              <DedoQuestionCard
+                key={m.id}
+                message={m}
+                agentName="Poradca"
+                running={running}
+                onContinue={continueWithDedo}
+              />
             ) : m.author === "human" ? (
               <div
                 key={m.id}
