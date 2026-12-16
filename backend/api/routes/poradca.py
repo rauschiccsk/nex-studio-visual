@@ -91,6 +91,7 @@ from backend.schemas.poradca import (
 )
 from backend.services import (
     claude_agent,
+    dedo_bell,
     dedo_questions,
     metrics,
     pipeline_publish,
@@ -240,6 +241,8 @@ def _dedo_question(db: Session, msg: PoradcaMessage) -> Optional[PoradcaDedoQues
         measured=row.measured,
         answered_at=row.answered_at,
         delivered_at=row.delivered_at,
+        seen_by_dedo_at=row.seen_by_dedo_at,
+        dedo_listening=dedo_bell.bell.listening,
     )
 
 

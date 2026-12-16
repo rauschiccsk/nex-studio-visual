@@ -942,7 +942,7 @@ def dedo_question_tool(conversation_id: UUID, asked_by: str) -> Tool:
     """DEV-714 — a question for Dedo: facts about the servers and services the Dedos keep, never a decision."""
 
     async def ask(args: dict) -> str:
-        from backend.services import dedo_questions
+        from backend.services import dedo_bell, dedo_questions
 
         with SessionLocal() as db:
             try:
@@ -950,6 +950,8 @@ def dedo_question_tool(conversation_id: UUID, asked_by: str) -> Tool:
             except ValueError as exc:
                 raise ToolError(str(exc)) from exc
             db.commit()
+        # DEV-767 — Dedo hears it now if he holds his bell open; otherwise he reads it at his next start.
+        dedo_bell.bell.ring()
         return (
             "Otázka je uložená a Manažér ju vidí v rozhovore. Dedo odpovie s meraním; odpoveď dostaneš na začiatku "
             "ďalšieho ťahu v tomto rozhovore. Kým odpoveď nemáš, nepredpokladaj ju — povedz Manažérovi, na čo čakáš."

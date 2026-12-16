@@ -54,8 +54,14 @@ function dedoMessage(createdHoursAgo: number, answered = false, base = NOW): Por
     status: "done",
     created_at: hoursAgo(createdHoursAgo, base),
     dedo_question: answered
-      ? { question: QUESTION, answer: ANSWER, measured: MEASURED, answered_at: hoursAgo(0.5, base) }
-      : { question: QUESTION, answer: null, measured: null, answered_at: null },
+      ? {
+          question: QUESTION,
+          answer: ANSWER,
+          measured: MEASURED,
+          answered_at: hoursAgo(0.5, base),
+          dedo_listening: false,
+        }
+      : { question: QUESTION, answer: null, measured: null, answered_at: null, dedo_listening: false },
   };
 }
 

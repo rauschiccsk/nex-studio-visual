@@ -19,6 +19,7 @@ from backend.api.routes.ci_runs import router as ci_runs_router
 from backend.api.routes.client_errors import router as client_errors_router
 from backend.api.routes.customers import router as customers_router
 from backend.api.routes.dead_code import router as dead_code_router
+from backend.api.routes.dedo import bell_router as dedo_bell_router
 from backend.api.routes.dedo import router as dedo_router
 from backend.api.routes.delivery_statements import router as delivery_statements_router
 from backend.api.routes.deploy import router as deploy_router
@@ -615,6 +616,7 @@ app.include_router(delivery_statements_router, prefix="/api/v1")
 # its own auth dependency (``X-Dedo-Token``, never a user JWT) and exposes exactly five endpoints, so
 # Dedo's abilities are bounded by what is mounted here rather than by a check somebody has to remember.
 app.include_router(dedo_router, prefix="/api/v1/dedo")
+app.include_router(dedo_bell_router, prefix="/api/v1/dedo")  # DEV-767 — the bell, a WebSocket
 
 
 @app.get("/health")

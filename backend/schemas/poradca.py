@@ -134,6 +134,10 @@ class PoradcaDedoQuestionRead(BaseModel):
     answered_at: Optional[datetime] = None
     #: DEV-766 — when the agent's turn carrying the answer finished; ``None`` while the answer still waits for it.
     delivered_at: Optional[datetime] = None
+    #: DEV-767 — when Dedo got the question; ``None`` while he has not.
+    seen_by_dedo_at: Optional[datetime] = None
+    #: DEV-767 — Dedo holds his bell open: a question reaches him now, not at his next start.
+    dedo_listening: bool = False
 
 
 class PoradcaMessageRead(BaseModel):

@@ -31,3 +31,5 @@ class DedoQuestion(Base, UUIDMixin, TimestampMixin):
     answered_at = Column(DateTime(timezone=True), nullable=True)
     #: When the answer went to the agent in its turn; ``None`` while it waits for the next one.
     delivered_at = Column(DateTime(timezone=True), nullable=True)
+    #: DEV-767 — when Dedo got the question (his bell, or his queue read through the door); the bell rings it once.
+    seen_by_dedo_at = Column(DateTime(timezone=True), nullable=True)

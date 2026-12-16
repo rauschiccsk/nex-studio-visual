@@ -79,7 +79,12 @@ export function usePoradcaConversation(conversationId: string | null): UsePoradc
                 }
               : d,
           );
-        } else if (evt.type === "finished" || evt.type === "deleted" || evt.type === "dedo_answered") {
+        } else if (
+          evt.type === "finished" ||
+          evt.type === "deleted" ||
+          evt.type === "dedo_answered" ||
+          evt.type === "dedo_seen"
+        ) {
           // Deleted (e.g. in another tab): loading returns „Rozhovor sa nenašiel." instead of the old text.
           void reload();
         }

@@ -744,6 +744,9 @@ export interface paths {
         /**
          * List Questions
          * @description The questions the cockpit's agents put to Dedo and he has not answered yet, the oldest first (DEV-714).
+         *
+         *     DEV-767: reading the queue is Dedo getting the questions — the Manažér's card says so and the bell does not ring
+         *     them again.
          */
         get: operations["list_questions_api_v1_dedo_questions_get"];
         put?: never;
@@ -8008,12 +8011,19 @@ export interface components {
             answer?: string | null;
             /** Answered At */
             answered_at?: string | null;
+            /**
+             * Dedo Listening
+             * @default false
+             */
+            dedo_listening: boolean;
             /** Delivered At */
             delivered_at?: string | null;
             /** Measured */
             measured?: string | null;
             /** Question */
             question: string;
+            /** Seen By Dedo At */
+            seen_by_dedo_at?: string | null;
         };
         /**
          * PoradcaHandedOff

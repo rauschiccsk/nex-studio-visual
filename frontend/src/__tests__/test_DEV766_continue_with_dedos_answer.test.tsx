@@ -63,6 +63,7 @@ function answered(delivered = false, base = NOW): PoradcaMessage {
       measured: "$ curl … → 200",
       answered_at: at(0.5),
       delivered_at: delivered ? at(0.1) : null,
+      dedo_listening: false,
     },
   };
 }

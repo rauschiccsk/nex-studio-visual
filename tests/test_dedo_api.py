@@ -40,13 +40,14 @@ import hashlib
 import logging
 import os
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
+from starlette.websockets import WebSocketDisconnect
 
-from backend.api.routes.dedo import router as dedo_router
 from backend.config import settings as settings_module
 from backend.config.settings import settings
 from backend.core import dedo_auth
@@ -202,16 +203,38 @@ def _msgs(db_session, version_id):
 
 
 def _every_route() -> list[tuple[str, str, str]]:
-    """``(method, path, handler name)`` for every route on Dedo's door — the source of the sweep tests."""
+    """``(method, path, handler name)`` for every route on Dedo's door — the source of the sweep tests.
+
+    Read from what the application MOUNTS under ``/api/v1/dedo``, not from one router: DEV-767 mounted the bell, a
+    WebSocket, from a second router — a sweep over ``dedo_router`` alone would never have seen it. A WebSocket is
+    ``WS``; it has no HTTP methods.
+    """
+    from backend.main import app
+
     out: list[tuple[str, str, str]] = []
-    for route in dedo_router.routes:
-        for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
-            out.append((method, route.path, route.name))
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith(_PREFIX):
+            continue
+        methods = getattr(route, "methods", None)
+        for method in sorted(methods - {"HEAD", "OPTIONS"}) if methods is not None else ["WS"]:
+            out.append((method, path[len(_PREFIX) :], route.name))
     return sorted(out)
 
 
+_PREFIX = "/api/v1/dedo"
+
+
 def _call(client, method: str, path: str, **kwargs):
-    """Issue a request the way the route expects: a body on the writes, none on the reads."""
+    """Issue a request the way the route expects: a body on the writes, none on the reads.
+
+    A WebSocket answers by its close code — 4401 is 401 — so the sweeps below read it as a status."""
+    if method == "WS":
+        try:
+            with client.websocket_connect(path, headers=kwargs.get("headers") or {}):
+                return SimpleNamespace(status_code=101)
+        except WebSocketDisconnect as refused:
+            return SimpleNamespace(status_code=refused.code - 4000)
     if method != "GET":
         kwargs.setdefault("json", {"content": "x", "reason": "x"})
     return client.request(method, path, **kwargs)
@@ -247,6 +270,8 @@ class TestTheDoorIsShut:
         resp = client.get("/api/v1/dedo/waiting", headers=headers)
         assert resp.status_code == 503
         assert resp.status_code != 200
+        # DEV-767 — and no bell opens either.
+        assert _call(client, "WS", "/api/v1/dedo/questions/bell", headers=headers).status_code == 503
 
     @pytest.mark.parametrize("configured", ["x", "short-token", "d" * (dedo_auth.MIN_TOKEN_LENGTH - 1)])
     def test_a_stub_token_does_not_count_as_configured(self, client, monkeypatch, configured):
@@ -609,6 +634,16 @@ class TestNothingBeyondTheCharter:
         # ``tests/test_DEV714_an_agent_asks_dedo_directly.py``.
         ("GET", "/questions", "list_questions"),
         ("POST", "/questions/{question_id}/answer", "answer_question"),
+        # GRANTED by the Director 16.12.2026 (DEV-767). WHERE THE DECISION IS RECORDED: ticket DEV-767 in the DEV
+        # register — on a watcher that would look for agents' questions every few minutes: „Toto sa mi nepáči, budú
+        # dni, keď vôbec nebude žiadná taká otázka, a práca strážcu bude úplbe zbytočná.“; on the bell Dedo proposed
+        # and explained: „Súhlasím, založ tikety a urob zvonček“. Read it with `icc_ticket.py citaj 767 --projekt dev`.
+        #
+        # NOT A WIDENING: it reads the queue ``list_questions`` reads, pushed the moment an agent asks instead of
+        # pulled. Its only write is WHEN Dedo got a question (``seen_by_dedo_at``), which reaching the queue through
+        # ``list_questions`` records too. It reaches no agent and starts nothing. Pinned by
+        # ``tests/test_DEV767_the_bell_tells_dedo_at_once.py``.
+        ("WS", "/questions/bell", "listen_for_questions"),
     }
 
     #: MOUNTED BUT NOT YET GRANTED — kept in its own set so the difference is impossible to overlook.
@@ -639,7 +674,10 @@ class TestNothingBeyondTheCharter:
             (method, route.path)
             for route in app.routes
             if getattr(route, "path", "").startswith("/api/v1/dedo")
-            for method in getattr(route, "methods", set()) - {"HEAD", "OPTIONS"}
+            # DEV-767 — a WebSocket has no HTTP methods; it is ``WS``, or it would slip past this count.
+            for method in (
+                getattr(route, "methods", None) - {"HEAD", "OPTIONS"} if getattr(route, "methods", None) else {"WS"}
+            )
         }
         assert mounted == {(m, "/api/v1/dedo" + p) for (m, p, _n) in self.GRANTED}
 

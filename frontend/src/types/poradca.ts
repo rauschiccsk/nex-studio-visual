@@ -31,6 +31,8 @@ export type PoradcaEvent =
   | { type: "finished"; message_id: string; status: string }
   // DEV-714: Dedo answered the agent's question — the conversation shows the answer.
   | { type: "dedo_answered"; message_id: string }
+  // DEV-767: Dedo got the agent's question (his bell, or his queue) — the card says so.
+  | { type: "dedo_seen"; message_id: string }
   | { type: "deleted" };
 
 /** DEV-318 — Nápady: a new idea talked over with Poradca before any project exists, and where it ended. */

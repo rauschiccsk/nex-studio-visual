@@ -53,14 +53,15 @@ reading the row this door wrote. Dedo writes the finding; the Manažér, and onl
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.core.dedo_auth import require_dedo_identity
+from backend.core.dedo_auth import DEDO_TOKEN_HEADER, require_dedo_identity
 from backend.db.models.dedo_proposal import DedoProjectProposal
 from backend.db.models.pipeline import PipelineMessage, PipelineState
 from backend.db.models.poradca import PoradcaConversation
@@ -81,12 +82,12 @@ from backend.schemas.dedo import (
 )
 from backend.schemas.pipeline import PipelineMessageRead
 from backend.services import action_labels as action_labels_service
+from backend.services import dedo_bell, plane_tickets
 from backend.services import dedo_message as dedo_message_service
 from backend.services import dedo_project_proposal as dedo_project_proposal_service
 from backend.services import dedo_questions as dedo_questions_service
 from backend.services import dedo_settings_proposal as dedo_settings_proposal_service
 from backend.services import dedo_unblock as dedo_unblock_service
-from backend.services import plane_tickets
 from backend.services.dedo_message import DedoMessageError
 from backend.services.dedo_project_proposal import ProposalError as ProjectProposalError
 from backend.services.dedo_project_proposal import ProposalNotFound as ProjectProposalNotFound
@@ -97,6 +98,9 @@ logger = logging.getLogger(__name__)
 #: Router-level dependency: EVERY route here is Dedo's machine identity or nothing. Declared once, on the
 #: router, so a route added later cannot ship ungated by omission.
 router = APIRouter(tags=["Dedo"], dependencies=[Depends(require_dedo_identity)])
+#: DEV-767 — the bell is a WebSocket; it checks Dedo's identity itself (the header check above reads an HTTP request),
+#: mounted at the same prefix, so the door's list of granted endpoints sees it with the others.
+bell_router = APIRouter(tags=["Dedo"])
 
 #: Stamped into every message this router writes, so the audit trail records the transport, not just the
 #: author. Absence of the marker means the host-side CLI wrote it.
@@ -409,8 +413,12 @@ def propose_customer_settings(
 
 @router.get("/questions", response_model=list[DedoQuestionRead])
 def list_questions(db: Session = Depends(get_db)) -> list[DedoQuestionRead]:
-    """The questions the cockpit's agents put to Dedo and he has not answered yet, the oldest first (DEV-714)."""
-    return [
+    """The questions the cockpit's agents put to Dedo and he has not answered yet, the oldest first (DEV-714).
+
+    DEV-767: reading the queue is Dedo getting the questions — the Manažér's card says so and the bell does not ring
+    them again."""
+    queue = dedo_questions_service.open_questions(db)
+    read = [
         DedoQuestionRead(
             id=question.id,
             conversation_id=question.conversation_id,
@@ -419,8 +427,99 @@ def list_questions(db: Session = Depends(get_db)) -> list[DedoQuestionRead]:
             question=question.question,
             created_at=question.created_at,
         )
-        for question, conversation in dedo_questions_service.open_questions(db)
+        for question, conversation in queue
     ]
+    _seen(db, [question.id for question, _conversation in queue])
+    return read
+
+
+def _seen(db: Session, question_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """DEV-767 — Dedo got the questions: remember it and tell the Manažér's screens; returns those got just now."""
+    fresh = dedo_questions_service.mark_seen(db, question_ids)
+    db.commit()
+    from backend.services.poradca.runner import hub
+
+    for row in fresh:
+        hub.publish(row.conversation_id, {"type": "dedo_seen", "message_id": str(row.message_id)})
+    return [row.id for row in fresh]
+
+
+def _ids(raw: object) -> list[uuid.UUID]:
+    """The question ids of Dedo's „seen“ — anything that is not one is ignored."""
+    out = []
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            out.append(uuid.UUID(str(value)))
+        except ValueError:
+            continue
+    return out
+
+
+@bell_router.websocket("/questions/bell")
+async def listen_for_questions(websocket: WebSocket, db: Session = Depends(get_db)) -> None:
+    """DEV-767 — Dedo's bell: one waiting connection that brings him every agent's question he has not got yet.
+
+    15.12.2026 the Director, on a watcher that would look for questions every few minutes: „Toto sa mi nepáči, budú
+    dni, keď vôbec nebude žiadná taká otázka, a práca strážcu bude úplbe zbytočná.“ — on the bell: „Súhlasím, založ
+    tikety a urob zvonček“ (16.12.2026).
+
+    ⚠️ **What it reaches**: nothing but Dedo. It reads the queue ``GET /questions`` reads, only pushed: on connecting
+    the questions he has not got, then ``{"type": "listening"}``, then each new question the moment an agent asks it
+    (``dedo_bell.bell.ring``). Dedo answers ``{"type": "seen", "ids": [...]}`` and the cockpit remembers when he got
+    them (``noted``) — the only write, and a seen question is never rung again. It delivers nothing to an agent and
+    starts nothing. Refused before ``accept()`` without Dedo's identity: 4401 (4503 while the door has none
+    configured).
+    """
+    try:
+        require_dedo_identity(websocket.headers.get(DEDO_TOKEN_HEADER))
+    except HTTPException as exc:
+        await websocket.close(code=4000 + exc.status_code)
+        return
+    wake = dedo_bell.bell.listen()  # before accept(): a question asked once Dedo is in never misses him
+    sent: set[uuid.UUID] = set()
+    receiver: asyncio.Future = asyncio.ensure_future(asyncio.sleep(0))
+    try:
+        await websocket.accept()
+        logger.info("Dedo's bell: Dedo listens")
+        said_listening = False
+        receiver = asyncio.ensure_future(websocket.receive_json())
+        while True:
+            fresh = [(q, c) for q, c in dedo_questions_service.unseen_questions(db) if q.id not in sent]
+            questions = [
+                {
+                    "id": str(question.id),
+                    "asked_by": question.asked_by,
+                    "where": dedo_questions_service.where_of(db, conversation),
+                    "question": question.question,
+                }
+                for question, conversation in fresh
+            ]
+            db.commit()  # ends the read: the connection goes back to the pool while the bell waits
+            if questions:
+                await websocket.send_json({"type": "questions", "questions": questions})
+                sent.update(question.id for question, _conversation in fresh)
+            if not said_listening:
+                await websocket.send_json({"type": "listening"})
+                said_listening = True
+            getter = asyncio.ensure_future(wake.get())
+            done, _pending = await asyncio.wait({getter, receiver}, return_when=asyncio.FIRST_COMPLETED)
+            if receiver not in done:
+                continue
+            getter.cancel()
+            try:
+                said = receiver.result()
+            except ValueError:  # not JSON — nothing Dedo would send; the bell keeps listening
+                said = None
+            receiver = asyncio.ensure_future(websocket.receive_json())
+            if isinstance(said, dict) and said.get("type") == "seen":
+                noted = _seen(db, _ids(said.get("ids")))
+                await websocket.send_json({"type": "noted", "ids": [str(i) for i in noted]})
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        receiver.cancel()
+        dedo_bell.bell.leave(wake)
+        logger.info("Dedo's bell: Dedo stopped listening")
 
 
 @router.post("/questions/{question_id}/answer", response_model=DedoQuestionRead)

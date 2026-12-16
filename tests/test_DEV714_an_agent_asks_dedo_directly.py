@@ -114,6 +114,8 @@ def test_dedo_lists_the_waiting_questions_and_his_answer_shows_in_the_conversati
     assert _dedo_messages(db, conversation.id) == [
         f"Otázka pre Deda:\n{QUESTION}\n\nOdpoveď Deda:\n{ANSWER}\n\nOverené: {MEASURED}"
     ]
+    # DEV-767: reading the queue is Dedo getting the question — the screen hears that first, then the answer.
+    assert events.get_nowait() == {"type": "dedo_seen", "message_id": str(question.message_id)}
     assert events.get_nowait() == {"type": "dedo_answered", "message_id": str(question.message_id)}
     runner.hub.unsubscribe(conversation.id, events)
     still = client.get("/api/v1/dedo/questions", headers=_headers()).json()

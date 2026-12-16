@@ -89,6 +89,25 @@ def open_questions(db: Session) -> list[tuple[DedoQuestion, PoradcaConversation]
     )
 
 
+def unseen_questions(db: Session) -> list[tuple[DedoQuestion, PoradcaConversation]]:
+    """DEV-767 — the open questions Dedo has not got yet: what his bell brings him, the oldest first."""
+    return [(question, conversation) for question, conversation in open_questions(db) if not question.seen_by_dedo_at]
+
+
+def mark_seen(db: Session, question_ids: list[UUID]) -> list[DedoQuestion]:
+    """DEV-767 — Dedo has the questions; returns those he got just now (the Manažér's card is told about them)."""
+    if not question_ids:
+        return []
+    now = datetime.now(timezone.utc)
+    fresh = []
+    for row in db.execute(select(DedoQuestion).where(DedoQuestion.id.in_(question_ids))).scalars():
+        if row.seen_by_dedo_at is None:
+            row.seen_by_dedo_at = now
+            fresh.append(row)
+    db.flush()
+    return fresh
+
+
 def answer(db: Session, question_id: UUID, text: str, measured: str) -> DedoQuestion:
     """Dedo's answer — raises :class:`LookupError` for an unknown question, :class:`ValueError` with the reason."""
     row = db.get(DedoQuestion, question_id)

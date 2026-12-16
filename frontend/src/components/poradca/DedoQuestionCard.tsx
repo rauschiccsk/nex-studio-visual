@@ -45,6 +45,18 @@ export default function DedoQuestionCard({ message, agentName, now = Date.now(),
     }
   }
   const waitedHours = (now - Date.parse(message.created_at)) / 3_600_000;
+  // DEV-767 — whether Dedo has the question: his bell brings it the moment it is asked, while he listens.
+  const dedoHasIt = asked?.seen_by_dedo_at ? (
+    <p className="text-[11px] text-[var(--color-text-muted)]">
+      Dedo otázku dostal {sinceWords(asked.seen_by_dedo_at, now)} — odpoveď sa tu objaví sama.
+    </p>
+  ) : asked?.dedo_listening ? (
+    <p className="text-[11px] text-[var(--color-text-muted)]">Otázka práve ide Dedovi.</p>
+  ) : (
+    <p className="text-[11px] text-[var(--color-text-muted)]">
+      Dedo teraz nepočúva — otázku uvidí, len čo sa pripojí (ak nebeží, pri najbližšom spustení).
+    </p>
+  );
   const overdue = !answered && waitedHours >= SETTINGS.DEDO_QUESTION_OVERDUE_HOURS;
   return (
     <section
@@ -91,11 +103,19 @@ export default function DedoQuestionCard({ message, agentName, now = Date.now(),
           )}
         </div>
       ) : overdue ? (
-        <p className="rounded bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
-          Dedo neodpovedá už {Math.floor(waitedHours)} h. Rozhodni, či na odpoveď počkáš, alebo pokračuješ bez nej.
-        </p>
+        <div className="space-y-1">
+          <p className="rounded bg-[var(--color-state-warning-bg)] px-2 py-1 text-xs text-[var(--color-state-warning-fg)]">
+            Dedo neodpovedá už {Math.floor(waitedHours)} h. Rozhodni, či na odpoveď počkáš, alebo pokračuješ bez nej.
+          </p>
+          {dedoHasIt}
+        </div>
       ) : (
-        <p className="text-xs text-[var(--color-text-muted)]">Čaká na odpoveď Deda · {sinceWords(message.created_at, now)}</p>
+        <div className="space-y-1">
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Čaká na odpoveď Deda · {sinceWords(message.created_at, now)}
+          </p>
+          {dedoHasIt}
+        </div>
       )}
     </section>
   );
