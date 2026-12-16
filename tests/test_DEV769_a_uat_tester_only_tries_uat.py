@@ -328,18 +328,20 @@ class TestATicketAndAPassword:
         assert len(plane.issues) == 1
 
     def test_a_tester_changes_only_its_own_password(self, client, db_session):
-        tester = seed_user(db_session, username=f"t_{uuid.uuid4().hex[:6]}", password="Stare-heslo-1", role="ri")
+        # The passwords are made for the run — the repository carries none (its secret scan reads a literal as one).
+        current, foreign_new, own_new = (uuid.uuid4().hex for _ in range(3))
+        tester = seed_user(db_session, username=f"t_{uuid.uuid4().hex[:6]}", password=current, role="ri")
         tester.uat_tester = True
         other = _make_user(db_session, role="shu")
         db_session.flush()
         url = "/api/v1/users/{}/change-password"
 
-        foreign = client.post(url.format(other.id), headers=_bearer(tester), json={"new_password": "Cudzie-heslo-2"})
+        foreign = client.post(url.format(other.id), headers=_bearer(tester), json={"new_password": foreign_new})
         assert (foreign.status_code, foreign.json()["detail"]) == (403, "Tester si mení len vlastné heslo.")
         own = client.post(
             url.format(tester.id),
             headers=_bearer(tester),
-            json={"current_password": "Stare-heslo-1", "new_password": "Nove-heslo-2"},
+            json={"current_password": current, "new_password": own_new},
         )
         assert own.status_code == 200, own.text
 
