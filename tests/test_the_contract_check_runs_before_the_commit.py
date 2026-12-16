@@ -7,7 +7,8 @@ runs ``scripts/contract_drift_check.sh`` whenever the backend's code or the gene
 same script. Director 23.10.2026: „Áno, súhlasím, založ tiket a oprav to“.
 
 The hook is run for real in a throwaway repository; the drift script, poetry and npm are stand-ins that record that
-they ran — the hook's job is to decide WHEN the check runs and to stop the commit when it fails.
+they ran — the hook's job is to decide WHEN the check runs and to stop the commit when it fails. The secret check the
+hook runs first (DEV-770) passes here; its own tests are in test_DEV770_the_secret_check_runs_before_the_commit.py.
 """
 
 from __future__ import annotations
@@ -38,13 +39,14 @@ def _stand_in(path: Path, body: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path) -> tuple[Path, Path, dict]:
-    """A repository with the cockpit's hook, a drift script that fails (the contract is stale) and stand-ins for poetry
-    and npm that pass. Returns (root, the drift script's run record, the hook's environment)."""
+    """A repository with the cockpit's hook, a drift script that fails (the contract is stale) and stand-ins for the
+    secret check, poetry and npm that pass. Returns (root, the drift script's run record, the hook's environment)."""
     root = tmp_path / "repo"
     (root / ".githooks").mkdir(parents=True)
     shutil.copy(HOOK, root / ".githooks" / "pre-commit")
     ran = tmp_path / "drift-ran"
     _stand_in(root / SCRIPT, f'echo ran >> "{ran}"\necho "::error::pipeline.generated.ts is stale"\nexit 1')
+    _stand_in(root / "scripts" / "secret_check.sh", "exit 0")
     tools = tmp_path / "bin"
     _stand_in(tools / "poetry", "exit 0")
     _stand_in(tools / "npm", "exit 0")

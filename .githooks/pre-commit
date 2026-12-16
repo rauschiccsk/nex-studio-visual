@@ -11,8 +11,10 @@
 # Enable once per clone:
 #   git config core.hooksPath .githooks
 #
-# Skips when commit affects only docs/ + KB-style files (no code changes)
-# — those don't affect lint/typecheck and waiting for poetry is overkill.
+# Skips the code checks when commit affects only docs/ + KB-style files (no
+# code changes) — those don't affect lint/typecheck and waiting for poetry is
+# overkill. The secret check (DEV-770) runs for every commit: a secret can sit
+# in any file, docs included.
 #
 # To bypass for a known reason (rare): ``git commit --no-verify``.
 # Per CLAUDE.md, agents must NOT use --no-verify without explicit
@@ -30,6 +32,19 @@ STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
 if [[ -z "${STAGED}" ]]; then
     exit 0
 fi
+
+# ─── secret check ──────────────────────────────────────────────────────
+# DEV-770: CI's „Secrets“ job — the same gitleaks, pinned in ci.yml — over what this commit stages, whatever it touches.
+# Its own log file: two commits in two clones (or the hook's tests, run in parallel) never read each other's findings.
+echo "pre-commit: secrets — gitleaks over the staged changes"
+SECRETS_LOG=$(mktemp)
+if ! scripts/secret_check.sh > "${SECRETS_LOG}" 2>&1; then
+    echo "❌ Secret check FAILED (a secret is shown redacted):"
+    cat "${SECRETS_LOG}"
+    rm -f "${SECRETS_LOG}"
+    exit 1
+fi
+rm -f "${SECRETS_LOG}"
 
 NEEDS_BACKEND=0
 NEEDS_FRONTEND=0
