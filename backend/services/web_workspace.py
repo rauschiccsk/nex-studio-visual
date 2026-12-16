@@ -80,7 +80,7 @@ def add_web(db: Session, project: Project) -> list[str]:
     if str(postscaffold.WEB_WORKFLOW) in paths:
         postscaffold.write_web_workflow(target, project.slug)
     if str(postscaffold.PRECOMMIT_HOOK) in paths:
-        postscaffold.write_precommit_hook(target)
+        postscaffold.write_precommit_hook(target, project.slug)
 
     # Only what this switch really changed — a retry after an unfinished switch commits just what is still missing.
     changed = [path for path in paths if _changed(target, path)]
@@ -101,7 +101,8 @@ def switch_paths(target: Path) -> list[str]:
     if (target / ".github" / "workflows" / "ci.yml").is_file():
         paths.append(str(postscaffold.WEB_WORKFLOW))
     if (target / postscaffold.PRECOMMIT_HOOK).is_file():
-        paths.append(str(postscaffold.PRECOMMIT_HOOK))
+        # DEV-771: the hook comes with its secret check — the script and the CI secret check it reads from.
+        paths += [str(postscaffold.PRECOMMIT_HOOK), str(postscaffold.SECRET_CHECK), str(postscaffold.SECRETS_WORKFLOW)]
     return paths
 
 

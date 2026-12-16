@@ -9,8 +9,13 @@
 # web/ too in a Web project (DEV-161: administration + public web). The rule finds them, so a frontend added later is
 # checked without this hook being edited.
 #
-# Installed + activated by the scaffold (`git config core.hooksPath .githooks`).
-# Skips docs-only commits (nothing lint-relevant staged).
+# First the secret check (DEV-771), for every commit: gitleaks over the staged changes, the version the project's CI
+# secret check pins — a secret written into the code stops here, before it is in git and on GitHub.
+#
+# Installed + activated by the scaffold (`git config core.hooksPath .githooks`), together with the secret check's
+# script and the CI secret check it reads its gitleaks from; refreshed with them at every template upgrade.
+# The lint checks skip docs-only commits (nothing lint-relevant staged); the secret check does not — a secret can sit
+# in any file.
 # Bypass (rare, only with the manager's approval): `git commit --no-verify`.
 
 set -euo pipefail
@@ -19,6 +24,17 @@ cd "${REPO_ROOT}"
 
 STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
 [[ -z "${STAGED}" ]] && exit 0
+
+# Its own log file, so two commits at once never read each other's findings. The secret shows redacted.
+echo "pre-commit: secrets — gitleaks over the staged changes"
+SECRETS_LOG=$(mktemp)
+if ! {{SECRET_CHECK}} {{SECRETS_WORKFLOW}} > "${SECRETS_LOG}" 2>&1; then
+    echo "❌ Secret check FAILED (a secret is shown redacted):"
+    cat "${SECRETS_LOG}"
+    rm -f "${SECRETS_LOG}"
+    exit 1
+fi
+rm -f "${SECRETS_LOG}"
 
 NEEDS_BACKEND=0
 FRONTENDS=()

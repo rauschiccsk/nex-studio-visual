@@ -46,6 +46,10 @@ WEB_WORKFLOW = Path(".github") / "workflows" / "web.yml"
 PRECOMMIT_HOOK_TEMPLATE = NEX_STUDIO_TEMPLATES / "pre-commit-hook.sh"
 #: Where the pre-commit check lives in a project — tracked, so it travels with every clone.
 PRECOMMIT_HOOK = Path(".githooks") / "pre-commit"
+#: DEV-771 — the secret check the hook runs first: the cockpit's own script (its hook runs it from templates/ too),
+#: next to the hook in the project. It reads the gitleaks to run from SECRETS_WORKFLOW, so the three travel together.
+SECRET_CHECK_TEMPLATE = NEX_STUDIO_TEMPLATES / "secret-check.sh"
+SECRET_CHECK = PRECOMMIT_HOOK.parent / "secret-check.sh"
 # gate-g-hardening GAP 1 (CR-B): the behavioural release-acceptance script the engine runs at gate_g.
 RELEASE_SMOKE_TEMPLATE = NEX_STUDIO_TEMPLATES / "release_smoke_test.sh"
 # CR-R2-3 (#3): the CI `migrate` job's dotenv renderer — shipped alongside ci.yml so the gate can run.
@@ -664,7 +668,7 @@ def run_post_scaffold_steps(
                 steps.append(
                     ("nastavenie automatickej kontroly webu (CI)", lambda: _wire_web_workflow(target_path, slug))
                 )
-            steps.append(("nastavenie kontroly pred uložením", lambda: _wire_precommit_hook(target_path)))
+            steps.append(("nastavenie kontroly pred uložením", lambda: _wire_precommit_hook(target_path, slug)))
     else:
         logger.warning("Skipping K-004 smoke test — target %r not a directory", target)
         warnings.append("Projekt nemá na disku priečinok, takže sa nepripravila jeho štruktúra ani overovacie testy.")
@@ -870,18 +874,40 @@ def _seed_ci_render_helper(target: Path, slug: str) -> None:
     logger.info("ci_render_dotenv.py seeded (slug=%s)", slug)
 
 
-def write_precommit_hook(target: Path) -> bool:
+def precommit_hook_text() -> str:
+    """The pre-commit hook a project gets — the template with the paths of its secret check filled in (DEV-771)."""
+    return (
+        PRECOMMIT_HOOK_TEMPLATE.read_text(encoding="utf-8")
+        .replace("{{SECRET_CHECK}}", str(SECRET_CHECK))
+        .replace("{{SECRETS_WORKFLOW}}", str(SECRETS_WORKFLOW))
+    )
+
+
+def write_precommit_hook(target: Path, slug: str) -> tuple[str, ...]:
     """Write the pre-commit hook into ``.githooks/pre-commit`` and activate it for the workdir clone — nothing is
     committed. The hook checks every frontend of the project (DEV-161), so the same file serves a Web project and,
-    after the switch to Web, refreshes the one an older project has. False when the template is missing."""
-    if not PRECOMMIT_HOOK_TEMPLATE.is_file():
-        logger.warning("pre-commit hook wire-up SKIPPED — template missing at %s", PRECOMMIT_HOOK_TEMPLATE)
-        return False
+    after the switch to Web, refreshes the one an older project has.
+
+    DEV-771: the hook runs the secret check first, so the check's script and the CI secret check it reads its gitleaks
+    from are written with it — all three or none: a hook without them would stop every commit. Returns the paths
+    written, relative to *target*; empty when a template is missing."""
+    missing = [
+        str(template)
+        for template in (PRECOMMIT_HOOK_TEMPLATE, SECRET_CHECK_TEMPLATE, SECRETS_WORKFLOW_TEMPLATE)
+        if not template.is_file()
+    ]
+    if missing:
+        logger.warning("pre-commit hook wire-up SKIPPED — template missing: %s", ", ".join(missing))
+        return ()
 
     hook = target / PRECOMMIT_HOOK
     hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(PRECOMMIT_HOOK_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    hook.write_text(precommit_hook_text(), encoding="utf-8")
     hook.chmod(0o755)
+    check = target / SECRET_CHECK
+    check.write_text(SECRET_CHECK_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    check.chmod(0o755)
+    write_secrets_workflow(target, slug)
 
     # Activate for the workdir clone (core.hooksPath is per-clone; the file is committed so it travels).
     subprocess.run(
@@ -891,7 +917,7 @@ def write_precommit_hook(target: Path) -> bool:
         timeout=CICD_TIMEOUT,
         check=False,
     )
-    return True
+    return (str(PRECOMMIT_HOOK), str(SECRET_CHECK), str(SECRETS_WORKFLOW))
 
 
 def write_secrets_workflow(target: Path, slug: str) -> bool:
@@ -969,25 +995,38 @@ def _wire_web_workflow(target: Path, slug: str) -> str | None:
     )
 
 
-def _wire_precommit_hook(target: Path) -> None:
-    """Install + activate the ruff / type-check pre-commit hook in a new project (v4.0.29).
+def _wire_precommit_hook(target: Path, slug: str) -> None:
+    """Install + activate the pre-commit hook in a new project (v4.0.29; the secret check DEV-771).
 
     Blocks locally any commit that the CI Lint stage would reject, so the AI Agent can never push
-    known-red code (the root of the recurring 'CI / lint Failed' on generated projects). Copies the
-    hook template to ``.githooks/pre-commit`` (executable), tracks it in the repo, and points the
-    workdir clone at it via ``git config core.hooksPath .githooks``. Best-effort: a missing template
-    or a git failure is logged, never raised (mirrors :func:`_wire_cicd_workflow`)."""
-    if not write_precommit_hook(target):
+    known-red code (the root of the recurring 'CI / lint Failed' on generated projects), and — first —
+    any commit that carries a secret. Writes the hook template to ``.githooks/pre-commit`` (executable)
+    with the secret check's script and the CI secret check it reads from, tracks them in the repo, and
+    points the workdir clone at the hook via ``git config core.hooksPath .githooks``. Best-effort: a
+    missing template or a git failure is logged, never raised (mirrors :func:`_wire_cicd_workflow`).
+
+    The commit is template output and goes in without the check it installs (``--no-verify``), as the
+    scaffold's own commits do (:func:`commit_and_push`): the check runs from the agent's first commit."""
+    paths = write_precommit_hook(target, slug)
+    if not paths:
         return
     subprocess.run(
-        ["git", "-C", str(target), "add", str(PRECOMMIT_HOOK)],
+        ["git", "-C", str(target), "add", *paths],
         capture_output=True,
         text=True,
         timeout=CICD_TIMEOUT,
         check=False,
     )
     commit = subprocess.run(
-        ["git", "-C", str(target), "commit", "-m", "chore: pre-commit ruff/type-check hook (block known-red commits)"],
+        [
+            "git",
+            "-C",
+            str(target),
+            "commit",
+            "--no-verify",
+            "-m",
+            "chore: pre-commit check — secrets, ruff, type-check (block known-red commits)",
+        ],
         capture_output=True,
         text=True,
         timeout=CICD_TIMEOUT,

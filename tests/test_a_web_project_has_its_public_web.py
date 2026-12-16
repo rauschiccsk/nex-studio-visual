@@ -244,8 +244,10 @@ def _hook_repo(tmp_path: Path) -> tuple[Path, Path]:
     hooks = repo / ".githooks"
     hooks.mkdir()
     hook = hooks / "pre-commit"
-    hook.write_text(postscaffold.PRECOMMIT_HOOK_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    hook.write_text(postscaffold.precommit_hook_text(), encoding="utf-8")
     hook.chmod(0o755)
+    # The secret check the hook runs first passes here — its own tests: test_DEV770_the_secret_check_runs_before_….
+    _script(repo / postscaffold.SECRET_CHECK, "exit 0\n")
     _git(repo, "config", "core.hooksPath", ".githooks")
     for directory in ("frontend", "web", "tools"):
         (repo / directory).mkdir()
@@ -489,12 +491,16 @@ def test_the_switch_gives_the_workspace_its_web_its_ci_and_the_new_check_in_one_
     changed = sorted(_git(ws, "show", "--name-only", "--format=", "HEAD").split())
     assert changed == [
         ".githooks/pre-commit",
+        ".githooks/secret-check.sh",
+        ".github/workflows/secrets.yml",
         ".github/workflows/web.yml",
         "CLAUDE.md",
         "web/package.json",
         "web/vite.config.ts",
     ]
-    assert (ws / ".githooks" / "pre-commit").read_text() == postscaffold.PRECOMMIT_HOOK_TEMPLATE.read_text()
+    assert (ws / ".githooks" / "pre-commit").read_text() == postscaffold.precommit_hook_text()
+    assert (ws / postscaffold.SECRET_CHECK).read_text() == postscaffold.SECRET_CHECK_TEMPLATE.read_text()
+    assert "runs-on: andros-ubuntu-" + project.slug in (ws / postscaffold.SECRETS_WORKFLOW).read_text()
     assert "runs-on: andros-ubuntu-" + project.slug in (ws / ".github" / "workflows" / "web.yml").read_text()
     assert _git(origin, "rev-parse", "main") == _git(ws, "rev-parse", "HEAD"), "the switch was not pushed"
     assert _git(ws, "status", "--porcelain") == ""
@@ -586,6 +592,8 @@ def test_unsaved_work_elsewhere_neither_stops_the_switch_nor_rides_along(
     assert project.type == "web"
     assert sorted(_git(ws, "show", "--name-only", "--format=", "HEAD").split()) == [
         ".githooks/pre-commit",
+        ".githooks/secret-check.sh",
+        ".github/workflows/secrets.yml",
         ".github/workflows/web.yml",
         "CLAUDE.md",
         "web/package.json",
@@ -711,6 +719,8 @@ def test_a_switch_that_did_not_finish_is_finished_without_building_the_web_again
     assert project.type == "web"
     assert sorted(_git(ws, "show", "--name-only", "--format=", "HEAD").split()) == [
         ".githooks/pre-commit",
+        ".githooks/secret-check.sh",
+        ".github/workflows/secrets.yml",
         ".github/workflows/web.yml",
         "CLAUDE.md",
     ]

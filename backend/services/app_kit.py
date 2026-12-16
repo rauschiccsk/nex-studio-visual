@@ -476,14 +476,16 @@ def _server_lock_problem(root: Path, poetry_lock: Path, target_version: str) -> 
 def commit_upgrade(source_path: str, target_version: str, slug: Optional[str] = None) -> bool:
     """One commit of both sides — the frame's pin and lockfile (DEV-526: of every frontend on the template), the
     server's pin. DEV-711: with the project's *slug* the secret check comes along, in its current version — a project
-    founded before it gets it at its next upgrade."""
+    founded before it gets it at its next upgrade. DEV-771: so does the pre-commit check where the project has one,
+    the secret check before the commit with it; a project without one is not given a check it never had."""
     from backend.services import create_project_postscaffold as postscaffold  # local — postscaffold imports widely
 
-    secrets = (
-        (str(postscaffold.SECRETS_WORKFLOW),)
-        if slug and postscaffold.write_secrets_workflow(Path(source_path), slug)
-        else ()
-    )
+    root = Path(source_path)
+    secrets: tuple[str, ...] = ()
+    if slug and (root / postscaffold.PRECOMMIT_HOOK).is_file():
+        secrets = postscaffold.write_precommit_hook(root, slug)  # the CI secret check is written with it
+    if slug and not secrets and postscaffold.write_secrets_workflow(root, slug):
+        secrets = (str(postscaffold.SECRETS_WORKFLOW),)
     return nexshared.commit_pin_upgrade(
         source_path,
         target_version,

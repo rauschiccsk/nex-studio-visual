@@ -1,15 +1,17 @@
-"""DEV-770 — the secret check runs before the commit, with the gitleaks CI pins.
+"""DEV-770, DEV-771 — the secret check runs before the commit, in the cockpit and in every project it builds.
 
 16.12.2026 (DEV-769) CI's „Secrets“ job stopped a commit: a new test carried passwords written into the code. The
 pre-commit hook ran ruff, the types, eslint and the contract check, but not gitleaks — only CI caught it and a second
-commit fixed it. The hook now runs ``scripts/secret_check.sh`` for every commit: gitleaks over the staged changes, its
+commit fixed it. The hook now runs ``templates/secret-check.sh`` for every commit: gitleaks over the staged changes, its
 version and fingerprint read from CI's own step in ``.github/workflows/ci.yml``. Director 16.12.2026: „Súhlasím, založ
-tiket a implementuj“.
+tiket a implementuj“. DEV-771 (the same day, the same words): every project's hook runs the same script, written next
+to it as ``.githooks/secret-check.sh`` and reading the pin from the project's ``.github/workflows/secrets.yml``.
 
-The hook runs for real in a throwaway repository that carries the cockpit's own ci.yml. Only the network and the tool
-are stand-ins: ``curl`` hands out a release archive built here, whose ``gitleaks`` stops on a marker in the staged
-changes and records how it was called. The hook's job is to fetch the tool CI pins, check its fingerprint, run it over
-what is staged and stop the commit when it finds something or cannot run.
+Every case runs against both hooks — the cockpit's own and the one a project gets — for real, in a throwaway
+repository that carries the real workflow. Only the network and the tool are stand-ins: ``curl`` hands out a release
+archive built here, whose ``gitleaks`` stops on a marker in the staged changes and records how it was called. The
+hook's job is to fetch the tool CI pins, check its fingerprint, run it over what is staged and stop the commit when it
+finds something or cannot run.
 """
 
 from __future__ import annotations
@@ -21,16 +23,20 @@ import re
 import shutil
 import subprocess
 import tarfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 import yaml
 
+from backend.services import create_project_postscaffold as postscaffold
+
 REPO = Path(__file__).resolve().parents[1]
 HOOK = ".githooks/pre-commit"
-SCRIPT = "scripts/secret_check.sh"
-WORKFLOW = ".github/workflows/ci.yml"
+COCKPIT_CHECK = "templates/secret-check.sh"
+COCKPIT_WORKFLOW = ".github/workflows/ci.yml"
+SLUG = "nex-team-calendar"
 MARKER = "STAND-IN-LEAK"
 VERSION = "9.9.9"
 
@@ -40,7 +46,7 @@ def _url(version: str) -> str:
 
 
 def _ci_pin() -> dict:
-    jobs = yaml.safe_load((REPO / WORKFLOW).read_text(encoding="utf-8"))["jobs"]
+    jobs = yaml.safe_load((REPO / COCKPIT_WORKFLOW).read_text(encoding="utf-8"))["jobs"]
     step = next(s for s in jobs["secrets"]["steps"] if "gitleaks" in str(s.get("name", "")))
     return step["env"]
 
@@ -79,6 +85,8 @@ def _release(calls: Path, note: str = "") -> bytes:
 class Clone:
     root: Path
     env: dict
+    workflow: str  # the workflow the hook reads its gitleaks from, relative to root
+    real_pin: Callable[[], None]  # puts the workflow back as the cockpit writes it — CI's own version and fingerprint
     calls: Path  # the stand-in tool's arguments, written each time it runs
     downloads: Path  # every URL the stand-in curl was asked for
     offline: Path  # while it exists, curl breaks off halfway (exit 18, a partial file) as a dropped network does
@@ -88,29 +96,43 @@ class Clone:
         return self.root / ".git" / "gitleaks" / VERSION / "gitleaks.tar.gz"
 
 
-@pytest.fixture
-def clone(tmp_path) -> Clone:
-    """A repository with the cockpit's hook, its secret check and its ci.yml — the pin in it pointing at an archive
-    built here. poetry, npm and the contract check pass: they are DEV-207's and other tests' business."""
-    root = tmp_path / "repo"
-    for path in (HOOK, SCRIPT):
+def _cockpit(root: Path) -> tuple[str, Callable[[], None]]:
+    """The cockpit's own hook, its script and its ci.yml, copied as they are."""
+    for path in (HOOK, COCKPIT_CHECK, COCKPIT_WORKFLOW):
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / path, root / path)
-    _stand_in(root / "scripts" / "contract_drift_check.sh", "exit 0")
+    _stand_in(root / "scripts" / "contract_drift_check.sh", "exit 0")  # DEV-207's business
+    return COCKPIT_WORKFLOW, lambda: shutil.copy(REPO / COCKPIT_WORKFLOW, root / COCKPIT_WORKFLOW)
+
+
+def _project(root: Path) -> tuple[str, Callable[[], None]]:
+    """What a project gets: the hook, its secret check and the CI secret check, written as the cockpit writes them."""
+    assert postscaffold.write_precommit_hook(root, SLUG)
+    return str(postscaffold.SECRETS_WORKFLOW), lambda: postscaffold.write_secrets_workflow(root, SLUG)
+
+
+@pytest.fixture(params=[_cockpit, _project], ids=["cockpit", "project"])
+def clone(request, tmp_path) -> Clone:
+    """A repository with a hook, its secret check and the workflow it reads — the pin in it pointing at an archive built
+    here. poetry and npm pass: they are other tests' business."""
+    root = tmp_path / "repo"
+    _git(tmp_path, "init", "-q", "-b", "main", str(root))
+    _git(root, "config", "user.email", "t@example.com")
+    _git(root, "config", "user.name", "t")
+    workflow, real_pin = request.param(root)
 
     calls, downloads, offline = tmp_path / "gitleaks-calls", tmp_path / "downloads", tmp_path / "offline"
     release = tmp_path / "release.tar.gz"
     release.write_bytes(_release(calls))
     pin = _ci_pin()
-    ci = (REPO / WORKFLOW).read_text(encoding="utf-8")
+    text = (root / workflow).read_text(encoding="utf-8")
     for key, real, ours in (
         ("GITLEAKS_VERSION", pin["GITLEAKS_VERSION"], VERSION),
         ("GITLEAKS_SHA256", pin["GITLEAKS_SHA256"], hashlib.sha256(release.read_bytes()).hexdigest()),
     ):
-        assert ci.count(f'{key}: "{real}"') == 1
-        ci = ci.replace(f'{key}: "{real}"', f'{key}: "{ours}"')
-    (root / WORKFLOW).parent.mkdir(parents=True)
-    (root / WORKFLOW).write_text(ci, encoding="utf-8")
+        assert text.count(f'{key}: "{real}"') == 1
+        text = text.replace(f'{key}: "{real}"', f'{key}: "{ours}"')
+    (root / workflow).write_text(text, encoding="utf-8")
 
     tools = tmp_path / "bin"
     _stand_in(tools / "poetry", "exit 0")
@@ -126,13 +148,10 @@ def clone(tmp_path) -> Clone:
     )
 
     (root / "frontend").mkdir()
-    _git(tmp_path, "init", "-q", "-b", "main", str(root))
-    _git(root, "config", "user.email", "t@example.com")
-    _git(root, "config", "user.name", "t")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "--no-verify", "-m", "base")
     env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
-    return Clone(root, env, calls, downloads, offline)
+    return Clone(root, env, workflow, real_pin, calls, downloads, offline)
 
 
 def _commit_hook(clone: Clone, path: str, text: str) -> subprocess.CompletedProcess:
@@ -181,9 +200,9 @@ def test_the_tool_is_the_version_ci_pins_and_is_downloaded_once(clone):
 
 
 def test_the_cockpits_own_ci_pin_is_what_the_hook_fetches_and_checks_against(clone):
-    """The cockpit's ci.yml as it is: the hook asks for the version CI pins and holds the archive against CI's
+    """The workflow as the cockpit writes it: the hook asks for the version CI pins and holds the archive against CI's
     fingerprint — the archive built here is not it, so the tool never runs."""
-    shutil.copy(REPO / WORKFLOW, clone.root / WORKFLOW)
+    clone.real_pin()
     pin = _ci_pin()
 
     answer = _commit_hook(clone, "docs/notes.md", "note\n")
@@ -218,12 +237,24 @@ def test_without_the_tool_there_is_no_commit(clone):
 
 @pytest.mark.parametrize("change", ["missing", "twice"])
 def test_a_workflow_that_does_not_pin_one_version_stops_the_commit(clone, change):
-    ci = clone.root / WORKFLOW
-    line = re.search(r"^ *GITLEAKS_VERSION: .*\n", ci.read_text(), re.MULTILINE).group(0)
-    ci.write_text(ci.read_text().replace(line, "" if change == "missing" else line + line.replace(VERSION, "1.0.0")))
+    workflow = clone.root / clone.workflow
+    line = re.search(r"^ *GITLEAKS_VERSION: .*\n", workflow.read_text(), re.MULTILINE).group(0)
+    workflow.write_text(
+        workflow.read_text().replace(line, "" if change == "missing" else line + line.replace(VERSION, "1.0.0"))
+    )
 
     answer = _commit_hook(clone, "docs/notes.md", "note\n")
 
     assert answer.returncode == 1, answer.stdout
-    assert f"{WORKFLOW} must pin GITLEAKS_VERSION exactly once" in answer.stdout
+    assert f"{clone.workflow} must pin GITLEAKS_VERSION exactly once" in answer.stdout
+    assert not clone.downloads.exists()
+
+
+def test_without_the_workflow_there_is_no_commit(clone):
+    (clone.root / clone.workflow).unlink()
+
+    answer = _commit_hook(clone, "docs/notes.md", "note\n")
+
+    assert answer.returncode == 1, answer.stdout
+    assert f"{clone.workflow} is missing — the secret check reads from it which gitleaks to run" in answer.stdout
     assert not clone.downloads.exists()

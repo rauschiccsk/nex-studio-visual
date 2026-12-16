@@ -288,10 +288,13 @@ def test_the_conversion_commits_the_cockpit_s_current_hook(tmp_path):
 
     convert(root, world)
 
-    assert (root / HOOK).read_text(encoding="utf-8") == postscaffold.PRECOMMIT_HOOK_TEMPLATE.read_text(encoding="utf-8")
+    assert (root / HOOK).read_text(encoding="utf-8") == postscaffold.precommit_hook_text()
     assert os.access(root / HOOK, os.X_OK)
     add = next(argv for argv in world.calls if argv[:2] == ["git", "add"])
     assert HOOK in add
+    # DEV-771: the hook runs the secret check first — its script and the CI secret check it reads from ride along.
+    assert {str(postscaffold.SECRET_CHECK), str(postscaffold.SECRETS_WORKFLOW)} <= set(add)
+    assert os.access(root / postscaffold.SECRET_CHECK, os.X_OK)
 
 
 def test_the_conversion_starts_from_a_clean_index(tmp_path):

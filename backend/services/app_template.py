@@ -262,8 +262,17 @@ MANIFEST = "frontend/app.manifest.json"
 #: DEV-325: the conversion's commit carries the cockpit's current pre-commit hook too — an older project (NEX Websites,
 #: July) kept a hook that runs ruff on a backend change, the cockpit has no ruff, and the commit died; the cockpit's
 #: hook skips a linter that is not there.
-_HOOK = ".githooks/pre-commit"
-_CONVERTED_PATHS = (MANIFEST, "frontend/package.json", "frontend/package-lock.json", "backend/pyproject.toml", _HOOK)
+#: DEV-771: with the hook its secret check — the script and the CI secret check it reads its gitleaks from.
+_HOOK = str(postscaffold.PRECOMMIT_HOOK)
+_CONVERTED_PATHS = (
+    MANIFEST,
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "backend/pyproject.toml",
+    _HOOK,
+    str(postscaffold.SECRET_CHECK),
+    str(postscaffold.SECRETS_WORKFLOW),
+)
 #: The first ``dependencies = [`` of the ``[project]`` table, written one item per line.
 _PROJECT_DEPENDENCIES_RE = re.compile(
     r"^\[project\][ \t]*\n(?:(?!\[).*\n)*?dependencies[ \t]*=[ \t]*\[[ \t]*\n", re.MULTILINE
@@ -518,10 +527,7 @@ def convert_project(
             )
         if nexshared.effective_version(str(target), "frontend", KIT_PACKAGE) != version:
             raise AppTemplateError("Frontendu sa nepodarilo pripraviť zoznam balíkov so šablónou (npm install).")
-        if postscaffold.PRECOMMIT_HOOK_TEMPLATE.is_file():
-            files[_HOOK].parent.mkdir(parents=True, exist_ok=True)
-            files[_HOOK].write_text(postscaffold.PRECOMMIT_HOOK_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
-            files[_HOOK].chmod(0o755)
+        postscaffold.write_precommit_hook(target, slug)
         added = run(["git", "add", "--", *[rel for rel in _CONVERTED_PATHS if files[rel].exists()]], cwd=str(target))
         committed = run(
             [

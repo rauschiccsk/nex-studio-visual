@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 #
 # The secret check before a commit (DEV-770): gitleaks over what is about to be committed — the staged changes — with
-# the version and fingerprint that CI's „Secrets“ job pins in .github/workflows/ci.yml. That file is the one place the
-# pin lives (DEV-711 keeps CI's step identical to the one every project gets); this script reads it, never a copy.
+# the version and fingerprint that the CI secret check pins in the workflow given as the argument. That file is the one
+# place the pin lives; this script reads it, never a copy.
+#
+# One script for the cockpit and its projects (DEV-771): NEX Studio Visual's own hook runs it from templates/ over its
+# .github/workflows/ci.yml; every project gets it as .githooks/secret-check.sh, written together with its pre-commit
+# hook and its .github/workflows/secrets.yml — the CI secret check whose step DEV-711 keeps identical to the cockpit's.
 #
 # 16.12.2026 (DEV-769) CI stopped on test passwords written into a new test: the pre-commit hook ran ruff, the types,
 # eslint and the contract check, but not gitleaks, so only CI caught it and a second commit fixed it.
@@ -10,12 +14,19 @@
 # The tool is downloaded once per version into the clone's git directory and checked against its fingerprint before
 # every run. No check, no commit: a pin that cannot be read, a download that fails or a fingerprint that does not match
 # stops the commit — the check is never skipped quietly.
+#
+# Usage: secret-check.sh <workflow that pins gitleaks, relative to the repository root>
 
 set -euo pipefail
 
-WORKFLOW=.github/workflows/ci.yml
+WORKFLOW=${1:?the secret check needs the workflow that pins gitleaks}
 
 cd "$(git rev-parse --show-toplevel)"
+
+if [[ ! -f "${WORKFLOW}" ]]; then
+    echo "❌ ${WORKFLOW} is missing — the secret check reads from it which gitleaks to run." >&2
+    exit 1
+fi
 
 # The value of one key of CI's secret step — exactly one in the workflow, or the check does not know what to run.
 pin() {

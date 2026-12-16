@@ -46,7 +46,7 @@ def repo(tmp_path) -> tuple[Path, Path, dict]:
     shutil.copy(HOOK, root / ".githooks" / "pre-commit")
     ran = tmp_path / "drift-ran"
     _stand_in(root / SCRIPT, f'echo ran >> "{ran}"\necho "::error::pipeline.generated.ts is stale"\nexit 1')
-    _stand_in(root / "scripts" / "secret_check.sh", "exit 0")
+    _stand_in(root / "templates" / "secret-check.sh", "exit 0")
     tools = tmp_path / "bin"
     _stand_in(tools / "poetry", "exit 0")
     _stand_in(tools / "npm", "exit 0")

@@ -21,7 +21,7 @@ def test_wire_precommit_hook_installs_activates_and_tracks(tmp_path) -> None:
     _git(root, "config", "user.email", "t@e.com")
     _git(root, "config", "user.name", "T")
 
-    ps._wire_precommit_hook(root)
+    ps._wire_precommit_hook(root, "nex-team-calendar")
 
     hook = root / ".githooks" / "pre-commit"
     assert hook.is_file(), "hook file installed"
