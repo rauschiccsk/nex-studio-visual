@@ -3755,6 +3755,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/uat-tester": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Uat Testers
+         * @description DEV-769 — each active account and whether it is a UAT tester (tries UAT, records what it found, nothing else).
+         */
+        get: operations["list_uat_testers_api_v1_users_uat_tester_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}": {
         parameters: {
             query?: never;
@@ -3836,6 +3856,7 @@ export interface paths {
          *     Self-service (a user changing their OWN password) requires ``current_password``; an ``ri`` admin may
          *     reset ANY user's password without it. The service hashes the new password with bcrypt, bumps
          *     ``token_version`` to invalidate all existing JWTs, and manages the ``must_change_password`` flag.
+         *     DEV-769: a UAT tester changes only its own password, whatever its role.
          */
         post: operations["change_password_api_v1_users__user_id__change_password_post"];
         delete?: never;
@@ -3857,6 +3878,26 @@ export interface paths {
          * @description DEV-360 — the person who answers for the account's tickets, by the group's own spelling; ``None`` clears it.
          */
         put: operations["set_plane_responsible_api_v1_users__user_id__plane_responsible_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/uat-tester": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Uat Tester
+         * @description DEV-769 — the admin makes an account a UAT tester, or takes the role back (always possible).
+         */
+        put: operations["set_uat_tester_api_v1_users__user_id__uat_tester_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4585,6 +4626,11 @@ export interface components {
             role: "ri" | "ha" | "shu";
             /** Telegram Chat Id */
             telegram_chat_id?: string | null;
+            /**
+             * Uat Tester
+             * @default false
+             */
+            uat_tester: boolean;
             /**
              * Updated At
              * Format: date-time
@@ -9828,6 +9874,27 @@ export interface components {
             total: number;
             /** Version Number */
             version_number: string;
+        };
+        /** UatTesterAccount */
+        UatTesterAccount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name?: string | null;
+            /** On */
+            on: boolean;
+            /** Username */
+            username: string;
+            /** Why Not */
+            why_not?: string | null;
+        };
+        /** UatTesterSet */
+        UatTesterSet: {
+            /** On */
+            on: boolean;
         };
         /**
          * UnpricedRead
@@ -16870,6 +16937,26 @@ export interface operations {
             };
         };
     };
+    list_uat_testers_api_v1_users_uat_tester_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UatTesterAccount"][];
+                };
+            };
+        };
+    };
     delete_user_api_v1_users__user_id__delete: {
         parameters: {
             query?: never;
@@ -17026,6 +17113,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaneResponsibleAccount"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_uat_tester_api_v1_users__user_id__uat_tester_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UatTesterSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UatTesterAccount"];
                 };
             };
             /** @description Validation Error */

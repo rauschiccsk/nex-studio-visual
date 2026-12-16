@@ -30,6 +30,8 @@ export interface AuthUser {
   must_change_password?: boolean;
   /** DEV-320: the account's colour — every window shows it, so accounts side by side are not mixed up. */
   accent_color?: string | null;
+  /** DEV-769: the account tries UAT and records what it found, nothing else — its window shows only that. */
+  uat_tester?: boolean;
   created_at: string;
   updated_at: string;
 }

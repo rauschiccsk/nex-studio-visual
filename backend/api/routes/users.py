@@ -27,14 +27,18 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.core import authz, uat_tester
 from backend.core.errors import http_error
 from backend.core.security import get_current_user, require_ri_role
 from backend.db.models.foundation import User
+from backend.db.models.projects import Project
 from backend.db.session import get_db
 from backend.schemas.agreement import AgreementAccount, AgreementSet
 from backend.schemas.pagination import PaginatedResponse
+from backend.schemas.uat_tester import UatTesterAccount, UatTesterSet
 from backend.schemas.user import (
     ChangePasswordRequest,
     PlaneResponsibleAccount,
@@ -145,6 +149,68 @@ def set_agreement(
     db.commit()
     db.refresh(user)
     return _agreement_account(user)
+
+
+#: DEV-769 — the accounts that cannot be UAT testers, and why.
+TESTER_NOT_ADMIN = "Konto admin smie všetko — UAT testerom byť nemôže."
+TESTER_NOT_YOURSELF = "Seba za UAT testera neurobíš — stratil by si správu používateľov."
+TESTER_NOT_AN_OWNER = "Konto vlastní projekty — ako UAT tester by ich nemal kto viesť."
+
+
+def _why_not_tester(user: User, admin: User, owners: set) -> Optional[str]:
+    if authz.is_admin(user):
+        return TESTER_NOT_ADMIN
+    if user.id == admin.id:
+        return TESTER_NOT_YOURSELF
+    if user.id in owners:
+        return TESTER_NOT_AN_OWNER
+    return None
+
+
+def _project_owners(db: Session) -> set:
+    return set(db.execute(select(Project.created_by)).scalars())
+
+
+def _uat_tester_account(user: User, admin: User, owners: set) -> UatTesterAccount:
+    return UatTesterAccount(
+        id=user.id,
+        username=user.username,
+        name=" ".join(part for part in (user.first_name, user.last_name) if part) or None,
+        on=bool(user.uat_tester),
+        why_not=_why_not_tester(user, admin, owners),
+    )
+
+
+@router.get("/uat-tester", response_model=list[UatTesterAccount])
+def list_uat_testers(
+    db: Session = Depends(get_db), current_user: User = Depends(require_ri_role)
+) -> list[UatTesterAccount]:
+    """DEV-769 — each active account and whether it is a UAT tester (tries UAT, records what it found, nothing else)."""
+    owners = _project_owners(db)
+    accounts = user_service.list_users(db, is_active=True, limit=1000, offset=0)
+    return [_uat_tester_account(user, current_user, owners) for user in sorted(accounts, key=lambda u: u.username)]
+
+
+@router.put("/{user_id}/uat-tester", response_model=UatTesterAccount)
+def set_uat_tester(
+    user_id: UUID,
+    payload: UatTesterSet,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_ri_role),
+) -> UatTesterAccount:
+    """DEV-769 — the admin makes an account a UAT tester, or takes the role back (always possible)."""
+    try:
+        user = user_service.get_by_id(db, user_id)
+    except ValueError as exc:
+        raise http_error(exc) from exc
+    owners = _project_owners(db)
+    why = _why_not_tester(user, current_user, owners)
+    if payload.on and why is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=why)
+    user.uat_tester = payload.on
+    db.commit()
+    db.refresh(user)
+    return _uat_tester_account(user, current_user, owners)
 
 
 @router.get("/plane-responsible", response_model=PlaneResponsibleRead)
@@ -285,6 +351,7 @@ def delete_user(
 
 
 @router.post("/{user_id}/change-password", response_model=UserRead)
+@uat_tester.tester_may
 def change_password(
     user_id: UUID,
     payload: ChangePasswordRequest,
@@ -296,7 +363,10 @@ def change_password(
     Self-service (a user changing their OWN password) requires ``current_password``; an ``ri`` admin may
     reset ANY user's password without it. The service hashes the new password with bcrypt, bumps
     ``token_version`` to invalidate all existing JWTs, and manages the ``must_change_password`` flag.
+    DEV-769: a UAT tester changes only its own password, whatever its role.
     """
+    if uat_tester.is_tester(current_user) and user_id != current_user.id:
+        raise uat_tester.refuse("Tester si mení len vlastné heslo.")
     try:
         user = user_service.change_password(
             db,

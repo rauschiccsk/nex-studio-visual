@@ -27,3 +27,9 @@ export function mayOperateProject(
   if (!user) return false;
   return user.id === projectCreatedBy || isAdminAccount(user);
 }
+
+/** DEV-769 — an account that tries UAT and records what it found, and nothing else; mirrors `backend/core/uat_tester.py`.
+ *  Its window is the UAT tests alone — no project of its own, no build, no deployment, no acceptance. */
+export function isUatTester(user: AuthUser | null | undefined): boolean {
+  return Boolean(user?.uat_tester);
+}

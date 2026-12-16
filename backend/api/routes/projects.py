@@ -36,7 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.api.dependencies import get_knowledge_base_writer, get_rag_indexer
-from backend.core import authz
+from backend.core import authz, uat_tester
 from backend.core.errors import NotFoundError, http_error
 from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
@@ -422,6 +422,7 @@ def _discard_orphaned_workspace(source_path: str | None, slug: str, *, scaffolde
 
 
 @router.get("", response_model=PaginatedResponse[ProjectRead])
+@uat_tester.tester_may
 def list_projects(
     status_filter: Optional[ProjectStatus] = Query(
         default=None,
@@ -450,7 +451,11 @@ def list_projects(
     A Junior (``shu``) sees ONLY their own projects (``created_by`` forced to self); ri/ha see all
     (optionally narrowed by the ``created_by`` filter). (v4.0.35.)
     """
-    if not authz.is_admin(current_user):
+    # DEV-769: a UAT tester owns nothing and sees the projects it can try — those with an installation in UAT.
+    on_uat = uat_tester.is_tester(current_user)
+    if on_uat:
+        created_by = None
+    elif not authz.is_admin(current_user):
         created_by = current_user.id
     try:
         rows = project_service.list_projects(
@@ -459,6 +464,7 @@ def list_projects(
             type=type,
             created_by=created_by,
             slug=slug,
+            on_uat=on_uat,
             limit=limit,
             offset=skip,
         )
@@ -468,6 +474,7 @@ def list_projects(
             type=type,
             created_by=created_by,
             slug=slug,
+            on_uat=on_uat,
         )
     except ValueError as exc:
         raise http_error(exc) from exc

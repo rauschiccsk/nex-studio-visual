@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from backend.config.settings import ACCOUNT_COLORS
+from backend.core import uat_tester
 from backend.core.security import get_current_user
 from backend.db.models.foundation import User
 from backend.db.session import get_db
@@ -71,6 +72,7 @@ def login(
     response_model=LoginResponse,
     status_code=status.HTTP_200_OK,
 )
+@uat_tester.tester_may
 def refresh(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -127,6 +129,7 @@ def session_hold(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
 )
+@uat_tester.tester_may
 def logout(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -153,6 +156,7 @@ def logout(
     response_model=AuthUser,
     status_code=status.HTTP_200_OK,
 )
+@uat_tester.tester_may
 def me(
     current_user: User = Depends(get_current_user),
 ) -> AuthUser:

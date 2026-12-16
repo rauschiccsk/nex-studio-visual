@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.core import authz
+from backend.core import authz, uat_tester
 from backend.core.security import get_current_user
 from backend.db.models.foundation import User
 from backend.db.models.versions import Version
@@ -75,7 +75,11 @@ def _version_of(db: Session, project, version_id: UUID) -> Version:
     return version
 
 
+TESTER_FILES_ONLY_UAT = "Tester zakladá len tiket „Nefunguje v UAT“ k zmene, ktorú skúšal."
+
+
 @router.post("/projects/{slug}/plane-tickets", response_model=PreparedTicketFounded, status_code=201)
+@uat_tester.tester_may
 def file_prepared_ticket(
     slug: str,
     payload: PreparedTicketCreate,
@@ -87,6 +91,9 @@ def file_prepared_ticket(
     The Manažér puts the ticket into a version or a fast fix on this tab, like any other.
     """
     project = authz.assert_project_slug_access(db, current_user, slug)
+    # DEV-769: a UAT tester files only the ticket of a change that does not work in UAT — the change it tried.
+    if uat_tester.is_tester(current_user) and (payload.source != "uat" or payload.uat_check is None):
+        raise uat_tester.refuse(TESTER_FILES_ONLY_UAT)
     try:
         ref = prepared_tickets.file(
             db, plane_tickets.gateway(), current_user, project, **payload.model_dump(exclude={"uat_check"})

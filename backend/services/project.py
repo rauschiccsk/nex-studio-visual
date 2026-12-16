@@ -54,6 +54,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.core.errors import ConflictError, NotFoundError
+from backend.db.models.deploy import RUNNING_STATUSES, DeployEvent
 from backend.db.models.foundation import User
 from backend.db.models.project_assignments import ProjectAssignment
 from backend.db.models.projects import Project
@@ -83,6 +84,7 @@ def list_projects(
     type: Optional[ProjectType] = None,
     created_by: Optional[UUID] = None,
     slug: Optional[str] = None,
+    on_uat: bool = False,
     limit: int = 100,
     offset: int = 0,
 ) -> list[Project]:
@@ -100,6 +102,8 @@ def list_projects(
             created by a specific user.
         slug: Optional filter to the one project of that slug (DEV-262 — the
             cockpit asks whether a pinned project is still the person's).
+        on_uat: Only projects with an installation running in UAT, not
+            archived — what a UAT tester sees (DEV-769).
         limit: Maximum number of rows to return.
         offset: Number of rows to skip.
 
@@ -115,6 +119,8 @@ def list_projects(
         stmt = stmt.where(Project.created_by == created_by)
     if slug is not None:
         stmt = stmt.where(Project.slug == slug)
+    if on_uat:
+        stmt = stmt.where(_running_on_uat())
     stmt = stmt.order_by(Project.created_at.desc()).limit(limit).offset(offset)
     return list(db.execute(stmt).scalars().all())
 
@@ -126,6 +132,7 @@ def count_projects(
     type: Optional[ProjectType] = None,
     created_by: Optional[UUID] = None,
     slug: Optional[str] = None,
+    on_uat: bool = False,
 ) -> int:
     """Return the total number of projects matching the given filters.
 
@@ -153,7 +160,19 @@ def count_projects(
         stmt = stmt.where(Project.created_by == created_by)
     if slug is not None:
         stmt = stmt.where(Project.slug == slug)
+    if on_uat:
+        stmt = stmt.where(_running_on_uat())
     return int(db.execute(stmt).scalar_one())
+
+
+def _running_on_uat():
+    """DEV-769 — a project with an installation running in UAT (a deploy that started it) and not archived."""
+    started = select(DeployEvent.project_id).where(
+        DeployEvent.environment == "uat",
+        DeployEvent.event_type == "deploy",
+        DeployEvent.status.in_(RUNNING_STATUSES),
+    )
+    return (Project.status != "archived") & Project.id.in_(started)
 
 
 def get_by_id(db: Session, project_id: UUID) -> Project:

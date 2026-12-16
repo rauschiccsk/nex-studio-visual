@@ -35,6 +35,7 @@ export const USER: S["AuthUser"] = {
   must_change_password: false,
   telegram_chat_id: null,
   accent_color: "#2563eb",
+  uat_tester: false,
   created_at: T0,
   updated_at: T0,
 };
@@ -2004,6 +2005,25 @@ export function registerFixtures(): void {
   answer("get", "/api/v1/users/agreement", [
     { id: USER.id, username: USER.username, name: "Mária Manažérová", on: true },
     { id: COLLEAGUE.id, username: COLLEAGUE.username, name: "Tibor Technický", on: false },
+  ]);
+  // DEV-769: who only tries UAT — the signed-in admin cannot be one (the reason stands at the account), the archivist is
+  // one, the colleague who owns projects cannot.
+  answer("get", "/api/v1/users/uat-tester", [
+    {
+      id: USER.id,
+      username: USER.username,
+      name: "Mária Manažérová",
+      on: false,
+      why_not: "Seba za UAT testera neurobíš — stratil by si správu používateľov.",
+    },
+    { id: PLANE_ACCOUNT.id, username: PLANE_ACCOUNT.username, name: PLANE_ACCOUNT.name, on: true, why_not: null },
+    {
+      id: COLLEAGUE.id,
+      username: COLLEAGUE.username,
+      name: "Tibor Technický",
+      on: false,
+      why_not: "Konto vlastní projekty — ako UAT tester by ich nemal kto viesť.",
+    },
   ]);
   answer("get", "/api/v1/users/plane-responsible", {
     people: PLANE_PEOPLE,

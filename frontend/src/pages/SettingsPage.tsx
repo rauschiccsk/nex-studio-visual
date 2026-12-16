@@ -46,6 +46,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useUserLayoutStore } from "@/store/userLayoutStore";
 import AccountColorPicker from "@/components/settings/AccountColorPicker";
 import AgreementPanel from "@/components/settings/AgreementPanel";
+import UatTesterPanel from "@/components/settings/UatTesterPanel";
 import PlaneResponsiblePanel from "@/components/settings/PlaneResponsiblePanel";
 import SettingsExtraSections from "@/components/settings/SettingsExtraSections";
 import { ROLE_LABELS } from "@/components/cockpit/labels";
@@ -735,6 +736,8 @@ export default function SettingsPage() {
               />
               {/* DEV-483: which accounts decide the Staviteľ's questions with Poradca at once (the learners do not). */}
               <AgreementPanel key={`agreement:${users.map((u) => `${u.id}:${u.is_active}`).join("|")}`} />
+              {/* DEV-769: which accounts only try UAT and record what they found. */}
+              <UatTesterPanel key={`uat-tester:${users.map((u) => `${u.id}:${u.is_active}`).join("|")}`} />
             </SettingsExtraSections>
           </>
         ),

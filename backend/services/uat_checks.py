@@ -45,6 +45,11 @@ AT_DEPLOY_WAITS = (
 WAITS_FROM = "skúša sa až od {day} — dovtedy sa urobiť nedá; NEX Studio Visual ju v ten deň ponúkne"
 #: DEV-750 — a change an older version describes and a newer one changed: its card is not offered.
 REPLACED = "nahradená zmenou „{title}“ verzie {version} — skúša sa tá"
+
+#: DEV-769 — what a UAT tester may not record: the Manažér decides what waits, and a record of somebody else stays.
+TESTER_POSTPONES = "Odložiť skúšku smie len Manažér — tester zapíše „Vyskúšané“ alebo „Nefunguje“."
+TESTER_OVER_POSTPONED = "Túto zmenu odložil Manažér — tester jeho rozhodnutie neprepíše."
+TESTER_TAKES_BACK_FOREIGN = "Späť smie tester vziať len svoj vlastný záznam."
 REPLACED_BY_NOTE = "nahradená: {why}"
 #: DEV-595 — 02.12.2026 checks of Orthodox Typikon 1.1.1 were recorded at SKIT o.z. before 1.1.1 reached its UAT; what
 #: was tried was 1.1.0. ``running`` is „ (beží tam 1.1.0)“, or empty without a UAT installation.
@@ -300,6 +305,33 @@ def _elsewhere(
             from_customer=name,
         )
     return found
+
+
+def tester_refusal(
+    db: Session,
+    customer_id: uuid.UUID,
+    version: Version,
+    item: str,
+    status: Optional[str],
+    user_id: uuid.UUID,
+) -> Optional[str]:
+    """DEV-769 — why a UAT tester may not record ``status`` for ``item``, or ``None`` when it may.
+
+    A tester records „Vyskúšané“ and „Nefunguje“ — also over the Manažér's, so a change fixed after his „Nefunguje“
+    can be found working again. Postponing is the Manažér's decision, so a tester neither postpones nor overwrites a
+    postponed change, and takes back only its own record."""
+    if status == POSTPONED:
+        return TESTER_POSTPONES
+    row = db.execute(
+        select(UatCheck).where(
+            UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == item
+        )
+    ).scalar_one_or_none()
+    if row is not None and row.status == POSTPONED:
+        return TESTER_OVER_POSTPONED
+    if status is None and row is not None and row.checked_by != user_id:
+        return TESTER_TAKES_BACK_FOREIGN
+    return None
 
 
 def record(

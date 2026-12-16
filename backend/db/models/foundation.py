@@ -45,6 +45,9 @@ class User(Base, UUIDMixin, TimestampMixin):
     #: settled between them in rounds, the account is asked only when they do not agree. Set by the admin per account;
     #: off keeps the one-by-one way (learners). Was DEV-483's fast path (``batch_review``).
     agreement = Column(Boolean, nullable=False, server_default=false())
+    #: DEV-769: the account tries UAT and records what it found, and nothing else (``backend.core.uat_tester``). Set
+    #: by the admin per account; never the ``admin`` account, the admin's own one, or one that owns a project.
+    uat_tester = Column(Boolean, nullable=False, server_default=false())
 
     __table_args__ = (
         UniqueConstraint("username", name="uq_users_username"),

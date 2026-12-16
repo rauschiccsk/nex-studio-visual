@@ -28,6 +28,8 @@ import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
 import RebuildUatDialog from "@/components/deploy/RebuildUatDialog";
 import { humanizeApiError } from "@/services/apiError";
 import { useActiveContextStore } from "@/store/activeContextStore";
+import { useAuthStore } from "@/store/authStore";
+import { isUatTester } from "@/services/permissions";
 import type { DeployEnvironment, DeployMatrix, DeployMatrixRow, DeployMissing, DeployResult } from "@/types/deploy";
 import DeployMissingPanel from "@/components/deploy/DeployMissingPanel";
 
@@ -69,6 +71,12 @@ export interface DeployMatrixPageProps {
 // ``introPaused`` (v4.0.55): while nothing is deployable, the normal intro instructs a sequence the manager
 // CANNOT start — and it sat directly above the notice explaining why. Telling someone to do the impossible
 // is the same defect as the silent grey button, one line higher up.
+/** DEV-769 — what the UAT tab says to a UAT tester instead of the deploy → test → accept the Manažér follows.
+ *  @internal — exported for its test. */
+export const TESTER_INTRO =
+  "Skúšaš verziu, ktorá beží u zákazníka v UAT: otvor aplikáciu, prejdi skúšky a pri každej zapíš, či funguje. " +
+  "Nasadenie a prijatie robí Manažér.";
+
 const LABELS: Record<DeployEnvironment, { title: string; intro: string; introPaused: string; column: string }> =
   {
     uat: {
@@ -124,6 +132,9 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   const selectedProject = useActiveContextStore((s) => s.selectedProject);
   const slug = selectedProject?.slug;
   const labels = LABELS[environment];
+  // DEV-769: a UAT tester tries the installation and records what it found — deploying, adopting and the acceptance
+  // are the Manažér's, so the tester's screen does not offer them at all (the backend refuses them anyway).
+  const tester = useAuthStore((s) => isUatTester(s.user));
 
   // DEV-579: while NEX Studio Visual is being updated, no deploy starts — the restart would cut it in half.
   const cockpitUpdating = useCockpitUpdatingStore((s) => s.updating);
@@ -576,13 +587,13 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
       </div>
       <p className="mb-4 text-xs text-[var(--color-text-muted)]">
         Projekt <span className="text-[var(--color-text-secondary)]">{selectedProject.name}</span>.{" "}
-        {deployPaused ? labels.introPaused : labels.intro}
+        {tester ? TESTER_INTRO : deployPaused ? labels.introPaused : labels.intro}
       </p>
 
       {/* v4.0.54: WHY Nasadiť is closed + the way out, on BOTH tabs. Renders nothing when a version is
           deployable. Placed ABOVE the table so it can't be read as a per-row detail — one commit in the
           project un-verifies every unreleased finished version at once, so the cause is project-wide. */}
-      {matrix && slug && (
+      {matrix && slug && !tester && (
         <DeployBlockNotice
           block={matrix.deployability}
           projectSlug={slug}
@@ -612,8 +623,12 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
               <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-role-heading,var(--color-text-muted))]">
                 <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Zákazník</th>
                 <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">{labels.column}</th>
-                <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Nasadiť verziu</th>
-                <th className="px-3 py-2 font-medium text-right text-[var(--color-role-heading,currentColor)]">Akcie</th>
+                {!tester && (
+                  <>
+                    <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Nasadiť verziu</th>
+                    <th className="px-3 py-2 font-medium text-right text-[var(--color-role-heading,currentColor)]">Akcie</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border-default)] max-md:block">
@@ -701,7 +716,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                             správne. Ručne písaná inštalácia je PRÁVE TÁ, o ktorej NEX Studio Visual nevie, čo v nej
                             beží — a to je `!current`. Na riadku, ktorý už spravuje, tlačidlo nie je:
                             tam niet čo preberať a bola by to pozvánka prepísať bežiacu inštaláciu. */}
-                        {(lastAttemptFailed || !current) && (
+                        {!tester && (lastAttemptFailed || !current) && (
                           <button
                             type="button"
                             aria-haspopup="dialog"
@@ -764,6 +779,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       ))}
                     </td>
 
+                    {!tester && (
+                    <>
                     {/* Nasadiť version picker (verified versions only) */}
                     <td className="px-3 py-3 max-md:block max-md:py-1.5">
                       <div className="mb-1 text-[11px] font-medium text-[var(--color-text-muted)] md:hidden">
@@ -950,6 +967,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                         </div>
                       )}
                     </td>
+                    </>
+                    )}
                   </tr>
                 );
               })}
@@ -967,6 +986,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           onProd={() => navigate("/prod")}
           byTicket={matrix?.auth_mode === "token"}
           appName={selectedProject.name}
+          tester={tester}
         />
       )}
       {/* DEV-727: on PROD, the changes tried at the deployment of the versions it brings each customer. */}
@@ -979,6 +999,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           rows={rows}
           byTicket={matrix?.auth_mode === "token"}
           appName={selectedProject.name}
+          tester={tester}
         />
       )}
 

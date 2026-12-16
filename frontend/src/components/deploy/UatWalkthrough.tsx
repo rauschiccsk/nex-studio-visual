@@ -44,6 +44,8 @@ import {
 } from "@/services/api/poradca";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 import type { PoradcaStatus } from "@/types/poradca";
+import { uatTicket } from "@/lib/preparedTicket";
+import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
 
 interface Props {
   slug: string;
@@ -54,7 +56,14 @@ interface Props {
   onAccept: (row: DeployMatrixRow) => void;
   /** DEV-588: the app signs in by a ticket from NEX Manager — it opens through the launch. */
   byTicket: boolean;
+  /** DEV-769: a UAT tester records what it found and files „Nefunguje v UAT“ itself — Poradca, the postponement and the
+   *  acceptance are the Manažér's. */
+  tester?: boolean;
 }
+
+/** DEV-769 — where a tester's walkthrough ends: what it found is recorded, the acceptance is the Manažér's.
+ *  @internal — exported for its test. */
+export const TESTER_DONE = "Skúška je hotová — záznamy vidí Manažér; prijatie verzie robí on.";
 
 function conversationKey(
   slug: string,
@@ -81,6 +90,7 @@ export default function UatWalkthrough({
   version,
   onAccept,
   byTicket,
+  tester = false,
 }: Props) {
   // DEV-693: every version the customer's UAT carries and has not accepted, the oldest first — as „Čo otestovať“ lists
   // them; a UAT that carries nothing is its own version alone.
@@ -102,8 +112,10 @@ export default function UatWalkthrough({
   const [launchSaid, setLaunchSaid] = useState<string | null>(null);
   const key = conversationKey(slug, version, row.customer_id);
   const [conversationId, setConversationId] = useState<string | null>(() =>
-    rememberedConversation(key),
+    tester ? null : rememberedConversation(key),
   );
+  // DEV-769: the ticket „Nefunguje v UAT“ a tester files right after it records what does not work.
+  const [filing, setFiling] = useState<PreparedText | null>(null);
   const { detail, setDetail } = usePoradcaConversation(conversationId);
   const running = !!detail?.messages?.some((m) => m.status === "running");
   // DEV-766 — „Pokračovať s odpoveďou Deda“: Poradca's next turn, opened by Dedo's answer.
@@ -131,13 +143,14 @@ export default function UatWalkthrough({
             humanizeApiError(e, "Návod na skúšku sa nepodarilo načítať"),
           ),
       );
-    getPoradcaStatusApi()
-      .then((s) => live && setStatus(s))
-      .catch(() => undefined);
+    if (!tester)
+      getPoradcaStatusApi()
+        .then((s) => live && setStatus(s))
+        .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [slug, toTryKey, row.customer_id]);
+  }, [slug, toTryKey, row.customer_id, tester]);
 
   // DEV-693: the changes of every version to try, each knowing its version — a title may repeat across versions.
   const changes = useMemo(
@@ -236,6 +249,13 @@ export default function UatWalkthrough({
   const reportUnclear = async () => {
     if (!change || !note.trim()) return;
     if (!(await record(change.version, change.title, "tested", note.trim(), false))) return;
+    if (tester) {
+      // DEV-769: what was unclear stays in the record — Poradca's proposal is the Manažér's to ask for.
+      setClarifying(false);
+      setUnclearNoting(false);
+      setNote("");
+      return;
+    }
     try {
       await ask(
         clarityQuestion(change.version, row.customer_name, change, note.trim()),
@@ -252,6 +272,23 @@ export default function UatWalkthrough({
   const reportBroken = async () => {
     if (!change || !note.trim()) return;
     if (!(await record(change.version, change.title, "broken", note.trim()))) return;
+    if (tester) {
+      // DEV-769: the tester files the ticket „Nefunguje v UAT“ itself, from what it saw.
+      setFiling(
+        uatTicket({
+          version: change.version,
+          customerId: row.customer_id,
+          customer: row.customer_name,
+          title: change.title,
+          steps: change.steps,
+          expected: change.expected,
+          note: note.trim(),
+        }),
+      );
+      setNoting(false);
+      setNote("");
+      return;
+    }
     try {
       await ask(
         `${testContext(change.version, row.customer_name, change)}\n\nČo vidím: ${note.trim()}`,
@@ -293,7 +330,9 @@ export default function UatWalkthrough({
       aria-label="Skúška so Sprievodcom"
       className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5"
     >
-      <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4 lg:col-span-3">
+      <div
+        className={`flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4 ${tester ? "lg:col-span-5" : "lg:col-span-3"}`}
+      >
         {/* DEV-749/751 — before the test: what every change needs and how to get it, the test sets at once. */}
         <PreparationOverview changes={changes} slug={slug} />
         <ol aria-label="Zmeny na vyskúšanie" className="flex flex-wrap gap-1.5">
@@ -408,6 +447,7 @@ export default function UatWalkthrough({
               >
                 Nefunguje
               </button>
+              {!tester && (
               <button
                 type="button"
                 disabled={busy}
@@ -422,6 +462,7 @@ export default function UatWalkthrough({
               >
                 Teraz sa nedá vyskúšať
               </button>
+              )}
             </div>
             {launchSaid && (
               <p
@@ -482,7 +523,7 @@ export default function UatWalkthrough({
                       onClick={() => void reportUnclear()}
                       className="self-start rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
                     >
-                      Zapísať a spýtať sa Poradcu
+                      {tester ? "Zapísať" : "Zapísať a spýtať sa Poradcu"}
                     </button>
                   </>
                 )}
@@ -508,7 +549,7 @@ export default function UatWalkthrough({
                   onClick={() => void reportBroken()}
                   className="self-start rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500 disabled:opacity-50"
                 >
-                  Zapísať a spýtať sa Poradcu
+                  {tester ? "Zapísať a pripraviť tiket" : "Zapísať a spýtať sa Poradcu"}
                 </button>
               </div>
             )}
@@ -563,11 +604,16 @@ export default function UatWalkthrough({
             )}
             {unclear.length > 0 && (
               <p className="text-sm text-[var(--color-text-secondary)]">
-                Nebolo jasné: {unclear.map(named).join(", ")}. Návrhy
-                Poradcu, ako to sprehľadniť, sú v Plane tiketoch projektu.
+                Nebolo jasné: {unclear.map(named).join(", ")}.
+                {tester ? " Čo nebolo jasné, je zapísané pri zmene." : " Návrhy Poradcu, ako to sprehľadniť, sú v Plane tiketoch projektu."}
               </p>
             )}
-            {broken.length === 0 ? (
+            {tester ? (
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                {broken.length > 0 && <>Nefunguje: {broken.map(named).join(", ")} — tikety sú v Plane tiketoch projektu. </>}
+                {TESTER_DONE}
+              </p>
+            ) : broken.length === 0 ? (
               <button
                 type="button"
                 onClick={() => onAccept(row)}
@@ -585,8 +631,10 @@ export default function UatWalkthrough({
           </div>
         )}
         <ErrorNote error={error} />
+        {filing && <PreparedTicketDialog slug={slug} prepared={filing} onClose={() => setFiling(null)} />}
       </div>
 
+      {!tester && (
       <div className="flex flex-col rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] lg:col-span-2">
         <div className="border-b border-[var(--color-border-default)] px-4 py-3">
           <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
@@ -644,6 +692,7 @@ export default function UatWalkthrough({
           />
         </div>
       </div>
+      )}
     </section>
   );
 }
@@ -690,6 +739,7 @@ export function UatWalkthroughSection({
   onProd,
   byTicket,
   appName,
+  tester = false,
 }: {
   slug: string;
   rows: DeployMatrixRow[];
@@ -700,6 +750,8 @@ export function UatWalkthroughSection({
   byTicket: boolean;
   /** DEV-728: the app's name for its buttons. */
   appName: string;
+  /** DEV-769: a UAT tester tries and records — accepting the version and going on to PROD are the Manažér's. */
+  tester?: boolean;
 }) {
   const onUat = rows.filter((r) => r.uat_version);
   // Picked by the Manažér, else the first not accepted yet — chosen from the rows as they are now, also when they
@@ -752,12 +804,12 @@ export function UatWalkthroughSection({
             Skúšať so Sprievodcom — {row.uat_version} u <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>
           </button>
         )}
-        {!open && standing === "ready" && (
+        {!open && standing === "ready" && !tester && (
           <button type="button" onClick={() => onAccept(row)} className={primary}>
             Akceptovať — {row.uat_version} u <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>
           </button>
         )}
-        {!open && standing === "accepted" && (
+        {!open && standing === "accepted" && !tester && (
           <button type="button" onClick={onProd} className={primary}>
             Ďalší krok: nasadiť do PROD
           </button>
@@ -794,6 +846,7 @@ export function UatWalkthroughSection({
           version={row.uat_version}
           onAccept={onAccept}
           byTicket={byTicket}
+          tester={tester}
         />
       )}
     </section>

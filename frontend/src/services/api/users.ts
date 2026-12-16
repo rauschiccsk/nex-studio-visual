@@ -10,6 +10,8 @@
  *   - ``POST   /users/{id}/change-password``  -> changePasswordApi
  *   - ``GET    /users/plane-responsible``     -> listPlaneResponsibleApi (DEV-360)
  *   - ``PUT    /users/{id}/plane-responsible`` -> setPlaneResponsibleApi (DEV-360)
+ *   - ``GET    /users/uat-tester``            -> listUatTestersApi (DEV-769)
+ *   - ``PUT    /users/{id}/uat-tester``       -> setUatTesterApi (DEV-769)
  */
 
 import api from "../api";
@@ -117,4 +119,17 @@ export function setPlaneResponsibleApi(
   name: string | null,
 ): Promise<PlaneResponsibleAccount> {
   return api.put<PlaneResponsibleAccount>(`/users/${userId}/plane-responsible`, { name });
+}
+
+/** DEV-769 — an account, whether it is a „UAT tester“, and why it cannot be one (`null` — it can). */
+export type UatTesterAccount = components["schemas"]["UatTesterAccount"];
+
+/** Every active account with its switch (ri only). */
+export function listUatTestersApi(): Promise<UatTesterAccount[]> {
+  return api.get<UatTesterAccount[]>("/users/uat-tester");
+}
+
+/** Switch the account to a tester or back; turning it on answers 409 with the reason when the account cannot be one. */
+export function setUatTesterApi(userId: string, on: boolean): Promise<UatTesterAccount> {
+  return api.put<UatTesterAccount>(`/users/${userId}/uat-tester`, { on });
 }

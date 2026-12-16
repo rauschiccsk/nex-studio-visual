@@ -34,7 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.core import authz
+from backend.core import authz, uat_tester
 from backend.core.errors import http_error
 from backend.core.offload import run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
@@ -92,6 +92,7 @@ def _resolve_project(db: Session, slug: str) -> Project:
 
 
 @router.get("/projects/{slug}/deploy-matrix", response_model=DeployMatrix)
+@uat_tester.tester_may
 def get_deploy_matrix(
     slug: str,
     db: Session = Depends(get_db),
@@ -126,6 +127,7 @@ class _UatLaunchResponse(BaseModel):
 
 
 @router.post("/customers/{customer_id}/uat-launch", response_model=_UatLaunchResponse)
+@uat_tester.tester_may
 def uat_launch(
     customer_id: UUID,
     payload: _UatLaunchRequest,
@@ -176,6 +178,7 @@ def uat_launch(
 
 
 @router.get("/projects/{slug}/uat-guide", response_model=UatGuideRead)
+@uat_tester.tester_may
 def get_uat_guide(
     slug: str,
     version: str,
@@ -258,6 +261,7 @@ def _download(content: bytes, name: str) -> Response:
 
 
 @router.get("/projects/{slug}/uat-guide/file")
+@uat_tester.tester_may
 def get_uat_guide_file(
     slug: str,
     version: str,
@@ -278,6 +282,7 @@ def get_uat_guide_file(
 
 
 @router.get("/projects/{slug}/uat-guide/files.zip")
+@uat_tester.tester_may
 def get_uat_guide_files(
     slug: str,
     version: str,
@@ -480,6 +485,7 @@ class _DeployProgressResponse(BaseModel):
 
 
 @router.get("/customers/{customer_id}/deploy-progress", response_model=_DeployProgressResponse)
+@uat_tester.tester_may
 def deploy_progress_read(
     customer_id: UUID,
     environment: str = "uat",
@@ -741,6 +747,7 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
 
 
 @router.get("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
+@uat_tester.tester_may
 def get_uat_checks(
     customer_id: UUID,
     version: str,
@@ -754,6 +761,7 @@ def get_uat_checks(
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
+@uat_tester.tester_may
 def put_uat_check(
     customer_id: UUID,
     payload: UatCheckWrite,
@@ -772,6 +780,10 @@ def put_uat_check(
     )
     if refused is not None and not at_prod:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused)
+    if uat_tester.is_tester(current_user):
+        why = uat_checks.tester_refusal(db, customer_id, row, payload.item, payload.status, current_user.id)
+        if why is not None:
+            raise uat_tester.refuse(why)
     try:
         uat_checks.record(
             db,

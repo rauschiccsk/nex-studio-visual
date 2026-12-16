@@ -23,6 +23,11 @@ user was removed. Read :func:`project_owner_id` before touching any of this.
 
 Called inside a route body that already has (or resolves) the object: ``authorize_created_by`` /
 ``assert_*_access``.
+
+ONE MORE ACCOUNT, NOT A ROLE: the „UAT tester“ (DEV-769, Director 16.12.2026). It owns nothing and operates nothing —
+:mod:`backend.core.uat_tester` refuses it every route but the few that try UAT, before any body runs. On those few the
+project check lets it through (it tests every project running in UAT), and :func:`is_owner_or_admin` stays ``False``
+for it, so no deploy, acceptance or PROD flag ever opens to it.
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.core import uat_tester
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
@@ -85,9 +91,15 @@ def _not_found(what: str) -> HTTPException:
 
 
 def authorize_created_by(user: User, created_by: UUID) -> None:
-    """Raise 403 unless ``user`` may access a project owned by ``created_by`` (see :func:`is_owner_or_admin`)."""
-    if not is_owner_or_admin(user, created_by):
-        raise _forbidden()
+    """Raise 403 unless ``user`` may access a project owned by ``created_by`` (see :func:`is_owner_or_admin`).
+
+    DEV-769: a UAT tester passes too — it reaches only the routes marked for it (``backend.core.uat_tester``; every
+    other route refused it before its body ran), and those only read UAT and record what was tried there.
+    :func:`is_owner_or_admin` stays false for it, so nothing the screen derives from it opens.
+    """
+    if is_owner_or_admin(user, created_by) or uat_tester.is_tester(user):
+        return
+    raise _forbidden()
 
 
 def authorize_project(user: User, project: Project) -> None:

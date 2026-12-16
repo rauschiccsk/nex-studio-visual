@@ -25,12 +25,13 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
+from backend.core import uat_tester
 from backend.db.models.foundation import User
 from backend.db.session import get_db
 from backend.services import auth as auth_service
@@ -42,6 +43,7 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -86,6 +88,8 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise unauthorized
+    # DEV-769: a UAT tester reaches only the routes marked for it — refused here, before the route's body runs.
+    uat_tester.refuse_outside_uat(user, request.scope.get("endpoint"))
     return user
 
 
@@ -152,6 +156,9 @@ def verify_ws_token(token: str, db: Session) -> User | None:
         return None
     user = db.get(User, user_id)
     if user is None or not user.is_active:
+        return None
+    # DEV-769: no WebSocket (agent terminal, pipeline, Poradca) is a UAT tester's work.
+    if uat_tester.is_tester(user):
         return None
     return user
 

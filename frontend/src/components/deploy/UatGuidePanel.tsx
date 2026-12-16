@@ -32,6 +32,7 @@ import { addressesOf, withAddresses } from "@/lib/uatAddresses";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { UatOpenButtons } from "@/components/deploy/UatOpenLinks";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
+import { useAuthStore } from "@/store/authStore";
 
 interface Props {
   slug: string;
@@ -42,7 +43,14 @@ interface Props {
   byTicket: boolean;
   /** DEV-728: the app's name — its link says what it opens. */
   appName: string;
+  /** DEV-769: a UAT tester records what it found under its own name — a change the Manažér postponed, or one somebody
+   *  else recorded, is not its to change (the backend refuses it the same). */
+  tester?: boolean;
 }
+
+/** DEV-769 — what a tester reads on a change the Manažér postponed, instead of the buttons it may not use there.
+ *  @internal — exported for its test. */
+export const TESTER_LEAVES_POSTPONED = "Odložil Manažér — skúša sa, až keď ho uvoľní.";
 
 
 /** DEV-595 — whether the customer's UAT runs the version or carries it (DEV-247): only such a version is tried, its
@@ -130,7 +138,8 @@ export function Linked({
   );
 }
 
-export default function UatGuidePanel({ slug, versions, rows, byTicket, appName }: Props) {
+export default function UatGuidePanel({ slug, versions, rows, byTicket, appName, tester = false }: Props) {
+  const me = useAuthStore((s) => s.user?.username);
   const [version, setVersion] = useState<string>(versions[0] ?? "");
   const [customerId, setCustomerId] = useState<string>(() => defaultCustomer(rows, versions[0] ?? ""));
   const [guides, setGuides] = useState<Record<string, UatGuide>>({});
@@ -328,7 +337,10 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName 
                       </p>
                     ))}
 
-                    {customerId && progresses[v] && triedOnUat(customer, v) && (
+                    {tester && check?.status === "postponed" && (
+                      <p className="mt-2 text-xs text-[var(--color-text-muted)]">{TESTER_LEAVES_POSTPONED}</p>
+                    )}
+                    {customerId && progresses[v] && triedOnUat(customer, v) && !(tester && check?.status === "postponed") && (
                       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
                         {broken ? (
                           <>
@@ -344,14 +356,16 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName 
                             >
                               Pripraviť tiket
                             </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void record(v, change.title, null)}
-                              className="rounded px-2 py-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
-                            >
-                              Zrušiť záznam
-                            </button>
+                            {(!tester || check?.checked_by === me) && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void record(v, change.title, null)}
+                                className="rounded px-2 py-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
+                              >
+                                Zrušiť záznam
+                              </button>
+                            )}
                           </>
                         ) : (
                           <>
@@ -359,7 +373,8 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName 
                               <input
                                 type="checkbox"
                                 checked={check?.status === "tested"}
-                                disabled={busy}
+                                // DEV-769: a tester takes back only what it recorded itself.
+                                disabled={busy || (tester && check?.status === "tested" && check.checked_by !== me)}
                                 onChange={(e) => void record(v, change.title, e.target.checked ? "tested" : null)}
                               />
                               Vyskúšané

@@ -278,6 +278,22 @@ describe("useSessionKeepAlive", () => {
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe(token);
   });
 
+  it("a UAT tester's untouched session never asks about a build and expires (DEV-769)", async () => {
+    // A tester has no build — the backend refuses it the question, so the timer does not ask it at all.
+    const t0 = Date.now();
+    const token = eightHourToken(t0);
+    window.localStorage.setItem(TOKEN_KEY, token);
+
+    renderHook(() => useSessionKeepAlive({ askAboutBuilds: false }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SIX_HOURS + 30 * 60_000);
+    });
+
+    expect(sessionHoldApi).not.toHaveBeenCalled();
+    expect(refreshApi).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe(token);
+  });
+
   it("asks the server at most once per hold-check interval", async () => {
     const t0 = Date.now();
     window.localStorage.setItem(TOKEN_KEY, eightHourToken(t0));

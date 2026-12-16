@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import AppLayout from "./components/layout/AppLayout";
+import AccountLayout from "./components/layout/AccountLayout";
+import { isUatTester } from "./services/permissions";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useEffect } from "react";
@@ -55,7 +56,9 @@ function App() {
   // Silently renew the session while the user is actively working so a
   // short-lived JWT never bounces them to /login mid-work (idle sessions still
   // expire — see the hook's security posture).
-  useSessionKeepAlive();
+  // DEV-769: a UAT tester has no build to keep its session alive for.
+  const tester = useAuthStore((s) => isUatTester(s.user));
+  useSessionKeepAlive({ askAboutBuilds: !tester });
 
   // DEV-21: a window installed as an app stays open for days and the cockpit is deployed often — it must notice
   // a new version itself. The watch and its banner live ABOVE the router so the login screen gets them too.
@@ -72,7 +75,7 @@ function App() {
           <Route
             element={
               <ProtectedRoute>
-                <AppLayout />
+                <AccountLayout />
               </ProtectedRoute>
             }
           >

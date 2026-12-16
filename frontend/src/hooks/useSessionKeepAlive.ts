@@ -114,7 +114,13 @@ function readToken(): string | null {
   return window.localStorage.getItem(TOKEN_STORAGE_KEY);
 }
 
-export function useSessionKeepAlive(): void {
+export function useSessionKeepAlive({ askAboutBuilds = true }: { askAboutBuilds?: boolean } = {}): void {
+  // DEV-769: whether an untouched session asks if a build is alive — not for a UAT tester, it has none. Read by the
+  // timer through a ref, so a change of the account does not restart the timer.
+  const askAboutBuildsRef = useRef(askAboutBuilds);
+  useEffect(() => {
+    askAboutBuildsRef.current = askAboutBuilds;
+  }, [askAboutBuilds]);
   // Timestamp of the last user activity. 0 = "no activity yet" — we never
   // assume presence on mount, so a cold-start near-expiry token is only
   // renewed once the user actually does something (security).
@@ -218,6 +224,8 @@ export function useSessionKeepAlive(): void {
       }
 
       // Nobody touched the cockpit since this token was issued. Is a build alive?
+      // DEV-769: a UAT tester has no build to keep its session for — and the backend would refuse it the question.
+      if (!askAboutBuildsRef.current) return;
       if (now < holdCheckAtRef.current) return;
       holdCheckAtRef.current = now + KEEPALIVE_HOLD_CHECK_INTERVAL_MS;
       const since = new Date(timing.iatMs ?? now).toISOString();
