@@ -4397,6 +4397,8 @@ export interface components {
             number: number;
             /** Option Id */
             option_id?: string | null;
+            /** Tied To */
+            tied_to?: number | null;
             /**
              * Why
              * @default

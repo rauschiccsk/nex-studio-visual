@@ -12,7 +12,7 @@ export async function openUatApp(customerId: string, projectSlug: string): Promi
   try {
     const { launch_url } = await uatLaunch(customerId, projectSlug);
     // DEV-702: in the app's own tab — a second opening reuses it.
-    openInAppTab(launch_url);
+    await openInAppTab(launch_url);
     return null;
   } catch (err) {
     const curated =

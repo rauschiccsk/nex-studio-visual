@@ -274,9 +274,17 @@ function ManazerApproval({
         </p>
       )}
       <div className={`rounded border px-3 py-2 text-xs ${MANAZER_TONE}`} data-testid="manazer-only">
-        <p>
-          <span className="font-medium">Rozhoduješ ty, lebo ide o:</span> {proposal.manazer}
-        </p>
+        {proposal.tied_to ? (
+          // DEV-775 — the card waits for him only through its tie to his own card
+          <p>
+            <span className="font-medium">Rozhoduješ ty,</span> lebo karta súvisí s kartou {proposal.tied_to}, ktorú
+            rozhoduješ.
+          </p>
+        ) : (
+          <p>
+            <span className="font-medium">Rozhoduješ ty, lebo ide o:</span> {proposal.manazer}
+          </p>
+        )}
         {agree ? (
           <div className="mt-2">
             <button type="button" disabled={busy} className={APPROVE_BUTTON} onClick={() => onApprove(poradcas)}>

@@ -58,12 +58,13 @@ const proposal = (option: "a" | "b") => ({
   free_text: null,
   manazer: "Peniaze — cena licencie po roku",
   category: "peniaze",
+  tied_to: null as number | null,
 });
 
-function bar(option: "a" | "b") {
+function bar(option: "a" | "b", over: Partial<ReturnType<typeof proposal>> = {}) {
   return render(
     <MemoryRouter>
-      <DecisionCardsBar board={board()} versionId="v1" onBoard={vi.fn()} proposals={{ d1: proposal(option) }} />
+      <DecisionCardsBar board={board()} versionId="v1" onBoard={vi.fn()} proposals={{ d1: { ...proposal(option), ...over } }} />
     </MemoryRouter>,
   );
 }
@@ -104,6 +105,24 @@ describe("the Manažér's card (DEV-548)", () => {
       expect(postPipelineActionApi).toHaveBeenCalledWith("v1", {
         action: "decide",
         payload: { decision_key: "d1", option_id: "a" },
+      }),
+    );
+  });
+
+  // DEV-775 — Orthodox Register 0.2.0: the card waiting for the Manažér only through its tie to his card 1 came without
+  // „Schváliť“. It says which card it is tied to, and its Schváliť sends the proposal.
+  it("a card that waits for him through its tie names the card and approves what both recommend", async () => {
+    bar("a", { manazer: "súvisí s kartou 1, ktorú rozhoduje Manažér", tied_to: 1, category: null as unknown as string });
+    const block = screen.getByTestId("manazer-only");
+
+    expect(block).toHaveTextContent("Rozhoduješ ty, lebo karta súvisí s kartou 1, ktorú rozhoduješ.");
+    expect(block).not.toHaveTextContent("lebo ide o");
+    fireEvent.click(within(block).getByRole("button", { name: "Schváliť dohodnuté riešenie" }));
+
+    await waitFor(() =>
+      expect(postPipelineActionApi).toHaveBeenCalledWith("v1", {
+        action: "decide",
+        payload: { decision_key: "d1", option_id: "a", note: "Uveď to aj v Aktualizáciách." },
       }),
     );
   });

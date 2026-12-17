@@ -53,7 +53,7 @@ export default function UatAppLink({
         onClick={(e) => {
           // DEV-702: in the app's own tab — a second opening reuses it.
           e.preventDefault();
-          openInAppTab(url);
+          void openInAppTab(url);
         }}
         className={className}
       >

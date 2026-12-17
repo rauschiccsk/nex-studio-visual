@@ -409,7 +409,8 @@ export default function NewProjectPage() {
 
       {/* Scrollable form */}
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="max-w-xl mx-auto">
+        {/* DEV-774 — the page uses the width beside the menu, as every page (DEV-332); no centred column */}
+        <div>
           <form onSubmit={handleSubmit} noValidate className="space-y-5">
 
             {/* Archetype (CR-V2-005, design §4.2): Štandardný / Web */}

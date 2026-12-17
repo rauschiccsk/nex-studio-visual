@@ -9,6 +9,12 @@ export const SETTINGS = {
    */
   VERSION_CHECK_INTERVAL_MS: 60 * 1000,
   /**
+   * DEV-780: how long the cockpit waits for an app's tab to answer that it loads the next opening itself, before it
+   * opens a new tab instead (an app on an older template does not answer). The answer comes within milliseconds; the
+   * new tab must still open while the browser counts the click as the person's own (Chromium: 5 s after the click).
+   */
+  APP_TAB_ANSWER_WAIT_MS: 1500,
+  /**
    * DEV-378: how many installations the „Inštalácie“ page asks at once whether they live — a few at a time, never all
    * fifty customers' servers in one burst; the server shares each answer for a while.
    */

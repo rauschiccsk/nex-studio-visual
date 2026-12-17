@@ -119,7 +119,7 @@ function OpenControl({
         onClick={(e) => {
           // DEV-702: NEX Manager in its own tab too.
           e.preventDefault();
-          openInAppTab(installation.manager_url!);
+          void openInAppTab(installation.manager_url!);
         }}
         title={FROM_MANAGER}
         className={OPEN_CLASS}
@@ -145,7 +145,7 @@ function OpenLinks({ installation }: { installation: InstallationEnvironment }) 
           onClick={(e) => {
             // DEV-702: in the app's own tab — a second opening reuses it.
             e.preventDefault();
-            openInAppTab(link.url);
+            void openInAppTab(link.url);
           }}
           className={OPEN_CLASS}
         >

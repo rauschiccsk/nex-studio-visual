@@ -278,12 +278,64 @@ async def test_a_card_only_the_manazer_decides_and_the_cards_tied_to_it_wait_for
     done = db_session.get(Agreement, record.id)
     assert done.outcome == rows.MANAZER
     assert done.reason == agreement.CARDS_FOR_MANAZER.format(
-        list=f"karta 1 ({agreement.TIED}), karta 2 (Peniaze — týka sa peňazí zákazníka.)"
+        list=f"karta 1 ({agreement.TIED.format(card=2)}), karta 2 (Peniaze — týka sa peňazí zákazníka.)"
     )
     assert (_state(db_session, version).status, dispatched) == ("blocked", [])
     shown = agreement.current(db_session, version.id)
     assert shown["outcome"] == rows.MANAZER and [p["number"] for p in shown["proposals"]] == [1, 2, 3]
     assert shown["proposals"][1]["manazer"] == "Peniaze — týka sa peňazí zákazníka."
+
+
+async def test_every_card_the_manazer_is_left_shows_him_the_agreed_proposal_a_tied_one_too(
+    db_session, poradca, dispatched
+):
+    """DEV-775 — Orthodox Register 0.2.0, 17.12.2026: Poradca left the Manažér cards 1 and 3 with a reason and card 2
+    for its tie to card 1. The notice named all three, but the screen read only Poradca's own reasons: card 2 came
+    without „Schváliť“, before card 1 was answered and after."""
+    version = _seed_consultation(db_session)
+    message = _messages(db_session, version, kind="consultation")[-1]
+    decisions = message.payload["consultation"]["decisions"]
+    decisions[1]["related"] = [{"key": "d1", "why": "spolu určujú export"}]
+    third = {**decisions[0], "key": "d3", "question": "Otázka 3?", "related": []}
+    message.payload = {"consultation": {**message.payload["consultation"], "decisions": [*decisions, third]}}
+    db_session.flush()
+    _with_agreement(db_session, version)
+    record = agreement.start_if_wanted(db_session, version.id)
+    answer = CARDS_ANSWER.replace(
+        "Pridaj naň skúšku.\n</posudok>", "Pridaj naň skúšku.\nmanažér: prístupy — kto smie meniť záznamy.\n</posudok>"
+    )
+    answer += (
+        '\n<posudok karta="3">\nvoľba: Voľba A1\nprečo: Stačí.\npokyn: —\n'
+        "manažér: prístupy — kto vidí matriku.\n</posudok>"
+    )
+
+    await agreement.settle_in(db_session, _answered(db_session, record, answer))
+
+    tied = agreement.TIED.format(card=1)
+    done = db_session.get(Agreement, record.id)
+    assert done.reason == agreement.CARDS_FOR_MANAZER.format(
+        list=f"karta 1 (Prístupy — kto smie meniť záznamy.), karta 2 ({tied}), karta 3 (Prístupy — kto vidí matriku.)"
+    )
+    shown = agreement.current(db_session, version.id)["proposals"]
+    assert [p["manazer"] for p in shown] == ["Prístupy — kto smie meniť záznamy.", tied, "Prístupy — kto vidí matriku."]
+    assert [p["tied_to"] for p in shown] == [None, 1, None]
+
+    # The Manažér approves card 1 — card 2 still waits for him, with Poradca's proposal to approve.
+    db_session.add(
+        PipelineMessage(
+            version_id=version.id,
+            seq=message.seq + 50,
+            stage=message.stage,
+            author="manazer",
+            recipient="ai_agent",
+            kind="answer",
+            content="Voľba B1",
+            payload={"consultation_decision": {"key": "d1", "label": "Voľba B1"}},
+        )
+    )
+    db_session.flush()
+    said = [p["manazer"] for p in agreement.current(db_session, version.id)["proposals"]]
+    assert said[1:] == [tied, "Prístupy — kto vidí matriku."]
 
 
 async def test_an_answer_the_build_moved_past_is_not_used(db_session, poradca, dispatched):

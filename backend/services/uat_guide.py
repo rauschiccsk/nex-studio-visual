@@ -461,9 +461,16 @@ def named(text: str) -> list[str]:
     return out
 
 
+#: DEV-773 — the back link nex-app-kit draws above a page's title: „← <the previous screen's title>“.
+_BACK_ARROW = "←"
+
+
 def _on_screen(name: str, texts: Collection[str]) -> bool:
     """Whether *name* is a text of the app's screens — whole, or the start of one (a count or a value may follow:
-    „Prevziať vybrané (N)“ is „Prevziať vybrané ({n})“ in the code)."""
+    „Prevziať vybrané (N)“ is „Prevziať vybrané ({n})“ in the code). „← Obrady“ is the back link to the screen
+    „Obrady“ (DEV-773)."""
+    if name.startswith(_BACK_ARROW):
+        name = name[len(_BACK_ARROW) :].strip()
     head = name.split(" (")[0].strip()
     if not head or head in texts:
         return True
@@ -492,6 +499,30 @@ _LITERAL_RE = re.compile(
     r"\"((?:[^\"\\\n]|\\.){2,200})\"|'((?:[^'\\\n]|\\.){2,200})'|`([^`]{2,200})`|>([^<>{}]{2,200})<"
 )
 _SCREEN_SOURCES = (".ts", ".tsx", ".js", ".mjs", ".json")
+#: DEV-773 — an escape in a JavaScript string: esbuild writes every letter outside ASCII so („Ako urobi\u0165“).
+_ESCAPE_RE = re.compile(r"\\(u\{[0-9a-fA-F]{1,6}\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", re.S)
+_SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+#: DEV-773 — the browser draws its own confirmation window for ``window.confirm`` / ``alert`` / ``prompt``; its buttons
+#: as Chromium names them in Slovak (sk.pak of Chromium 1248, measured 17.12.2026: both whole texts).
+_BROWSER_DIALOG_RE = re.compile(r"\b(?:window\.)?(?:confirm|alert|prompt)\(")
+BROWSER_DIALOG_BUTTONS = ("OK", "Zrušiť")
+
+
+def _unescape(said: str) -> str:
+    """A JavaScript string literal's text as the screen shows it — escapes resolved, a surrogate pair made one sign."""
+    if "\\" not in said:
+        return said
+
+    def one(found: re.Match) -> str:
+        e = found.group(1)
+        if e[0] == "u" and len(e) > 1:
+            return chr(int(e[2:-1] if e[1] == "{" else e[1:], 16))
+        if e[0] == "x" and len(e) == 3:
+            return chr(int(e[1:], 16))
+        return _SIMPLE_ESCAPES.get(e, e)
+
+    text = _ESCAPE_RE.sub(one, said)
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
 def _strings(path: Path) -> list[str]:
@@ -499,9 +530,10 @@ def _strings(path: Path) -> list[str]:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
-    out = []
+    out = list(BROWSER_DIALOG_BUTTONS) if _BROWSER_DIALOG_RE.search(text) else []
     for found in _LITERAL_RE.finditer(text):
-        said = next((g for g in found.groups() if g is not None), "")
+        quoted = next((g for g in found.groups()[:3] if g is not None), None)
+        said = _unescape(quoted) if quoted is not None else (found.group(4) or "")
         said = " ".join(said.split())
         if said:
             out.append(said)

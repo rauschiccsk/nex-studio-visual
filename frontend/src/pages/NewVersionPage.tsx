@@ -474,7 +474,8 @@ export default function NewVersionPage() {
 
       {/* Scrollable form */}
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="max-w-xl mx-auto">
+        {/* DEV-774 — the page uses the width beside the menu, as every page (DEV-332); no centred column */}
+        <div>
           {/* v4.0.25 dirty-tree guard — blocks founding until the tree is clean; resolve it first.
               The error of a failed commit / discard / re-check renders right under the card: the
               guard has no error slot of its own, and a swallowed failure looked like a dead button. */}

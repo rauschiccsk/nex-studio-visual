@@ -22,6 +22,8 @@ class AgreementProposal(BaseModel):
     free_text: Optional[str] = None
     #: Why only the Manažér decides this card — ``None`` when Poradca decided it.
     manazer: Optional[str] = None
+    #: DEV-775 — the number of the Manažér's own card this one waits for through its tie; ``None`` when it is his own.
+    tied_to: Optional[int] = None
     #: DEV-548 — its topic of the fixed list (rozsah, pravidla, peniaze, mazanie, pristupy).
     category: Optional[str] = None
 

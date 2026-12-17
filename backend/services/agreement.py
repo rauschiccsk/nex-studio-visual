@@ -39,6 +39,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -118,7 +119,8 @@ STEP_REFUSED = "Overenie sa nedalo spustiť samo ({why}) — stlač {button}."
 MANAZER_ONLY = "Toto rozhoduje len Manažér: {why}"
 CARDS_FOR_MANAZER = "Karty, ktoré rozhoduje Manažér: {list}. Ostatné rozhodol Poradca v dohode so Staviteľom."
 NOT_ASSESSED = "Poradca kartu neposúdil"
-TIED = "súvisí s kartou, ktorú rozhoduje Manažér"
+#: DEV-775 — names the card the Manažér decides that this one is tied to.
+TIED = "súvisí s kartou {card}, ktorú rozhoduje Manažér"
 NOT_READY = "Poradca teraz nevie bežať ({why}) — rozhodni sám ako doteraz."
 BUSY = "Poradca práve odpovedá v rozhovore tejto fázy — rozhodni sám, alebo počkaj."
 NO_ANSWER = "Poradca nedokončil odpoveď — rozhodni sám ako doteraz."
@@ -136,7 +138,7 @@ MANAZER_TOPICS = (
     "tiež nie — tie rozhodni sám"
 )
 #: DEV-548 — Poradca proposes to hold a card of Verifikácia: holding is waiting for a person, so the card is his.
-HOLD = "Poradca navrhuje kartu podržať — rozhodni, kedy a ako pokračovať"
+HOLD = "podržanie karty, ako navrhuje Poradca — rozhodni, kedy a ako pokračovať"
 WITHOUT_TOPIC = (
     "Poradca otázku nechal na Manažéra bez témy z pevného zoznamu ({why}) — rozhodni sám; pri ďalšej otázke ju "
     "rozhodne Poradca."
@@ -457,6 +459,12 @@ def proposal_label(decision: dict[str, Any], assessment: Assessment, payload: di
 def held_back(decisions: list[dict[str, Any]], for_manazer: set[str]) -> set[str]:
     """The cards that wait for the Manažér: his own and every card tied to one of them, either way and on through the
     ties — a choice Poradca made beside the Manažér's could contradict it (DEV-34)."""
+    return set(_held_through(decisions, for_manazer))
+
+
+def _held_through(decisions: list[dict[str, Any]], for_manazer: set[str]) -> dict[str, str]:
+    """Each card :func:`held_back` holds → the Manažér's own card it is held for (itself for his own), the nearest one,
+    the first in the cards' order on a tie."""
     ties: dict[str, set[str]] = {str(d.get("key")): set() for d in decisions}
     for d in decisions:
         key = str(d.get("key"))
@@ -465,14 +473,57 @@ def held_back(decisions: list[dict[str, Any]], for_manazer: set[str]) -> set[str
             if other in ties:
                 ties[key].add(other)
                 ties[other].add(key)
-    held = set(for_manazer)
-    queue = list(for_manazer)
+    order = [str(d.get("key")) for d in decisions]
+    seeds = sorted(for_manazer, key=lambda k: order.index(k) if k in order else len(order))
+    held = {key: key for key in seeds}
+    queue = list(seeds)
     while queue:
-        for other in ties.get(queue.pop(), set()):
+        key = queue.pop(0)
+        for other in sorted(ties.get(key, set()), key=order.index):
             if other not in held:
-                held.add(other)
+                held[other] = held[key]
                 queue.append(other)
     return held
+
+
+@dataclass(frozen=True)
+class Held:
+    """DEV-775 — why a card waits for the Manažér: the reason, and the number of his own card it is tied to."""
+
+    reason: str
+    tied_to: Optional[int] = None
+
+
+def cards_for_manazer(
+    decisions: list[dict[str, Any]],
+    assessed: dict[int, Assessment],
+    consultation: dict[str, Any],
+    answered: Collection[str] = (),
+) -> dict[str, Held]:
+    """DEV-775 — the cards Poradca's assessment leaves to the Manažér → why: his own reason, or the card of his it is
+    tied to (:func:`held_back`). The one count the notice and the screen both read; *answered* cards wait for nobody.
+    Orthodox Register 0.2.0, 17.12.2026: the notice counted the ties, the screen only Poradca's own reasons — the card
+    tied to the Manažér's came without „Schváliť“."""
+    from backend.services import orchestrator
+
+    own: dict[str, str] = {}
+    for number, decision in enumerate(decisions, start=1):
+        key = str(decision.get("key"))
+        if key in answered:
+            continue
+        found = assessed.get(number)
+        if found is None or not found.choice:
+            own[key] = found.manazer if found is not None and found.manazer else NOT_ASSESSED
+        elif found.manazer:
+            own[key] = found.manazer
+        elif orchestrator._answer_holds(consultation, decision_payload(decision, found).get("option_id")):
+            own[key] = HOLD
+    numbers = {str(d.get("key")): n for n, d in enumerate(decisions, start=1)}
+    return {
+        key: Held(own[key]) if key in own else Held(TIED.format(card=numbers[root]), numbers[root])
+        for key, root in _held_through(decisions, set(own)).items()
+        if key not in answered
+    }
 
 
 # ── what the build stopped on ────────────────────────────────────────────────────────────────────────────────────────
@@ -851,21 +902,9 @@ async def _settle_cards(db: Session, state: PipelineState, record: Agreement, su
     decisions = (subject.consultation or {}).get("decisions", [])
     answered = orchestrator._consultation_answers(db, state.version_id, subject.seq)
     assessed = parse_cards(content)
-    why: dict[str, str] = {}
-    for number, decision in enumerate(decisions, start=1):
-        key = str(decision.get("key"))
-        if key in answered:
-            continue
-        found = assessed.get(number)
-        if found is None or not found.choice:
-            why[key] = found.manazer if found is not None and found.manazer else NOT_ASSESSED
-        elif found.manazer:
-            why[key] = found.manazer
-        elif orchestrator._answer_holds(subject.consultation or {}, decision_payload(decision, found).get("option_id")):
-            why[key] = HOLD
-    held = held_back(decisions, set(why))
+    held = cards_for_manazer(decisions, assessed, subject.consultation or {}, answered)
     numbers = {str(d.get("key")): n for n, d in enumerate(decisions, start=1)}
-    left = [f"karta {numbers[k]} ({why.get(k, TIED)})" for k in sorted(held, key=lambda k: numbers[k])]
+    left = [f"karta {numbers[k]} ({held[k].reason})" for k in sorted(held, key=lambda k: numbers[k])]
     for number, decision in enumerate(decisions, start=1):
         key = str(decision.get("key"))
         if key in answered or key in held:
@@ -1141,11 +1180,16 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
 
         message = db.get(PoradcaMessage, record.answer_message_id)
         assessed = parse_cards(message.content if message is not None else "")
-        for number, decision in enumerate((subject.consultation or {}).get("decisions", []), start=1):
+        decisions = (subject.consultation or {}).get("decisions", [])
+        # DEV-775 — counted as when the round settled: an answer given since (the Manažér's card 1) does not let a card
+        # tied to it go; the cards Poradca decided are answered and no longer on the screen.
+        held = cards_for_manazer(decisions, assessed, subject.consultation or {})
+        for number, decision in enumerate(decisions, start=1):
             found = assessed.get(number)
             if found is None or not found.choice:
                 continue
             payload = decision_payload(decision, found)
+            waits = held.get(str(decision.get("key")))
             proposals.append(
                 {
                     "key": str(decision.get("key")),
@@ -1155,7 +1199,8 @@ def current(db: Session, version_id: uuid.UUID) -> Optional[dict[str, Any]]:
                     "instruction": found.instruction,
                     "option_id": payload.get("option_id"),
                     "free_text": payload.get("free_text"),
-                    "manazer": found.manazer,
+                    "manazer": waits.reason if waits is not None else None,
+                    "tied_to": waits.tied_to if waits is not None else None,
                     "category": found.category,
                 }
             )
