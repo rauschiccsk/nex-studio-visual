@@ -517,12 +517,12 @@ def drop_ci_only_services(compose: dict[str, Any]) -> list[str]:
     return removed
 
 
-def ci_only_services_removed(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+def ci_only_services_removed(before: dict[str, Any], after: dict[str, Any], dropped: tuple[str, ...] = ()) -> list[str]:
     """DEV-295: the services this deploy took out of an existing installation — said, not silent. A deploy of an
     existing installation keeps every other service as it is (it is not rebuilt), so what is missing is what only CI
-    runs."""
+    runs — but for the services the version no longer has (*dropped*, DEV-813), said on their own."""
     now = (after or {}).get("services") or {}
-    return sorted(n for n in ((before or {}).get("services") or {}) if n not in now)
+    return sorted(n for n in ((before or {}).get("services") or {}) if n not in now and n not in dropped)
 
 
 def _depended_on_by_others(name: str, src_services: dict[str, Any]) -> bool:
@@ -3285,12 +3285,9 @@ def installed_version(installation: dict[str, Any], project_slug: str) -> Option
     return next(iter(tags)).lstrip("v") if len(tags) == 1 else None
 
 
-def services_the_version_brought(
-    project_path: Path, source: dict[str, Any], installed: Optional[str]
-) -> Optional[set[str]]:
-    """DEV-304 — the services the project has now (*source*) and did not have at *installed*, the version the
-    installation runs, read from the project's git at that version's tag. ``None`` when that cannot be told — no
-    version, no tag, no git: then nothing is said to be new."""
+def project_compose_at(project_path: Path, installed: Optional[str]) -> Optional[dict[str, Any]]:
+    """The project's compose at *installed*, the version an installation runs, read from the project's git at that
+    version's tag (DEV-304, DEV-813). ``None`` when that cannot be told — no version, no tag, no git, no services."""
     if not installed:
         return None
     for tag in (f"v{installed}", installed):
@@ -3312,8 +3309,262 @@ def services_the_version_brought(
             return None
         if not isinstance(then, dict) or not isinstance(then.get("services"), dict):
             return None
-        return set(source.get("services") or {}) - set(then["services"])
+        return then
     return None
+
+
+def services_the_version_brought(
+    project_path: Path, source: dict[str, Any], installed: Optional[str]
+) -> Optional[set[str]]:
+    """DEV-304 — the services the project has now (*source*) and did not have at *installed*, the version the
+    installation runs (:func:`project_compose_at`). ``None`` when that cannot be told: then nothing is said to be
+    new."""
+    then = project_compose_at(project_path, installed)
+    return None if then is None else set(source.get("services") or {}) - set(then["services"])
+
+
+@dataclass(frozen=True)
+class Dropped:
+    """DEV-813 — what a deploy took out of an existing installation because the version it deploys no longer has it:
+    ``services`` by the installation's keys — their containers are removed before ``up`` (``predecessors``) — and
+    ``networks`` by their Docker names, removed after ``up``, once nothing is on them."""
+
+    services: tuple[str, ...] = ()
+    networks: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VersionChanges:
+    """DEV-813 — what the version being deployed changed in what an installation is made of, and what of it the
+    deploy carried into the installation (:func:`version_changes_into_installation`).
+
+    ``removed`` are the services the version dropped (the installation's keys), each with the services that waited for
+    it; ``moved`` the services it moved to other networks, each with ``(networks left, networks joined)``;
+    ``networks_removed`` the networks that went out of the installation. ``refused`` says why the installation was left
+    as it is although the version changed it — then the fields above say what the version changed, and nothing of it
+    went in; empty when the changes went in (``dropped``)."""
+
+    removed: dict[str, list[str]] = field(default_factory=dict)
+    moved: dict[str, tuple[list[str], list[str]]] = field(default_factory=dict)
+    networks_removed: list[str] = field(default_factory=list)
+    refused: str = ""
+    dropped: Dropped = field(default_factory=Dropped)
+
+
+def _references_beyond_waiting(svc: dict[str, Any]) -> set[str]:
+    """The services *svc* names other than by waiting for them — ``links``, ``volumes_from``, ``network_mode``."""
+    links, froms = svc.get("links"), svc.get("volumes_from")
+    entries = [*(links if isinstance(links, list) else []), *(froms if isinstance(froms, list) else [])]
+    named = {str(entry).partition(":")[0] for entry in entries}
+    mode = svc.get("network_mode")
+    if isinstance(mode, str) and mode.startswith("service:"):
+        named.add(mode[len("service:") :])
+    return named
+
+
+def _without_waiting_for(svc: dict[str, Any], gone: set[str]) -> None:
+    """*svc* no longer waits for the services *gone* — ``depends_on`` in either of its two forms keeps its form."""
+    waits = svc.get("depends_on")
+    if isinstance(waits, dict):
+        kept: Any = {name: condition for name, condition in waits.items() if name not in gone}
+    elif isinstance(waits, list):
+        kept = [name for name in waits if name not in gone]
+    else:
+        return
+    if kept:
+        svc["depends_on"] = kept
+    else:
+        del svc["depends_on"]
+
+
+def _network_config(svc: Any, network: str) -> Any:
+    """The settings *svc* gives its *network* (aliases, addresses) — ``None`` when it names it without any."""
+    nets = svc.get("networks") if isinstance(svc, dict) else None
+    return copy.deepcopy(nets.get(network)) if isinstance(nets, dict) else None
+
+
+def _move_between_networks(
+    svc: dict[str, Any], left: list[str], joined: list[str], *, settings_from: list[Any]
+) -> None:
+    """*svc* leaves the networks *left* and joins *joined* — each joined one with the settings the first of
+    *settings_from* (the cockpit's render, the project) gives it; every other network of *svc* stays as it is."""
+    nets = svc.get("networks")
+    current: dict[str, Any] = {"default": None}
+    if isinstance(nets, dict):
+        current = dict(nets)
+    elif isinstance(nets, list):
+        current = {str(network): None for network in nets}
+    for network in left:
+        current.pop(network, None)
+    for network in joined:
+        if network not in current:  # one the service is on already keeps its own settings
+            current[network] = next(
+                (conf for conf in (_network_config(other, network) for other in settings_from) if conf is not None),
+                None,
+            )
+    if set(current) == {"default"} and current["default"] is None:
+        svc.pop("networks", None)
+    elif isinstance(nets, dict) or any(conf is not None for conf in current.values()):
+        svc["networks"] = current
+    else:
+        svc["networks"] = list(current)
+
+
+def version_changes_into_installation(
+    bumped: dict[str, Any],
+    then: dict[str, Any],
+    source: dict[str, Any],
+    cockpits_render: dict[str, Any],
+    *,
+    keep: set[str],
+) -> VersionChanges:
+    """DEV-813 — what the version being deployed (*source*) changed against the one the installation runs (*then*, the
+    project's compose at that version's tag, :func:`project_compose_at`) in what the installation is made of goes into
+    *bumped*: a service the version dropped goes out with every waiting for it, a service it moved to other networks
+    moves the same way, and a network it dropped goes out once no service is on it.
+
+    18.12.2026 Author Asistent 1.1.0 dropped ``egress`` and ``claude-home-owner`` (the call to Claude went onto the app
+    template) and moved ``worker`` from the closed network ``ai_internal`` to ``app``. A redeploy only raises the
+    version of what an installation has (ICCINT-133, DEV-328), so the deploy rehearsal of the UAT of customer tata
+    built ``egress`` from a folder the project no longer has — and had only the two services gone, ``worker`` would have
+    stayed in a closed network with no way out to Claude. Everything else of the installation stays: its names, its
+    volumes (the data of a dropped service stay), its variables, and every network the version does not name — the ones
+    it shares with other installations (*keep*, the cockpit's ``nex-proxy-net`` among them) always. Only an installation
+    laid out as the cockpit writes it (:func:`new_services_into_installation` asks the same) is changed; for any other
+    one, or one whose other services still name a dropped service beyond waiting for it, ``refused`` says why not."""
+    services = bumped.get("services") or {}
+    then_services = then.get("services") or {}
+    source_services = source.get("services") or {}
+    rendered = cockpits_render.get("services") or {}
+    former = former_service_names(bumped)
+    key_of = {former.get(key, key): key for key in services}
+    gone_names = [name for name in then_services if name not in source_services and name in key_of]
+    gone = {key_of[name] for name in gone_names}
+    removed = {
+        key_of[name]: sorted(
+            other
+            for other, svc in services.items()
+            if other not in gone and isinstance(svc, dict) and key_of[name] in _awaited(svc)
+        )
+        for name in gone_names
+    }
+    moved: dict[str, tuple[list[str], list[str]]] = {}
+    for name, svc in then_services.items():
+        if name in source_services and name in key_of and isinstance(svc, dict):
+            before, after = _networks_of(svc), _networks_of(source_services[name] or {})
+            left, joined = sorted(before - after - keep), sorted(after - before)
+            if left or joined:
+                moved[key_of[name]] = (left, joined)
+    networks = bumped.get("networks") or {}
+    unnamed = [
+        network
+        for network in set(then.get("networks") or {}) - set(source.get("networks") or {}) - keep
+        if network in networks
+    ]
+    if not removed and not moved and not unnamed:
+        return VersionChanges()
+    own = sorted(set(key_of) - set(rendered) - set(gone_names))
+    naming = sorted(
+        f"{other} ({', '.join(sorted(_references_beyond_waiting(svc) & gone))})"
+        for other, svc in services.items()
+        if other not in gone and isinstance(svc, dict) and _references_beyond_waiting(svc) & gone
+    )
+    if own or naming:
+        return VersionChanges(
+            removed=removed,
+            moved=moved,
+            networks_removed=sorted(unnamed),
+            refused=(
+                f"inštalácia má služby, ktoré NEX Studio Visual do novej inštalácie nezapisuje ({', '.join(own)})"
+                if own
+                else f"služby inštalácie sa na ne odvolávajú inak než čakaním: {', '.join(naming)}"
+            ),
+        )
+    for key in gone:
+        del services[key]
+    for svc in services.values():
+        if isinstance(svc, dict):
+            _without_waiting_for(svc, gone)
+    by_key = {key: name for name, key in key_of.items()}
+    for key, (left, joined) in moved.items():
+        _move_between_networks(
+            services[key],
+            left,
+            joined,
+            settings_from=[rendered.get(by_key[key]), source_services.get(by_key[key])],
+        )
+        for network in joined:
+            if network != "default" and network not in networks:
+                rendered_networks, source_networks = cockpits_render.get("networks") or {}, source.get("networks") or {}
+                definition = rendered_networks.get(network, source_networks.get(network))
+                networks[network] = copy.deepcopy(definition) if definition is not None else {}
+                bumped["networks"] = networks
+    on_a_network = {network for svc in services.values() if isinstance(svc, dict) for network in _networks_of(svc)}
+    networks_removed = sorted(
+        network
+        for network in unnamed
+        if network not in on_a_network
+        and not (isinstance(networks[network], dict) and networks[network].get("external"))
+    )
+    project = bumped.get("name")
+    docker_names = []
+    for network in networks_removed:
+        definition = networks.pop(network)
+        own_name = definition.get("name") if isinstance(definition, dict) else None
+        if own_name or isinstance(project, str) and project:
+            docker_names.append(str(own_name or f"{project}_{network}"))
+    if not networks and "networks" in bumped:
+        del bumped["networks"]
+    return VersionChanges(
+        removed=removed,
+        moved=moved,
+        networks_removed=networks_removed,
+        dropped=Dropped(services=tuple(sorted(gone)), networks=tuple(docker_names)),
+    )
+
+
+def version_changes_said(changes: VersionChanges, *, environment: str) -> list[str]:
+    """DEV-813 — the sentences a deploy says about :class:`VersionChanges` (ICCINT-104: a change is never silent)."""
+    said: list[str] = []
+    what = []
+    if changes.removed:
+        what.append(f"zrušila služby {', '.join(sorted(changes.removed))}")
+    if changes.moved:
+        what.append(f"presunula služby {', '.join(sorted(changes.moved))} do iných sietí")
+    if changes.networks_removed:
+        what.append(f"zrušila siete {', '.join(changes.networks_removed)}")
+    if changes.refused:
+        said.append(
+            f"Nová verzia {' a '.join(what)}, no {changes.refused}, preto NEX Studio Visual "
+            "inštaláciu v tomto nezmenilo. "
+            + (
+                "„Postaviť nanovo“ postaví UAT celé z projektu (dáta UAT sa zahodia)."
+                if environment == "uat"
+                else "Inštaláciu PROD treba s projektom zladiť ručne."
+            )
+        )
+        return said
+    if changes.removed:
+        waiting = sorted({other for others in changes.removed.values() for other in others})
+        said.append(
+            f"Nová verzia zrušila služby {', '.join(sorted(changes.removed))} — NEX Studio Visual ich z inštalácie "
+            "odstránilo"
+            + (f", aj čakanie služieb {', '.join(waiting)} na ne" if waiting else "")
+            + "; ich dáta (úložiská) ostávajú."
+        )
+    if changes.moved:
+        moves = []
+        for service, (left, joined) in sorted(changes.moved.items()):
+            if left and joined:
+                moves.append(f"{service} zo siete {', '.join(left)} do siete {', '.join(joined)}")
+            elif left:
+                moves.append(f"{service} odpojená od siete {', '.join(left)}")
+            else:
+                moves.append(f"{service} pripojená aj do siete {', '.join(joined)}")
+        said.append(f"Nová verzia presunula služby do iných sietí — inštalácia to prevzala: {'; '.join(moves)}.")
+    if changes.networks_removed:
+        said.append(f"Siete {', '.join(changes.networks_removed)} nová verzia zrušila — z inštalácie sú preč.")
+    return said
 
 
 def new_services_into_installation(
@@ -3775,20 +4026,22 @@ def own_names_on_the_shared_network(
     return compose, list(renames)
 
 
-def predecessors(compose: dict[str, Any], running: list[tuple[str, str]]) -> list[str]:
+def predecessors(compose: dict[str, Any], running: list[tuple[str, str]], dropped: tuple[str, ...] = ()) -> list[str]:
     """DEV-564 — the containers of an installation that belong to none of its services any more but stand in the way
     of one: a service the cockpit gave its own name (:func:`own_names_on_the_shared_network`) runs under its former
     key until the deploy — holding the container name the service keeps, or answering to the former name the service
     keeps as an alias — and a return to the previous version meets the same the other way round. ``running`` are
     ``(container, its compose service)`` of the installation; the names of the containers to remove before ``up``.
-    A service a new version simply dropped is no such one and stays as it always did."""
+    DEV-813 — and the containers of the services this deploy took out because the version no longer has them
+    (*dropped*, :class:`Dropped`); a container of any other service the compose does not name stays, as it always did.
+    """
     services = {name: svc for name, svc in (compose.get("services") or {}).items() if isinstance(svc, dict)}
     taken = {str(svc["container_name"]) for svc in services.values() if svc.get("container_name")}
     former = {alias for svc in services.values() for alias in _aliases_of(svc, _networks_of(svc))}
     return sorted(
         container
         for container, service in running
-        if service not in services and (container in taken or service in former)
+        if service not in services and (container in taken or service in former or service in dropped)
     )
 
 
@@ -4418,6 +4671,9 @@ class ProvisionResult:
     #: ⚠️ Obsahuje aj `.env`, teda tajomstvá. Zostáva v procese: do hlásení, do evidencie ani do
     #: odpovede sa nedostane — na to sú ``warnings``, ktoré tajomstvá nikdy nenesú.
     previous_files: dict[str, tuple[str, int]] = field(default_factory=dict)
+    #: DEV-813 — what this deploy took out of the installation because the version no longer has it; the deploy removes
+    #: their containers before ``up`` and their networks after it.
+    dropped: Dropped = field(default_factory=Dropped)
 
 
 def provision_uat(
@@ -4795,6 +5051,7 @@ def provision_uat(
     #
     # Preberaná inštalácia teda ide tou istou cestou ako každá iná: mená, siete a úložiská si ponechá,
     # mení sa VERZIA. To je celý zmysel prevzatia — začať spravovať to, čo tam je.
+    dropped = Dropped()
     if is_redeploy and compose_path.is_file() and env_path.is_file():
         chyba = services_missing_against_source(uat_dir, source)
         # DEV-67 — before anything is written: a variable the installation would run with may point where the
@@ -4897,12 +5154,36 @@ def provision_uat(
                 )
         # DEV-164 said already what it added and what it left out for the installation's own routing.
         chyba = [meno for meno in chyba if meno not in pridane and meno not in vynechane]
-        # DEV-304: a service the new version brought comes as the cockpit writes it into a new installation — said
-        # aloud; the installation is still not rebuilt (ICCINT-133). One the project had already at the version the
-        # installation runs is missing on purpose (a database kept elsewhere) and stays out, as what cannot run in it.
         verzia_instalacie = installed_version(
             yaml.safe_load(compose_path.read_text(encoding="utf-8")) or {}, project_slug
         )
+        # DEV-813: what the new version dropped goes out of the installation and a service it moved to other networks
+        # moves — said aloud. First: a dropped service left in would make DEV-304 below take the installation for one
+        # laid out otherwise than the cockpit writes it.
+        then = project_compose_at(project_dir, verzia_instalacie)
+        if then is not None:
+            changes = version_changes_into_installation(
+                povysene, then, source, cockpits_render, keep=_shared_networks(povysene, routing.network)
+            )
+            warnings.extend(version_changes_said(changes, environment=environment))
+            dropped = changes.dropped
+        else:
+            former = former_service_names(povysene)
+            unknown = sorted(
+                key
+                for key in povysene.get("services") or {}
+                if former.get(key, key) not in (source.get("services") or {})
+                and former.get(key, key) not in (cockpits_render.get("services") or {})
+            )
+            if unknown:
+                warnings.append(
+                    f"Inštalácia má služby {', '.join(unknown)}, ktoré NEX Studio Visual do novej inštalácie tohto "
+                    "projektu nezapisuje. Či ich zrušila nová verzia, nevie povedať (inštalácia nehlási svoju verziu "
+                    "alebo projekt nemá jej značku v gite), preto ostávajú."
+                )
+        # DEV-304: a service the new version brought comes as the cockpit writes it into a new installation — said
+        # aloud; the installation is still not rebuilt (ICCINT-133). One the project had already at the version the
+        # installation runs is missing on purpose (a database kept elsewhere) and stays out, as what cannot run in it.
         priniesla = services_the_version_brought(project_dir, source, verzia_instalacie)
         doplnene_sluzby, vynechane_sluzby = new_services_into_installation(
             povysene,
@@ -4942,7 +5223,7 @@ def provision_uat(
         # ICCINT-137 — zistiť PRED zápisom. Bežiaca inštalácia sa nesmie ocitnúť v stave, z ktorého
         # sa nevie reštartovať, kvôli nasadeniu, ktoré aj tak zlyhá.
         povodne = yaml.safe_load(compose_path.read_text(encoding="utf-8")) or {}
-        odstavene = ci_only_services_removed(povodne, povysene)
+        odstavene = ci_only_services_removed(povodne, povysene, dropped.services)
         if odstavene:
             warnings.append(
                 f"Služby {', '.join(odstavene)} spúšťa len CI (skúšky) — z predpisu inštalácie sú preč; skúšky "
@@ -5138,6 +5419,7 @@ def provision_uat(
         loopback_base_port=loopback_base_port,
         is_redeploy=is_redeploy,
         warnings=warnings,
+        dropped=dropped,
     )
 
 

@@ -1167,6 +1167,9 @@ async def _default_deploy_runner(
     )
     # DEV-291 — True once a failed PROD deploy put the previous version back: the new one no longer stands there.
     returned = False
+    # DEV-813 — what the render took out of the installation because the version no longer has it; the deploy removes
+    # its containers and networks. Read like ``previous_files``: a render result made before the field has none.
+    dropped = getattr(result, "dropped", None)
     if is_prod:
         outcome = await orchestrator._run_prod_deploy(
             project_slug,
@@ -1176,6 +1179,7 @@ async def _default_deploy_runner(
             version_number=version_number,
             deploy_host=deploy_host,
             commit=source.commit if source else None,
+            dropped=dropped,
         )
         ok, detail = outcome
         if not ok and _started(outcome):
@@ -1208,6 +1212,7 @@ async def _default_deploy_runner(
             full_project_slug=project_slug,
             version_number=version_number,
             commit=source.commit if source else None,
+            dropped=dropped,
         )
         ok, detail = outcome
         url = _url_for_instance_slug(f"{customer_slug}-{app}") if result.fe_service else None

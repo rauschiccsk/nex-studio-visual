@@ -268,6 +268,7 @@ def test_default_deploy_runner_prod_derives_layout(monkeypatch):
         version_number=None,
         deploy_host=None,
         commit=None,
+        dropped=None,  # DEV-813 — what the render took out of the installation
     ):
         captured["prod_deploy"] = (project_slug, customer_slug, app, full_project_slug)
         # ICCINT-151: napodobenina, ktorá cieľ zahodí, si nevšimne, keď ho služba prestane posielať.

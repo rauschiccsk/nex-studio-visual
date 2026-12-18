@@ -37,6 +37,7 @@ def _zachyt(monkeypatch) -> list[dict]:
         deploy_host=None,
         private=False,
         commit=None,
+        dropped=None,  # DEV-813 — what the render took out of the installation
     ):
         videne.append({"kde": "prod", "deploy_host": deploy_host, "customer_slug": customer_slug})
         return True, "OK"

@@ -7700,10 +7700,14 @@ def _images_to_build(compose: Path) -> int:
     return sum(1 for s in (services or {}).values() if isinstance(s, dict) and s.get("build"))
 
 
-async def remove_predecessors(compose: Path, env: dict[str, str], deadline: float, limit: int) -> tuple[bool, str]:
+async def remove_predecessors(
+    compose: Path, env: dict[str, str], deadline: float, limit: int, dropped: tuple[str, ...] = ()
+) -> tuple[bool, str]:
     """DEV-564 — before ``up``: the containers of the installation that ran a service under the name it had before
     (:func:`uat_provisioner.predecessors`) are removed — ``up`` would stop on the container name they hold, or leave
-    them running beside their successor. Only containers of this compose project are asked about. → ``(done, why not)``.
+    them running beside their successor. DEV-813 — and so are those of the services this deploy took out because the
+    version no longer has them (*dropped*): ``up`` would leave them running. Only containers of this compose project
+    are asked about. → ``(done, why not)``.
     """
     try:
         written = yaml.safe_load(compose.read_text(encoding="utf-8"))
@@ -7730,15 +7734,30 @@ async def remove_predecessors(compose: Path, env: dict[str, str], deadline: floa
     if listed is None:
         return False, f"kontajnery inštalácie sa nedali vypísať ({why})"
     rows = (line.partition("\t") for line in listed.splitlines())
-    gone = uat_provisioner.predecessors(written, [(name, service) for name, tab, service in rows if tab])
+    gone = uat_provisioner.predecessors(written, [(name, service) for name, tab, service in rows if tab], dropped)
     if not gone:
         return True, ""
     # DEV-172: a removed container takes its unnamed volumes along; the named ones (the app's data) stay.
     removed, why = await _docker_output(["docker", "rm", "-f", "-v", *gone], env, deadline, limit)
     if removed is None:
-        return False, f"kontajner {', '.join(gone)} pod starým menom služby sa nedal odstrániť ({why})"
-    logger.info("DEV-564: removed %s — the same service under its former name", ", ".join(gone))
+        return False, f"kontajner {', '.join(gone)} služby, ktorú inštalácia už nemá, sa nedal odstrániť ({why})"
+    logger.info(
+        "DEV-564, DEV-813: removed %s — a service under its former name or one the version dropped", ", ".join(gone)
+    )
     return True, ""
+
+
+async def remove_dropped_networks(networks: tuple[str, ...], env: dict[str, str], deadline: float, limit: int) -> None:
+    """DEV-813 — after ``up``: the networks this deploy took out of the installation because the version no longer has
+    them (:class:`uat_provisioner.Dropped`) — ``up`` leaves them behind, empty. One that cannot be removed (something
+    else is on it) stays and is logged: the installation runs without it either way."""
+    if not networks:
+        return
+    removed, why = await _docker_output(["docker", "network", "rm", *networks], env, deadline, limit)
+    if removed is None:
+        logger.warning("DEV-813: networks %s stay — %s", ", ".join(networks), why)
+    else:
+        logger.info("DEV-813: removed the networks %s — the version dropped them", ", ".join(networks))
 
 
 async def _run_uat_deploy(
@@ -7752,6 +7771,7 @@ async def _run_uat_deploy(
     version_number: Optional[str] = None,
     deploy_host: Optional[str] = None,
     commit: Optional[str] = None,
+    dropped: Optional[uat_provisioner.Dropped] = None,
 ) -> tuple[bool, str]:
     """Plain redeploy of an instance's EXISTING compose (``docker compose -f … up -d --build --force-recreate``).
 
@@ -7889,13 +7909,15 @@ async def _run_uat_deploy(
     # From here the new version is on the machine: whatever fails later, the containers it replaced are gone and a
     # migration may have run — the compose on the target must stay the new one (DEV-68). Every report from here on
     # carries where the backup lies: a failure after this point is exactly when someone needs it.
-    started, failure = await remove_predecessors(compose, env, deadline, limit)
+    dropped = dropped or uat_provisioner.Dropped()
+    started, failure = await remove_predecessors(compose, env, deadline, limit, dropped.services)
     if started:
         started, failure = await _deploy_compose_step(base + ["up", "-d", "--force-recreate"], env, deadline, limit)
     if not started:
         return InstanceDeployResult(
             False, failure + backup_note, new_version_started=True, revision_before=revision_before
         )
+    await remove_dropped_networks(dropped.networks, env, deadline, limit)
     deploy_progress.krok(compose.parent, deploy_progress.KROK_MIGRACIA)  # DEV-644 — said on its own, no longer hidden
     # v4.0.21: migrate the DB before serve-verify — an alembic app with no migrate service of its
     # own boots against an un-migrated schema otherwise (crash-test 2026-07-21). No-op for apps that
@@ -7955,6 +7977,7 @@ async def _run_prod_deploy(
     version_number: Optional[str] = None,
     deploy_host: Optional[str] = None,
     commit: Optional[str] = None,
+    dropped: Optional[uat_provisioner.Dropped] = None,
 ) -> tuple[bool, str]:
     """PROD sibling of :func:`_run_uat_deploy` — redeploy the customer's PROD compose (§2).
 
@@ -7976,6 +7999,7 @@ async def _run_prod_deploy(
         version_number=version_number,
         deploy_host=deploy_host,
         commit=commit,
+        dropped=dropped,
     )
 
 
