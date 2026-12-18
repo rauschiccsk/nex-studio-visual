@@ -1099,6 +1099,11 @@ def _env_text_with(text: str, values: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+#: DEV-817 — what a deploy into an existing installation says when it wrote what the Manager entered for the customer
+#: over a value the installation had; the settings are named by the form's words, never with a value.
+CUSTOMER_SETTINGS_RENEWED = (
+    "Nastavenia zákazníka zadané v NEX Studio Visual sa zapísali do inštalácie namiesto hodnôt, ktoré mala: {what}."
+)
 #: DEV-272 — what a deploy into an existing installation says when it paired the app with its Manager anew.
 PAIRING_RENEWED = "Aplikácia sa znova prepojila s NEX Managerom zákazníka ({what}) — otvorenie z neho vyskúšaj."
 #: The pairing values in words, in the order the sentence names them — never a value.
@@ -2624,6 +2629,9 @@ def env_version_bump(
 ) -> dict[str, str]:
     """Prostredie inštalácie s novou verziou. Existujúce hodnoty sa NIKDY neprepisujú — okrem verzie aplikácie.
 
+    DEV-817 — a customer setting the Manager entered in the cockpit is not the installation's identity:
+    :func:`customer_settings_into_env` writes it after this function, on every deploy.
+
     V prostredí žije totožnosť inštalácie — názov databázy, zákazník, tajomstvá. Práve tie sa
     15.09.2026 prepísali vývojovými hodnotami (``nex_inbox_dev``, ``dev``). Nová premenná, ktorú
     verzia priniesla, sa doplniť MÔŽE; prepísať existujúcu nesmie.
@@ -2658,6 +2666,26 @@ def env_version_bump(
             env[kluc] = verzia
     env["PROJECT_VERSION"] = verzia
     return env
+
+
+def customer_settings_into_env(env: dict[str, str], values: dict[str, str], declared: frozenset[str]) -> list[str]:
+    """DEV-817 — what the Manager entered for the customer goes into the installation on every deploy; returns the keys
+    whose value it replaced (a key the installation lacked is named by the version bump's own sentence).
+
+    :func:`env_version_bump` keeps every value an installation has, and rightly so for its identity (ICCINT-133) — but
+    a customer's setting is not the installation's: the Manager keeps it in Zákazníci, whose form says the settings
+    „platia v UAT aj PROD“. 18.12.2026 (ICCINT-345) NEX Knowledge ICC kept an old, revoked Claude code through three
+    deploys after a new one was entered, while NEX DualBook MÁGERSTAV, whose installation lacked the variable, got it.
+    Only a non-empty value of a key the app declares for the customer (``declared``) is written; everything else of the
+    installation stays as it has it."""
+    replaced: list[str] = []
+    for key, value in values.items():
+        if key not in declared or not value:
+            continue
+        if key in env and env[key] != value:
+            replaced.append(key)
+        env[key] = value
+    return replaced
 
 
 def services_missing_against_source(instance_dir: Path, source: dict[str, Any]) -> list[str]:
@@ -5291,6 +5319,14 @@ def provision_uat(
             admin_password=admin_password,
             decided_elsewhere=frozenset(adresy),
         )
+        # DEV-817 — what the Manager entered for the customer, over what the installation had; said by the form's words.
+        replaced = customer_settings_into_env(env_riadky, customer_values or {}, frozenset(contract.customer_keys))
+        if replaced:
+            warnings.append(
+                CUSTOMER_SETTINGS_RENEWED.format(
+                    what=", ".join(s.label for s in contract.settings if s.key in replaced)  # in the form's order
+                )
+            )
         warnings.extend(
             cockpits_addresses_into_env(
                 env_riadky,
