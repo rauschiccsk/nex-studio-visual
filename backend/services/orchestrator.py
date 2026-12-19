@@ -10723,17 +10723,101 @@ def _top_level(text: str, span: tuple[int, int], spans: list[tuple[int, int]]) -
     return "".join(chars)
 
 
+#: DEV-824: where a function of the catalog is defined — ``function step(`` or ``const step = (`` — up to its ``(``.
+_TS_FUNCTION_RE = re.compile(
+    r"""\bfunction\s+(?P<declared>[A-Za-z_$][\w$]*)\s*(?:<[^>()]*>)?\s*\("""
+    r"""|\b(?:const|let)\s+(?P<arrow>[A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\("""
+)
+
+
+def _closing_paren(text: str, start: int) -> Optional[int]:
+    """DEV-824 — the index of the ``)`` closing the ``(`` at *start* (strings and template literals skipped)."""
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'`":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return None
+
+
+def _function_end(source: str, match: re.Match[str], ends: dict[int, int]) -> Optional[int]:
+    """DEV-824 — where the function defined at *match* ends: its parameters, an optional return type (an object type
+    too) and its body — a ``{ … }`` block, or an arrow's object in parentheses. ``None`` when it is none of these."""
+    close = _closing_paren(source, match.end() - 1)
+    if close is None:
+        return None
+    i = close + 1
+    while i < len(source) and source[i].isspace():
+        i += 1
+    if source.startswith(":", i):  # a return type: `): GuideStep {` or `): { … } {`
+        i += 1
+        while i < len(source) and source[i].isspace():
+            i += 1
+        if i in ends:
+            i = ends[i]
+    if match.group("arrow"):
+        arrow = source.find("=>", i)
+        if arrow < 0:
+            return None
+        i = arrow + 2
+        while i < len(source) and source[i].isspace():
+            i += 1
+        if source.startswith("(", i):
+            body_end = _closing_paren(source, i)
+            return None if body_end is None else body_end + 1
+    body = source.find("{", i)
+    return ends.get(body)
+
+
+def _step_helpers(source: str, ends: dict[int, int]) -> dict[str, tuple[int, int]]:
+    """DEV-824 — the catalog's own functions that build steps, with where each is defined: a function whose definition
+    speaks of ``isDone`` and which the catalog hands a step — ``step(<name>, { … })``. NEX Knowledge 1.5.0's
+    ``step(id, rest)`` returns the GuideStep from ``rest`` with ``isDone`` or ``doneWhen``."""
+    helpers: dict[str, tuple[int, int]] = {}
+    for match in _TS_FUNCTION_RE.finditer(source):
+        name = match.group("declared") or match.group("arrow")
+        end = _function_end(source, match, ends)
+        if end is None or not re.search(r"\bisDone\b", source[match.start() : end]):
+            continue
+        handed = re.compile(rf"""(?<![\w$.]){re.escape(name)}\s*\(\s*[^,()]*?,\s*\{{""")
+        if any(not match.start() <= call.start() < end for call in handed.finditer(source)):
+            helpers[name] = (match.start(), end)
+    return helpers
+
+
 def _guide_steps(source: str) -> list[dict[str, Any]]:
     """The steps of a catalog source: every object with an ``isDone`` of its own, named by its quoted ``id`` or —
     DEV-545 — by the literal first argument of the helper it is handed to (``step("area.create", { … })``). A step
-    whose name is not in the source (``step(`${kind}.open`, …)``) comes with ``id`` ``None`` and its ``line``."""
+    whose name is not in the source (``step(`${kind}.open`, …)``) comes with ``id`` ``None`` and its ``line``.
+    DEV-824: a helper that builds steps (``_step_helpers``) is no step — not its parameters' types, its destructuring
+    nor the object it returns — and every object handed to it is one, also when it is done by ``doneWhen``."""
     spans = _object_spans(source)
+    ends = dict(spans)
+    helpers = _step_helpers(source, ends)
+    handed = (
+        re.compile(rf"""(?<![\w$.])(?:{"|".join(map(re.escape, helpers))})\s*\(\s*[^,()]*?,\s*$""") if helpers else None
+    )
     steps: list[dict[str, Any]] = []
     for span in sorted(spans):
-        own = _top_level(source, span, spans)
-        if not re.search(r"\bisDone\b", own):
+        if any(start <= span[0] and span[1] <= end for start, end in helpers.values()):
             continue
-        found = _GUIDE_STEP_ID_RE.search(own) or _GUIDE_CALL_ID_RE.search(source[max(0, span[0] - 200) : span[0]])
+        own = _top_level(source, span, spans)
+        before = source[max(0, span[0] - 200) : span[0]]
+        if not re.search(r"\bisDone\b", own) and not (handed and handed.search(before)):
+            continue
+        found = _GUIDE_STEP_ID_RE.search(own) or _GUIDE_CALL_ID_RE.search(before)
         target = _GUIDE_TARGET_RE.search(own)
         path = _GUIDE_PATH_RE.search(own)
         steps.append(
