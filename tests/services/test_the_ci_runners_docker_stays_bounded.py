@@ -5,6 +5,10 @@ own Docker — the runners' hook keeps tagged images and the build cache. The co
 what has gone unused for long, and never a runner that is running a job. The server's own build cache stays: ANDROS
 keeps it for the builds and the tests (DEV-166, DEV-305). Director: „Súhlasím“.
 
+DEV-823: 19.12.2026 the disk was above 85 % again — on a busy day almost nothing was older than 72 hours, and the cache
+was pruned before the images, so the layers of the images removed in the same pass stayed until the next day. The
+unused images go first, then the old cache, then the cache is cut down to a size cap. Director: „Súhlasím“.
+
 Docker itself is never called here: the one function that runs it is replaced by a fake that answers like Docker.
 """
 
@@ -58,15 +62,18 @@ def docker(monkeypatch):
     return install
 
 
-def test_an_idle_runner_loses_only_what_went_unused_for_long(docker):
+def test_an_idle_runner_loses_its_unused_images_first_then_its_cache_down_to_the_cap(docker):
+    """DEV-823: images first — their layers are cache the next step can free; then the old cache; then the size cap."""
     fake = docker({"nex-inbox": {}})
 
     result = orchestrator.prune_ci_runner_caches()
 
     keep = settings.ci_runner_cache_keep_hours
+    cap = settings.ci_runner_cache_max_gb
     assert fake.prunes_in("nex-inbox") == [
-        f"{orchestrator.CI_RUNNER_OWN_SOCKET}docker builder prune -af --filter until={keep}h"
-        f" && docker image prune -af --filter until={keep}h"
+        f"{orchestrator.CI_RUNNER_OWN_SOCKET}docker image prune -af"
+        f" && docker builder prune -af --filter until={keep}h"
+        f" && docker builder prune -af --max-used-space {cap}gb"
     ]
     assert result.pruned == ["nex-ci-docker-nex-inbox"]
 
@@ -124,6 +131,7 @@ def test_the_servers_own_build_cache_is_left_alone(docker):
 
 def test_the_limits_are_settings_with_the_agreed_values():
     assert settings.ci_runner_cache_keep_hours == 72
+    assert settings.ci_runner_cache_max_gb == 3
     assert settings.ci_runner_cache_retention_interval_seconds == 24 * 3600
 
 

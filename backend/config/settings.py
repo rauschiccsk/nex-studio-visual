@@ -136,6 +136,9 @@ class Settings(BaseSettings):
     # DEV-484: after a start, a due pruning waits this long — a deploy's own checks run undisturbed first.
     ci_runner_cache_retention_grace_seconds: int = 300
     ci_runner_cache_keep_hours: int = 72
+    # DEV-823: after the age, the runner's build cache is cut down to this size — what was used longest ago goes first.
+    # 19.12.2026 a busy day left almost nothing older than 72 hours: 34 runners held 222 GB of cache.
+    ci_runner_cache_max_gb: int = 3
     # DEV-201: how long a version passed by the Auditor waits for the CI of its last commit before the wait is given up
     # (said out loud). Measured 23.10.2026: NEX Inbox's CI took up to 100 minutes, its jobs waiting for the only runner.
     ci_pending_cap_hours: int = 6

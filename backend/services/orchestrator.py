@@ -19241,8 +19241,12 @@ async def apply_action(
 # build reuses them — so both grew with every run without a bound. Director: „Súhlasím“.
 #
 # Once a day (settings.ci_runner_cache_retention_interval_seconds) the cockpit prunes, in the own Docker of every runner
-# that runs no job, the build cache and the images unused for longer than settings.ci_runner_cache_keep_hours; what is
-# recent stays, so CI stays fast. Here, with the deploy's cleanup, because one module throws images and build cache
+# that runs no job: first every unused image (an idle runner uses none; their layers are build cache the next steps can
+# free), then the build cache unused for longer than settings.ci_runner_cache_keep_hours, then the cache down to
+# settings.ci_runner_cache_max_gb, what was used longest ago first; the recent cache stays, so CI stays fast (DEV-823:
+# 19.12.2026 the disk crossed 85 % again — on a busy day almost nothing was older than 72 hours, and with the cache
+# pruned before the images the layers of the removed images stayed until the next day). Here, with the deploy's
+# cleanup, because one module throws images and build cache
 # away (DEV-305). From outside, not in cleanup.sh: a changed hook reaches a runner only when it is renewed, one project
 # at a time. The server's own build cache is not touched — ANDROS keeps it for the builds and tests (DEV-166, DEV-305).
 #
@@ -19309,6 +19313,7 @@ def prune_ci_runner_caches() -> CiRunnerPrune:
     """One pass over every runner Docker on this server. Blocking — call it off the event loop."""
     result = CiRunnerPrune()
     keep = settings.ci_runner_cache_keep_hours
+    cap = settings.ci_runner_cache_max_gb
     for name in ci_runner_dockers():
         try:
             reason = ci_runner_busy(name)
@@ -19317,7 +19322,8 @@ def prune_ci_runner_caches() -> CiRunnerPrune:
                 continue
             done = _in_ci_runner_docker(
                 name,
-                f"docker builder prune -af --filter until={keep}h && docker image prune -af --filter until={keep}h",
+                f"docker image prune -af && docker builder prune -af --filter until={keep}h"
+                f" && docker builder prune -af --max-used-space {cap}gb",
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             result.failed[name] = str(exc)[-300:]
