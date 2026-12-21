@@ -150,7 +150,7 @@ async def test_a_broken_build_is_measured_once_and_goes_back_to_the_stavitel_as_
 
     assert blocked is True and len(calls) == 1
     msg = _last(db_session, version.id)
-    assert "napíš agentovi, čo s tým, a stlač „Skús znova“ — spustím stavbu znova." in msg.content
+    assert "Staviteľ ho dostane sám — stlač „Skús znova“ a spustím stavbu znova." in msg.content  # DEV-827
     assert msg.payload["download_failed"] is False
 
 

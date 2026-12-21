@@ -5262,6 +5262,19 @@ def _carried_by_the_uprav(db: Session, version_id: uuid.UUID) -> Optional[list[d
     return carried if isinstance(carried, list) else None
 
 
+def _fix_check_output_of_the_uprav(db: Session, version_id: uuid.UUID) -> Optional[str]:
+    """DEV-827: the output of the failed check after a fix the latest „Uprav“ took along — read off its record, written
+    when it was pressed (:func:`_failed_fix_check_output`); ``None`` when it took none."""
+    payload = db.execute(
+        select(PipelineMessage.payload)
+        .where(PipelineMessage.version_id == version_id, PipelineMessage.kind == "return")
+        .order_by(PipelineMessage.seq.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    output = payload.get("fix_check_output") if isinstance(payload, dict) else None
+    return output if isinstance(output, str) and output.strip() else None
+
+
 def _speaker(payload: dict[str, Any], acting_user: Optional[User]) -> str:
     """DEV-540 — who says what an action records: Poradca when the agreement of the Staviteľ and Poradca applies his
     answer (the cockpit's own call, with no person behind it — a request can never claim it), else the Manažér. DEV-570:
@@ -5354,8 +5367,13 @@ def dispatch_directive(
             + "\nTeraz PREPRACUJ Špecifikáciu/Návrh podľa týchto rozhodnutí a uzavri fázu (gate_report)."
         )
     if action == "uprav":
-        # DEV-221: an Uprav that interrupted the cards takes the decided ones along and says the rest is cancelled.
         directive = directive_for_action(action, payload, stage)
+        # DEV-827: an Uprav after a failed check after a fix takes the check's output along — the Staviteľ cannot see
+        # the screen it stands on, and the Manažér is not the one to copy it over.
+        output = _fix_check_output_of_the_uprav(db, version_id)
+        if directive is not None and output:
+            directive = f"{directive}\n\n{FIX_CHECK_OUTPUT.format(output=output)}"
+        # DEV-221: an Uprav that interrupted the cards takes the decided ones along and says the rest is cancelled.
         carried = _carried_by_the_uprav(db, version_id)
         if directive is None or carried is None:
             return directive
@@ -15126,6 +15144,37 @@ def check_failed_on_download(db: Session, version_id: uuid.UUID) -> bool:
     return bool(payload) and (payload.get("download_failed") is True or payload.get("release_download_failed") is True)
 
 
+#: DEV-827 — the output of the failed check after a fix, as the Staviteľ gets it with the Manažér's „Skús znova“.
+FIX_CHECK_OUTPUT = (
+    "Výpis kontroly po oprave, ktorú spustilo samo NEX Studio Visual (aplikáciu spustilo tak ako pri Verifikácii) "
+    "a ktorá neprešla:\n{output}"
+)
+
+
+def _failed_fix_check_output(db: Session, version_id: uuid.UUID) -> Optional[str]:
+    """DEV-827 — the output of the latest check after a fix, when it failed on something to fix: ``None`` when it
+    passed, failed on a download (a plain retry, DEV-371) or never ran.
+
+    20.12.2026 NEX Archive 0.1.0: the check failed, the Manažér pressed „Skús znova“ as the screen told him, and the
+    Staviteľ got „zisti príčinu z výpisu posledného behu“ without the output — „jej výpis nemám“ — and stopped the
+    build on a fault of the cockpit. The output lay in the check's own message, read only to tell a download apart."""
+    payload = db.execute(
+        select(PipelineMessage.payload)
+        .where(
+            PipelineMessage.version_id == version_id,
+            PipelineMessage.payload["fix_boot_recheck"].astext == "true",
+        )
+        .order_by(PipelineMessage.seq.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if not isinstance(payload, dict) or payload.get("download_failed") is True:
+        return None
+    if (payload.get("smoke") or {}).get("pass") is not False:
+        return None
+    output = str(payload.get("technical_detail") or "").strip()
+    return output or None
+
+
 def _recheck_headline(detail: str) -> str:
     """One plain clause naming what the re-check actually measured (ICCINT-43).
 
@@ -15203,7 +15252,8 @@ async def _settle_fix_boot_recheck(
         if download
         else (
             f"Kontrola po oprave neprešla — {_recheck_headline(detail)}. Stavba hotová nie je. "
-            f"Napíš, čo treba opraviť, a stlač {_press('uprav')} — spustím stavbu znova."
+            f"Stlač {_press('uprav')} — Staviteľ dostane výpis kontroly sám a opraví príčinu. "
+            "Vlastný pokyn môžeš pripísať."
         )
     )
     # ICCINT-43: say WHAT was measured, never a category. The first version of this sentence read "aplikácia sa
@@ -15221,8 +15271,8 @@ async def _settle_fix_boot_recheck(
         else (
             f"Kontrola po oprave neprešla — {_recheck_headline(detail)}, takže oprava hotová nie je. "
             "Vrátil som ju medzi otvorené úlohy, aby plán nehlásil hotovo. "
-            "Dôvod je nižšie v technickom detaile — napíš agentovi, čo s tým, a stlač "
-            f"{_press('uprav')} — spustím stavbu znova."
+            "Výpis je nižšie v technickom detaile a Staviteľ ho dostane sám — stlač "
+            f"{_press('uprav')} a spustím stavbu znova. Vlastný pokyn môžeš pripísať."
         ),
         payload={
             "phase": "programovanie",
@@ -18686,6 +18736,12 @@ async def apply_action(
         # hit the Auditor and re-passed.)
         if state.current_stage == "verifikacia":
             return await _route_manazer_fix_to_ai_agent(db, state, comment=str(comment))
+        # DEV-827: read while the build still stands on the failed check after a fix — the status write clears it.
+        fix_check_output = (
+            _failed_fix_check_output(db, version_id)
+            if state.current_stage == "programovanie" and state.block_reason == "check_failed"
+            else None
+        )
         # P0 (audit 2026-07-12): a Programovanie build re-dispatched by the manager's fix must RE-RUN its
         # ``failed`` tasks — otherwise ``get_next_todo_task`` skips them and the fix silently drops the work
         # (the same open-findings gate that now blocks completion). Reset failed→todo before the loop resumes.
@@ -18706,6 +18762,8 @@ async def apply_action(
         carried = _decided_on_open_cards(db, state)
         if carried is not None:
             record["carried_decisions"] = carried
+        if fix_check_output:
+            record["fix_check_output"] = fix_check_output  # DEV-827: the directive takes it (dispatch_directive)
         _record_message(
             db,
             version_id=version_id,
