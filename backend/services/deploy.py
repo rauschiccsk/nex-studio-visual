@@ -107,6 +107,7 @@ from backend.services import (
     prod_machines,
     project_surfaces,
     public_ingress,
+    remote_instance,
     uat_provisioner,
 )
 from backend.services.version import number_order_key
@@ -1050,6 +1051,39 @@ def _vrat_predpis_po_zlyhani(
     return f"{detail} Predpis na cieli vrátený do stavu pred nasadením."
 
 
+#: DEV-836 — the longest the return of the previous files waits in its thread; the write on the other machine stops at
+#: :data:`remote_instance.WRITE_FILES_TIMEOUT`.
+RESTORE_FILES_CAP = remote_instance.WRITE_FILES_TIMEOUT + 20
+
+#: DEV-836 — what the deploy says when the return of the previous files did not finish in time.
+RESTORE_FILES_LATE = (
+    "⚠️ Vrátenie predpisu na cieli neskončilo do {cap:g} s — treba na cieli overiť, či predpis neukazuje na verziu, "
+    "ktorá nevznikla."
+)
+
+
+async def _restore_files_after_failure(
+    ok: bool, detail: str, result, deploy_host: Optional[str], *, new_version_started: bool = False
+) -> str:
+    """DEV-836 — :func:`_vrat_predpis_po_zlyhani` in a thread: it writes the previous files back on the other machine
+    over SSH (up to 180 s), work for a thread, never for the loop. Only plain values cross; a return still running at
+    the cap is said, never hidden."""
+    from backend.core.offload import BlockingWorkTimedOut, run_blocking  # at call time — a test may stand in for it
+
+    try:
+        return await run_blocking(
+            _vrat_predpis_po_zlyhani,
+            ok,
+            detail,
+            result,
+            deploy_host,
+            new_version_started=new_version_started,
+            cap=RESTORE_FILES_CAP,
+        )
+    except BlockingWorkTimedOut:
+        return f"{detail} {RESTORE_FILES_LATE.format(cap=RESTORE_FILES_CAP)}"
+
+
 #: DEV-238 — why „nanovo“ is refused on a production installation; the deploy screen shows the sentence as it is.
 FRESH_PROD_REFUSAL = (
     "Ostrá inštalácia sa nanovo nestavia — zahodili by sa dáta zákazníka. „Postaviť nanovo“ je len pre UAT."
@@ -1156,9 +1190,8 @@ async def _default_deploy_runner(
         installation_names.ensure, result.compose_path, here_or_there, f"{customer_name or customer_slug} / {app}"
     )
     if not named:
-        return RunnerResult(
-            False, _vrat_predpis_po_zlyhani(False, names_note, result, here_or_there), None, list(result.warnings)
-        )
+        detail = await _restore_files_after_failure(False, names_note, result, here_or_there)
+        return RunnerResult(False, detail, None, list(result.warnings))
 
     # DEV-67: how the running installation reports its health BEFORE the new version replaces it — after the deploy
     # a check that was working and is not any more is said out loud, not hidden behind „Nasadené“.
@@ -1195,7 +1228,9 @@ async def _default_deploy_runner(
             )
             detail = f"{detail} {sentence}"
         if not returned:
-            detail = _vrat_predpis_po_zlyhani(ok, detail, result, deploy_host, new_version_started=_started(outcome))
+            detail = await _restore_files_after_failure(
+                ok, detail, result, deploy_host, new_version_started=_started(outcome)
+            )
         # DEV-283 — the address on the machine it was deployed to.
         url = _prod_url(customer_slug, app, prod_host=deploy_host) if result.fe_service else None
     else:
@@ -1744,20 +1779,25 @@ async def _deploy_from(
         from backend.services import claude_agent
 
         proj_root = claude_agent.PROJECTS_ROOT / project.slug
-        _graduate_version_in_place(db, version, graduation_target, proj_root)
+        graduation_late = await _graduate_off_the_loop(db, version, graduation_target, proj_root)
+        if graduation_late:
+            warnings.append(graduation_late)
         # DEV-147: the graduation commits the moved release notes; publish them off the main loop (a push waits on
-        # the network), and a push that did not go through is said, never silent.
+        # the network), and a push that did not go through is said, never silent. DEV-836: not while the move may
+        # still be running in its thread — the sentence above says so.
         from backend.core.offload import BlockingWorkTimedOut, run_blocking
         from backend.services.orchestrator import GIT_PUSH_CAP
 
-        try:
-            graduation_warning = await run_blocking(
-                _publish_graduation, proj_root, version.version_number, cap=GIT_PUSH_CAP
-            )
-        except BlockingWorkTimedOut:
-            graduation_warning = GRADUATION_NOT_PUSHED.format(
-                version=version.version_number, why=f"odoslanie neskončilo do {GIT_PUSH_CAP} s"
-            )
+        graduation_warning = None
+        if not graduation_late:
+            try:
+                graduation_warning = await run_blocking(
+                    _publish_graduation, proj_root, version.version_number, cap=GIT_PUSH_CAP
+                )
+            except BlockingWorkTimedOut:
+                graduation_warning = GRADUATION_NOT_PUSHED.format(
+                    version=version.version_number, why=f"odoslanie neskončilo do {GIT_PUSH_CAP} s"
+                )
         if graduation_warning:
             warnings.append(graduation_warning)
 
@@ -2123,7 +2163,22 @@ def _graduate_version_in_place(db: Session, version: Version, target: str, proj_
     a first-prod graduation IS the release. The two fields are set directly — graduation already
     cleared the deploy gates (``version_verified`` + ``is_accepted``). ``version.name`` /
     ``version.description`` are left untouched (keep the built version's own identity — §8 anti-destructive).
+
+    DEV-836: two halves — the record (:func:`_graduate_version_record`, the database) and the notes
+    (:func:`_graduate_release_notes`, files and git). A synchronous caller (the acceptance, which FastAPI runs in a
+    thread) does both here; the deploy on the event loop moves the notes in a thread.
     """
+    old_number = _graduate_version_record(db, version, target)
+    if old_number != target:
+        _mark_graduation_commit(
+            db, version, _graduate_release_notes(proj_root, old_number, target, version.release_date)
+        )
+    return version
+
+
+def _graduate_version_record(db: Session, version: Version, target: str) -> str:
+    """The database half of :func:`_graduate_version_in_place` — rename, release and the deploy events re-pointed;
+    returns the number the version carried before."""
     old_number = version.version_number  # capture BEFORE the rename — drives the §4 note dir-move
     if version.version_number != target:
         clash = db.execute(
@@ -2150,15 +2205,53 @@ def _graduate_version_in_place(db: Session, version: Version, target: str, proj_
             .values(version_number=target)
         )
     db.flush()
-    # §4: keep the served note dir in sync with the renamed version (no-op when the number is unchanged).
-    if old_number != target:
-        from backend.services.orchestrator import _repo_head
+    return old_number
 
-        before = _repo_head(proj_root)
-        _move_release_note_dir(proj_root, old_number, target, version.release_date)
-        after = _repo_head(proj_root)
-        # DEV-449: the commit with the moved notes is what the first PROD builds — not the one before it.
-        if after and after != before:
-            version.graduation_commit = after
-            db.flush()
-    return version
+
+#: DEV-836 — the longest the move of the notes waits in its thread: two HEAD reads and ``git add`` and ``commit``,
+#: each capped at 15 s (``orchestrator._repo_head``, ``orchestrator._git_ok``).
+GRADUATION_NOTES_CAP = 4 * 15 + 15
+
+#: DEV-836 — what the deploy says when the move of the notes did not finish in time.
+GRADUATION_NOTES_LATE = (
+    "Poznámky k vydaniu sa pri povýšení na v{version} nepodarilo presunúť do {cap:g} s — treba overiť, či sú v gite "
+    "pod novým číslom. Na GitHub sa preto neodoslali."
+)
+
+
+def _graduate_release_notes(proj_root: Path, old_number: str, target: str, day: date) -> Optional[str]:
+    """The repository half of :func:`_graduate_version_in_place` (§4): keep the served note dir in sync with the renamed
+    version — the new HEAD when the move made a commit, else ``None``. Files and git only, plain values: the deploy
+    runs it in a thread (DEV-836)."""
+    from backend.services.orchestrator import _repo_head
+
+    before = _repo_head(proj_root)
+    _move_release_note_dir(proj_root, old_number, target, day)
+    after = _repo_head(proj_root)
+    return after if after and after != before else None
+
+
+async def _graduate_off_the_loop(db: Session, version: Version, target: str, proj_root: Path) -> Optional[str]:
+    """DEV-836 — :func:`_graduate_version_in_place` for the deploy on the event loop: the record here, the notes (files
+    and git) in a thread, never the session there. Returns the sentence for the Manažér when the move did not finish in
+    time — the deploy then publishes nothing, the move may still be running."""
+    from backend.core.offload import BlockingWorkTimedOut, run_blocking  # at call time — a test may stand in for it
+
+    old_number = _graduate_version_record(db, version, target)
+    if old_number == target:
+        return None
+    try:
+        moved_to = await run_blocking(
+            _graduate_release_notes, proj_root, old_number, target, version.release_date, cap=GRADUATION_NOTES_CAP
+        )
+    except BlockingWorkTimedOut:
+        return GRADUATION_NOTES_LATE.format(version=version.version_number, cap=GRADUATION_NOTES_CAP)
+    _mark_graduation_commit(db, version, moved_to)
+    return None
+
+
+def _mark_graduation_commit(db: Session, version: Version, commit: Optional[str]) -> None:
+    """DEV-449: the commit with the moved notes is what the first PROD builds — not the one before it."""
+    if commit:
+        version.graduation_commit = commit
+        db.flush()

@@ -33,6 +33,10 @@ IMAGE = "alpine:3.20"
 #: Vlastník súborov na cieli — ten istý, aký dostávajú priečinky pre dáta.
 UID = GID = 1000
 
+#: DEV-836 — how long writing files on the other machine may take (:func:`write_files`); a caller on the event loop
+#: waits for its thread a little longer (``deploy.RESTORE_FILES_CAP``).
+WRITE_FILES_TIMEOUT = 180
+
 
 def docker_env(deploy_host: Optional[str]) -> Optional[dict[str, str]]:
     """Prostredie, v ktorom Docker hovorí s cieľovým strojom. ``None`` = tento stroj."""
@@ -129,7 +133,7 @@ def _write_cmd(instance_dir: Path) -> list[str]:
 
 
 def write_files(
-    instance_dir: Path, files: Mapping[str, tuple[str, int]], *, deploy_host: str, timeout: int = 180
+    instance_dir: Path, files: Mapping[str, tuple[str, int]], *, deploy_host: str, timeout: int = WRITE_FILES_TIMEOUT
 ) -> Optional[str]:
     """Zapíš súbory do priečinka inštalácie na cieli. Vráti dôvod zlyhania, alebo ``None``.
 

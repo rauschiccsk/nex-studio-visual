@@ -6360,13 +6360,13 @@ def verify_mechanical(slug: str, block: PipelineStatusBlock, baseline_sha: Optio
         if not _commit_exists(project_root, baseline_sha):
             return f"task baseline {baseline_sha!r} not found in {slug}"
         base = _bare_hash(baseline_sha)
-        if not _git_ok(project_root, ["merge-base", "--is-ancestor", base, "HEAD"]):
+        if not _is_ancestor(project_root, base, "HEAD"):
             return f"task baseline {baseline_sha!r} is not an ancestor of HEAD (history diverged)"
         for commit in block.commits:
             sha = _bare_hash(commit)
-            if not _git_ok(project_root, ["merge-base", "--is-ancestor", sha, "HEAD"]):
+            if not _is_ancestor(project_root, sha, "HEAD"):
                 return f"commit {commit!r} is not reachable from HEAD"
-            if _git_ok(project_root, ["merge-base", "--is-ancestor", sha, base]):
+            if _is_ancestor(project_root, sha, base):
                 return f"commit {commit!r} predates the task baseline (not in baseline..HEAD)"
     return None
 
@@ -6397,8 +6397,29 @@ def _commit_exists(project_root: Path, commit_hash: str) -> bool:
         return False
 
 
+def _is_ancestor(project_root: Path, commit: str, of: str) -> bool:
+    """Whether ``commit`` is an ancestor of ``of`` in *project_root* — a read of the local repository, milliseconds and
+    capped at 15 s, so it may run on the loop beside the database session (ICCINT-82). DEV-836: written out instead of
+    through :func:`_git_ok`, whose argument list says nothing of what git is asked to do."""
+    import subprocess
+
+    try:
+        return (
+            subprocess.run(
+                ["git", "-C", str(project_root), "merge-base", "--is-ancestor", commit, of],
+                capture_output=True,
+                timeout=15,
+                check=False,
+            ).returncode
+            == 0
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _git_ok(project_root: Path, args: list[str]) -> bool:
-    """Run a git command in *project_root*; True iff it exits 0 (no output captured)."""
+    """Run a git command in *project_root*; True iff it exits 0 (no output captured). It may write (``add``,
+    ``commit``), so it never runs on the loop — :func:`_is_ancestor` is the read."""
     import subprocess
 
     try:
@@ -6427,7 +6448,7 @@ def _classify_machinery_false_negative(slug: str, prior_failures: list[str], las
     if not commits:
         return None
     project_root = claude_agent.PROJECTS_ROOT / slug
-    reachable = [c for c in commits if _git_ok(project_root, ["merge-base", "--is-ancestor", _bare_hash(c), "HEAD"])]
+    reachable = [c for c in commits if _is_ancestor(project_root, _bare_hash(c), "HEAD")]
     if reachable:
         return (
             "verify_mechanical opakovane hlásil „commit not found“, no nahlásené commity "
@@ -6454,6 +6475,11 @@ def _repo_head(project_root: Path) -> Optional[str]:
         return None
 
 
+#: DEV-836 — git's own cap of the verified tag (:func:`_git_tag_version`), and the longest its thread is waited for.
+_GIT_TAG_TIMEOUT = 15
+GIT_TAG_CAP = _GIT_TAG_TIMEOUT + 5
+
+
 def _git_tag_version(project_root: Path, version_number: str, sha: str) -> None:
     """CR-V2-056 (layer-1): create/refresh an annotated git tag ``v{version_number}`` at the verified commit.
     BEST-EFFORT, NEVER raises — the payload ``verified_sha`` (:func:`version_verified`) is the authoritative
@@ -6470,11 +6496,23 @@ def _git_tag_version(project_root: Path, version_number: str, sha: str) -> None:
             ["git", "-C", str(project_root), "tag", "-f", "-a", tag, sha, "-m", f"NEX Studio Visual: {tag} verified"],
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=_GIT_TAG_TIMEOUT,
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+async def _git_tag_version_off_the_loop(project_root: Path, version_number: str, sha: str) -> None:
+    """DEV-836 — :func:`_git_tag_version` in a thread: git writes the tag (``tag -f -a``), work for a thread, never for
+    the loop. Best effort like the tag itself: a tag that did not finish in time is logged, and the push that follows
+    logs whether the tag reached ``origin`` (:func:`_push_release_artifacts`)."""
+    try:
+        await run_blocking(_git_tag_version, project_root, version_number, sha, cap=GIT_TAG_CAP)
+    except BlockingWorkTimedOut:
+        logger.warning(
+            "verified tag v%s at %s did not finish within %g s in %s", version_number, sha, GIT_TAG_CAP, project_root
+        )
 
 
 #: Network git operations need more than the 15s a local git command gets.
@@ -6795,6 +6833,11 @@ def _run_release_notes_generator(frontend: Path) -> subprocess.CompletedProcess:
     )
 
 
+#: DEV-836 — the longest the release notes' derivatives wait in their thread: the generator stops at
+#: :data:`RELEASE_NOTES_GENERATOR_CAP`, each ``git status`` around it at 15 s.
+RELEASE_NOTES_DERIVATIVES_CAP = RELEASE_NOTES_GENERATOR_CAP + 2 * 15 + 20
+
+
 def _regenerate_release_note_derivatives(project_root: Path) -> tuple[list[str], Optional[str]]:
     """DEV-104 — after the cockpit wrote a release note, rebuild what the project derives from its notes.
 
@@ -6827,6 +6870,16 @@ def _regenerate_release_note_derivatives(project_root: Path) -> tuple[list[str],
     after = _changed_paths(project_root)
     rewritten = {path for path, at in _written_at(project_root, after & before).items() if at != stamps.get(path)}
     return sorted((after - before) | rewritten), None
+
+
+async def _release_note_derivatives_off_the_loop(project_root: Path) -> tuple[list[str], Optional[str]]:
+    """DEV-836 — :func:`_regenerate_release_note_derivatives` in a thread: the project's generator (npm, up to 120 s)
+    is work for a thread, never for the loop, which serves every screen and every build. Only the path crosses; a
+    generator still running at the cap is said like a failed one."""
+    try:
+        return await run_blocking(_regenerate_release_note_derivatives, project_root, cap=RELEASE_NOTES_DERIVATIVES_CAP)
+    except BlockingWorkTimedOut:
+        return [], f"generátor neskončil do {RELEASE_NOTES_DERIVATIVES_CAP} s"
 
 
 async def _commit_release_note(
@@ -6865,7 +6918,8 @@ async def _commit_release_note(
         except ValueError:
             return
         # DEV-104: what the project derives from its notes goes into the same commit — or the note does not go in.
-        derived, why = _regenerate_release_note_derivatives(project_root)
+        # DEV-836: the generator runs in a thread.
+        derived, why = await _release_note_derivatives_off_the_loop(project_root)
         if why:
             _tell_manager_the_note_is_not_committed(db, version_id, version_number, why)
             return
@@ -7005,7 +7059,7 @@ def _commit_navrh_deliverables(project_root: Path) -> Optional[str]:
     )
 
 
-def _write_release_note_to_disk(db: Session, version_id: uuid.UUID, project_root: Path) -> None:
+def _write_release_note_to_disk(db: Session, version_id: uuid.UUID, project_root: Path) -> bool:
     """obs-2 Part B Part 2 (per-app-changelog-part2-gate.md): (re)generate the completing version's
     ``RELEASE_NOTES.md`` ONTO DISK (NO commit) immediately BEFORE a release smoke, so the ephemeral image
     bakes the REAL note and the 2a behavioural gate asserts a SERVED note.
@@ -7020,19 +7074,32 @@ def _write_release_note_to_disk(db: Session, version_id: uuid.UUID, project_root
     Idempotent + best-effort: a ``released`` version is immutable (:func:`release_note_writer.write_release_note`
     returns None) and any generator/FS hiccup is swallowed so it never sinks the smoke. The PASS-time
     :func:`_commit_release_note` seam is UNCHANGED — its idempotent re-write + commit still anchors the note to
-    the verified SHA."""
+    the verified SHA.
+
+    DEV-836: returns whether it wrote the note — what the app derives from it is rebuilt by
+    :func:`_write_release_note_before_smoke`, in a thread (the generator runs npm for up to 120 s)."""
     from backend.services import release_note_writer
 
     try:
         _apply_customer_note_to_fix_epic(db, version_id)  # ICCINT-53 — before the note is rendered
         if release_note_writer.write_release_note(db, version_id, project_root) is not None:
             release_note_writer.write_translated_notes(db, version_id, project_root)  # DEV-418: the smoke build too
-            # DEV-104: the smoke image is built from this tree — what the app derives from its notes must match.
-            _derived, why = _regenerate_release_note_derivatives(project_root)
-            if why:
-                logger.warning("pre-smoke release-note generator failed (version_id=%s): %s", version_id, why)
+            return True
     except Exception:  # noqa: BLE001 — a served artifact, never a release gate; a hiccup must not sink the smoke
         logger.warning("pre-smoke release-note write failed (version_id=%s)", version_id, exc_info=True)
+    return False
+
+
+async def _write_release_note_before_smoke(db: Session, version_id: uuid.UUID, project_root: Path) -> None:
+    """obs-2 Part B Part 2 — the completing version's note onto disk before a release smoke (database and files, on the
+    loop: :func:`_write_release_note_to_disk`), then, DEV-104, what the app derives from it, because the smoke image
+    is built from this tree. DEV-836: the generator runs in a thread; a failed or late one is logged, as before — the
+    note is a served artifact, never a gate of the smoke."""
+    if not _write_release_note_to_disk(db, version_id, project_root):
+        return
+    _derived, why = await _release_note_derivatives_off_the_loop(project_root)
+    if why:
+        logger.warning("pre-smoke release-note generator failed (version_id=%s): %s", version_id, why)
 
 
 def _rev_list_count(project_root: Path, baseline: Optional[str]) -> int:
@@ -9831,12 +9898,28 @@ def _app_claude_code_pin(repo: Path) -> Optional[str]:
     return None
 
 
+#: DEV-836 — the cap of ``claude --version`` (:func:`_cockpit_claude_code_version`), and the longest its thread is
+#: waited for.
+_CLAUDE_VERSION_TIMEOUT = 10
+CLAUDE_VERSION_CAP = _CLAUDE_VERSION_TIMEOUT + 5
+
+#: DEV-836 — the note when the comparison of the Claude Code versions did not finish in time.
+CLAUDE_VERSION_UNREAD = (
+    "Upozornenie: verziu Claude Code, ktorú aplikácia zamyká, sa nepodarilo porovnať s verziou NEX Studio Visual — "
+    "kontrola neskončila do {cap:g} s."
+)
+
+
 @functools.lru_cache(maxsize=1)
 def _cockpit_claude_code_version() -> Optional[str]:
     """The Claude Code version the cockpit itself runs (``claude --version``) — ``None`` when it cannot tell."""
     try:
         done = subprocess.run(
-            [settings.claude_cli_path, "--version"], capture_output=True, text=True, timeout=10, check=False
+            [settings.claude_cli_path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=_CLAUDE_VERSION_TIMEOUT,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -9859,6 +9942,15 @@ def _claude_code_pin_notes(slug: str) -> list[str]:
         f"Upozornenie: aplikácia zamyká Claude Code {app}, NEX Studio Visual beží na {mine} — jej AI tak používa "
         "staršie modely. Povýšenie zámku je samostatná verzia aplikácie podľa jej postupu."
     ]
+
+
+async def _claude_code_pin_notes_off_the_loop(slug: str) -> list[str]:
+    """DEV-836 — :func:`_claude_code_pin_notes` in a thread: it starts ``claude --version`` (up to 10 s), work for a
+    thread, never for the loop. A comparison that did not finish in time is a note too, never a silent nothing."""
+    try:
+        return await run_blocking(_claude_code_pin_notes, slug, cap=CLAUDE_VERSION_CAP)
+    except BlockingWorkTimedOut:
+        return [CLAUDE_VERSION_UNREAD.format(cap=CLAUDE_VERSION_CAP)]
 
 
 def _uat_guide_finding(
@@ -11877,7 +11969,7 @@ async def _complete_vizual_signoff(
     # ICCINT-29 / §2.5: dokumenty sa práve zmenili, takže predbežná previerka je znovu na rade — ZÚŽENÁ na
     # to, čo pribudlo. Prezerať celú Špecifikáciu druhýkrát by platilo za už posúdené; prídavok je tá časť,
     # ktorú ešte nikto neposúdil, a zároveň najnovšia a najmenej premyslená — presne pre ňu previerka je.
-    added = _docs_changed_in_head(vizual_root)
+    added = await _docs_added_off_the_loop(db, state, vizual_root, on_message=on_message)
     if added:
         await _run_auditor_upfront_review(db, state, narrowed_to=added)
 
@@ -12492,7 +12584,7 @@ async def _apply_hotovo_signoff(
     await _commit_release_note(db, version_id, proj_root, _vnum)
     hotovo_sha = _repo_head(proj_root)
     if hotovo_sha:
-        _git_tag_version(proj_root, _vnum, hotovo_sha)
+        await _git_tag_version_off_the_loop(proj_root, _vnum, hotovo_sha)
         # Publish both artifacts — a release-notes commit and a verified tag that live only in this
         # container's checkout are not a release (audit finding).
         # ICCINT-82: TRETIE miesto, kde sa odosiela vydanie — a jediné, ktoré prehľadávanie async funkcií
@@ -12579,7 +12671,7 @@ async def _run_conversation_kontrola_round(
     # obs-2 Part B Part 2: bake the completing version's REAL note onto disk BEFORE the smoke so the 2a gate
     # asserts a served note (not a placeholder / a 2nd-version list missing its own note). PASS-time commit
     # (:func:`_commit_release_note`) is unchanged — this is an idempotent pre-write.
-    _write_release_note_to_disk(db, version_id, claude_agent.PROJECTS_ROOT / slug)
+    await _write_release_note_before_smoke(db, version_id, claude_agent.PROJECTS_ROOT / slug)
     (smoke_ok, smoke_detail), acceptance = await _run_release_smoke(
         slug, version_label, coverage_req, declared_assertions, unmatched_note, on_step=cockpit_steps(on_event)
     )
@@ -13098,6 +13190,42 @@ async def _generate_incremental_plan(
     return None  # success — the caller settles for its register
 
 
+#: DEV-836 — git's own cap of the documents' diff (:func:`_docs_changed_in_head`), and the longest its thread is waited
+#: for: a whole Špecifikácia rewritten may take longer than the 15 s of a short read, so it runs in a thread.
+_DOCS_DIFF_TIMEOUT = 20
+DOCS_DIFF_CAP = _DOCS_DIFF_TIMEOUT + 10
+
+#: DEV-836 — what the Manažér reads when the documents' diff did not come in time.
+DOCS_DIFF_UNREAD = (
+    "Čo Vizuál pridal do dokumentov, sa nepodarilo prečítať do {cap:g} s, preto to Auditor tentoraz osobitne "
+    "neprezrel. Stavba pokračuje."
+)
+
+
+async def _docs_added_off_the_loop(
+    db: Session, state: PipelineState, project_root: Path, *, on_message: Optional[MessageCallback] = None
+) -> str:
+    """DEV-836 — :func:`_docs_changed_in_head` in a thread: the diff waits for git (up to 20 s), work for a thread,
+    never for the loop; the session stays here. A diff that did not come in time is said to the Manažér — the narrowed
+    review of the additions is then skipped, never silently."""
+    try:
+        return await run_blocking(_docs_changed_in_head, project_root, cap=DOCS_DIFF_CAP)
+    except BlockingWorkTimedOut:
+        msg = _record_message(
+            db,
+            version_id=state.version_id,
+            stage=state.current_stage,
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=DOCS_DIFF_UNREAD.format(cap=DOCS_DIFF_CAP),
+            payload={"phase": state.current_stage, "docs_diff_unread": True},
+        )
+        if on_message is not None:
+            await on_message(msg)
+        return ""
+
+
 def _docs_changed_in_head(project_root: Path) -> str:
     """The documentation part of the newest commit, as text (ICCINT-29).
 
@@ -13112,7 +13240,7 @@ def _docs_changed_in_head(project_root: Path) -> str:
             ["git", "-C", str(project_root), "diff", "HEAD~1", "HEAD", "--", "docs"],
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=_DOCS_DIFF_TIMEOUT,
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
@@ -14617,7 +14745,7 @@ async def _run_verifikacia_round(
     # obs-2 Part B Part 2: bake the completing version's REAL note onto disk BEFORE the smoke so the 2a gate
     # asserts a served note (not a placeholder / a 2nd-version list missing its own note). PASS-time commit
     # (:func:`_commit_release_note`) is unchanged — this is an idempotent pre-write.
-    _write_release_note_to_disk(db, version_id, claude_agent.PROJECTS_ROOT / slug)
+    await _write_release_note_before_smoke(db, version_id, claude_agent.PROJECTS_ROOT / slug)
     (smoke_ok, smoke_detail), acceptance = await _run_release_smoke(
         slug, version_label, coverage_req, declared_assertions, unmatched_note, on_step=cockpit_steps(on_event)
     )
@@ -14833,7 +14961,7 @@ async def _run_verifikacia_round(
         )
     verified_sha = _repo_head(claude_agent.PROJECTS_ROOT / slug) if is_pass else None
     if verified_sha:
-        _git_tag_version(claude_agent.PROJECTS_ROOT / slug, version_label, verified_sha)
+        await _git_tag_version_off_the_loop(claude_agent.PROJECTS_ROOT / slug, version_label, verified_sha)
         # Publish both artifacts — a release-notes commit and a verified tag that live only in this
         # container's checkout are not a release (audit finding).
         # ICCINT-82: JEDINÉ z gitových volaní tu, ktoré siaha na sieť — odosiela do vzdialeného
@@ -14854,13 +14982,14 @@ async def _run_verifikacia_round(
         )
         if finding is not None
     ]
+    pin_notes = await _claude_code_pin_notes_off_the_loop(slug)  # DEV-836: ``claude --version`` in a thread
     verdict_msg = _verdict_message(
         db,
         version_id=version_id,
         after_seq=before_turn,
         content=(f"Verzia funguje, ale {' a '.join(floor_sentences)}. " if floor_only else "")
         + (review.summary or f"Verifikácia {verdict_str}.")
-        + "".join(f" {note}" for note in [*dead_code_notes, *languages_notes, *_claude_code_pin_notes(slug)]),
+        + "".join(f" {note}" for note in [*dead_code_notes, *languages_notes, *pin_notes]),
         payload={
             "verdict": verdict_str,
             "findings": (
@@ -19346,7 +19475,7 @@ async def apply_action(
             await _commit_release_note(db, version_id, _proj_root, _vnum)
             verified_sha = _repo_head(_proj_root)
             if verified_sha:
-                _git_tag_version(_proj_root, _vnum, verified_sha)
+                await _git_tag_version_off_the_loop(_proj_root, _vnum, verified_sha)
                 # Publish both artifacts — a release-notes commit and a verified tag that live only in this
                 # container's checkout are not a release (audit finding).
                 # ICCINT-82: JEDINÉ z gitových volaní tu, ktoré siaha na sieť — odosiela do vzdialeného

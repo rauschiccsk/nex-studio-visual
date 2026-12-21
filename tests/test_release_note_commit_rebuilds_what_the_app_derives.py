@@ -150,13 +150,14 @@ def test_the_generator_is_the_projects_own_npm_script(project, monkeypatch):
     assert calls == [(["npm", "run", "--silent", "generate-release-notes"], project / "frontend")]
 
 
-def test_the_note_written_before_a_release_smoke_brings_its_derivative_too(
+async def test_the_note_written_before_a_release_smoke_brings_its_derivative_too(
     db_session, project, writes_the_note, monkeypatch
 ):
+    """DEV-836: the note on the loop, its derivative from the generator in a thread — before the smoke all the same."""
     version, _ = _make_version(db_session)
     ran = _generator(monkeypatch)
 
-    orchestrator._write_release_note_to_disk(db_session, version.id, project)
+    await orchestrator._write_release_note_before_smoke(db_session, version.id, project)
 
     assert ran == [project / "frontend"]
     assert "Kinekus" in (project / DERIVED).read_text(encoding="utf-8")

@@ -43,6 +43,7 @@ LOCAL_GIT_READS = {
     "rev-parse",
     "rev-list",
     "cat-file",
+    "check-ignore",
     "diff",
     "merge-base",
     "status",
@@ -54,6 +55,8 @@ LOCAL_GIT_READS = {
 
 #: ICCINT-82 — the longest cap of a local git read that may stay on the loop, in seconds.
 LOCAL_GIT_READ_CAP = 15
+
+_Constants = dict[tuple[str, str], float]
 
 #: The calls that set work running beside the caller on the same loop — work a wait on the loop would stop.
 TASK_STARTS = {"create_task", "ensure_future", "call_soon", "call_later", "call_at"}
@@ -174,14 +177,18 @@ def _spread(
     known: frozenset[_Key] = frozenset(),
     through_async: bool = True,
 ) -> dict[_Key, bool]:
-    """Each function of ``sources`` → whether it does what ``seed(call, module, names, modules)`` asks for, itself or
+    """Each function of ``sources`` → whether it does what ``seed(call, module, names, modules, …)`` asks for, itself or
     through a function it calls (another module's under any name, or one of ``known``), spread until nothing changes.
     The value says whether the function is synchronous.
 
     DEV-834: a wait spreads only through a synchronous callee (``through_async=False``) — calling an ``async``
     function from synchronous code only makes a coroutine; a task started inside one does run, so task starters
     spread through any. A function handed to a synchronous function of the backend counts as called by the one that
-    hands it (``version_tickets.older_open(db, version, deployable_commit)``): the receiver calls it, on the loop."""
+    hands it (``version_tickets.older_open(db, version, deployable_commit)``): the receiver calls it, on the loop.
+
+    DEV-836: the seed also gets the module-level numbers of the backend and of ``sources`` (:func:`_constants`) and
+    the names the function binds itself, which hide a module's constant of the same name."""
+    constants = {**_constants(_backend_sources()), **_constants(sources)}
     functions: dict[_Key, list] = {}
     handed: dict[_Key, list[tuple[set[_Key], set[_Key]]]] = {}
     for module, tree in sources.items():
@@ -191,12 +198,13 @@ def _spread(
                 continue
             entry = functions.setdefault((module, node.name), [False, set(), False])
             entry[0] = entry[0] or isinstance(node, ast.FunctionDef)  # two functions of one name: a sync one counts
+            local = _bound_inside(node)
             for call in ast.walk(node):
                 if not isinstance(call, ast.Call):
                     continue
                 resolved, neighbours = _targets(call, module, names, modules)
                 entry[1] |= resolved | neighbours
-                entry[2] = entry[2] or seed(call, module, names, modules)
+                entry[2] = entry[2] or seed(call, module, names, modules, constants=constants, local=local)
                 given, given_near = _references(call, module, names, modules)
                 if given or given_near:
                     handed.setdefault((module, node.name), []).append((resolved | neighbours, given | given_near))
@@ -220,16 +228,101 @@ def _spread(
     return {key: is_sync for key, (is_sync, _calls, hit) in functions.items() if hit}
 
 
-def _runs_a_process(call: ast.Call, module: str, names: dict, modules: set[str]) -> bool:
+def _module_level_bindings(tree: ast.Module) -> dict[str, list[ast.AST]]:
+    """Each name the module binds outside its functions and classes → the nodes that bind it (an assignment's value,
+    or the binding node itself when it binds no single value: a loop, ``+=``, an unpacking, an import)."""
+    bound: dict[str, list[ast.AST]] = {}
+    stack: list[ast.AST] = list(tree.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.setdefault(node.name, []).append(node)
+            continue
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            bound.setdefault(node.targets[0].id, []).append(node.value)
+            continue
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            bound.setdefault(node.target.id, []).append(node.value if node.value is not None else node)
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.setdefault(node.id, []).append(node)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                bound.setdefault((alias.asname or alias.name).partition(".")[0], []).append(node)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.setdefault(node.name, []).append(node)
+        stack.extend(ast.iter_child_nodes(node))
+    return bound
+
+
+def _constants(sources: dict[str, ast.Module]) -> _Constants:
+    """DEV-836 — the numbers a module names once and never rebinds: ``GIT_CAP_SECONDS = 15`` in ``project_files``.
+    A name bound twice, declared ``global`` or ``nonlocal`` anywhere, or bound to anything but a literal number is no
+    such constant — what it holds when the call runs is not read off the code."""
+    found: _Constants = {}
+    for module, tree in sources.items():
+        declared = (node for node in ast.walk(tree) if isinstance(node, (ast.Global, ast.Nonlocal)))
+        rebound = {name for node in declared for name in node.names}
+        for name, values in _module_level_bindings(tree).items():
+            if len(values) != 1 or name in rebound:
+                continue
+            (value,) = values
+            if isinstance(value, ast.Constant) and _is_number(value.value):
+                found[(module, name)] = value.value
+    return found
+
+
+def _bound_inside(function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[str]:
+    """The names a function (or a function inside it) binds itself — its parameters and what it assigns. Such a name
+    hides the module's constant of the same name."""
+    names: set[str] = set()
+    for node in ast.walk(function):
+        if isinstance(node, ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+    return frozenset(names)
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _runs_a_process(call: ast.Call, module: str, names: dict, modules: set[str], **_context) -> bool:
     """The call starts a process and waits for it — ``subprocess.run`` and kin, under any name."""
     return bool(_targets(call, module, names, modules)[0] & PROCESS_WAITS)
 
 
-def _short_local_git_read(call: ast.Call) -> bool:
+def _cap_of(
+    call: ast.Call, module: str, names: dict, constants: _Constants, local: frozenset[str]
+) -> float | int | None:
+    """The literal ``timeout`` of the call in seconds — written as a number, or as a module-level constant of the
+    module or one imported by name from another module of the backend (DEV-836). ``None`` for anything else: no cap,
+    a cap the function computes or binds itself, a setting."""
+    cap = next((k.value for k in call.keywords if k.arg == "timeout"), None)
+    if isinstance(cap, ast.Constant):
+        return cap.value if _is_number(cap.value) else None
+    if not isinstance(cap, ast.Name) or cap.id in local:
+        return None
+    imported = {(b[1], b[2]) for b in names.get(cap.id, ()) if b[0] == "function"}
+    values = {constants.get(key) for key in (imported or {(module, cap.id)})}
+    return values.pop() if len(values) == 1 else None
+
+
+def _short_local_git_read(
+    call: ast.Call,
+    module: str = "",
+    names: dict | None = None,
+    constants: _Constants | None = None,
+    local: frozenset[str] = frozenset(),
+) -> bool:
     """ICCINT-82 — the process is a git read of the local repository with a cap of at most 15 s, read off the call
     itself: a literal argument list that starts with ``git`` (``-C <path>`` may follow), a subcommand of
-    :data:`LOCAL_GIT_READS` and a literal ``timeout``. Whatever the call does not show — an argument list built
-    elsewhere, a cap held in a name — is no such read."""
+    :data:`LOCAL_GIT_READS` and a ``timeout`` written as a number — or, DEV-836, as a module's constant
+    (:func:`_cap_of`). Whatever the call does not show — an argument list built elsewhere, a cap the function binds
+    itself or reads from settings — is no such read."""
     argv = call.args[0] if call.args else next((k.value for k in call.keywords if k.arg == "args"), None)
     if not isinstance(argv, (ast.List, ast.Tuple)):
         return False
@@ -241,21 +334,26 @@ def _short_local_git_read(call: ast.Call) -> bool:
         rest = rest[2:]
     if not (rest and isinstance(rest[0], ast.Constant) and rest[0].value in LOCAL_GIT_READS):
         return False
-    cap = next((k.value for k in call.keywords if k.arg == "timeout"), None)
-    return (
-        isinstance(cap, ast.Constant)
-        and isinstance(cap.value, (int, float))
-        and not isinstance(cap.value, bool)
-        and 0 < cap.value <= LOCAL_GIT_READ_CAP
+    cap = _cap_of(call, module, names or {}, constants or {}, local)
+    return cap is not None and 0 < cap <= LOCAL_GIT_READ_CAP
+
+
+def _starts_a_process(
+    call: ast.Call,
+    module: str,
+    names: dict,
+    modules: set[str],
+    *,
+    constants: _Constants | None = None,
+    local: frozenset[str] = frozenset(),
+) -> bool:
+    """A process the loop must not wait for — any, but a short local git read (ICCINT-82)."""
+    return _runs_a_process(call, module, names, modules) and not _short_local_git_read(
+        call, module, names, constants, local
     )
 
 
-def _starts_a_process(call: ast.Call, module: str, names: dict, modules: set[str]) -> bool:
-    """A process the loop must not wait for — any, but a short local git read (ICCINT-82)."""
-    return _runs_a_process(call, module, names, modules) and not _short_local_git_read(call)
-
-
-def _starts_a_task(call: ast.Call, *_context) -> bool:
+def _starts_a_task(call: ast.Call, *_context, **_named) -> bool:
     func = call.func
     return (func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)) in TASK_STARTS
 
@@ -358,12 +456,14 @@ def _before_serving(lifespan: ast.AsyncFunctionDef, module: str, names: dict, mo
 def _offenders_in(
     tree: ast.Module, module: str, *, waiting: set[_Key], starters: set[_Key], sync: set[_Key] | None = None
 ) -> list[str]:
-    """The calls of ``async`` functions of one file that wait for a process on the loop. Only calls into another
-    module are judged — whatever name the module or the function was imported under (DEV-833). The module's own bare
-    calls are not judged yet: they were left for ICCINT-82's git reads, which :func:`_short_local_git_read` now admits
-    by rule — DEV-834 counted 16 such calls on the loop that are no short git read. DEV-834: a waiting function of
-    another module handed to a synchronous function of the backend is called there, on the loop —
-    ``version_tickets.older_open(db, version, deployable_commit)``."""
+    """The calls of ``async`` functions of one file that wait for a process on the loop — into another module, whatever
+    name the module or the function was imported under (DEV-833), and, DEV-836, the module's own: a bare name the file
+    did not import, ``self.x()`` or ``obj.x()`` taken as the module's function of that name. DEV-833 left those to
+    ICCINT-82's git reads; ICCINT-82 decided only on short local reads, which :func:`_short_local_git_read` admits by
+    rule. Of the 16 own calls DEV-834 counted on the loop, 3 were such reads (``git check-ignore`` capped by a module's
+    constant); 13 waited for npm (120 s), a write over SSH (180 s), git tags and commits and ``claude --version``.
+    DEV-834: a waiting function handed to a synchronous function of the backend is called there, on the loop —
+    ``version_tickets.older_open(db, version, deployable_commit)``; DEV-836: the module's own too."""
     sync = _sync_functions() | _sync_functions({module: tree}) if sync is None else sync
     modules = _known_modules() | {module}
     names = _imports(tree, module, modules)
@@ -377,12 +477,12 @@ def _offenders_in(
             if id(call) in starting:
                 continue
             resolved, neighbours = _targets(call, module, names, modules)
-            for owner, name in sorted(resolved & waiting):
+            for owner, name in sorted((resolved | neighbours) & waiting):
                 spelled = ast.unparse(call.func)
                 found.append(f"{module}:{call.lineno} — async {node.name}() calls {spelled}() ({owner}.{name})")
             if (resolved | neighbours) & sync:
-                given, _given_near = _references(call, module, names, modules)
-                for owner, name in sorted(given & waiting):
+                given, given_near = _references(call, module, names, modules)
+                for owner, name in sorted((given | given_near) & waiting):
                     spelled = ast.unparse(call.func)
                     found.append(
                         f"{module}:{call.lineno} — async {node.name}() hands {owner}.{name} to {spelled}(), "
@@ -406,12 +506,12 @@ def test_no_async_function_waits_for_a_process_on_the_main_loop() -> None:
     dokáže na minúty zhasnúť celý kokpit. Riešenie je vždy to isté — poslať tú prácu cez
     :func:`backend.core.offload.run_blocking` do vlákna a dať jej strop.
 
-    **Čo táto stráž ZATIAĽ nekryje, a treba to vedieť.** Pozerá sa na volania NAPRIEČ modulmi
-    (``vizual_sandbox.spin_up`` a spol.) — teda tam, kde býva dlhá práca. Nepozerá sa na volania
-    v rámci orchestrátora samotného: tie sú písané holým menom (``_repo_head(...)``) a je ich 46.
-    Sú to gitové príkazy so stropmi 15 s, pri odosielaní vydania 60 s — čiže tá istá choroba,
-    ale rádovo kratšia. Vlastný tiket **ICCINT-82** s presnými číslami; nemieša sa sem zámerne,
-    lebo 46 zmien v najcitlivejšom súbore engine-u by sa nedalo poriadne overiť spolu s touto opravou.
+    DEV-836 — what it judges: every call an ``async`` function makes on the loop into a synchronous function that
+    waits for a process, in another module (under any name) or in its own (a bare name, ``self.x()``). Until DEV-836
+    a module's own calls were left to ICCINT-82 (08.09.2026), which decided only on short local git reads — of 16 such
+    calls on the loop, 3 were short reads and 13 waited for npm (up to 120 s), a write over SSH (180 s), git tags and
+    commits and ``claude --version``. A short local git read stays allowed by the rule :func:`_short_local_git_read`
+    reads off the call.
     """
     offenders = _offenders()
     assert offenders == [], (
@@ -517,12 +617,29 @@ def test_the_scan_knows_a_module_and_its_function_under_any_name(imported: str, 
 
 
 @pytest.mark.parametrize(
+    ("source", "spelled"),
+    [
+        ('async def route():\n    spin_up("slug")\n', "spin_up"),
+        ('class Preview:\n    async def route(self):\n        self.spin_up("slug")\n', "self.spin_up"),
+    ],
+)
+def test_the_scan_judges_the_modules_own_calls_on_the_loop(source: str, spelled: str) -> None:
+    """DEV-836 — the module's own waiting function, called by its bare name or on ``self``. DEV-833 left such calls to
+    ICCINT-82's git reads and the scan did not judge them: of 16 such calls on the loop, 13 waited for npm (up to
+    120 s), a write over SSH (180 s), git tags and commits and ``claude --version``."""
+    module = "backend.services.vizual_sandbox"
+    assert _probe(source, module=module) == [
+        f"{module}:{_line_of(source, spelled + '(')} — async route() calls {spelled}() ({module}.spin_up)"
+    ]
+
+
+@pytest.mark.parametrize(
     ("module", "source"),
     [
-        ("backend.services.vizual_sandbox", 'async def route():\n    spin_up("slug")\n'),
         (
             "backend.services.vizual_sandbox",
-            'class Preview:\n    async def route(self):\n        self.spin_up("slug")\n',
+            "from backend.core.offload import run_blocking\n\n\n"
+            'async def route():\n    await run_blocking(spin_up, "slug", cap=900)\n',
         ),
         (
             PROBE,
@@ -532,10 +649,19 @@ def test_the_scan_knows_a_module_and_its_function_under_any_name(imported: str, 
         ),
     ],
 )
-def test_the_scan_judges_only_calls_into_another_module_on_the_loop(module: str, source: str) -> None:
-    """The module's own waiting function called by its bare name or on ``self`` is not judged yet (DEV-834 counted 16
-    such calls on the loop — a known gap, not a rule); a function handed to a thread does not run on the loop."""
+def test_a_function_handed_to_a_thread_does_not_run_on_the_loop(module: str, source: str) -> None:
+    """The module's own waiting function or another module's, handed to a thread — not a call on the loop."""
     assert _probe(source, module=module) == []
+
+
+def test_the_modules_own_wait_handed_to_its_synchronous_function_runs_on_the_loop() -> None:
+    """DEV-836 — what DEV-834 follows into another module's receiver, inside one module too."""
+    module = "backend.services.vizual_sandbox"
+    source = 'def _each(work):\n    return work("slug")\n\n\nasync def route():\n    return _each(spin_up)\n'
+    assert _probe(source, module=module) == [
+        f"{module}:{_line_of(source, '_each(spin_up)')} — async route() hands {module}.spin_up to _each(), "
+        "which calls it on the loop"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -582,11 +708,19 @@ RELAY = "backend.services.dev834_relay"
         'subprocess.run(["git", "-C", root, "cat-file", "-e", sha], capture_output=True, timeout=15)',
         'subprocess.check_output(["git", "-C", str(root), "rev-list", "--count", "a..b"], timeout=5)',
         'subprocess.run(args=["git", "status", "--porcelain"], timeout=2.5)',
+        'subprocess.run(["git", "-C", root, "check-ignore", "-q", "--", "x"], timeout=15)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=CAP)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=GIT_CAP_SECONDS)',
     ],
 )
 def test_a_short_local_git_read_may_stay_on_the_loop(call: str) -> None:
-    """ICCINT-82 — a git read of the local repository, capped at 15 s, is milliseconds and works with the session."""
-    source = f"import subprocess\n\n\ndef look(root, sha):\n    return {call}\n"
+    """ICCINT-82 — a git read of the local repository, capped at 15 s, is milliseconds and works with the session.
+    DEV-836: the cap may be a module's constant — its own, or one imported by name from another module of the backend
+    (``project_files.GIT_CAP_SECONDS`` = 15)."""
+    source = (
+        "import subprocess\n\nfrom backend.services.project_files import GIT_CAP_SECONDS\n\nCAP = 5\n\n\n"
+        f"def look(root, sha):\n    return {call}\n"
+    )
     assert _spread({PROBE: ast.parse(source)}, _known_modules() | {PROBE}, _starts_a_process) == {}
 
 
@@ -599,7 +733,15 @@ def test_a_short_local_git_read_may_stay_on_the_loop(call: str) -> None:
         'subprocess.run(["git", "tag", "v1"], timeout=15)',
         'subprocess.run(["git", "rev-parse", "HEAD"], timeout=30)',
         'subprocess.run(["git", "rev-parse", "HEAD"])',
-        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=CAP)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=LONG)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=TWICE)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=MOVED)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=cap)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=SHORT)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=NEAR)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=GIT_PUSH_CAP)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=settings.git_cap)',
+        'subprocess.run(["git", "rev-parse", "HEAD"], timeout=SAID)',
         'subprocess.run(["git", sub, "HEAD"], timeout=15)',
         'subprocess.run(["git", "-C", root], timeout=15)',
         "subprocess.run(argv, timeout=15)",
@@ -608,9 +750,18 @@ def test_a_short_local_git_read_may_stay_on_the_loop(call: str) -> None:
 )
 def test_anything_else_a_process_does_is_a_wait(call: str) -> None:
     """Whatever writes, reaches another machine, has no cap, a cap above 15 s or one the call does not show, or an
-    argument list built elsewhere — a wait, as before ICCINT-82."""
-    source = f"import subprocess\n\nCAP = 5\n\n\ndef look(root, sub, argv):\n    return {call}\n"
+    argument list built elsewhere — a wait, as before ICCINT-82. DEV-836: a name is a cap only as a module's number
+    bound once — not one above 15 s (its own or imported), bound twice, rebound by a function, a name the function
+    binds itself, a setting, or a string."""
+    source = (
+        "import subprocess\n\nfrom backend.config.settings import settings\n"
+        "from backend.services.orchestrator import GIT_PUSH_CAP\n\n"
+        "LONG = 30\nTWICE = 5\nTWICE = 10\nMOVED = 5\nSAID = '5'\nSHORT = 5\nNEAR = 5\n\n\n"
+        "def move():\n    global MOVED\n    MOVED = 50\n\n\n"
+        f"def look(root, sub, argv, cap=5, SHORT=50):\n    NEAR = 50\n    return {call}\n"
+    )
     assert _spread({PROBE: ast.parse(source)}, _known_modules() | {PROBE}, _starts_a_process) == {(PROBE, "look"): True}
+    assert _spread({PROBE: ast.parse(source)}, _known_modules() | {PROBE}, _runs_a_process) == {(PROBE, "look"): True}
 
 
 _RELAY_SOURCE = """from backend.services import vizual_sandbox
@@ -722,8 +873,9 @@ async def _ticking_while(work) -> tuple[object, list[float]]:
 
 @pytest.mark.asyncio
 async def test_the_loop_answers_while_a_question_asks_whether_poradca_can_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    """DEV-834 — measured: a question to Poradca asks dockerd about his image in a thread. The scan does not judge the
-    route's own helper (a bare call in its module); the run does."""
+    """DEV-834 — measured: a question to Poradca asks dockerd about his image in a thread. Since DEV-836 the scan judges
+    the route's own helper too (a bare call in its module); the run measures that the thread really gives the loop
+    back."""
     from fastapi import HTTPException
 
     from backend.api.routes import poradca as routes
@@ -828,6 +980,217 @@ async def test_the_loop_answers_while_the_deploy_asks_git_for_its_commit(monkeyp
         ticker.cancel()
     assert found == ("def", "commit")
     assert len(gaps) >= 20 and max(gaps) < 0.25, f"the loop stood still for {max(gaps):.2f} s while git was asked"
+
+
+# ─── A module's own waits, off the loop (DEV-836) ─────────────────────────────────
+#
+# The scan judged only calls into another module; a module's own were left to ICCINT-82's git reads. 13 of them were
+# no such read: the release notes' generator (npm, up to 120 s), the return of the previous files over SSH (180 s),
+# git tags, the graduation's commit, ``claude --version`` and a documents' diff. Each now waits in a thread —
+# measured, and said when it does not finish in time.
+
+
+def _slow(answer, seconds: float = 0.5):
+    def wait(*_args, **_kwargs):
+        time.sleep(seconds)
+        return answer
+
+    return wait
+
+
+def _the_loop_never_stood_still(gaps: list[float], what: str) -> None:
+    assert len(gaps) >= 20 and max(gaps) < 0.25, f"the loop stood still for {max(gaps):.2f} s while {what}"
+
+
+@pytest.mark.parametrize(
+    ("function", "cap", "inner"),
+    [
+        ("_git_tag_version", "GIT_TAG_CAP", "_GIT_TAG_TIMEOUT"),
+        ("_docs_changed_in_head", "DOCS_DIFF_CAP", "_DOCS_DIFF_TIMEOUT"),
+        ("_cockpit_claude_code_version", "CLAUDE_VERSION_CAP", "_CLAUDE_VERSION_TIMEOUT"),
+    ],
+)
+def test_a_thread_waits_longer_than_the_process_in_it(function: str, cap: str, inner: str) -> None:
+    """DEV-836 — the thread's cap is above the process's own, read off its call: the process stops first and says why;
+    the cap catches only a thread still hanging past it."""
+    from backend.services import orchestrator
+
+    tree = _backend_sources()["backend.services.orchestrator"]
+    found = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == function)
+    timeouts = [
+        keyword.value
+        for call in ast.walk(found)
+        if isinstance(call, ast.Call)
+        for keyword in call.keywords
+        if keyword.arg == "timeout"
+    ]
+    assert [ast.unparse(value) for value in timeouts] == [inner]
+    assert getattr(orchestrator, cap) > getattr(orchestrator, inner)
+
+
+def test_a_thread_of_several_processes_waits_longer_than_all_of_them() -> None:
+    """DEV-836 — the return of the files over SSH, the generator with a ``git status`` before and after it, the move of
+    the notes with two HEAD reads, ``add`` and ``commit`` (each git call capped at 15 s)."""
+    from backend.services import deploy, orchestrator, remote_instance
+
+    assert remote_instance.write_files.__kwdefaults__["timeout"] == remote_instance.WRITE_FILES_TIMEOUT
+    assert deploy.RESTORE_FILES_CAP > remote_instance.WRITE_FILES_TIMEOUT
+    assert orchestrator.RELEASE_NOTES_DERIVATIVES_CAP > orchestrator.RELEASE_NOTES_GENERATOR_CAP + 2 * 15
+    assert deploy.GRADUATION_NOTES_CAP > 4 * 15
+
+
+@pytest.mark.asyncio
+async def test_the_loop_answers_while_the_release_notes_generator_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The project's generator runs in a thread — at the commit of the note and before the smoke alike."""
+    from backend.services import orchestrator
+
+    ran: list[pathlib.Path] = []
+
+    def generator(root):
+        time.sleep(0.5)
+        ran.append(root)
+        return ["frontend/src/lib/release-notes.ts"], None
+
+    monkeypatch.setattr(orchestrator, "_regenerate_release_note_derivatives", generator)
+    root = pathlib.Path("/nowhere/app")
+    found, gaps = await _ticking_while(orchestrator._release_note_derivatives_off_the_loop(root))
+    assert found == (["frontend/src/lib/release-notes.ts"], None)
+    _the_loop_never_stood_still(gaps, "the generator ran")
+
+    monkeypatch.setattr(orchestrator, "_write_release_note_to_disk", lambda *_args: True)
+    done, gaps = await _ticking_while(
+        orchestrator._write_release_note_before_smoke(SimpleNamespace(), uuid.uuid4(), root)
+    )
+    assert done is None and ran == [root, root]
+    _the_loop_never_stood_still(gaps, "the generator ran before the smoke")
+
+
+@pytest.mark.asyncio
+async def test_the_loop_answers_while_the_previous_files_go_back_over_ssh(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed deploy on another machine writes the previous files back there over SSH — in a thread."""
+    from backend.services import deploy, remote_instance
+
+    written: list[tuple[pathlib.Path, str]] = []
+
+    def write_files(instance_dir, _files, *, deploy_host, timeout=remote_instance.WRITE_FILES_TIMEOUT):
+        time.sleep(0.5)
+        written.append((instance_dir, deploy_host))
+
+    monkeypatch.setattr(remote_instance, "write_files", write_files)
+    folder = pathlib.Path("/opt/customers/mager/inbox")
+    result = SimpleNamespace(previous_files={"docker-compose.yml": ("services: {}\n", 0o644)}, uat_dir=folder)
+    detail, gaps = await _ticking_while(
+        deploy._restore_files_after_failure(False, "Nasadenie zlyhalo.", result, "mager")
+    )
+    assert detail == "Nasadenie zlyhalo. Predpis na cieli vrátený do stavu pred nasadením."
+    assert written == [(folder, "mager")]
+    _the_loop_never_stood_still(gaps, "the files went back over SSH")
+
+
+@pytest.mark.asyncio
+async def test_a_generator_still_running_at_its_cap_is_said_like_a_failed_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.services import orchestrator
+
+    monkeypatch.setattr(orchestrator, "RELEASE_NOTES_DERIVATIVES_CAP", 0.1)
+    monkeypatch.setattr(orchestrator, "_regenerate_release_note_derivatives", _slow(([], None)))
+    found, gaps = await _ticking_while(orchestrator._release_note_derivatives_off_the_loop(pathlib.Path("/nowhere")))
+    assert found == ([], "generátor neskončil do 0.1 s")
+    assert max(gaps) < 0.25
+
+
+@pytest.mark.asyncio
+async def test_a_return_of_the_files_still_running_at_its_cap_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.services import deploy
+
+    monkeypatch.setattr(deploy, "RESTORE_FILES_CAP", 0.1)
+    monkeypatch.setattr(deploy, "_vrat_predpis_po_zlyhani", _slow("never read"))
+    detail, gaps = await _ticking_while(
+        deploy._restore_files_after_failure(False, "Nasadenie zlyhalo.", SimpleNamespace(), "mager")
+    )
+    assert detail == "Nasadenie zlyhalo. " + deploy.RESTORE_FILES_LATE.format(cap=0.1)
+    assert max(gaps) < 0.25
+
+
+@pytest.mark.asyncio
+async def test_a_tag_still_running_at_its_cap_is_logged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tag is best effort, like the push after it — never a silent nothing."""
+    from backend.services import orchestrator
+
+    warned: list[str] = []
+    monkeypatch.setattr(orchestrator, "GIT_TAG_CAP", 0.1)
+    monkeypatch.setattr(orchestrator, "_git_tag_version", _slow(None))
+    monkeypatch.setattr(orchestrator.logger, "warning", lambda text, *args: warned.append(text % args))
+    done, gaps = await _ticking_while(
+        orchestrator._git_tag_version_off_the_loop(pathlib.Path("/nowhere"), "1.2.0", "abc123")
+    )
+    assert done is None and max(gaps) < 0.25
+    assert warned == ["verified tag v1.2.0 at abc123 did not finish within 0.1 s in /nowhere"]
+
+
+@pytest.mark.asyncio
+async def test_a_claude_version_still_running_at_its_cap_is_a_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.services import orchestrator
+
+    monkeypatch.setattr(orchestrator, "CLAUDE_VERSION_CAP", 0.1)
+    monkeypatch.setattr(orchestrator, "_claude_code_pin_notes", _slow([]))
+    notes, gaps = await _ticking_while(orchestrator._claude_code_pin_notes_off_the_loop("nex-inbox"))
+    assert notes == [orchestrator.CLAUDE_VERSION_UNREAD.format(cap=0.1)]
+    assert max(gaps) < 0.25
+
+
+@pytest.mark.asyncio
+async def test_a_documents_diff_still_running_at_its_cap_is_said_to_the_manazer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The narrowed review of what the Vizuál added is skipped — and the Manažér reads why."""
+    from backend.services import orchestrator
+
+    recorded: list[dict] = []
+    heard: list[object] = []
+
+    async def on_message(message) -> None:
+        heard.append(message)
+
+    monkeypatch.setattr(orchestrator, "DOCS_DIFF_CAP", 0.1)
+    monkeypatch.setattr(orchestrator, "_docs_changed_in_head", _slow("diff --git a/docs"))
+    monkeypatch.setattr(orchestrator, "_record_message", lambda _db, **kwargs: recorded.append(kwargs) or "message")
+    state = SimpleNamespace(version_id=uuid.uuid4(), current_stage="vizual")
+    added, gaps = await _ticking_while(
+        orchestrator._docs_added_off_the_loop(SimpleNamespace(), state, pathlib.Path("/nowhere"), on_message=on_message)
+    )
+    assert added == "" and max(gaps) < 0.25
+    assert [(r["recipient"], r["content"]) for r in recorded] == [
+        ("manazer", orchestrator.DOCS_DIFF_UNREAD.format(cap=0.1))
+    ]
+    assert heard == ["message"]
+
+
+@pytest.mark.asyncio
+async def test_the_deploy_graduates_the_record_here_and_moves_the_notes_in_a_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The record (the database) on the loop, the notes (files and git) in a thread; the commit they made is what the
+    first PROD builds (DEV-449). One still running at the cap is said, and no commit is taken from it."""
+    from backend.services import deploy
+
+    version = SimpleNamespace(version_number="1.0.0", release_date=None, graduation_commit=None)
+    flushed: list[bool] = []
+    db = SimpleNamespace(flush=lambda: flushed.append(True))
+    monkeypatch.setattr(deploy, "_graduate_version_record", lambda _db, _version, _target: "0.2.0")
+    monkeypatch.setattr(deploy, "_graduate_release_notes", _slow("f00d"))
+    late, gaps = await _ticking_while(deploy._graduate_off_the_loop(db, version, "1.0.0", pathlib.Path("/nowhere")))
+    assert late is None and version.graduation_commit == "f00d" and flushed == [True]
+    _the_loop_never_stood_still(gaps, "the notes moved")
+
+    version.graduation_commit = None
+    monkeypatch.setattr(deploy, "GRADUATION_NOTES_CAP", 0.1)
+    late, gaps = await _ticking_while(deploy._graduate_off_the_loop(db, version, "1.0.0", pathlib.Path("/nowhere")))
+    assert late == deploy.GRADUATION_NOTES_LATE.format(version="1.0.0", cap=0.1)
+    assert version.graduation_commit is None and max(gaps) < 0.25
+
+    monkeypatch.setattr(deploy, "_graduate_version_record", lambda _db, _version, _target: "1.0.0")
+    monkeypatch.setattr(deploy, "_graduate_release_notes", lambda *_args: pytest.fail("nothing to move"))
+    assert await deploy._graduate_off_the_loop(db, version, "1.0.0", pathlib.Path("/nowhere")) is None
 
 
 _LIFESPAN = """import asyncio

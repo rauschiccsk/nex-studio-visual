@@ -297,11 +297,12 @@ def test_the_verification_puts_the_documents_into_git_before_it_builds_anything(
         if isinstance(c, ast.Call)
         and isinstance(c.func, ast.Name)
         and c.func.id
-        in {"_documents_into_git_before_verification", "_write_release_note_to_disk", "_run_release_smoke"}
+        in {"_documents_into_git_before_verification", "_write_release_note_before_smoke", "_run_release_smoke"}
     ]
+    # DEV-836: the note before the smoke is written by ``_write_release_note_before_smoke`` (the generator in a thread).
     assert [name for _, name in sorted(calls)] == [
         "_documents_into_git_before_verification",
-        "_write_release_note_to_disk",
+        "_write_release_note_before_smoke",
         "_run_release_smoke",
     ]
 

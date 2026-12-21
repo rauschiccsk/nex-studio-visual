@@ -176,3 +176,33 @@ async def test_a_push_that_does_not_finish_in_time_is_said(db_session, monkeypat
         f"Poznámky k vydaniu sa presunuli do v1.0.0, ale zmena ostala len na serveri — na GitHub sa neodoslala "
         f"(odoslanie neskončilo do {orchestrator.GIT_PUSH_CAP} s). Kontroly (CI) pre ňu nebežia, kým sa neodošle."
     ) in event.warnings
+
+
+@pytest.mark.asyncio
+async def test_a_move_of_the_notes_still_running_at_its_cap_is_said_and_nothing_is_published(
+    db_session, monkeypatch, tmp_path
+) -> None:
+    """DEV-836 — the deploy moves the notes in a thread (``deploy._graduate_off_the_loop``). One still running at its
+    cap is said, and the deploy publishes nothing beside it: git would meet git in the same checkout."""
+    from backend.core import offload
+    from backend.services import deploy as deploy_service
+
+    late = deploy_service.GRADUATION_NOTES_LATE.format(version="1.0.0", cap=deploy_service.GRADUATION_NOTES_CAP)
+
+    async def still_moving(*_args):
+        return late
+
+    real = offload.run_blocking
+    asked: list[str] = []
+
+    async def recorded(fn, /, *args, cap, **kwargs):
+        asked.append(fn.__name__)
+        return await real(fn, *args, cap=cap, **kwargs)
+
+    monkeypatch.setattr(deploy_service, "_graduate_off_the_loop", still_moving)
+    monkeypatch.setattr(offload, "run_blocking", recorded)
+
+    event, _bumped, _work, _origin = await _first_prod_deploy(db_session, monkeypatch, tmp_path)
+
+    assert late in event.warnings
+    assert "_publish_graduation" not in asked
