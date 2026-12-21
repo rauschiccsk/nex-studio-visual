@@ -9171,6 +9171,33 @@ _SMOKE_ENV_HOST = "db"  # the compose ``db`` service name (ci_render_dotenv CI_H
 SMOKE_PUBLIC_URL = "http://localhost"
 #: DEV-229: a REQUIRED customer value that is not a secret (a login name, …) in the throwaway smoke stack.
 SMOKE_CUSTOMER_VALUE = "smoke"
+#: DEV-826: ``${KEY:-fallback}`` / ``${KEY-fallback}`` — what a compose puts in place of a variable left unset.
+_COMPOSE_FALLBACK = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?-([^}]*)\}")
+
+
+def _compose_own_fallbacks(compose: Path) -> frozenset[str]:
+    """DEV-826 — the variables *compose* falls back for with a value of its own: ``${KEY:-mock}``, ``${KEY-1000}``.
+
+    Not ``${KEY:-}`` (it only forwards the variable), not a fallback to another variable, not ``${KEY:?…}`` nor a
+    bare ``${KEY}``. Read from the compose's values, so a comment says nothing; a compose that cannot be read falls
+    back for nothing. Never raises."""
+    try:
+        data = yaml.safe_load(compose.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return frozenset()
+    found: set[str] = set()
+    stack: list[Any] = [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, str):
+            found.update(
+                key for key, fallback in _COMPOSE_FALLBACK.findall(node) if fallback.strip() and "$" not in fallback
+            )
+    return frozenset(found)
 
 
 def _rewrite_smoke_database_url(value: str) -> str:
@@ -9193,7 +9220,7 @@ def _rewrite_smoke_database_url(value: str) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
 
-def _render_smoke_env(env_example: Path, dst: Path) -> bool:
+def _render_smoke_env(env_example: Path, dst: Path, own_fallbacks: Collection[str] = frozenset()) -> bool:
     """Render a COMPLETE throwaway env from *env_example* into *dst* for the smoke ``docker compose --env-file``
     (A). Returns ``True`` when it rendered, ``False`` when there is no readable ``.env.example`` to render from
     (the caller then boots WITHOUT an ``--env-file``, byte-identical to the pre-fix behaviour). Never raises.
@@ -9201,7 +9228,8 @@ def _render_smoke_env(env_example: Path, dst: Path) -> bool:
     Mirrors ``scripts/ci_render_dotenv.py`` exactly: ``DATABASE_URL`` host/password rewritten to the compose
     ``db`` service (scheme preserved), ``DB_PASSWORD``/``POSTGRES_PASSWORD`` forced to the known dev value, and
     ``POSTGRES_PASSWORD`` GUARANTEED present (APPENDED when the example omitted it) so the compose
-    ``${POSTGRES_PASSWORD:?…}`` fail-fast guard always resolves. Every other line is copied verbatim."""
+    ``${POSTGRES_PASSWORD:?…}`` fail-fast guard always resolves. Every other line is copied verbatim.
+    *own_fallbacks*: the variables the app's compose falls back for itself (:func:`_compose_own_fallbacks`, DEV-826)."""
     try:
         raw_lines = env_example.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -9227,7 +9255,7 @@ def _render_smoke_env(env_example: Path, dst: Path) -> bool:
             and uat_provisioner.is_template_placeholder(stripped.split("=", 1)[1])
         ):
             key = stripped.split("=", 1)[0].strip()
-            filled = _smoke_contract_value(key, contract)
+            filled = _smoke_contract_value(key, contract, own_fallbacks)
             if filled is not None:
                 out.append(f"{key}={filled}")
             continue
@@ -9247,7 +9275,9 @@ def _render_smoke_env(env_example: Path, dst: Path) -> bool:
     return True
 
 
-def _smoke_contract_value(key: str, contract: env_contract.Contract) -> Optional[str]:
+def _smoke_contract_value(
+    key: str, contract: env_contract.Contract, own_fallbacks: Collection[str] = frozenset()
+) -> Optional[str]:
     """DEV-229 — what an EMPTY variable of the example gets in the smoke env: the contract a UAT installation is
     rendered by (:mod:`uat_provisioner`). ``@public-url`` / ``@public-url-admin`` → the smoke stack's address; a secret
     (``*_password/_secret/_key/_token``) → a value by UAT's own rule (:func:`uat_provisioner.synthetic_secret`).
@@ -9258,7 +9288,12 @@ def _smoke_contract_value(key: str, contract: env_contract.Contract) -> Optional
 
     26.10.2026 Author Asistent 0.1.0 left PUBLIC_URL, SESSION_SECRET and SETTINGS_ENCRYPTION_KEY empty, as the contract
     says; UAT fills them, the launch check dropped them and the backend never booted. Filled, it stopped at its first
-    account: AUTHOR_USERNAME and AUTHOR_INITIAL_PASSWORD, required customer values its release smoke logs in with."""
+    account: AUTHOR_USERNAME and AUTHOR_INITIAL_PASSWORD, required customer values its release smoke logs in with.
+
+    DEV-826: a required customer value that is not a secret and that the app's compose falls back for with a value of
+    its own (*own_fallbacks*) stays unset — the app then runs as in CI, where no env file exists. 19.12.2026 NEX Archive
+    mounted its archive from ``${ARCHIVE_HOST_DIR:-archive-unprepared}``; the test value made the mount source a volume
+    the compose never declares, and Docker refused the whole compose before a container started."""
     if key in contract.public_url_keys or key in contract.public_url_admin_keys:
         return SMOKE_PUBLIC_URL
     customer = next(
@@ -9268,7 +9303,9 @@ def _smoke_contract_value(key: str, contract: env_contract.Contract) -> Optional
         if not customer.required:
             return None
         secret = customer.kind == env_contract.CUSTOMER_SECRET or key.lower().endswith(env_contract.SECRET_SUFFIXES)
-        return uat_provisioner.synthetic_secret(key) if secret else SMOKE_CUSTOMER_VALUE
+        if secret:
+            return uat_provisioner.synthetic_secret(key)
+        return None if key in own_fallbacks else SMOKE_CUSTOMER_VALUE
     if key in ("DB_PASSWORD", "POSTGRES_PASSWORD", "DATABASE_URL"):
         return None
     if key.lower().endswith(env_contract.SECRET_SUFFIXES):
@@ -9950,7 +9987,8 @@ async def _boot_smoke_stack(project_slug: str, compose: Path, roles: dict[str, O
     # ``--env-file`` feeds compose INTERPOLATION; the SAME rendered file is ALSO injected as a per-service
     # ``env_file`` in the override below, so services reading ``env_file: .env`` (migrate/backend) get the
     # complete env inside the container (--env-file alone does not reach them → DATABASE_URL was missing).
-    smoke_env_rendered = _render_smoke_env(compose.parent / ".env.example", smoke_env)
+    # DEV-826: what the app's compose falls back for itself stays to the compose, as in CI.
+    smoke_env_rendered = _render_smoke_env(compose.parent / ".env.example", smoke_env, _compose_own_fallbacks(compose))
     env_file_args = ["--env-file", str(smoke_env)] if smoke_env_rendered else []
     base = ["docker", "compose", "-p", project, *env_file_args, "-f", str(compose), "-f", str(override)]
     # ICCINT-166: z ktorej zmeny sa obraz stavia — ako pri každej stavbe, ktorú kokpit spúšťa — a ten istý súbor
