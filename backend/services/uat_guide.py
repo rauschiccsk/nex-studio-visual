@@ -22,6 +22,7 @@ him, while the cockpit knew TATA's; Career Asistent 1.1.0 wrote ICC's address ou
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from collections.abc import Callable, Collection
@@ -540,14 +541,42 @@ def _strings(path: Path) -> list[str]:
     return out
 
 
+#: DEV-825 — a relative import in a source of the screens (``from "../app.manifest.json"``, ``import("./x")``).
+_RELATIVE_IMPORT_RE = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}/[^"'\n]+)["']""")
+
+
+def _imported_beside(path: Path, roots: list[Path], repo: Path) -> list[Path]:
+    """DEV-825 — the files of the app *path* imports from outside the screens' sources: the frame draws the left panel,
+    the categories of the settings and the AI roles from ``frontend/app.manifest.json``, which ``src/app.ts`` imports.
+    20.12.2026 NEX Knowledge 1.5.0: the check stopped a card for „Báza vedomostí“, the label of a settings category the
+    panel shows from the manifest."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    found: list[Path] = []
+    for match in _RELATIVE_IMPORT_RE.finditer(text):
+        target = Path(os.path.normpath(path.parent / match.group(1)))
+        if (
+            target.suffix in _SCREEN_SOURCES
+            and target.is_relative_to(repo)
+            and not any(target.is_relative_to(root) for root in roots)
+            and target.is_file()
+        ):
+            found.append(target)
+    return found
+
+
 def screen_texts(repo: Path) -> Optional[set[str]]:
     """DEV-749 — the texts the app's screens can show: the strings of its frontends' sources and of the libraries the
-    frame comes from (nex-app-kit, nex-shared), with the app's own locale files. ``None`` when they cannot all be read
-    — the check then names nothing rather than a button it only failed to find."""
+    frame comes from (nex-app-kit, nex-shared), with the app's own locale files and the files of the app its sources
+    import from beside them — its manifest (DEV-825). ``None`` when they cannot all be read — the check then names
+    nothing rather than a button it only failed to find."""
     frontend = repo / "frontend"
     if not (frontend / "src").is_dir():
         return None
-    roots = [frontend / "src", repo / "web" / "src"]
+    own = [frontend / "src", repo / "web" / "src"]
+    roots = list(own)
     try:
         package = (frontend / "package.json").read_text(encoding="utf-8")
     except OSError:
@@ -559,12 +588,17 @@ def screen_texts(repo: Path) -> Optional[set[str]]:
                 return None
             roots.append(dist)
     texts: set[str] = set()
+    beside: set[Path] = set()
     for root in roots:
         if not root.is_dir():
             continue
         for path in root.rglob("*"):
             if path.suffix in _SCREEN_SOURCES and ".test." not in path.name and "__tests__" not in path.parts:
                 texts.update(_strings(path))
+                if root in own:
+                    beside.update(_imported_beside(path, roots, repo))
+    for path in sorted(beside):
+        texts.update(_strings(path))
     return texts
 
 
