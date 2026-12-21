@@ -24,4 +24,9 @@ export const SETTINGS = {
    * he decides whether to wait or go on without the answer.
    */
   DEDO_QUESTION_OVERDUE_HOURS: 4,
+  /**
+   * DEV-830: how often the bar of the subscription's limit in the top bar asks the server for the last measured state.
+   * The server only reads its table — the state itself comes from the agents' turns and from „Prekontroluj teraz“.
+   */
+  SUBSCRIPTION_USAGE_REFRESH_MS: 60 * 1000,
 } as const;

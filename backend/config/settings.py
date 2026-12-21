@@ -339,6 +339,9 @@ class Settings(BaseSettings):
     # this is the default + the env-tunable knob.
     claude_invoke_timeout: int = 900
 
+    # DEV-830 — how long „Prekontroluj teraz“ waits for its one tiny turn of Claude before it tells the person.
+    subscription_check_timeout_seconds: int = 90
+
     # Public base URL of the NEX Studio frontend, used only to build the
     # ``/cockpit`` deep link in presence-aware Telegram notifications
     # (CR-NS-018 Phase 5a). Empty → the notification omits the link.

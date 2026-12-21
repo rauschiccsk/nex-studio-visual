@@ -3500,6 +3500,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Usage */
+        get: operations["get_usage_api_v1_subscription_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription-usage/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Usage */
+        post: operations["check_usage_api_v1_subscription_usage_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system-settings": {
         parameters: {
             query?: never;
@@ -9568,6 +9602,25 @@ export interface components {
             /** Tokens */
             tokens: number;
         };
+        /** SubscriptionUsageRead */
+        SubscriptionUsageRead: {
+            /** Check Interval Seconds */
+            check_interval_seconds: number;
+            /**
+             * Checked
+             * @description After „Prekontroluj teraz“: true = a check ran; false = the state was fresh.
+             */
+            checked?: boolean | null;
+            /** Red Percent */
+            red_percent: number;
+            /**
+             * Windows
+             * @description Empty until the first turn or check brought the state.
+             */
+            windows: components["schemas"]["UsageWindowRead"][];
+            /** Yellow Percent */
+            yellow_percent: number;
+        };
         /**
          * SurfaceRead
          * @description One frontend of a project (``backend.services.project_surfaces.Surface``).
@@ -9944,6 +9997,53 @@ export interface components {
             messages: number;
             /** Output Tokens */
             output_tokens: number;
+        };
+        /** UsageWindowRead */
+        UsageWindowRead: {
+            /**
+             * Elapsed
+             * @description How much of the window has gone by, 0–1 — the white line; null = not known.
+             */
+            elapsed?: number | null;
+            /**
+             * Label
+             * @description The window's name for people („Týždeň“).
+             */
+            label: string;
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /**
+             * Outdated
+             * @description The window started again since the reading — the reading is old.
+             */
+            outdated: boolean;
+            /** Percent */
+            percent: number;
+            /** Resets At */
+            resets_at?: string | null;
+            /**
+             * Status
+             * @description allowed, allowed_warning or rejected.
+             */
+            status?: string | null;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "green" | "blue" | "yellow" | "red" | "grey";
+            /**
+             * Utilization
+             * @description How much of the limit is spent, 0–1.
+             */
+            utilization: number;
+            /**
+             * Window
+             * @description The window as Claude Code names it (seven_day, five_hour).
+             */
+            window: string;
         };
         /**
          * UserAgentSettingRead
@@ -16545,6 +16645,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandingRead"];
+                };
+            };
+        };
+    };
+    get_usage_api_v1_subscription_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionUsageRead"];
+                };
+            };
+        };
+    };
+    check_usage_api_v1_subscription_usage_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionUsageRead"];
                 };
             };
         };

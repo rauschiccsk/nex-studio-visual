@@ -25,7 +25,7 @@ from uuid import UUID
 from backend.config.settings import settings
 from backend.constants.paths import TERMINAL_LOG_DIR as DURABLE_TERMINAL_LOG_DIR
 from backend.core.agent_env import agent_env
-from backend.services import host_docker_guard, turn_survival, usage_ledger
+from backend.services import host_docker_guard, subscription_usage, turn_survival, usage_ledger
 
 logger = logging.getLogger(__name__)
 
@@ -1109,6 +1109,8 @@ async def _invoke_streaming(
                 await on_event(evt)
             except Exception:  # noqa: BLE001 — a feed callback must never break the run
                 logger.exception("on_event callback failed; continuing")
+            # DEV-830 — the state of the subscription's limit, for the bar in the top bar; never breaks the run.
+            await subscription_usage.note_event(evt)
             if isinstance(evt, dict) and evt.get("type") == "result":
                 result_text = evt.get("result")
                 result_usage = _usage_from(evt)

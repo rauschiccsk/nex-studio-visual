@@ -876,6 +876,26 @@ const DOCS: KnowledgeDoc[] = [
 ];
 
 /** DEV-82 — the person's layout as the server keeps it: nothing chosen yet, with the bounds of every width. */
+export const SUBSCRIPTION_USAGE: components["schemas"]["SubscriptionUsageRead"] = {
+  windows: [
+    {
+      window: "seven_day",
+      label: "Týždeň",
+      utilization: 0.52,
+      percent: 52,
+      resets_at: "2026-12-25T18:00:00Z",
+      status: "allowed",
+      measured_at: "2026-12-21T12:04:56Z",
+      elapsed: 0.43,
+      outdated: false,
+      tone: "blue",
+    },
+  ],
+  yellow_percent: 75,
+  red_percent: 95,
+  check_interval_seconds: 60,
+};
+
 export const LAYOUT = {
   sidebar_width: null,
   sidebar_collapsed: false,
@@ -1049,6 +1069,9 @@ export function registerFixtures(): void {
   ]);
   answer("get", "/api/v1/user-layout", LAYOUT);
   answer("put", "/api/v1/user-layout", LAYOUT);
+  // DEV-830 — the bar of the subscription's limit: half the week spent, past the white line (blue).
+  answer("get", "/api/v1/subscription-usage", SUBSCRIPTION_USAGE);
+  answer("post", "/api/v1/subscription-usage/check", { ...SUBSCRIPTION_USAGE, checked: false });
   // DEV-89 — an open note with a long first line, and one resolved into a request of the selected project.
   answer("get", "/api/v1/notes", [
     {

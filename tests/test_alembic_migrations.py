@@ -80,6 +80,7 @@ def test_expected_domain_tables_present() -> None:
         "project_waits",  # DEV-571 stavba čaká na iný projekt
         "uat_tickets",  # DEV-624 tiket „Nefunguje v UAT“ k bodu skúšky
         "proof_dispatches",  # DEV-627 dôkazy čakajúce na kontrolu na GitHube
+        "subscription_usage",  # DEV-830 stav limitu predplatného Claude
     }
     present = set(Base.metadata.tables.keys())
     missing = expected_tables - present

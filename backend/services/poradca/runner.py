@@ -59,6 +59,7 @@ from backend.services import (
     build_sandbox,
     dedo_questions,
     project_surfaces,
+    subscription_usage,
     system_setting,
     usage_ledger,
 )
@@ -800,6 +801,7 @@ async def _stream(argv: list[str], entry: _Running, message_id: UUID, project_di
             continue
         if not isinstance(evt, dict):
             continue
+        await subscription_usage.note_event(evt)  # DEV-830 — Poradca spends the same subscription
         if evt.get("type") == "assistant":
             for block in (evt.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":

@@ -41,6 +41,7 @@ from backend.api.routes.projects import router as projects_router
 from backend.api.routes.rag import router as rag_router
 from backend.api.routes.release_notes import router as release_notes_router
 from backend.api.routes.standing import router as standing_router
+from backend.api.routes.subscription_usage import router as subscription_usage_router
 from backend.api.routes.system_settings import router as system_settings_router
 from backend.api.routes.user_agent_settings import router as user_agent_settings_router
 from backend.api.routes.user_layout import router as user_layout_router
@@ -601,6 +602,7 @@ app.include_router(release_notes_router, prefix="/api/v1")
 app.include_router(system_settings_router, prefix="/api/v1/system-settings")
 app.include_router(user_agent_settings_router, prefix="/api/v1/user-agent-settings")
 app.include_router(user_layout_router, prefix="/api/v1/user-layout")
+app.include_router(subscription_usage_router, prefix="/api/v1/subscription-usage")  # DEV-830 limit predplatného
 app.include_router(user_notes_router, prefix="/api/v1/notes")
 app.include_router(ci_runs_router, prefix="/api/v1")
 app.include_router(ci_runner_router, prefix="/api/v1")

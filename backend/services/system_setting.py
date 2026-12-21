@@ -83,6 +83,37 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
             "Poradca čerpá z toho istého predplatného Claude ako stavby."
         ),
     ),
+    # ── Limit predplatného Claude (DEV-830) ─────────────────────────────
+    # The bar in the top bar. Director 21.12.2026: „zelená, pokiaľ indikátor je pred hranicou, modrá ak prekročí
+    # hranicu, žltá po prekročení 75 % a červená po 95 %“ — the two thresholds are here, not in the code.
+    "subscription_usage_yellow_percent": _Default(
+        value="75",
+        value_type="int",
+        label="Limit predplatného — žltá",
+        unit="%",
+        description=(
+            "Keď využitie týždenného limitu predplatného Claude prekročí túto hranicu, pruh vpravo hore je žltý."
+        ),
+    ),
+    "subscription_usage_red_percent": _Default(
+        value="95",
+        value_type="int",
+        label="Limit predplatného — červená",
+        unit="%",
+        description=(
+            "Keď využitie týždenného limitu predplatného Claude prekročí túto hranicu, pruh vpravo hore je červený."
+        ),
+    ),
+    "subscription_usage_check_interval_seconds": _Default(
+        value="60",
+        value_type="int",
+        label="Limit predplatného — Prekontroluj teraz",
+        unit="sekúnd",
+        description=(
+            "„Prekontroluj teraz“ spustí krátky beh Claude, len keď je posledné meranie staršie ako tento počet "
+            "sekúnd; inak ukáže posledné meranie."
+        ),
+    ),
     # ── Dohoda Staviteľa a Poradcu (DEV-540) ───────────────────────────
     # How many rounds the Staviteľ and Poradca may take to settle a question, the Špecifikácia or the plan before
     # the cockpit asks the Manažér. Director 28.11.2026: „Takto to môže pokračovať 5 krát - toto je default počet by

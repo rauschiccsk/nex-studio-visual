@@ -75,6 +75,7 @@ SHELLING_MODULES = {
     "reference_docs",
     "remote_instance",
     "source_language",
+    "subscription_usage",
     "system_setting",
     "template_bootstrap",
     "uat_guide",
