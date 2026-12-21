@@ -36,8 +36,8 @@ from typing import Any, NamedTuple, Optional
 import yaml
 
 from backend.core.agent_env import project_env
+from backend.services import compose_mount, remote_instance, uat_provisioner
 from backend.services import deploy as deploy_service
-from backend.services import remote_instance, uat_provisioner
 from backend.services.deploy import RunnerResult
 
 #: Prípona, pod ktorou sa ručná práca odkladá. Rovnaká ako pri prevzatí projektu (ICCINT-87), aby sa
@@ -387,7 +387,7 @@ def _facts_in_words(fakty: uat_provisioner.InstanceFacts) -> list[str]:
     vety: list[str] = []
     for sluzba, pripojenia in sorted(fakty.host_mounts.items()):
         for p in pripojenia:
-            zdroj = p.split(":")[0]
+            zdroj = compose_mount.short_parts(p)[0]  # DEV-828
             vety.append(f"pripojenie priečinka {zdroj} (služba {sluzba}) — {p}")
     for h in fakty.extra_hosts:
         vety.append(f"pevne určený hostiteľ {h}")

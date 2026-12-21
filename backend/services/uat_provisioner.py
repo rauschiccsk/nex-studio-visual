@@ -67,6 +67,7 @@ import yaml
 from backend.config.settings import settings
 from backend.services import (
     app_languages,
+    compose_mount,
     env_contract,
     knowledge_registration,
     launch_pairing,
@@ -582,15 +583,7 @@ def _mount_source(entry: Any) -> Optional[str]:
         return str(source) if source and entry.get("type", "bind") == "bind" else None
     if not isinstance(entry, str):
         return None
-    depth = 0
-    for i, ch in enumerate(entry):
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-        elif ch == ":" and depth == 0:
-            return entry[:i]
-    return None
+    return compose_mount.source(entry)
 
 
 def _mount_sources(services: dict[str, Any]) -> list[str]:
@@ -2052,7 +2045,7 @@ def _is_host_bind(volume: Any) -> bool:
         return volume.get("type") == "bind" and bool(str(volume.get("source", "")).strip())
     if not isinstance(volume, str):
         return False
-    zdroj = volume.split(":", 1)[0]
+    zdroj = compose_mount.short_parts(volume)[0]  # DEV-828 — a ``${VAR:-…}`` source holds a colon
     return zdroj.startswith("/") or zdroj.startswith("./") or zdroj.startswith("../")
 
 
@@ -2279,10 +2272,8 @@ def _mount_targets(svc: Any, *, writable_only: bool = False) -> list[str]:
     for entry in svc.get("volumes") or []:
         if isinstance(entry, dict):
             target, read_only = entry.get("target"), bool(entry.get("read_only"))
-        else:
-            parts = str(entry).split(":")
-            target = parts[1] if len(parts) >= 2 else parts[0]
-            read_only = len(parts) >= 3 and "ro" in parts[2].split(",")
+        else:  # DEV-828 — ``${VAR:-default}:/target`` holds a colon in its source
+            target, read_only = compose_mount.target(str(entry)), compose_mount.read_only(str(entry))
         if writable_only and read_only:
             continue
         if isinstance(target, str) and target.startswith("/"):
@@ -4393,7 +4384,7 @@ DATABASE_DATA_DIR = PurePosixPath("/var/lib/postgresql")
 def _named_mount(volume: Any, named: set[str]) -> Optional[tuple[str, str]]:
     """``(volume name, target)`` when *volume* mounts one of the compose's *named* volumes; ``None`` otherwise."""
     if isinstance(volume, str):
-        parts = volume.split(":")
+        parts = compose_mount.short_parts(volume)  # DEV-828
         if len(parts) >= 2 and parts[0] in named:
             return parts[0], parts[1]
     elif isinstance(volume, dict) and volume.get("type", "volume") == "volume" and volume.get("source") in named:

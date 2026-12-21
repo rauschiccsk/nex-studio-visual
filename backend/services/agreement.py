@@ -619,12 +619,19 @@ def _card_lines(cards: list[dict[str, Any]]) -> list[str]:
         lines.append(f"\nKarta {number}: {card.get('question', '')}")
         if card.get("explanation"):
             lines.append(f"Vysvetlenie: {card['explanation']}")
+        # DEV-828 — the card's technical detail, as the Manažér's card shows it: it carries the failed check's output.
+        # 21.12.2026 NEX Archive 0.1.0 — the card held Docker's refusal of a mount, Poradca saw only „Skúška po
+        # spustení zlyhala“ and judged the failure had no output.
+        if str(card.get("technical_detail") or "").strip():
+            lines.append(f"Technický detail: {card['technical_detail']}")
         if str(card.get("objection") or "").strip():
             lines.append(f"Staviteľ nesúhlasí s tvojím návrhom z predošlého kola: {card['objection']}")
         for option in card.get("options", []):
             mark = RECOMMENDED_MARK if option.get("recommended") else ""
             detail = f" — {option['detail']}" if option.get("detail") else ""
             lines.append(f"- {option.get('label', '')}{mark}{detail}")
+        if str(card.get("rationale") or "").strip():
+            lines.append(f"Zdôvodnenie odporúčania: {card['rationale']}")
     return lines
 
 

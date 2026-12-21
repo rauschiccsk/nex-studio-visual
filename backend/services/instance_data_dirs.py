@@ -24,7 +24,7 @@ from typing import Any, Optional
 
 import yaml
 
-from backend.services import remote_instance
+from backend.services import compose_mount, remote_instance
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ _SCRIPT = (
 def _bind_source(volume: Any) -> Optional[str]:
     """The host side of a bind mount, short (``./x:/y[:ro]``) or long (``type: bind``) syntax; ``None`` otherwise."""
     if isinstance(volume, str):
-        source = volume.split(":", 1)[0] if ":" in volume else None
+        source = compose_mount.source(volume)  # DEV-828 — a ``${VAR:-…}`` source holds a colon
     elif isinstance(volume, dict) and volume.get("type") == "bind":
         source = volume.get("source")
     else:
@@ -170,7 +170,7 @@ class DataMount:
 def _named_volume(volume: Any, named: set[str]) -> Optional[tuple[str, str]]:
     """``(volume, target)`` when *volume* mounts one of the compose's *named* volumes."""
     if isinstance(volume, str):
-        parts = volume.split(":")
+        parts = compose_mount.short_parts(volume)  # DEV-828
         if len(parts) >= 2 and parts[0] in named:
             return parts[0], parts[1]
     elif isinstance(volume, dict) and volume.get("type", "volume") == "volume" and volume.get("source") in named:
@@ -180,8 +180,7 @@ def _named_volume(volume: Any, named: set[str]) -> Optional[tuple[str, str]]:
 
 def _target(volume: Any) -> str:
     if isinstance(volume, str):
-        parts = volume.split(":")
-        return parts[1] if len(parts) >= 2 else parts[0]
+        return compose_mount.target(volume)  # DEV-828
     return str(volume.get("target", "")) if isinstance(volume, dict) else ""
 
 

@@ -33,7 +33,7 @@ import yaml
 
 from backend.config.settings import settings
 from backend.core.agent_env import project_env
-from backend.services import build_provenance, env_contract, verified_build
+from backend.services import build_provenance, compose_mount, env_contract, verified_build
 from backend.services import uat_provisioner as P
 
 #: The customer a rehearsal installs for — a folder in a throwaway root only, never a real customer.
@@ -167,9 +167,9 @@ def _isolated_mount(mount: Any) -> Any:
             return {"type": "volume", "target": mount.get("target")}
         return mount
     text = str(mount)
-    source, sep, rest = text.partition(":")
-    if sep and source.startswith(("/", ".", "~", "$")):
-        return rest.split(":", 1)[0]
+    source = compose_mount.source(text)  # DEV-828 — ``${VAR:-default}:/target`` holds a colon in its source
+    if source is not None and source.startswith(("/", ".", "~", "$")):
+        return compose_mount.target(text)
     return mount
 
 
