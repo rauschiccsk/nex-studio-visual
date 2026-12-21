@@ -29,6 +29,7 @@ from backend.schemas.pipeline import PipelineMessageRead
 from backend.services import action_labels, agreement, notify, orchestrator, turn_survival
 from backend.services.pipeline_activity import RESULT, HelperTracker, activity_line, turn_line
 from backend.services.pipeline_ws import registry
+from backend.services.poradca import readiness
 
 logger = logging.getLogger(__name__)
 
@@ -404,8 +405,11 @@ async def _run(version_id: uuid.UUID, directive: str | None = None) -> None:
         # decides as before). DEV-640: BEFORE the screens hear the stop — its round already stands when they read the
         # board, so no „Schváliť“ shows up for the seconds before Poradca starts (an action in them meets the runner
         # still at work, ICCINT-163).
+        # DEV-834: whether Poradca can run waits for dockerd — asked in a thread, and only for an account with the
+        # agreement; the session stays on the loop.
         try:
-            agreement.start_if_wanted(db, version_id)
+            poradca_problems = await readiness.problems_off_the_loop() if agreement.wanted(db, version_id) else []
+            agreement.start_if_wanted(db, version_id, poradca_problems=poradca_problems)
         except Exception:  # noqa: BLE001
             db.rollback()
             logger.exception("version %s: the agreement could not hand the stop to Poradca", version_id)

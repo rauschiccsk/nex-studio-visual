@@ -30,7 +30,7 @@ DETAIL = "S čím som porovnával:\n- Zadanie 0.2.0 (`customer-requirements.md`)
 async def _left_to_the_manazer(db, version, verdict: str):
     _with_agreement(db, version)
     _spec_closed(db, version)
-    record = agreement.start_if_wanted(db, version.id)
+    record = agreement.start_if_wanted(db, version.id, poradca_problems=[])
     answer = f"{FIRST}\n\n{DETAIL}\n<manazer>peniaze — cena licencie po roku</manazer>\n<dohoda>{verdict}</dohoda>"
     await agreement.settle_in(db, _answered(db, record, answer))
     return db.get(rows.Agreement, record.id)
@@ -71,7 +71,7 @@ async def test_a_phase_that_went_back_or_through_has_no_advice(db_session, porad
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _spec_closed(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     await agreement.settle_in(db_session, _answered(db_session, record, f"{FIRST}\n<dohoda>nesúhlas</dohoda>"))
 
     returned = db_session.get(rows.Agreement, record.id)
@@ -84,7 +84,7 @@ async def test_a_phase_that_went_back_or_through_has_no_advice(db_session, porad
 async def test_the_cards_get_no_advice_of_a_phase(db_session, poradca):  # noqa: F811
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    agreement.start_if_wanted(db_session, version.id)
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert agreement.current(db_session, version.id).get("advice") is None
 

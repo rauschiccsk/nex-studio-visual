@@ -107,7 +107,7 @@ def _schema_stop(db, version) -> None:
 
 async def _settled(db, version, answer: str) -> Agreement:
     _with_agreement(db, version)
-    record = agreement.start_if_wanted(db, version.id)
+    record = agreement.start_if_wanted(db, version.id, poradca_problems=[])
     assert record is not None
     await agreement.settle_in(db, _answered(db, record, answer))
     return db.get(Agreement, record.id)
@@ -119,7 +119,7 @@ def test_a_schema_stop_goes_to_poradca_with_the_change(db_session, poradca):  # 
     _schema_stop(db_session, version)
     _with_agreement(db_session, version)
 
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert record.kind == rows.KIND_SCHEMA
     question = poradca[0][1]

@@ -43,7 +43,7 @@ def test_the_cards_of_verifikacia_and_vizual_go_to_poradca_too(db_session, porad
     _with_agreement(db_session, version)
     _source(db_session, version, source)
 
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert record is not None and record.kind == rows.KIND_CARDS and len(poradca) == 1
 
@@ -63,7 +63,7 @@ async def test_a_card_poradca_leaves_to_the_manazer_without_a_topic_of_the_list_
 ):
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     answer = (
         '<posudok karta="1">\nvoľba: Voľba B1\nprečo: Lepšie.\npokyn: —\nmanažér: Mení sa správanie zo Špecifikácie\n'
         '</posudok>\n<posudok karta="2">\nvoľba: Voľba A2\nprečo: Stačí.\npokyn: —\nmanažér: peniaze — cena\n</posudok>'
@@ -101,7 +101,7 @@ async def test_poradca_proposing_to_hold_a_verifikacia_card_leaves_it_to_the_man
             {"id": "hold", "label": "Zatiaľ podržať (rozhodnem neskôr)"},
         ],
     )
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(
         db_session,
@@ -125,7 +125,7 @@ async def test_a_question_left_to_the_manazer_needs_a_topic_of_the_list(db_sessi
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _question(db_session, version, "Môžem zmeniť štruktúru tabuľky faktúr?")
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(db_session, _answered(db_session, record, "<manazer>Mení štruktúru databázy.</manazer>"))
 
@@ -145,7 +145,7 @@ async def test_a_specification_left_to_the_manazer_without_a_topic_goes_by_porad
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _spec_closed(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(
         db_session,

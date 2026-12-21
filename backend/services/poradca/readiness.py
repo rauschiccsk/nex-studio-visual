@@ -16,12 +16,20 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
+from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.schemas.poradca import PoradcaStatus
 from backend.services import build_sandbox
 from backend.services.poradca import attachments, runner, sandbox
 
 _CACHE_SECONDS = 30
 _cache: Optional[tuple[float, list[str]]] = None
+
+#: DEV-834 — the longest a caller on the event loop waits for :func:`problems` in a thread, in seconds. Twice the 5 s
+#: cap of ``docker image inspect``: a slow daemon is still answered by the check itself, a stuck one by this cap.
+_READINESS_QUESTION_CAP = 10.0
+
+#: What Poradca's readiness says when even the thread did not answer within :data:`_READINESS_QUESTION_CAP`.
+UNVERIFIABLE = "podmienky behu Poradcu sa nedajú overiť — kontrola neskončila do {cap:g} s"
 
 
 def problems() -> list[str]:
@@ -64,6 +72,16 @@ def problems() -> list[str]:
         found.append("chýba charta Poradcu (templates/poradca-charter.md)")
     _cache = (now, found)
     return list(found)
+
+
+async def problems_off_the_loop() -> list[str]:
+    """:func:`problems` for a caller on the event loop (DEV-834). The check asks dockerd about the image (up to 5 s)
+    — work for a thread, never for the loop, which serves every screen and every build. Only plain values cross:
+    no database session goes to the thread."""
+    try:
+        return await run_blocking(problems, cap=_READINESS_QUESTION_CAP)
+    except BlockingWorkTimedOut:
+        return [UNVERIFIABLE.format(cap=_READINESS_QUESTION_CAP)]
 
 
 def status(db: Session) -> PoradcaStatus:

@@ -63,7 +63,7 @@ def quiet(monkeypatch):
 
 async def _stopped(db, version, content: str = FAULT) -> Agreement:
     _with_agreement(db, version)
-    record = agreement.start_if_wanted(db, version.id)
+    record = agreement.start_if_wanted(db, version.id, poradca_problems=[])
     await agreement.settle_in(db, _answered(db, record, content))
     return db.get(Agreement, record.id)
 

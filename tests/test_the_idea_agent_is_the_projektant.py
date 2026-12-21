@@ -16,7 +16,6 @@ import pytest
 from backend.api.routes import poradca as poradca_routes
 from backend.db.models.idea import Idea
 from backend.db.models.poradca import RUNNING, PoradcaConversation, PoradcaMessage
-from backend.schemas.poradca import PoradcaStatus
 from backend.services.poradca import ideas, runner
 from tests.test_ideas_talk_without_a_project import _client, _user
 
@@ -78,11 +77,7 @@ def test_a_busy_idea_says_the_projektant_answers(db_session):
 def test_an_idea_that_cannot_run_says_the_projektant_cannot(db_session, monkeypatch):
     me = _user(db_session)
     talk = _idea_talk(db_session, me)
-    monkeypatch.setattr(
-        poradca_routes.readiness,
-        "status",
-        lambda db: PoradcaStatus(ready=False, problems=["chýba obraz"], running=0, max_concurrent=3),
-    )
+    monkeypatch.setattr(poradca_routes.readiness, "problems", lambda: ["chýba obraz"])
 
     response = _client(db_session, me).post(
         f"/api/v1/poradca/conversations/{talk.id}/messages", json={"question": "A ďalej?"}

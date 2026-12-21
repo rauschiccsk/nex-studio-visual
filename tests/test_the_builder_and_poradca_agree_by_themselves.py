@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import uuid
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -78,7 +77,7 @@ def poradca(monkeypatch):
         return None, answer
 
     monkeypatch.setattr(runner, "ask", ask)
-    monkeypatch.setattr(readiness, "status", lambda db: SimpleNamespace(ready=True, problems=[]))
+    monkeypatch.setattr(readiness, "problems", lambda: [])
     return asked
 
 
@@ -145,11 +144,11 @@ def test_a_card_tied_to_one_the_manazer_decides_waits_for_him_too_through_the_ti
 
 def test_the_cards_go_to_poradca_only_for_an_account_with_the_agreement_and_once(db_session, poradca):
     version = _seed_consultation(db_session)
-    assert agreement.start_if_wanted(db_session, version.id) is None and poradca == []
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]) is None and poradca == []
 
     _with_agreement(db_session, version)
-    first = agreement.start_if_wanted(db_session, version.id)
-    again = agreement.start_if_wanted(db_session, version.id)
+    first = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
+    again = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert first is not None and again.id == first.id and len(poradca) == 1
     conversation, question, user, on_done = poradca[0]
@@ -160,14 +159,11 @@ def test_the_cards_go_to_poradca_only_for_an_account_with_the_agreement_and_once
     assert (first.kind, first.round, first.outcome) == (rows.KIND_CARDS, 1, rows.ASKING)
 
 
-def test_when_poradca_cannot_run_the_manazer_decides_and_hears_why(db_session, poradca, monkeypatch):
-    from backend.services.poradca import readiness
-
-    monkeypatch.setattr(readiness, "status", lambda db: SimpleNamespace(ready=False, problems=["chýba kód Claude"]))
+def test_when_poradca_cannot_run_the_manazer_decides_and_hears_why(db_session, poradca):
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
 
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=["chýba kód Claude"])
 
     assert (record.outcome, record.reason) == (rows.FAILED, agreement.NOT_READY.format(why="chýba kód Claude"))
     assert _messages(db_session, version, author="system", recipient="manazer")[-1].content == record.reason
@@ -199,13 +195,13 @@ def test_an_objection_is_the_next_round_and_past_the_setting_the_manazer_decides
     _with_agreement(db_session, version)
     system_setting.upsert(db_session, "dohoda_kola", "2")
     try:
-        first = agreement.start_if_wanted(db_session, version.id)
+        first = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
         first.outcome = rows.AGREED
         _objection(db_session, version, objection="B1 nerieši dobropisy.")
-        second = agreement.start_if_wanted(db_session, version.id)
+        second = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
         second.outcome = rows.AGREED
         _objection(db_session, version, objection="Stále nie.")
-        third = agreement.start_if_wanted(db_session, version.id)
+        third = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     finally:
         system_setting.invalidate_cache()
 
@@ -218,10 +214,10 @@ def test_an_objection_is_the_next_round_and_past_the_setting_the_manazer_decides
 def test_cards_without_an_objection_are_a_new_topic_round_one(db_session, poradca):
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    agreement.start_if_wanted(db_session, version.id).outcome = rows.AGREED
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).outcome = rows.AGREED
     _objection(db_session, version, objection="")
 
-    assert agreement.start_if_wanted(db_session, version.id).round == 1
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).round == 1
 
 
 def test_the_rounds_are_a_setting_one_to_ten_five_by_default(db_session):
@@ -237,7 +233,7 @@ def test_the_rounds_are_a_setting_one_to_ten_five_by_default(db_session):
 async def test_poradcas_proposal_decides_the_cards_as_his_and_the_staviter_weighs_it(db_session, poradca, dispatched):
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(db_session, _answered(db_session, record, CARDS_ANSWER))
 
@@ -265,7 +261,7 @@ async def test_a_card_only_the_manazer_decides_and_the_cards_tied_to_it_wait_for
     message.payload = {"consultation": {**message.payload["consultation"], "decisions": [*decisions, third]}}
     db_session.flush()
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     answer = CARDS_ANSWER.replace(
         "pokyn: —\n</posudok>", "pokyn: —\nmanažér: peniaze — týka sa peňazí zákazníka.\n</posudok>"
     )
@@ -300,7 +296,7 @@ async def test_every_card_the_manazer_is_left_shows_him_the_agreed_proposal_a_ti
     message.payload = {"consultation": {**message.payload["consultation"], "decisions": [*decisions, third]}}
     db_session.flush()
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     answer = CARDS_ANSWER.replace(
         "Pridaj naň skúšku.\n</posudok>", "Pridaj naň skúšku.\nmanažér: prístupy — kto smie meniť záznamy.\n</posudok>"
     )
@@ -343,7 +339,7 @@ async def test_an_answer_the_build_moved_past_is_not_used(db_session, poradca, d
     build went on: the answer belongs to neither."""
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     _objection(db_session, version, objection="")  # new cards, a new subject of the same kind
 
     await agreement.settle_in(db_session, _answered(db_session, record, CARDS_ANSWER))
@@ -352,7 +348,7 @@ async def test_an_answer_the_build_moved_past_is_not_used(db_session, poradca, d
     assert (done.outcome, done.reason) == (rows.MANAZER, agreement.MOVED_ON)
     assert _messages(db_session, version, author="poradca") == [] and dispatched == []
 
-    later = agreement.start_if_wanted(db_session, version.id)
+    later = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     _state(db_session, version).status = "agent_working"
     db_session.flush()
     await agreement.settle_in(db_session, _answered(db_session, later, CARDS_ANSWER))
@@ -362,7 +358,7 @@ async def test_an_answer_the_build_moved_past_is_not_used(db_session, poradca, d
 async def test_an_unfinished_answer_leaves_the_cards_to_the_manazer(db_session, poradca, dispatched):
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(db_session, _answered(db_session, record, "", status=FAILED))
 
@@ -403,7 +399,7 @@ async def test_poradca_answers_the_programmers_question_and_the_staviter_weighs_
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _question(db_session, version, "Má sa dobropis exportovať so zápornou sumou?")
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert record.kind == rows.KIND_QUESTION and "Otázka Staviteľa:\nMá sa dobropis" in poradca[0][1]
     await agreement.settle_in(db_session, _answered(db_session, record, "Áno — Špecifikácia §4.2."))
@@ -418,7 +414,7 @@ async def test_a_question_only_the_manazer_decides_waits_for_him(db_session, por
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _question(db_session, version, "Môžem zmazať staré faktúry zákazníka?")
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(
         db_session, _answered(db_session, record, "<manazer>mazanie — staré faktúry zákazníka.</manazer>")
@@ -434,10 +430,10 @@ def test_a_question_asked_again_with_namietka_is_the_next_round(db_session, pora
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _question(db_session, version, "Má sa dobropis exportovať?")
-    agreement.start_if_wanted(db_session, version.id).outcome = rows.AGREED
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).outcome = rows.AGREED
     _question(db_session, version, "NÁMIETKA: Špecifikácia §4.2 hovorí o faktúrach, nie o dobropisoch.")
 
-    assert agreement.start_if_wanted(db_session, version.id).round == 2
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).round == 2
 
 
 def _spec_closed(db, version) -> None:
@@ -461,7 +457,7 @@ async def test_poradca_agrees_on_the_specification_it_is_approved_and_the_manaze
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _spec_closed(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert record.kind == rows.KIND_SPEC and "Staviteľ uzavrel Prípravu a Špecifikácia čaká" in poradca[0][1]
     await agreement.settle_in(db_session, _answered(db_session, record, "Pokrýva zadanie.\n<dohoda>súhlas</dohoda>"))
@@ -480,7 +476,7 @@ async def test_poradca_returns_the_specification_with_what_to_fix_and_the_next_c
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _spec_closed(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(
         db_session, _answered(db_session, record, "1. Chýba export dobropisov.\n<dohoda>nesúhlas</dohoda>")
@@ -495,7 +491,7 @@ async def test_poradca_returns_the_specification_with_what_to_fix_and_the_next_c
     assert _state(db_session, version).current_stage == "priprava"
 
     _spec_closed(db_session, version)
-    second = agreement.start_if_wanted(db_session, version.id)
+    second = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     assert second.round == 2 and "Čo Staviteľ odpovedal na tvoje body z predošlého kola" in poradca[1][1]
 
 
@@ -626,7 +622,7 @@ def test_riadiace_centrum_reads_where_the_round_stands(db_session, poradca):
     client = _client(db_session, _owner(db_session, version), router, "/api/v1/pipeline")
     assert client.get(f"/api/v1/pipeline/{version.id}/agreement").json() is None
 
-    agreement.start_if_wanted(db_session, version.id)
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     shown = client.get(f"/api/v1/pipeline/{version.id}/agreement").json()
 
     assert (shown["kind"], shown["round"], shown["rounds"], shown["outcome"]) == ("cards", 1, 5, "asking")

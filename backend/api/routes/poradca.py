@@ -296,18 +296,19 @@ def _accept_attachments(uploads: list) -> list[attachments.Incoming]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
-def _ask(
+async def _ask(
     db: Session,
     conversation: PoradcaConversation,
     question: str,
     user: User,
     files: Optional[list[attachments.Incoming]] = None,
 ) -> None:
-    ready = readiness.status(db)
-    if not ready.ready:
+    # DEV-834: whether the agent can run waits for dockerd — asked in a thread; the session stays on the loop.
+    problems = await readiness.problems_off_the_loop()
+    if problems:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"{runner.agent_of(conversation).name} teraz nevie bežať: " + "; ".join(ready.problems),
+            detail=f"{runner.agent_of(conversation).name} teraz nevie bežať: " + "; ".join(problems),
         )
     try:
         runner.ask(db, conversation, question, user, files or [])
@@ -378,7 +379,7 @@ async def create_idea(
         db, author=current_user, title=_title((payload.title or "").strip() or payload.question), project=changed
     )
     db.commit()
-    _ask(db, conversation, payload.question, current_user, files)
+    await _ask(db, conversation, payload.question, current_user, files)
     return IdeaDetail(**_idea_read(db, idea, conversation).model_dump(), conversation=_detail(db, conversation))
 
 
@@ -657,7 +658,7 @@ async def create_conversation(
     )
     conversation.review_stage = stage
     db.commit()
-    _ask(db, conversation, payload.question, current_user, files)
+    await _ask(db, conversation, payload.question, current_user, files)
     return _detail(db, conversation)
 
 
@@ -742,7 +743,7 @@ async def ask(
     current_user: User = Depends(get_current_user),
 ) -> PoradcaConversationDetail:
     conversation, _project = _conversation_for(db, current_user, conversation_id)
-    _ask(db, conversation, payload.question, current_user, _accept_attachments(payload.attachments))
+    await _ask(db, conversation, payload.question, current_user, _accept_attachments(payload.attachments))
     return _detail(db, conversation)
 
 
@@ -758,7 +759,7 @@ async def continue_with_dedo(
     conversation, _project = _conversation_for(db, current_user, conversation_id)
     if not dedo_questions.waits_for_agent(db, conversation.id):
         raise HTTPException(status.HTTP_409_CONFLICT, detail=dedo_questions.NOTHING_TO_CONTINUE)
-    _ask(db, conversation, dedo_questions.CONTINUE_WITH_ANSWERS, current_user)
+    await _ask(db, conversation, dedo_questions.CONTINUE_WITH_ANSWERS, current_user)
     return _detail(db, conversation)
 
 

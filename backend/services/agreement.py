@@ -659,10 +659,13 @@ def question_for(subject: Subject, round_: int, rounds: int) -> str:
 # ── a round ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def start_if_wanted(db: Session, version_id: uuid.UUID) -> Optional[Agreement]:
+def start_if_wanted(db: Session, version_id: uuid.UUID, *, poradca_problems: Collection[str]) -> Optional[Agreement]:
     """Hand what the Staviteľ stopped on to Poradca — once per stop, for an account with the agreement. Must run inside
-    the event loop (Poradca answers in the background; :func:`settle` goes on with his answer)."""
-    from backend.services.poradca import readiness, review, runner
+    the event loop (Poradca answers in the background; :func:`settle` goes on with his answer).
+
+    ``poradca_problems`` — what keeps Poradca from running, asked by the caller off the loop
+    (``readiness.problems_off_the_loop``, DEV-834): the check waits for dockerd, the session stays here."""
+    from backend.services.poradca import review, runner
 
     state = db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
     if state is None or not wanted(db, version_id):
@@ -695,9 +698,8 @@ def start_if_wanted(db: Session, version_id: uuid.UUID) -> Optional[Agreement]:
         db.commit()
         _announce_later(version_id)
         return record
-    ready = readiness.status(db)
-    if not ready.ready:
-        _close(db, state, record, rows.FAILED, NOT_READY.format(why="; ".join(ready.problems)))
+    if poradca_problems:
+        _close(db, state, record, rows.FAILED, NOT_READY.format(why="; ".join(poradca_problems)))
         db.commit()
         _announce_later(version_id)
         return record

@@ -22,7 +22,6 @@ from PIL import Image
 from backend.api.routes import poradca as poradca_routes
 from backend.config.settings import settings
 from backend.db.models.poradca import PoradcaConversation, PoradcaMessage
-from backend.schemas.poradca import PoradcaStatus
 from backend.services.poradca import attachments, runner, sandbox
 from tests.test_poradca_api import _client, _project, _user
 from tests.test_poradca_sandbox import project  # noqa: F401 — the fixture: a demo project, Poradca's data in tmp
@@ -52,11 +51,7 @@ def poradca(monkeypatch, tmp_path):
         runner._running.pop(message_id, None)
 
     monkeypatch.setattr(runner, "_run", _no_container)
-    monkeypatch.setattr(
-        poradca_routes.readiness,
-        "status",
-        lambda db: PoradcaStatus(ready=True, problems=[], running=0, max_concurrent=3),
-    )
+    monkeypatch.setattr(poradca_routes.readiness, "problems", lambda: [])
     return asked
 
 

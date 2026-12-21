@@ -77,7 +77,7 @@ async def test_a_stop_without_the_agreement_tells_the_manazer_at_once(db_session
 async def test_a_stop_handed_to_poradca_tells_nobody_yet(db_session, telegram):
     version, state = _stop(db_session)
     _with_agreement(db_session, version)
-    assert agreement.start_if_wanted(db_session, version.id).outcome == rows.ASKING
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).outcome == rows.ASKING
 
     await pipeline_runner._maybe_notify(db_session, version.id, state)
 
@@ -88,7 +88,7 @@ async def test_a_stop_handed_to_poradca_tells_nobody_yet(db_session, telegram):
 async def test_when_they_agree_the_build_goes_on_and_nobody_is_told(db_session, telegram):
     version, _ = _stop(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(db_session, _answered(db_session, record, CARDS_ANSWER))
 
@@ -101,7 +101,7 @@ async def test_a_decision_only_the_manazer_makes_tells_him_when_the_round_ends(d
     version, _ = _stop(db_session)
     _with_agreement(db_session, version)
     _question(db_session, version, "Môžem zmazať staré faktúry zákazníka?")
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(
         db_session, _answered(db_session, record, "<manazer>mazanie — staré faktúry zákazníka.</manazer>")
@@ -116,7 +116,7 @@ async def test_a_decision_only_the_manazer_makes_tells_him_when_the_round_ends(d
 async def test_an_answer_poradca_could_not_give_tells_the_manazer(db_session, telegram):
     version, _ = _stop(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(db_session, _answered(db_session, record, "", status=FAILED))
 
@@ -229,7 +229,7 @@ async def test_the_reminder_skips_a_build_that_waits_for_its_checks_or_for_porad
     on_github, _ = _stop(db_session, awaiting_director_since=long_ago, ci_pending_since=long_ago)
     with_poradca, _ = _stop(db_session, awaiting_director_since=long_ago)
     _with_agreement(db_session, with_poradca)
-    agreement.start_if_wanted(db_session, with_poradca.id)
+    agreement.start_if_wanted(db_session, with_poradca.id, poradca_problems=[])
     waiting, _ = _stop(db_session, awaiting_director_since=long_ago)
 
     await build_reminders.remind_once(db_session, now=now, send=send)

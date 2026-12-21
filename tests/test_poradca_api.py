@@ -24,7 +24,6 @@ from backend.db.models.poradca import PoradcaConversation, PoradcaMessage
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.db.session import get_db
-from backend.schemas.poradca import PoradcaStatus
 from backend.services import metrics
 from backend.services.poradca import runner, sandbox
 
@@ -94,11 +93,7 @@ def _fake_run(monkeypatch):
         return human, answer
 
     monkeypatch.setattr(runner, "ask", _ask)
-    monkeypatch.setattr(
-        poradca_routes.readiness,
-        "status",
-        lambda db: PoradcaStatus(ready=True, problems=[], running=0, max_concurrent=3),
-    )
+    monkeypatch.setattr(poradca_routes.readiness, "problems", lambda: [])
     return calls
 
 
@@ -189,11 +184,7 @@ def test_question_while_one_is_running_is_409(db_session):
 def test_not_ready_says_why_instead_of_running(db_session, monkeypatch, _fake_run):
     owner = _user(db_session)
     project = _project(db_session, owner)
-    monkeypatch.setattr(
-        poradca_routes.readiness,
-        "status",
-        lambda db: PoradcaStatus(ready=False, problems=["chýba obraz"], running=0, max_concurrent=3),
-    )
+    monkeypatch.setattr(poradca_routes.readiness, "problems", lambda: ["chýba obraz"])
     r = _client(db_session, owner).post(
         f"/api/v1/poradca/projects/{project.slug}/conversations", json={"question": "x"}
     )

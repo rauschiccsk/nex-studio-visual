@@ -27,12 +27,12 @@ from tests.test_the_builder_and_poradca_agree_by_themselves import (  # noqa: F4
 async def test_a_topic_goes_on_round_by_round_and_ends_in_its_colour(db_session, poradca, dispatched):  # noqa: F811
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    first = agreement.start_if_wanted(db_session, version.id)
+    first = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     await agreement.settle_in(db_session, _answered(db_session, first, CARDS_ANSWER))
     state = db_session.query(agreement.PipelineState).filter_by(version_id=version.id).one()
     state.status, state.block_reason = "blocked", "decision_needed"
     _objection(db_session, version, objection="B1 nerieši dobropisy.")
-    second = agreement.start_if_wanted(db_session, version.id)
+    second = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     topics = agreement.dialog(db_session, version.id)
 
@@ -58,10 +58,10 @@ async def test_a_new_topic_starts_with_round_one_and_each_ends_in_its_own_colour
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
     _question(db_session, version, "Má sa dobropis exportovať?\nDruhý riadok.")
-    asked = agreement.start_if_wanted(db_session, version.id)
+    asked = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     await agreement.settle_in(db_session, _answered(db_session, asked, "<manazer>peniaze — cena dobropisu</manazer>"))
     _spec_closed(db_session, version)
-    spec = agreement.start_if_wanted(db_session, version.id)
+    spec = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     await agreement.settle_in(db_session, _answered(db_session, spec, "1. Chýba X.\n<dohoda>nesúhlas</dohoda>"))
 
     topics = agreement.dialog(db_session, version.id)
@@ -97,7 +97,7 @@ def test_riadiace_centrum_reads_the_dialog(db_session, poradca):  # noqa: F811
 
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    agreement.start_if_wanted(db_session, version.id)
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     shown = _client(db_session, _owner(db_session, version), router, "/api/v1/pipeline").get(
         f"/api/v1/pipeline/{version.id}/agreement/dialog"
@@ -113,7 +113,7 @@ def test_riadiace_centrum_reads_the_dialog(db_session, poradca):  # noqa: F811
 async def test_poradcas_sentence_for_the_manazer_is_what_the_dialog_says(db_session, poradca, dispatched):  # noqa: F811
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     said = "Súhlasím s druhou voľbou. Prvá by pokazila export dobropisov."
     await agreement.settle_in(
         db_session, _answered(db_session, record, f"<pre-manazera>\n{said}\n</pre-manazera>\n{CARDS_ANSWER}")
@@ -131,7 +131,7 @@ async def test_poradcas_sentence_for_the_manazer_is_what_the_dialog_says(db_sess
 async def test_an_agreed_topic_ends_in_a_sentence_of_what_comes_of_it(db_session, poradca, dispatched):  # noqa: F811
     version = _seed_consultation(db_session)
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     await agreement.settle_in(db_session, _answered(db_session, record, CARDS_ANSWER))
 
     topic = agreement.dialog(db_session, version.id)[0]

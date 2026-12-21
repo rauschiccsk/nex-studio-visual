@@ -93,7 +93,7 @@ def _setup(db, *, agreed: bool = True):
 
 
 async def _prepared(db, version, target) -> Agreement:
-    record = agreement.start_if_wanted(db, version.id)
+    record = agreement.start_if_wanted(db, version.id, poradca_problems=[])
     await agreement.settle_in(db, _answered(db, record, _answer(target.slug)))
     return db.get(Agreement, record.id)
 
@@ -207,7 +207,7 @@ async def test_a_ticket_for_the_own_project_or_one_the_cockpit_does_not_lead_is_
 ):
     version, _owner_, _target = _setup(db_session)
     own = db_session.get(Project, version.project_id).slug
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     await agreement.settle_in(db_session, _answered(db_session, record, _answer(own if slug == "own" else "nikde")))
 

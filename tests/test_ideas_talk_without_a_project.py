@@ -22,7 +22,6 @@ from backend.db.models.foundation import User
 from backend.db.models.idea import Idea
 from backend.db.models.poradca import PoradcaConversation, PoradcaMessage
 from backend.db.session import get_db
-from backend.schemas.poradca import PoradcaStatus
 from backend.services.poradca import handoff, runner, tickets
 
 BRIEF = """Rozumiem, tu je zadanie.
@@ -92,11 +91,7 @@ def answers(monkeypatch):
         return human, answer
 
     monkeypatch.setattr(runner, "ask", _ask)
-    monkeypatch.setattr(
-        poradca_routes.readiness,
-        "status",
-        lambda db: PoradcaStatus(ready=True, problems=[], running=0, max_concurrent=3),
-    )
+    monkeypatch.setattr(poradca_routes.readiness, "problems", lambda: [])
     return queue
 
 

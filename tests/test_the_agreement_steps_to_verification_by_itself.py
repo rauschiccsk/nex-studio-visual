@@ -73,7 +73,7 @@ def card_count(db, version) -> int:
 def _fix_the_agreement_decided(db, version) -> Agreement:
     """A card of Verifikácia goes to Poradca and he decides it — the fix runs (DEV-552)."""
     _fix_card(db, version)
-    record = agreement.start_if_wanted(db, version.id)
+    record = agreement.start_if_wanted(db, version.id, poradca_problems=[])
     record.outcome = rows.AGREED
     db.flush()
     return record
@@ -88,7 +88,7 @@ def test_the_card_after_the_fifth_fix_the_agreement_decided_is_the_managers(db_s
 
     fixes = [_fix_the_agreement_decided(db_session, version) for _ in range(5)]
     _fix_card(db_session, version)
-    sixth = agreement.start_if_wanted(db_session, version.id)
+    sixth = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     assert [record.round for record in fixes] == [1, 2, 3, 4, 5]
     assert [question.split(")")[0] for _c, question, _u, _d in poradca] == [
@@ -111,7 +111,7 @@ def test_the_rounds_of_the_fixes_follow_the_setting(db_session, poradca):  # noq
     try:
         first, second = _fix_the_agreement_decided(db_session, version), _fix_the_agreement_decided(db_session, version)
         _fix_card(db_session, version)
-        third = agreement.start_if_wanted(db_session, version.id)
+        third = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     finally:
         system_setting.invalidate_cache()
 
@@ -125,12 +125,12 @@ def test_a_card_the_manager_decided_starts_the_count_anew(db_session, poradca, o
     _with_agreement(db_session, version)
     _fix_the_agreement_decided(db_session, version)
     _fix_card(db_session, version)
-    agreement.start_if_wanted(db_session, version.id).outcome = outcome
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).outcome = outcome
     db_session.flush()
 
     _fix_card(db_session, version)
 
-    assert agreement.start_if_wanted(db_session, version.id).round == 1
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).round == 1
     assert agreement.fixes_in_a_row(db_session, version.id) == 0
 
 
@@ -142,7 +142,7 @@ def test_a_card_decided_without_the_agreement_starts_the_count_anew(db_session, 
 
     _fix_card(db_session, version)
 
-    assert agreement.start_if_wanted(db_session, version.id).round == 1
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).round == 1
 
 
 def test_other_cards_between_the_fixes_do_not_break_the_row(db_session, poradca):  # noqa: F811
@@ -162,7 +162,7 @@ def test_other_cards_between_the_fixes_do_not_break_the_row(db_session, poradca)
 
     _fix_card(db_session, version)
 
-    assert agreement.start_if_wanted(db_session, version.id).round == 2
+    assert agreement.start_if_wanted(db_session, version.id, poradca_problems=[]).round == 2
 
 
 # ── the step to Verifikácia ──────────────────────────────────────────────────────────────────────────────────────────

@@ -63,7 +63,7 @@ def _plan_closed(db, version) -> None:
 
 async def _settled(db, version, answer: str):
     _with_agreement(db, version)
-    record = agreement.start_if_wanted(db, version.id)
+    record = agreement.start_if_wanted(db, version.id, poradca_problems=[])
     assert record is not None
     await agreement.settle_in(db, _answered(db, record, answer))
     return db.get(rows.Agreement, record.id)

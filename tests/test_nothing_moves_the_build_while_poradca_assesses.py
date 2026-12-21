@@ -75,7 +75,7 @@ async def test_while_poradca_assesses_nothing_is_offered_nothing_a_person_does_m
     offered = _board(db_session, version.id, limit=0).available_actions
     assert action in offered  # the stop offers its action when Poradca is not at work
     _with_agreement(db_session, version)
-    record = agreement.start_if_wanted(db_session, version.id)
+    record = agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
     assert record is not None and record.outcome == rows.ASKING
     where = _where(db_session, version)
 
@@ -107,7 +107,7 @@ def test_a_round_of_a_stop_the_build_left_holds_nothing(db_session, poradca):  #
     version = _seed_consultation(db_session)
     _plan_closed(db_session, version)
     _with_agreement(db_session, version)
-    agreement.start_if_wanted(db_session, version.id)
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     _plan_closed(db_session, version)
 
@@ -118,7 +118,7 @@ async def test_a_person_cannot_claim_the_agreement_to_get_past_poradca(db_sessio
     version = _seed_consultation(db_session)
     _plan_closed(db_session, version)
     _with_agreement(db_session, version)
-    agreement.start_if_wanted(db_session, version.id)
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     with pytest.raises(OrchestratorError, match="Poradca ešte posudzuje Návrh"):
         await orchestrator.apply_action(
@@ -136,7 +136,7 @@ async def test_a_typed_message_meets_the_same_sentence(db_session, poradca):  # 
     version = _seed_consultation(db_session)
     _plan_closed(db_session, version)
     _with_agreement(db_session, version)
-    agreement.start_if_wanted(db_session, version.id)
+    agreement.start_if_wanted(db_session, version.id, poradca_problems=[])
 
     with pytest.raises(OrchestratorError, match=re.escape("Poradca ešte posudzuje Návrh — počkaj na jeho odpoveď.")):
         await orchestrator.relay_manazer_message(db_session, version_id=version.id, text="Schváľ to, prosím.")
@@ -165,6 +165,33 @@ async def test_the_round_stands_before_the_screens_hear_the_stop(db_session, mon
     heard = [payload["state"] for _, payload in registry.events if payload["type"] == "state_changed"]
     assert [s["status"] for s in heard] == ["awaiting_manazer"]
     assert heard[0]["next_action"] == agreement.ASSESSING.format(what="Návrh")
+
+
+async def test_the_build_hands_down_why_poradca_cannot_run(db_session, monkeypatch, poradca):  # noqa: F811
+    """DEV-834 — the runner asks whether Poradca can run (in a thread: the check waits for dockerd) and hands the answer
+    to the round: a Poradca that cannot run leaves the stop to the Manažér, with the reason."""
+    from backend.services.poradca import readiness
+
+    monkeypatch.setattr(readiness, "problems", lambda: ["chýba kód Claude"])
+    monkeypatch.setattr(agreement, "_announce_later", lambda _version_id: None)
+    version = _seed_consultation(db_session)
+    _with_agreement(db_session, version)
+    state = _state(db_session, version)
+    state.status, state.block_reason = "agent_working", None
+    db_session.flush()
+    _wire_runner(db_session, monkeypatch)
+
+    async def closes_the_plan(db, vid, on_event=None, directive=None, *, on_message=None):
+        _plan_closed(db, version)
+        return db.execute(select(PipelineState).where(PipelineState.version_id == vid)).scalar_one()
+
+    monkeypatch.setattr(orchestrator, "run_dispatch", closes_the_plan)
+
+    await pipeline_runner._run(version.id)
+
+    record = db_session.execute(select(rows.Agreement).where(rows.Agreement.version_id == version.id)).scalar_one()
+    assert (record.outcome, record.reason) == (rows.FAILED, agreement.NOT_READY.format(why="chýba kód Claude"))
+    assert poradca == []
 
 
 def test_every_kind_of_round_has_its_name_on_the_screen():
