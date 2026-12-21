@@ -1409,12 +1409,13 @@ async def deploy(
     version = _resolve_version(db, project.id, version_number)
     # DEV-420: the deploy builds the version's own code — the commit its check is bound to — and reads the project from
     # it, whatever the project's working folder holds now. A version without one is refused on the action itself (not
-    # just the dropdown), closing the direct-POST bypass of the deployable-list filter (CR-V2-056).
+    # just the dropdown), closing the direct-POST bypass of the deployable-list filter (CR-V2-056). DEV-833: git is
+    # asked off the loop — when it hangs, it waits up to 15 s and the cockpit would answer nobody meanwhile.
     from backend.core.offload import run_blocking
     from backend.services import claude_agent
-    from backend.services.orchestrator import VERIFIED_BUILD_CAP, deployable_commit
+    from backend.services.orchestrator import VERIFIED_BUILD_CAP, deployable_commit_off_the_loop
 
-    commit, why = deployable_commit(db, version.id)
+    commit, why = await deployable_commit_off_the_loop(db, version.id)
     if commit is None:
         sentence = NO_DEPLOYABLE_COMMIT.get(why, NO_DEPLOYABLE_COMMIT[deploy_source.NO_COMMIT])
         raise ConflictError(sentence.format(version=version_number))

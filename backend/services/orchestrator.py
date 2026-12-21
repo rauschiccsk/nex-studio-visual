@@ -4072,12 +4072,15 @@ def _drift_or_superseded(db: Session, version: Optional[Version], anchor: str, h
     return "superseded" if _code_moved(root, anchor, head) is not False else drift
 
 
-def _released_anchor(db: Session, version: Version) -> tuple[Optional[str], str, Optional[str]]:
+def _released_anchor(
+    db: Session, version: Version, *, tag_commit: Optional[Callable[[], Optional[str]]] = None
+) -> tuple[Optional[str], str, Optional[str]]:
     """DEV-416: the commit a released version was released with, the drift that names its re-check, and — when it has
     no commit — what its check on record says. The commit is its Hotovo signature's, else its newest Verifikácia PASS's,
     else its version tag's. Without one: ``hotovo_unbound`` / ``unbound`` (signed or passed while the repository could
     not be read — our own read failure, never un-verifying, as for any version), ``legacy`` (passed before anchoring),
-    or ``None`` (nothing on record)."""
+    or ``None`` (nothing on record). ``tag_commit`` answers the tag's commit for a caller that asked git already
+    (DEV-833: :func:`deployable_commit_off_the_loop` asks it in a thread)."""
     signoff = _manazer_signoff(db, version.id)
     if signoff is not None and signoff.get("hotovo_sha"):
         return signoff["hotovo_sha"], "hotovo_drift", None
@@ -4097,16 +4100,21 @@ def _released_anchor(db: Session, version: Version) -> tuple[Optional[str], str,
             return sha, "sha_drift", None
         if unanchored is None and (payload or {}).get("verdict") == "PASS":
             unanchored = "legacy" if sha == "legacy" else "unbound"
-    found = _version_tag_commit(db, version)
+    found = tag_commit() if tag_commit is not None else _version_tag_commit(db, version)
     return (found, "sha_drift", None) if found else (None, "sha_drift", unanchored)
 
 
 def _version_tag_commit(db: Session, version: Version) -> Optional[str]:
     """The commit of the version's tag ``v<number>`` (CR-V2-056 tags every PASS) — ``None`` without one."""
-    root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version.id)
+    return _tag_commit(claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version.id), version.version_number)
+
+
+def _tag_commit(root: Path, version_number: str) -> Optional[str]:
+    """The commit of the tag ``v<version_number>`` in the repository at ``root`` — ``None`` without one, or when git
+    cannot answer."""
     try:
         tag = subprocess.run(
-            ["git", "-C", str(root), "rev-list", "-n1", f"v{version.version_number}"],
+            ["git", "-C", str(root), "rev-list", "-n1", f"v{version_number}"],
             capture_output=True,
             text=True,
             timeout=15,
@@ -4162,27 +4170,73 @@ def deployable_commit(db: Session, version_id: uuid.UUID) -> tuple[Optional[str]
     without a recorded commit its version tag. The commit must be in the project's repository. Where the project's code
     went since does not matter: the deploy exports exactly this commit (17.11.2026: NEX Manager 1.6.0 could not be
     deployed while 1.7.0 was being built — every deploy built HEAD). Director: „Súhlasím“."""
-    from backend.services.deploy_source import COMMIT_MISSING, NO_COMMIT, NO_PASS
+    from backend.services.deploy_source import COMMIT_MISSING, NO_PASS
 
     version = db.get(Version, version_id)
     if version is None:
         return None, NO_PASS
+    commit, why = _commit_on_record(db, version, lambda: _version_tag_commit(db, version))
+    if commit is None:
+        return None, why
+    root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id)
+    return (commit, "commit") if _commit_in_repo(root, commit) else (None, COMMIT_MISSING)
+
+
+#: DEV-833 — the longest one git question of :func:`deployable_commit_off_the_loop` waits in its thread; git itself
+#: stops at 15 s (:func:`_tag_commit`, :func:`_commit_in_repo`).
+_GIT_QUESTION_CAP = 20.0
+
+
+async def deployable_commit_off_the_loop(db: Session, version_id: uuid.UUID) -> tuple[Optional[str], str]:
+    """:func:`deployable_commit` for a caller on the main loop — the deploy itself (DEV-833, ICCINT-74). The database is
+    read here and git is asked in a thread: when git hangs, each of its questions waits up to 15 s, and on the loop
+    the cockpit would answer nobody meanwhile. The tag is asked before it is known to be needed — milliseconds — so the
+    decision stays the one of :func:`deployable_commit`. A question git does not answer in time is one it could not
+    answer, as when it fails."""
+    from backend.services.deploy_source import COMMIT_MISSING, NO_PASS
+
+    version = db.get(Version, version_id)
+    if version is None:
+        return None, NO_PASS
+    root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id)
+    try:
+        tag = await run_blocking(_tag_commit, root, version.version_number, cap=_GIT_QUESTION_CAP)
+    except BlockingWorkTimedOut:
+        tag = None
+    commit, why = _commit_on_record(db, version, lambda: tag)
+    if commit is None:
+        return None, why
+    try:
+        found = await run_blocking(_commit_in_repo, root, commit, cap=_GIT_QUESTION_CAP)
+    except BlockingWorkTimedOut:
+        found = None
+    return (commit, "commit") if found else (None, COMMIT_MISSING)
+
+
+def _commit_on_record(
+    db: Session, version: Version, tag_commit: Callable[[], Optional[str]]
+) -> tuple[Optional[str], str]:
+    """DEV-420 — the commit :func:`deployable_commit` stands on, from the database, or ``(None, why)``. Git's only
+    question here, the commit of the version's tag, ``tag_commit`` answers; whether the repository has the commit is
+    the caller's."""
+    from backend.services.deploy_source import NO_COMMIT, NO_PASS
+
     commit: Optional[str]
     if version.status == "released":
-        commit, _drift, _unanchored = _released_anchor(db, version)
+        commit, _drift, _unanchored = _released_anchor(db, version, tag_commit=tag_commit)
         # DEV-449: a version graduated at its acceptance is built from the commit that moved its notes to 1.0.0 —
         # PROD then says 1.0.0 in its Aktualizácie too, and the deploy waits for that commit's CI.
         if commit and version.graduation_commit:
             commit = version.graduation_commit
     else:
-        signoff = _manazer_signoff(db, version_id)
+        signoff = _manazer_signoff(db, version.id)
         if signoff is not None:
             commit = signoff.get("hotovo_sha") or None
-        elif _verifikacia_passed(db, version_id):
+        elif _verifikacia_passed(db, version.id):
             latest = db.execute(
                 select(PipelineMessage.payload)
                 .where(
-                    PipelineMessage.version_id == version_id,
+                    PipelineMessage.version_id == version.id,
                     PipelineMessage.stage == "verifikacia",
                     PipelineMessage.kind == "verdict",
                 )
@@ -4190,13 +4244,12 @@ def deployable_commit(db: Session, version_id: uuid.UUID) -> tuple[Optional[str]
                 .limit(1)
             ).scalar_one_or_none()
             sha = (latest or {}).get("verified_sha")
-            commit = sha if sha and sha != "legacy" else _version_tag_commit(db, version)
+            commit = sha if sha and sha != "legacy" else tag_commit()
         else:
             return None, NO_PASS
     if not commit:
         return None, NO_COMMIT
-    root = claude_agent.PROJECTS_ROOT / _project_slug_for_version(db, version_id)
-    return (commit, "commit") if _commit_in_repo(root, commit) else (None, COMMIT_MISSING)
+    return commit, "commit"
 
 
 def _released_version_verified(db: Session, version: Version, head: Optional[str]) -> tuple[bool, str]:
