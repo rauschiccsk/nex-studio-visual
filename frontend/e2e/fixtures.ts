@@ -875,7 +875,8 @@ const DOCS: KnowledgeDoc[] = [
   },
 ];
 
-/** DEV-82 — the person's layout as the server keeps it: nothing chosen yet, with the bounds of every width. */
+/** DEV-830 — the limit of the Claude subscription in the top bar. DEV-832: both windows the server can report, so the
+ *  layout guard measures the widest top bar there can be. */
 export const SUBSCRIPTION_USAGE: components["schemas"]["SubscriptionUsageRead"] = {
   windows: [
     {
@@ -890,12 +891,25 @@ export const SUBSCRIPTION_USAGE: components["schemas"]["SubscriptionUsageRead"] 
       outdated: false,
       tone: "blue",
     },
+    {
+      window: "five_hour",
+      label: "5 hodín",
+      utilization: 0.18,
+      percent: 18,
+      resets_at: "2026-12-21T15:00:00Z",
+      status: "allowed",
+      measured_at: "2026-12-21T12:04:56Z",
+      elapsed: 0.61,
+      outdated: false,
+      tone: "green",
+    },
   ],
   yellow_percent: 75,
   red_percent: 95,
   check_interval_seconds: 60,
 };
 
+/** DEV-82 — the person's layout as the server keeps it: nothing chosen yet, with the bounds of every width. */
 export const LAYOUT = {
   sidebar_width: null,
   sidebar_collapsed: false,

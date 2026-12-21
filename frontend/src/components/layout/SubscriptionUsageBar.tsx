@@ -57,7 +57,10 @@ function Bar({ window }: { window: UsageWindow }) {
       data-testid={`usage-${window.window}`}
     >
       <span className="text-[var(--color-text-muted)]">{window.label}</span>
-      <span className="relative block h-2 w-16 rounded-full bg-[var(--color-surface-active)]">
+      {/* DEV-832 — on a wide screen four times the 64 px of DEV-830 (the Director: „4x dlhšie ako teraz, takto to nie je
+          prehladné“). Narrower screens keep a shorter bar and a tablet only the name and the coloured percent: with both
+          windows of the limit a longer top bar would cut the page's name (layout.spec.ts). */}
+      <span className="relative hidden h-2 w-16 rounded-full bg-[var(--color-surface-active)] lg:block xl:w-32 2xl:w-64">
         <span
           data-testid="usage-fill"
           className="absolute inset-y-0 left-0 rounded-full"
