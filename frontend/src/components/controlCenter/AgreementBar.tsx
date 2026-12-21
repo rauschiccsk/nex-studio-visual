@@ -25,6 +25,9 @@ const WHAT: Record<Agreement["kind"], string> = {
   question: "otázku Staviteľa",
   spec: "Špecifikáciu",
   plan: "Návrh",
+  // DEV-831 — the type asks for every kind; the bar does not stand at a change of the database (the state's sentence
+  // says it), the words are the server's ASSESSED.
+  schema: "zmenu štruktúry databázy",
 };
 
 /** DEV-557 — the Špecifikácia or the plan, as the next step names it. */

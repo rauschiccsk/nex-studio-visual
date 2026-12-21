@@ -4451,7 +4451,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "cards" | "question" | "spec" | "plan";
+            kind: "cards" | "question" | "spec" | "plan" | "schema";
             /**
              * Outcome
              * @enum {string}
@@ -4482,7 +4482,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "cards" | "question" | "spec" | "plan";
+            kind: "cards" | "question" | "spec" | "plan" | "schema";
             /** Result */
             result?: string | null;
             /** Rounds */

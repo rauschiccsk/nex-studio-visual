@@ -7,6 +7,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.db.models.agreement import KINDS, OUTCOMES
+
+#: DEV-831 — the kinds and outcomes of an agreement are the model's, never a copy: DEV-701 added the kind „schema“ to
+#: the model, the copy here kept four, and the agreement's window of every version that approved a change of the
+#: database structure failed with 500 (nex-knowledge 1.3.0, orthodox-register 0.2.0, nex-archive 0.1.0).
+AgreementKind = Literal[KINDS]
+AgreementOutcome = Literal[OUTCOMES]
+
 
 class AgreementProposal(BaseModel):
     """Poradca's proposal for one card — shown on the cards left to the Manažér."""
@@ -29,10 +37,10 @@ class AgreementProposal(BaseModel):
 
 
 class AgreementRead(BaseModel):
-    kind: Literal["cards", "question", "spec", "plan"]
+    kind: AgreementKind
     round: int
     rounds: int
-    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed", "cockpit"]
+    outcome: AgreementOutcome
     #: Why the Manažér decides — his words; ``None`` while Poradca answers or when they agreed.
     reason: Optional[str] = None
     conversation_id: Optional[UUID] = None
@@ -53,14 +61,14 @@ class AgreementTurnRead(BaseModel):
     poradca: str
     builder_detail: str = ""
     poradca_detail: str = ""
-    outcome: Literal["asking", "agreed", "returned", "manazer", "escalated", "failed", "cockpit"]
+    outcome: AgreementOutcome
     reason: Optional[str] = None
 
 
 class AgreementTopicRead(BaseModel):
     """DEV-547 — a topic of the agreement and the colour it stands in."""
 
-    kind: Literal["cards", "question", "spec", "plan"]
+    kind: AgreementKind
     stage: str
     title: str
     #: poradca (answering) · stavitel (working in what came back) · agreed · manazer · disagreed · cockpit (DEV-549: a
