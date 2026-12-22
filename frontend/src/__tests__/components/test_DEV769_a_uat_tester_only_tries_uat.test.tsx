@@ -80,12 +80,16 @@ const ROW = {
   accepted_versions: [],
 } as unknown as DeployMatrixRow;
 
-function progress(checks: { item: string; status: string; note?: string | null; checked_by?: string }[]): UatProgress {
+// DEV-839: the server says who recorded a check by the person's name and by the account's id — the name is not the
+// account's user name, so the panel knows its own records by the id.
+function progress(
+  checks: { item: string; status: string; note?: string | null; checked_by?: string; checked_by_id?: string }[],
+): UatProgress {
   const tested = checks.filter((c) => c.status === "tested").map((c) => c.item);
   return {
     version_number: "1.3.0",
     items: SECTIONS.map((s) => s.title),
-    checks: checks.map((c) => ({ note: null, checked_by: "manazer", updated_at: "2026-12-16T10:00:00Z", ...c })),
+    checks: checks.map((c) => ({ note: null, checked_by: "Manažér Projektu", checked_by_id: "m1", updated_at: "2026-12-16T10:00:00Z", ...c })),
     tested: tested.length,
     total: SECTIONS.length,
     untested: SECTIONS.map((s) => s.title).filter((t) => !tested.includes(t)),
@@ -302,13 +306,13 @@ describe("the walkthrough of a tester", () => {
 // ── the guide panel ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("the test guide of a tester", () => {
-  const FOUR = ["Odložená", "Cudzia chyba", "Moja chyba", "Cudzie vyskúšané"];
+  const CARDS = ["Odložená", "Cudzia chyba", "Moja chyba", "Cudzie vyskúšané", "Moje vyskúšané"];
 
   function renderPanel(tester: boolean) {
     deploy.getUatGuide.mockResolvedValue({
       version_number: "1.3.0",
       source: "guide",
-      sections: FOUR.map((title) => ({ title, screen: null, data: null, steps: ["Skús."], expected: ["Funguje."] })),
+      sections: CARDS.map((title) => ({ title, screen: null, data: null, steps: ["Skús."], expected: ["Funguje."] })),
       nothing_to_test: null,
       changes: [],
       logins: [],
@@ -317,11 +321,12 @@ describe("the test guide of a tester", () => {
       ...progress([
         { item: "Odložená", status: "postponed", note: "Čaká na VERTECO" },
         { item: "Cudzia chyba", status: "broken", note: "Chýba." },
-        { item: "Moja chyba", status: "broken", note: "Padá.", checked_by: "dedo" },
+        { item: "Moja chyba", status: "broken", note: "Padá.", checked_by: "Skúšobný Tester", checked_by_id: "t1" },
         { item: "Cudzie vyskúšané", status: "tested" },
+        { item: "Moje vyskúšané", status: "tested", checked_by: "Skúšobný Tester", checked_by_id: "t1" },
       ]),
-      items: FOUR,
-      total: FOUR.length,
+      items: CARDS,
+      total: CARDS.length,
     });
     return render(
       <MemoryRouter>
@@ -344,6 +349,32 @@ describe("the test guide of a tester", () => {
     expect(within(card("Cudzia chyba")).queryByRole("button", { name: "Zrušiť záznam" })).toBeNull();
     expect(within(card("Moja chyba")).getByRole("button", { name: "Zrušiť záznam" })).toBeInTheDocument();
     expect(within(card("Cudzie vyskúšané")).getByRole("checkbox", { name: "Vyskúšané" })).toBeDisabled();
+    expect(within(card("Moje vyskúšané")).getByRole("checkbox", { name: "Vyskúšané" })).toBeEnabled();
+  });
+
+  // DEV-839: a change fixed after „Nefunguje“ is found working again — the server lets a tester record it over its
+  // own record and over the Manažér's, so the card offers it.
+  it("finds a fixed change working over a record that does not work — its own and the Manažér's", async () => {
+    deploy.setUatCheck.mockResolvedValue(progress([{ item: "Cudzia chyba", status: "tested" }]));
+    renderPanel(true);
+
+    expect(await screen.findByRole("heading", { name: "Moja chyba" })).toBeInTheDocument();
+    for (const title of ["Moja chyba", "Cudzia chyba"]) {
+      const box = within(card(title)).getByRole("checkbox", { name: "Vyskúšané" });
+      expect(box).not.toBeChecked();
+      expect(box).toBeEnabled();
+      expect(within(card(title)).getByRole("button", { name: "Pripraviť tiket" })).toBeInTheDocument();
+    }
+    fireEvent.click(within(card("Cudzia chyba")).getByRole("checkbox", { name: "Vyskúšané" }));
+
+    await waitFor(() =>
+      expect(deploy.setUatCheck).toHaveBeenCalledWith("c1", {
+        version_number: "1.3.0",
+        item: "Cudzia chyba",
+        status: "tested",
+        note: null,
+      }),
+    );
   });
 
   it("the Manažér's guide is as it was", async () => {

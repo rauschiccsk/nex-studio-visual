@@ -290,6 +290,19 @@ class TestWhatATesterRecords:
         _put(client, tester, customer, ISDOC, "broken", "Kód chýba.")
         assert _put(client, tester, customer, ISDOC, None).json()["broken"] == []
 
+    def test_a_record_says_whose_account_it_is_not_only_the_persons_name(self, client, db_session, uat):
+        """DEV-839 — the panel knows a tester's own record by the account: the person's name is not the user name."""
+        owner, customer, tester = uat
+        tester.first_name, tester.last_name = "Skúšobný", "Tester"
+        db_session.flush()
+        _put(client, owner, customer, DETAIL, "broken", "Padá.")
+        found = _put(client, tester, customer, ISDOC, "broken", "Kód chýba.")
+        assert found.status_code == 200, found.text
+        assert {(c["item"], c["checked_by"], c["checked_by_id"]) for c in found.json()["checks"]} == {
+            (DETAIL, owner.username, str(owner.id)),
+            (ISDOC, "Skúšobný Tester", str(tester.id)),
+        }
+
 
 @pytest.fixture
 def plane(monkeypatch):

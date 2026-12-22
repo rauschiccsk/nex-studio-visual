@@ -70,6 +70,8 @@ class Check:
     clear: Optional[bool] = None
     #: DEV-634 — a change the same at every customer, recorded at another customer of the version (its name).
     from_customer: Optional[str] = None
+    #: DEV-839 — the account that recorded it; ``checked_by`` is the person's name, which is not the user name.
+    checked_by_id: Optional[uuid.UUID] = None
 
 
 @dataclass
@@ -244,6 +246,7 @@ def progress(
             status=row.status,
             note=row.note,
             checked_by=_person(user),
+            checked_by_id=row.checked_by,
             updated_at=row.updated_at,
             clear=row.clear,
         )
@@ -300,6 +303,7 @@ def _elsewhere(
             status=row.status,
             note=row.note,
             checked_by=_person(user),
+            checked_by_id=row.checked_by,
             updated_at=row.updated_at,
             clear=row.clear,
             from_customer=name,

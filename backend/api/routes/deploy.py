@@ -730,6 +730,7 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
                 status=c.status,
                 note=c.note,
                 checked_by=c.checked_by,
+                checked_by_id=c.checked_by_id,
                 updated_at=c.updated_at,
                 clear=c.clear,
                 from_customer=c.from_customer,

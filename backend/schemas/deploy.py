@@ -485,6 +485,8 @@ class UatCheckRead(BaseModel):
     status: Literal["tested", "broken", "postponed"]
     note: Optional[str] = None
     checked_by: Optional[str] = None
+    #: DEV-839 — the account that recorded it: who recorded it is known by the account, not by the person's name.
+    checked_by_id: Optional[UUID] = None
     updated_at: datetime
     #: DEV-550 — „Bolo to pre teba jasné?“: yes, not quite, or not asked (``None``).
     clear: Optional[bool] = None

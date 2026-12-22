@@ -139,7 +139,9 @@ export function Linked({
 }
 
 export default function UatGuidePanel({ slug, versions, rows, byTicket, appName, tester = false }: Props) {
-  const me = useAuthStore((s) => s.user?.username);
+  // DEV-839: its own record is known by the account — ``checked_by`` is the person's name, not the user name.
+  const me = useAuthStore((s) => s.user?.id);
+  const mine = (check?: { checked_by_id?: string | null }) => me != null && check?.checked_by_id === me;
   const [version, setVersion] = useState<string>(versions[0] ?? "");
   const [customerId, setCustomerId] = useState<string>(() => defaultCustomer(rows, versions[0] ?? ""));
   const [guides, setGuides] = useState<Record<string, UatGuide>>({});
@@ -348,6 +350,17 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName,
                               <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Nefunguje
                               {check?.note ? `: ${check.note}` : ""}
                             </span>
+                            {/* DEV-839: a change fixed after „Nefunguje“ is found working again — over a tester's own
+                                record and over the Manažér's, as the server lets it (DEV-769). */}
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--color-text-secondary)] pointer-coarse:min-h-11">
+                              <input
+                                type="checkbox"
+                                checked={false}
+                                disabled={busy}
+                                onChange={() => void record(v, change.title, "tested")}
+                              />
+                              Vyskúšané
+                            </label>
                             <button
                               type="button"
                               disabled={busy}
@@ -356,7 +369,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName,
                             >
                               Pripraviť tiket
                             </button>
-                            {(!tester || check?.checked_by === me) && (
+                            {(!tester || mine(check)) && (
                               <button
                                 type="button"
                                 disabled={busy}
@@ -374,7 +387,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName,
                                 type="checkbox"
                                 checked={check?.status === "tested"}
                                 // DEV-769: a tester takes back only what it recorded itself.
-                                disabled={busy || (tester && check?.status === "tested" && check.checked_by !== me)}
+                                disabled={busy || (tester && check?.status === "tested" && !mine(check))}
                                 onChange={(e) => void record(v, change.title, e.target.checked ? "tested" : null)}
                               />
                               Vyskúšané

@@ -9736,6 +9736,8 @@ export interface components {
         UatCheckRead: {
             /** Checked By */
             checked_by?: string | null;
+            /** Checked By Id */
+            checked_by_id?: string | null;
             /** Clear */
             clear?: boolean | null;
             /** From Customer */
