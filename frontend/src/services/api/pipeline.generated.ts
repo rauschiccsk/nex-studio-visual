@@ -5485,11 +5485,25 @@ export interface components {
                 [key: string]: string;
             } | null;
             /**
+             * Secret Settings Prod
+             * @description DEV-873: write-only PROD values of the settings the app marks @customer-secret, merged like settings_prod (an empty value = switched off in PROD, null = the same as UAT). Kept in the credentials store, never returned.
+             */
+            secret_settings_prod?: {
+                [key: string]: string | null;
+            } | null;
+            /**
              * Settings
              * @description DEV-72: values of the settings the app marks @customer in its .env.example, {VARIABLE: value}. On update the map replaces the stored one; an empty value removes the setting.
              */
             settings?: {
                 [key: string]: string;
+            } | null;
+            /**
+             * Settings Prod
+             * @description DEV-873: the customer's own PROD values of the settings the app marks @customer, {VARIABLE: value}, merged into the stored ones: a value is the PROD value; an empty value switches the setting off in PROD; null takes the PROD value away (PROD then has the same value as UAT). Variables not given keep what they have.
+             */
+            settings_prod?: {
+                [key: string]: string | null;
             } | null;
             /**
              * Slug
@@ -5571,6 +5585,16 @@ export interface components {
              */
             project_id: string;
             /**
+             * Secret Settings Prod Off
+             * @description DEV-873: the @customer-secret variables switched off in PROD (names only).
+             */
+            secret_settings_prod_off?: string[];
+            /**
+             * Secret Settings Prod Set
+             * @description DEV-873: the @customer-secret variables with a PROD value of their own stored (names only).
+             */
+            secret_settings_prod_set?: string[];
+            /**
              * Secret Settings Set
              * @description DEV-72: the @customer-secret variables that have a value (names only).
              */
@@ -5580,6 +5604,13 @@ export interface components {
              * @description DEV-72: the @customer values.
              */
             settings?: {
+                [key: string]: string;
+            };
+            /**
+             * Settings Prod
+             * @description DEV-873: the customer's own PROD values of @customer settings; an empty value = switched off in PROD. A variable not here has the same value in PROD as in UAT.
+             */
+            settings_prod?: {
                 [key: string]: string;
             };
             /** Slug */
@@ -5697,11 +5728,25 @@ export interface components {
                 [key: string]: string;
             } | null;
             /**
+             * Secret Settings Prod
+             * @description DEV-873: write-only PROD values of the settings the app marks @customer-secret, merged like settings_prod (an empty value = switched off in PROD, null = the same as UAT). Kept in the credentials store, never returned.
+             */
+            secret_settings_prod?: {
+                [key: string]: string | null;
+            } | null;
+            /**
              * Settings
              * @description DEV-72: values of the settings the app marks @customer in its .env.example, {VARIABLE: value}. On update the map replaces the stored one; an empty value removes the setting.
              */
             settings?: {
                 [key: string]: string;
+            } | null;
+            /**
+             * Settings Prod
+             * @description DEV-873: the customer's own PROD values of the settings the app marks @customer, {VARIABLE: value}, merged into the stored ones: a value is the PROD value; an empty value switches the setting off in PROD; null takes the PROD value away (PROD then has the same value as UAT). Variables not given keep what they have.
+             */
+            settings_prod?: {
+                [key: string]: string | null;
             } | null;
             /** Slug */
             slug?: string | null;
@@ -6560,6 +6605,11 @@ export interface components {
             kind: string;
             /** Label */
             label: string;
+            /**
+             * Switched Off
+             * @default false
+             */
+            switched_off: boolean;
         };
         /**
          * DeployRequest

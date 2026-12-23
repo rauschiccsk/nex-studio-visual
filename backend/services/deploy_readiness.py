@@ -8,7 +8,8 @@ vypítať, aby nebolo potrebné opustiť Sprievodcu“ — on the proposal: „S
 
 Three things can be missing:
 
-* a required ``@customer`` / ``@customer-secret`` setting the Manažér has not entered (the row asks for it);
+* a required ``@customer`` / ``@customer-secret`` setting the Manažér has not entered (the row asks for it) — DEV-873:
+  in that environment, so a required setting switched off in PROD is missing for PROD;
 * the „Inicializačné heslo administrátora“ of an app that founds its admin from it (the legacy contract);
 * a required link (``@app-url`` / ``@app-secret``) to another app of the cockpit that does not run for the customer in
   that environment — NEX Studio Visual fills the link itself, once that app is deployed there.
@@ -29,8 +30,8 @@ from backend.services import env_contract
 ENVIRONMENT_NAMES = {"uat": "UAT", "prod": "PROD"}
 
 #: DEV-590 — the app is named: a company is a customer of each app apart (MÁGERSTAV of four), and a setting entered
-#: in the row is that app's, for UAT and PROD alike. 01.12.2026 the Director: „…nie je mi jasné pre ktorú aplikáciu
-#: treba vytvoriť Claude token“.
+#: in the row is that app's, for UAT and PROD alike (DEV-873: unless it has a PROD value of its own). 01.12.2026 the
+#: Director: „…nie je mi jasné pre ktorú aplikáciu treba vytvoriť Claude token“.
 SETTINGS_MISSING = "Aplikácii {app} u zákazníka {customer} chýba {what} — doplň to priamo v jeho riadku."
 APPS_FIRST = (
     "{app} potrebuje u zákazníka {customer} najprv {apps} v {environment} — nasaď ich tam; prepojenie potom "
@@ -51,6 +52,9 @@ class MissingApp:
 class Readiness:
     #: Required settings the Manažér enters and has not.
     settings: list[env_contract.Setting] = field(default_factory=list)
+    #: DEV-873 — the settings switched off in this environment (an empty PROD value); among ``settings`` they are
+    #: missing for that reason, and a value entered for them in the row is this environment's own.
+    switched_off: frozenset[str] = frozenset()
     #: The app founds its admin from the customer's „Inicializačné heslo administrátora“ and there is none.
     admin_password: bool = False
     apps: list[MissingApp] = field(default_factory=list)
@@ -101,18 +105,18 @@ def of_customer(
     legacy_admin: bool,
 ) -> Readiness:
     """What ``customer`` lacks before the app may be deployed for them in ``environment``; ``legacy_admin`` — the app
-    founds its admin from ``ADMIN_INITIAL_PASSWORD`` (:func:`env_contract.declares_legacy_admin`)."""
+    founds its admin from ``ADMIN_INITIAL_PASSWORD`` (:func:`env_contract.declares_legacy_admin`). DEV-873: by the
+    values of that environment."""
     from backend.services import customer as customer_service
 
-    values = env_contract.customer_values(
-        contract, customer.settings or {}, customer_service.read_secret_settings(db, customer)
-    )
+    here = customer_service.environment_values(db, contract, customer, environment)
     return Readiness(
         settings=[
             s
             for s in contract.of_kind(env_contract.CUSTOMER, env_contract.CUSTOMER_SECRET)
-            if s.required and not values.get(s.key)
+            if s.required and not here.values.get(s.key)
         ],
+        switched_off=here.switched_off,
         admin_password=legacy_admin and customer.credential_id is None,
         apps=missing_apps(db, contract, customer, environment),
     )
@@ -121,7 +125,7 @@ def of_customer(
 def sentences(readiness: Readiness, *, app: str, customer: str, environment: str) -> list[str]:
     """What the Manažér reads of it — in Sprievodca and under the customer's row."""
     said: list[str] = []
-    what = [s.label for s in readiness.settings]
+    what = [env_contract.label_in(s, readiness.switched_off) for s in readiness.settings]
     if readiness.admin_password:
         what.insert(0, env_contract.ADMIN_PASSWORD_LABEL)
     if what:

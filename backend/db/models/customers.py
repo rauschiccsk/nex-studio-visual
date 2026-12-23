@@ -83,6 +83,17 @@ class Customer(Base, UUIDMixin, TimestampMixin):
         ForeignKey("credentials.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # DEV-873: the customer's own PROD values of ``@customer`` settings, over ``settings`` in PROD only — ``{VARIABLE:
+    # value}``; an empty value = the setting switched off in PROD; a variable not here = the same value as in UAT.
+    # NULL = no PROD value at all. One rule reads it: ``customer_service.environment_values``.
+    settings_prod = Column(JSONB, nullable=True)
+    # DEV-873: the same for ``@customer-secret`` settings, as one JSON object in the credentials store — only this
+    # pointer is kept here, like ``settings_credential_id``.
+    settings_prod_credential_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("credentials.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     # Optional free-text note (e.g. contact, deploy caveats).
     notes = Column(Text, nullable=True)
 

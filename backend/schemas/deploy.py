@@ -136,6 +136,9 @@ class DeployMissingSetting(BaseModel):
     #: DEV-672 — its group and sentence, as the customer form shows them.
     group: str = ""
     hint: str = ""
+    #: DEV-873 — missing because it is switched off in PROD (an empty PROD value): what the row takes becomes the
+    #: customer's PROD value, UAT keeps its own.
+    switched_off: bool = False
 
 
 class DeployMissingApp(BaseModel):

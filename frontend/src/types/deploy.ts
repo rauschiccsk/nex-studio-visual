@@ -61,8 +61,9 @@ interface FrontendLink {
 
 /** DEV-584/585 — what the customer lacks before a deploy in one environment (never a value). */
 export interface DeployMissing {
-  /** Required settings the Manažér enters — `customer_secret` ones are entered hidden. */
-  settings: { key: string; kind: "customer" | "customer_secret"; label: string }[];
+  /** Required settings the Manažér enters — `customer_secret` ones are entered hidden. DEV-873: `switched_off` — missing
+   *  because switched off in PROD; what the row takes becomes the PROD value. */
+  settings: { key: string; kind: "customer" | "customer_secret"; label: string; switched_off?: boolean }[];
   /** The app founds its admin from the customer's „Inicializačné heslo administrátora“ and there is none. */
   admin_password: boolean;
   /** Apps of NEX Studio Visual the deployed one needs at the same customer in the same environment. */

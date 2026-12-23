@@ -1097,6 +1097,8 @@ def _env_text_with(text: str, values: dict[str, str]) -> str:
 CUSTOMER_SETTINGS_RENEWED = (
     "Nastavenia zákazníka zadané v NEX Studio Visual sa zapísali do inštalácie namiesto hodnôt, ktoré mala: {what}."
 )
+#: DEV-873 — what a deploy says when it dropped from an installation the settings the customer has switched off in PROD.
+CUSTOMER_SETTINGS_SWITCHED_OFF = "Nastavenia, ktoré má zákazník v PROD vypnuté, sa z inštalácie odstránili: {what}."
 #: DEV-272 — what a deploy into an existing installation says when it paired the app with its Manager anew.
 PAIRING_RENEWED = "Aplikácia sa znova prepojila s NEX Managerom zákazníka ({what}) — otvorenie z neho vyskúšaj."
 #: The pairing values in words, in the order the sentence names them — never a value.
@@ -1456,6 +1458,7 @@ def generate_uat_env(
     kept_identity: Optional[list[str]] = None,
     customer_keys: frozenset[str] = frozenset(),
     customer_values: Optional[dict[str, str]] = None,
+    settings_switched_off: frozenset[str] = frozenset(),
     public_url_keys: frozenset[str] = frozenset(),
     public_url: Optional[str] = None,
     public_urls: Optional[dict[str, str]] = None,
@@ -1597,6 +1600,10 @@ def generate_uat_env(
             # nothing entered, what the installation already has stays (set by hand before the marker existed);
             # otherwise the variable stays unset, so the app keeps its own default ("empty = off"). Never a
             # synthetic: the customer could not know it, and a random admin password locks everyone out.
+            # DEV-873 — a setting the customer has switched off in this environment stays unset, whatever the
+            # installation had: the app keeps its own default.
+            if key_str in settings_switched_off:
+                continue
             chosen = (customer_values or {}).get(key_str) or existing_env.get(key_str) or preserved_secrets.get(key_str)
             if chosen:
                 rendered[key_str] = chosen
@@ -2677,6 +2684,16 @@ def customer_settings_into_env(env: dict[str, str], values: dict[str, str], decl
             replaced.append(key)
         env[key] = value
     return replaced
+
+
+def switched_off_settings_out_of_env(env: dict[str, str], switched_off: frozenset[str]) -> list[str]:
+    """DEV-873 — a setting the customer has switched off in this environment (an empty PROD value in Zákazníci) leaves
+    an installation that has it from before, so the app falls back to its own default; returns the keys removed. Only
+    such settings — the cockpit hands only declared customer settings here (``customer.environment_values``)."""
+    removed = [key for key in env if key in switched_off]
+    for key in removed:
+        del env[key]
+    return removed
 
 
 def services_missing_against_source(instance_dir: Path, source: dict[str, Any]) -> list[str]:
@@ -4713,6 +4730,7 @@ def provision_uat(
     allow_overwrite: bool = False,
     deploy_host: Optional[str] = None,
     customer_values: Optional[dict[str, str]] = None,
+    settings_switched_off: frozenset[str] = frozenset(),
     customer_name: Optional[str] = None,
     installation_language: Optional[str] = None,
     source_path: Optional[Path] = None,
@@ -4983,6 +5001,7 @@ def provision_uat(
         kept_identity=kept_identity,
         customer_keys=frozenset(contract.customer_keys),
         customer_values=customer_values,
+        settings_switched_off=settings_switched_off,
         public_url_keys=frozenset(contract.public_url_keys),
         public_url=f"https://{public_host}",
         public_urls=further_public_urls | knowledge_values | app_values,
@@ -5316,6 +5335,14 @@ def provision_uat(
             warnings.append(
                 CUSTOMER_SETTINGS_RENEWED.format(
                     what=", ".join(s.label for s in contract.settings if s.key in replaced)  # in the form's order
+                )
+            )
+        # DEV-873 — what the customer has switched off in PROD leaves the installation; said by the form's words.
+        removed = switched_off_settings_out_of_env(env_riadky, settings_switched_off)
+        if removed:
+            warnings.append(
+                CUSTOMER_SETTINGS_SWITCHED_OFF.format(
+                    what=", ".join(s.label for s in contract.settings if s.key in removed)
                 )
             )
         warnings.extend(

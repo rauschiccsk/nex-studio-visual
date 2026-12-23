@@ -52,7 +52,9 @@ router = APIRouter(tags=["Customers"])
 
 def _to_read(customer: Customer, db: Session) -> CustomerRead:
     """Serialise a customer WITHOUT its secrets — only the ``has_secret`` flag and, for the app's
-    ``@customer-secret`` settings, which of them have a value (DEV-72)."""
+    ``@customer-secret`` settings, which of them have a value (DEV-72) and which have a PROD value of their own or are
+    switched off in PROD (DEV-873)."""
+    prod_secrets_set, prod_secrets_off = customer_service.prod_secret_setting_keys(db, customer)
     return CustomerRead(
         id=customer.id,
         project_id=customer.project_id,
@@ -67,6 +69,9 @@ def _to_read(customer: Customer, db: Session) -> CustomerRead:
         has_secret=customer.credential_id is not None,
         settings=dict(customer.settings or {}),
         secret_settings_set=customer_service.secret_setting_keys(db, customer),
+        settings_prod=dict(customer.settings_prod or {}),
+        secret_settings_prod_set=prod_secrets_set,
+        secret_settings_prod_off=prod_secrets_off,
         created_at=customer.created_at,
         updated_at=customer.updated_at,
     )

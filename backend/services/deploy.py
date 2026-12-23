@@ -907,7 +907,15 @@ def build_matrix(
         )
         return {
             "settings": [
-                {"key": s.key, "kind": s.kind, "label": s.label, "group": s.group, "hint": s.hint}
+                {
+                    "key": s.key,
+                    "kind": s.kind,
+                    "label": s.label,
+                    "group": s.group,
+                    "hint": s.hint,
+                    # DEV-873 — missing because switched off in PROD: what the row takes becomes the PROD value.
+                    "switched_off": s.key in readiness.switched_off,
+                }
                 for s in readiness.settings
             ],
             "admin_password": readiness.admin_password,
@@ -1099,6 +1107,7 @@ async def _default_deploy_runner(
     admin_password: Optional[str] = None,
     deploy_host: Optional[str] = None,
     customer_values: Optional[dict[str, str]] = None,
+    settings_switched_off: frozenset[str] = frozenset(),
     customer_name: Optional[str] = None,
     installation_language: Optional[str] = None,
     source: Optional[deploy_source.DeploySource] = None,
@@ -1157,6 +1166,7 @@ async def _default_deploy_runner(
             full_project_slug=project_slug,
             admin_password=admin_password,
             customer_values=customer_values,
+            settings_switched_off=settings_switched_off,  # DEV-873: what the installation must not have
             customer_name=customer_name,  # DEV-377: the installation shows whom it serves
             installation_language=installation_language,  # DEV-395: the language it starts in
             # ICCINT-151 — predpis a nastavenia sa zapíšu aj na stroj, kde inštalácia beží. Pri
@@ -1596,13 +1606,14 @@ async def _deploy_from(
 
     _project_path = source.path
     contract = env_contract.for_project(_project_path)
-    customer_values = env_contract.customer_values(
-        contract, customer.settings or {}, customer_service.read_secret_settings(db, customer)
-    )
+    # DEV-873 — the values of the environment deployed: PROD's own where the Manažér gave it one.
+    here = customer_service.environment_values(db, contract, customer, environment)
+    customer_values = here.values
     blockers = env_contract.deploy_blockers(
         contract,
         template_keys=list(uat_provisioner._parse_env_file(_project_path / ".env.example")),
         values=customer_values,
+        switched_off=here.switched_off,
     )
     # DEV-585 — a required link to another app of the customer that does not run for them in this environment: its
     # address and key would stay empty. The matrix and Sprievodca say it before the click, from the same reading.
@@ -1683,6 +1694,8 @@ async def _deploy_from(
             # Only when the app declares customer settings: every runner written before DEV-72 (and its fakes) keeps
             # the interface it has, and an app without markers never needed the values.
             **({"customer_values": customer_values} if contract.customer_keys else {}),
+            # DEV-873 — only when a setting is switched off here (an empty PROD value): the installation drops it.
+            **({"settings_switched_off": here.switched_off} if here.switched_off else {}),
             # DEV-395: only an app that speaks more than Slovak is told the language its installation starts in.
             **(
                 {"installation_language": app_languages.installation_language(project.languages, customer.language)}

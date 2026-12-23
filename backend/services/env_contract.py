@@ -32,7 +32,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import AbstractSet, Mapping, Sequence
 
 CUSTOMER = "customer"
 CUSTOMER_SECRET = "customer_secret"
@@ -322,14 +322,35 @@ def api_key_demanded(contract: Contract) -> list[str]:
     return sorted(s.key for s in contract.of_kind(CUSTOMER_SECRET) if s.required and s.key in SUBSCRIPTION_ONLY)
 
 
-def deploy_blockers(contract: Contract, *, template_keys: Sequence[str], values: Mapping[str, str]) -> list[str]:
+#: DEV-873 — said after the name of a required setting that is missing in PROD because its PROD value is empty.
+SWITCHED_OFF_IN_PROD = " (v PROD vypnuté)"
+
+
+def label_in(setting: Setting, switched_off: AbstractSet[str]) -> str:
+    """DEV-873 — a missing setting's name as the Manažér reads it: switched off in PROD it says so, so the base value he
+    sees filled in on the customer's card does not puzzle him."""
+    return setting.label + (SWITCHED_OFF_IN_PROD if setting.key in switched_off else "")
+
+
+def deploy_blockers(
+    contract: Contract,
+    *,
+    template_keys: Sequence[str],
+    values: Mapping[str, str],
+    switched_off: AbstractSet[str] = frozenset(),
+) -> list[str]:
     """Why a deploy must not start — one sentence each, for the manager; ``[]`` = nothing stops it.
 
     ``template_keys`` are the variables of the app's ``.env.example``; ``values`` are what the manager entered for
-    the customer (settings and secrets together).
+    the customer (settings and secrets together) in the environment deployed; ``switched_off`` the settings switched
+    off there (DEV-873).
     """
     blockers = [f"Nastavenia aplikácie (.env.example) sa nedajú prečítať: {p}." for p in contract.problems]
-    missing = [s.label for s in contract.of_kind(CUSTOMER, CUSTOMER_SECRET) if s.required and not values.get(s.key)]
+    missing = [
+        label_in(s, switched_off)
+        for s in contract.of_kind(CUSTOMER, CUSTOMER_SECRET)
+        if s.required and not values.get(s.key)
+    ]
     if missing:
         blockers.append(
             "Zákazníkovi chýbajú povinné nastavenia: "

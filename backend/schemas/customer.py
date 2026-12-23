@@ -68,6 +68,18 @@ def _normalize_instance_label(value: str, field_label: str) -> str:
     return normalized
 
 
+#: DEV-873 — how a customer's own PROD values are written; the same for Create and Update.
+_SETTINGS_PROD_DESCRIPTION = (
+    "DEV-873: the customer's own PROD values of the settings the app marks @customer, {VARIABLE: value}, merged into "
+    "the stored ones: a value is the PROD value; an empty value switches the setting off in PROD; null takes the PROD "
+    "value away (PROD then has the same value as UAT). Variables not given keep what they have."
+)
+_SECRET_SETTINGS_PROD_DESCRIPTION = (
+    "DEV-873: write-only PROD values of the settings the app marks @customer-secret, merged like settings_prod (an "
+    "empty value = switched off in PROD, null = the same as UAT). Kept in the credentials store, never returned."
+)
+
+
 class CustomerCreate(BaseModel):
     """Payload for registering a new customer via the form (design §3.2).
 
@@ -125,6 +137,10 @@ class CustomerCreate(BaseModel):
             "DEV-72: write-only values of the settings the app marks @customer-secret. Kept in the credentials "
             "store, never returned. On update only the given non-empty values change; the others stay."
         ),
+    )
+    settings_prod: Optional[dict[str, Optional[str]]] = Field(default=None, description=_SETTINGS_PROD_DESCRIPTION)
+    secret_settings_prod: Optional[dict[str, Optional[str]]] = Field(
+        default=None, description=_SECRET_SETTINGS_PROD_DESCRIPTION
     )
 
     @field_validator("slug")
@@ -184,6 +200,10 @@ class CustomerUpdate(BaseModel):
             "store, never returned. On update only the given non-empty values change; the others stay."
         ),
     )
+    settings_prod: Optional[dict[str, Optional[str]]] = Field(default=None, description=_SETTINGS_PROD_DESCRIPTION)
+    secret_settings_prod: Optional[dict[str, Optional[str]]] = Field(
+        default=None, description=_SECRET_SETTINGS_PROD_DESCRIPTION
+    )
 
     @field_validator("slug")
     @classmethod
@@ -238,6 +258,18 @@ class CustomerRead(BaseModel):
     settings: dict[str, str] = Field(default_factory=dict, description="DEV-72: the @customer values.")
     secret_settings_set: list[str] = Field(
         default_factory=list, description="DEV-72: the @customer-secret variables that have a value (names only)."
+    )
+    settings_prod: dict[str, str] = Field(
+        default_factory=dict,
+        description="DEV-873: the customer's own PROD values of @customer settings; an empty value = switched off in "
+        "PROD. A variable not here has the same value in PROD as in UAT.",
+    )
+    secret_settings_prod_set: list[str] = Field(
+        default_factory=list,
+        description="DEV-873: the @customer-secret variables with a PROD value of their own stored (names only).",
+    )
+    secret_settings_prod_off: list[str] = Field(
+        default_factory=list, description="DEV-873: the @customer-secret variables switched off in PROD (names only)."
     )
     created_at: datetime
     updated_at: datetime

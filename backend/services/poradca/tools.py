@@ -588,7 +588,9 @@ class PoradcaTools:
 
     async def zakaznici(self, args: dict) -> str:
         """The Zákazníci screen: the customers, what the app asks of each (its ``.env.example`` markers) and what each
-        has — plain values as the form shows them, a secret only as „uložené“ or „chýba“, never its value."""
+        has — plain values as the form shows them, a secret only as „uložené“ or „chýba“, never its value. DEV-873: a
+        setting's own PROD value after it (a secret again only „uložené“), and what would stop a deploy to each
+        environment."""
         from backend.db.models.customers import Customer
         from backend.services import claude_agent, env_contract, uat_provisioner
         from backend.services import customer as customer_service
@@ -608,6 +610,7 @@ class PoradcaTools:
                 lines.append("Chyby značiek v .env.example: " + "; ".join(contract.problems))
             for c in customers:
                 stored = customer_service.secret_setting_keys(db, c)
+                prod_stored, prod_off = customer_service.prod_secret_setting_keys(db, c)  # DEV-873
                 lines.append("")
                 lines.append(f"{c.name} (skratka {c.slug}, subdoména {c.subdomain or c.slug})")
                 if c.notes:
@@ -615,23 +618,35 @@ class PoradcaTools:
                 if c.integrations:
                     lines.append("  Integrácie: zadané (obsah môže niesť prístupové údaje — nevypisuje sa)")
                 for s in contract.settings:
+                    prod = ""
                     if s.kind == env_contract.CUSTOMER_SECRET:
                         have = "uložené" if s.key in stored else "chýba"
+                        if s.key in prod_stored or s.key in prod_off:
+                            prod = "vlastné, uložené" if s.key in prod_stored else "vypnuté"
                     elif s.kind == env_contract.CUSTOMER:
                         have = (c.settings or {}).get(s.key) or "chýba"
+                        if s.key in (c.settings_prod or {}):
+                            prod = c.settings_prod[s.key] or "vypnuté"
                     else:
                         have = "dopĺňa NEX Studio Visual pri nasadení"
                     must = ", povinné" if s.required else ""
-                    lines.append(f"  {s.label} ({s.key}{must}): {have}")
-                values = env_contract.customer_values(
-                    contract, c.settings or {}, customer_service.read_secret_settings(db, c)
-                )
-                blockers = env_contract.deploy_blockers(contract, template_keys=template_keys, values=values)
-                lines.append(
-                    "  Nasadenie sa nedá spustiť: " + " ".join(blockers)
-                    if blockers
-                    else "  Nastavenia nasadenie nezastavia."
-                )
+                    lines.append(f"  {s.label} ({s.key}{must}): {have}" + (f"; v PROD: {prod}" if prod else ""))
+                blockers: dict[str, list[str]] = {}
+                for environment in ("uat", "prod"):
+                    here = customer_service.environment_values(db, contract, c, environment)
+                    blockers[environment] = env_contract.deploy_blockers(
+                        contract, template_keys=template_keys, values=here.values, switched_off=here.switched_off
+                    )
+                # DEV-873 — one sentence while both environments stop on the same; else one for each.
+                same = blockers["uat"] == blockers["prod"]
+                for where, said in (
+                    [("", blockers["uat"])] if same else [(" do UAT", blockers["uat"]), (" do PROD", blockers["prod"])]
+                ):
+                    lines.append(
+                        f"  Nasadenie{where} sa nedá spustiť: " + " ".join(said)
+                        if said
+                        else f"  Nastavenia nasadenie{where} nezastavia."
+                    )
             return "\n".join(lines)
 
     async def nasadenia(self, args: dict) -> str:
@@ -1074,7 +1089,8 @@ def build_tools(
         Tool(
             "zakaznici",
             "Obrazovka Zákazníci: zákazníci projektu, čo aplikácia od každého pýta (značky v .env.example), čo má "
-            "vyplnené (bežné hodnoty ako formulár, tajomstvo len „uložené“ alebo „chýba“) a čo by zastavilo nasadenie.",
+            "vyplnené (bežné hodnoty ako formulár, tajomstvo len „uložené“ alebo „chýba“), vlastnú hodnotu pre PROD "
+            "(„v PROD: …“, prázdna = v PROD vypnuté) a čo by zastavilo nasadenie do UAT a do PROD.",
             _schema(),
             t.zakaznici,
             lambda a: "projekt",

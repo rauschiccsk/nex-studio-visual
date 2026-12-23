@@ -70,6 +70,7 @@ from backend.services import (
     uat_guide,
     uat_provisioner,
 )
+from backend.services import customer as customer_service
 from backend.services import deploy as deploy_service
 from backend.services import uat_launch as uat_launch_service
 
@@ -227,7 +228,10 @@ def get_uat_guide(
         nothing_to_test=found.guide.nothing_to_test,
         changes=found.changes,
         logins=[
-            UatGuideLoginRead(customer_id=c.id, login=uat_guide.admin_login(people, c.settings or {}, legacy))
+            UatGuideLoginRead(
+                customer_id=c.id,
+                login=uat_guide.admin_login(people, customer_service.plain_settings_in(c, "uat"), legacy),
+            )
             for c in customers
         ],
         addresses=[

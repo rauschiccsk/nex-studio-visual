@@ -29,6 +29,13 @@ export interface CustomerRead {
   settings: Record<string, string>;
   /** DEV-72: which `@customer-secret` settings have a stored value — names only, never the value. */
   secret_settings_set: string[];
+  /** DEV-873: the customer's own PROD values of `@customer` settings — "" = switched off in PROD; a setting not here
+   *  has the same value in PROD as in UAT. */
+  settings_prod?: Record<string, string>;
+  /** DEV-873: the `@customer-secret` settings with a PROD value of their own stored — names only. */
+  secret_settings_prod_set?: string[];
+  /** DEV-873: the `@customer-secret` settings switched off in PROD — names only. */
+  secret_settings_prod_off?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -76,6 +83,11 @@ export interface CustomerCreate {
   settings?: Record<string, string> | null;
   /** Write-only — kept in the credentials store; never returned. */
   secret_settings?: Record<string, string> | null;
+  /** DEV-873: PROD values of their own, merged — a value sets it, "" switches the setting off in PROD, null takes it
+   *  away (the same as UAT); settings not named keep what they have. */
+  settings_prod?: Record<string, string | null> | null;
+  /** DEV-873: write-only PROD secrets, merged like `settings_prod`; never returned. */
+  secret_settings_prod?: Record<string, string | null> | null;
 }
 
 export interface CustomerUpdate {
@@ -94,6 +106,11 @@ export interface CustomerUpdate {
   settings?: Record<string, string> | null;
   /** Write-only — only the given non-empty values change; the others stay. */
   secret_settings?: Record<string, string> | null;
+  /** DEV-873: PROD values of their own, merged — a value sets it, "" switches the setting off in PROD, null takes it
+   *  away (the same as UAT); settings not named keep what they have. */
+  settings_prod?: Record<string, string | null> | null;
+  /** DEV-873: write-only PROD secrets, merged like `settings_prod`; never returned. */
+  secret_settings_prod?: Record<string, string | null> | null;
 }
 
 /** DEV-274: a machine a customer's PROD may run on — `value` is what `prod_host` stores ("" = this machine). */

@@ -84,7 +84,15 @@ def test_the_row_says_what_is_missing_before_the_click(db_session, monkeypatch, 
     missing = _row(db_session, w)["uat_missing"]
 
     assert missing["settings"] == [
-        {"key": "CLAUDE_CODE_OAUTH_TOKEN", "kind": "customer_secret", "label": CLAUDE, "group": "", "hint": ""}
+        # DEV-873: ``switched_off`` — not missing because the setting is switched off in PROD
+        {
+            "key": "CLAUDE_CODE_OAUTH_TOKEN",
+            "kind": "customer_secret",
+            "label": CLAUDE,
+            "group": "",
+            "hint": "",
+            "switched_off": False,
+        }
     ]
     assert missing["admin_password"] is False
     assert missing["apps"] == [{"slug": "nex-dualbook", "name": "NEX DualBook"}]

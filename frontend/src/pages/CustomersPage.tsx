@@ -20,7 +20,7 @@ import DedoSettingsProposalBar from "@/components/customers/DedoSettingsProposal
 import SecretInput from "@/components/customers/SecretInput";
 import { isAdminAccount } from "@/services/permissions";
 import { useAuthStore } from "@/store/authStore";
-import { customerSettings, missingRequired } from "@/lib/customerSettings";
+import { customerSettings, missingRequired, prodKeys, prodPayload, switchedOffRequired } from "@/lib/customerSettings";
 import type { CustomerRead, CustomerSettingsContract, ProdMachine } from "@/types/customer";
 import { ADMIN_PASSWORD_LABEL } from "@/types/customer";
 
@@ -96,6 +96,12 @@ export default function CustomersPage() {
   const [contractError, setContractError] = useState<string | null>(null);
   const [settingValues, setSettingValues] = useState<Record<string, string>>({});
   const [secretValues, setSecretValues] = useState<Record<string, string>>({});
+  // DEV-873: the customer's own PROD values — which settings have one in the form, the plain values ("" = switched off
+  // in PROD), the secrets typed now and the secrets whose stored PROD value the form keeps.
+  const [prodOpen, setProdOpen] = useState<string[]>([]);
+  const [prodValues, setProdValues] = useState<Record<string, string>>({});
+  const [prodSecrets, setProdSecrets] = useState<Record<string, string>>({});
+  const [prodStoredSecrets, setProdStoredSecrets] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   // obs #6: when non-null the form is in EDIT mode for this customer (submits via updateCustomer/PATCH
@@ -176,8 +182,23 @@ export default function CustomersPage() {
     setSecret("");
     setSettingValues({});
     setSecretValues({});
+    setProdOpen([]);
+    setProdValues({});
+    setProdSecrets({});
+    setProdStoredSecrets([]);
     setFormError(null);
     setEditingCustomerId(null);
+  }
+
+  /** DEV-873 — „Iná hodnota pre PROD“ opens a PROD value; „Rovnaká ako v UAT“ drops it, a stored secret included. */
+  function openProd(key: string, open: boolean) {
+    const without = <T,>(map: Record<string, T>) => Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
+    setProdOpen((keys) => (open ? [...keys.filter((k) => k !== key), key] : keys.filter((k) => k !== key)));
+    if (!open) {
+      setProdValues(without);
+      setProdSecrets(without);
+      setProdStoredSecrets((keys) => keys.filter((k) => k !== key));
+    }
   }
 
   // obs #6: load an existing customer's fields into the form and switch it to edit mode. The secret is
@@ -197,6 +218,10 @@ export default function CustomersPage() {
     setSecret("");
     setSettingValues({ ...(c.settings ?? {}) });
     setSecretValues({});
+    setProdOpen(prodKeys(c));
+    setProdValues({ ...(c.settings_prod ?? {}) });
+    setProdSecrets({});
+    setProdStoredSecrets(c.secret_settings_prod_set ?? []);
     setFormError(null);
     setShowForm(true);
   }
@@ -250,6 +275,12 @@ export default function CustomersPage() {
                 .map((s) => [s.key, (settingValues[s.key] ?? "").trim()]),
             ),
             secret_settings: Object.fromEntries(Object.entries(secretValues).filter(([, v]) => v)),
+            // DEV-873: the PROD values of their own, merged by the backend.
+            ...prodPayload(
+              contract,
+              { open: prodOpen, values: prodValues, secrets: prodSecrets, storedSecrets: prodStoredSecrets },
+              items.find((c) => c.id === editingCustomerId),
+            ),
           }
         : {}),
     };
@@ -491,6 +522,15 @@ export default function CustomersPage() {
             secrets={secretValues}
             onSecret={(key, value) => setSecretValues((v) => ({ ...v, [key]: value }))}
             storedSecrets={items.find((c) => c.id === editingCustomerId)?.secret_settings_set ?? []}
+            prod={{
+              open: prodOpen,
+              onOpen: openProd,
+              values: prodValues,
+              onValue: (key, value) => setProdValues((v) => ({ ...v, [key]: value })),
+              secrets: prodSecrets,
+              onSecret: (key, value) => setProdSecrets((v) => ({ ...v, [key]: value })),
+              storedSecrets: prodStoredSecrets,
+            }}
           />
           <label className="block text-xs">
             <span className="text-[var(--color-text-secondary)]">Integrácie (JSON, voliteľné)</span>
@@ -579,6 +619,11 @@ export default function CustomersPage() {
                 {missingRequired(contract, c.settings ?? {}, c.secret_settings_set ?? []).length > 0 && (
                   <div className="mt-0.5 text-[11px] text-[var(--color-state-warning-fg)]">
                     Pred nasadením doplň: {missingRequired(contract, c.settings ?? {}, c.secret_settings_set ?? []).join("; ")}
+                  </div>
+                )}
+                {switchedOffRequired(contract, c).length > 0 && (
+                  <div className="mt-0.5 text-[11px] text-[var(--color-state-warning-fg)]">
+                    V PROD vypnuté povinné nastavenia — PROD sa bez nich nenasadí: {switchedOffRequired(contract, c).join("; ")}
                   </div>
                 )}
                 {c.subdomain && (

@@ -4,6 +4,9 @@
 //
 // Director 01.12.2026, on NEX Finance in Sprievodca's step UAT: „Ak nejaké nastavenia chýbajú Sprievodca musí ich
 // vypítať, aby nebolo potrebné opustiť Sprievodcu“ — on the proposal: „Súhlasím“.
+//
+// DEV-873 — a required setting the customer has switched off in PROD (an empty PROD value) is missing on PROD only;
+// what the row takes for it becomes the customer's PROD value, UAT keeps its own. Every other one is the base value.
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -53,7 +56,11 @@ export default function DeployMissingPanel({
   const [error, setError] = useState<HumanError | null>(null);
 
   const contract: CustomerSettingsContract = {
-    settings: missing.settings.map((s) => ({ ...s, required: true })),
+    settings: missing.settings.map((s) => ({
+      ...s,
+      required: true,
+      ...(s.switched_off ? { hint: "V PROD je vypnuté — hodnota sa uloží len pre PROD, UAT si nechá svoju." } : {}),
+    })),
     problems: [],
     legacy_admin: false,
   };
@@ -67,16 +74,20 @@ export default function DeployMissingPanel({
     setError(null);
     try {
       // The update replaces the customer's settings as a whole — what it has stays, what was missing is added.
-      const plain = Object.fromEntries(
-        missing.settings.filter((s) => s.kind !== "customer_secret").map((s) => [s.key, entered(s.key, s.kind)]),
-      );
-      const hidden = Object.fromEntries(
-        missing.settings.filter((s) => s.kind === "customer_secret").map((s) => [s.key, entered(s.key, s.kind)]),
-      );
+      const of = (secret: boolean, prod: boolean) =>
+        Object.fromEntries(
+          missing.settings
+            .filter((s) => (s.kind === "customer_secret") === secret && !!s.switched_off === prod)
+            .map((s) => [s.key, entered(s.key, s.kind)]),
+        );
+      const [plain, hidden, plainProd, hiddenProd] = [of(false, false), of(true, false), of(false, true), of(true, true)];
       const current = (await listCustomers(projectSlug)).find((c) => c.id === customerId);
       await updateCustomer(customerId, {
         ...(Object.keys(plain).length > 0 ? { settings: { ...(current?.settings ?? {}), ...plain } } : {}),
         ...(Object.keys(hidden).length > 0 ? { secret_settings: hidden } : {}),
+        // DEV-873: the PROD values are merged by the backend — only the ones switched off until now.
+        ...(Object.keys(plainProd).length > 0 ? { settings_prod: plainProd } : {}),
+        ...(Object.keys(hiddenProd).length > 0 ? { secret_settings_prod: hiddenProd } : {}),
         ...(missing.admin_password ? { secret: adminPassword } : {}),
       });
       await onSaved();

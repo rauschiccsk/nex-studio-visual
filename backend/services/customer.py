@@ -17,13 +17,18 @@ exposes only a ``has_secret`` boolean.
 **No internal/external branch (design §3.2).** Internal apps register
 **ICC s.r.o.** through the identical :func:`create` path as any external
 customer — there is exactly one code path.
+
+**One value, or one for UAT and one for PROD (DEV-873).** A setting holds in UAT and PROD alike unless the Manažér gave
+it a PROD value of its own — or an empty one, which switches it off in PROD. Which value holds where is decided in one
+place, :func:`environment_values`; the deploy, its readiness, the matrix, Sprievodca and Poradca all read it.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from typing import Mapping, Optional
+from dataclasses import dataclass
+from typing import Mapping, Optional, Union
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -67,9 +72,10 @@ def _store_secret(db: Session, project_id: UUID, slug: str, secret: str) -> UUID
     return cred.id
 
 
-def _settings_filename(project_id: UUID, slug: str) -> str:
-    """DEV-72: where a customer's ``@customer-secret`` values live in the credentials store (one JSON object)."""
-    return f"customer-{project_id}-{slug}-settings.md"
+def _settings_filename(project_id: UUID, slug: str, *, prod: bool = False) -> str:
+    """DEV-72: where a customer's ``@customer-secret`` values live in the credentials store (one JSON object). DEV-873:
+    the PROD values of their own in a file of their own."""
+    return f"customer-{project_id}-{slug}-settings{'-prod' if prod else ''}.md"
 
 
 def project_contract(db: Session, project_id: UUID) -> env_contract.Contract:
@@ -83,30 +89,94 @@ def project_contract(db: Session, project_id: UUID) -> env_contract.Contract:
     return env_contract.for_project(claude_agent.PROJECTS_ROOT / project.slug)
 
 
-def _check_settings(
-    db: Session, project_id: UUID, settings: Optional[Mapping[str, str]], secrets: Optional[Mapping[str, str]]
-) -> None:
+def _written(prod: Optional[Mapping[str, Optional[str]]]) -> list[str]:
+    """DEV-873 — the variables a PROD map gives a value (an empty one too); ``None`` only takes a PROD value away, which
+    is allowed also for a variable the app no longer declares."""
+    return [k for k, v in (prod or {}).items() if v is not None]
+
+
+def _check_settings(db: Session, project_id: UUID, data: Union[CustomerCreate, CustomerUpdate]) -> None:
     """Only what the app declares, and of the kind it declares, may be stored — nothing else ever reaches its
-    ``.env``, and a secret never lands readable on the customer row."""
+    ``.env``, and a secret never lands readable on the customer row. DEV-873: the same rule for the PROD values."""
+    settings = [*(data.settings or {}), *_written(data.settings_prod)]
+    secrets = [*(data.secret_settings or {}), *_written(data.secret_settings_prod)]
     if not settings and not secrets:
         return
-    bad = env_contract.undeclared(project_contract(db, project_id), list(settings or {}), list(secrets or {}))
+    bad = env_contract.undeclared(project_contract(db, project_id), settings, secrets)
     if bad:
         raise ValueError(
             "Aplikácia tieto nastavenia zákazníka nedeklaruje (alebo ich deklaruje ako iný druh): " + ", ".join(bad)
         )
 
 
-def read_secret_settings(db: Session, customer: Customer) -> dict[str, str]:
-    """The customer's ``@customer-secret`` values — for the deploy only; never returned over the API."""
-    if customer.settings_credential_id is None:
+def _read_secret_map(db: Session, credential_id: Optional[UUID]) -> dict[str, str]:
+    """One JSON object of secret settings in the credentials store, every value as it is stored (an empty one too)."""
+    if credential_id is None:
         return {}
     try:
-        content = credentials_service.read_content(db, customer.settings_credential_id).content
+        content = credentials_service.read_content(db, credential_id).content
         data = json.loads(content)
     except (ValueError, OSError):
         return {}
-    return {str(k): str(v) for k, v in data.items() if v} if isinstance(data, dict) else {}
+    return {str(k): str(v) if v else "" for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def read_secret_settings(db: Session, customer: Customer) -> dict[str, str]:
+    """The customer's ``@customer-secret`` values — for the deploy only; never returned over the API."""
+    return {k: v for k, v in _read_secret_map(db, customer.settings_credential_id).items() if v}
+
+
+def read_secret_settings_prod(db: Session, customer: Customer) -> dict[str, str]:
+    """DEV-873 — the customer's own PROD values of ``@customer-secret`` settings, an empty one = switched off in PROD.
+    For the deploy only; never returned over the API."""
+    return _read_secret_map(db, customer.settings_prod_credential_id)
+
+
+def _in_environment(
+    base: Mapping[str, str], prod: Mapping[str, str], environment: str
+) -> tuple[dict[str, str], frozenset[str]]:
+    """DEV-873 — THE rule of which value holds where. UAT always gets the base value. PROD gets its own value where it
+    has one and the base value elsewhere; an empty PROD value is the setting switched off in PROD. Returns the values
+    (only the non-empty ones) and the variables switched off."""
+    own = prod if environment == "prod" else {}
+    values = {k: v for k, v in {**base, **own}.items() if v}
+    return values, frozenset(k for k, v in own.items() if not v)
+
+
+@dataclass(frozen=True)
+class EnvironmentValues:
+    """DEV-873 — what a customer's installation in one environment gets of the settings the app declares."""
+
+    #: ``{VARIABLE: value}`` handed to the installation — limited to what the app declares
+    #: (:func:`env_contract.customer_values`).
+    values: dict[str, str]
+    #: The declared settings switched off in this environment (an empty PROD value): the installation must not have
+    #: them, whatever it has from before.
+    switched_off: frozenset[str]
+
+
+def environment_values(
+    db: Session, contract: env_contract.Contract, customer: Customer, environment: str
+) -> EnvironmentValues:
+    """DEV-873 — the customer's settings as its installation in ``environment`` (``uat`` / ``prod``) gets them. The one
+    reading of them for the deploy, its readiness (the matrix, Sprievodca) and Poradca."""
+    plain, plain_off = _in_environment(customer.settings or {}, customer.settings_prod or {}, environment)
+    secrets, secrets_off = _in_environment(
+        read_secret_settings(db, customer),
+        read_secret_settings_prod(db, customer) if environment == "prod" else {},
+        environment,
+    )
+    undeclared = env_contract.undeclared(contract, sorted(plain_off), sorted(secrets_off))
+    return EnvironmentValues(
+        values=env_contract.customer_values(contract, plain, secrets),
+        switched_off=(plain_off | secrets_off) - set(undeclared),
+    )
+
+
+def plain_settings_in(customer: Customer, environment: str) -> dict[str, str]:
+    """DEV-873 — the customer's plain (``@customer``) settings in ``environment``, by the same rule as
+    :func:`environment_values`, for a reader that needs no secret."""
+    return _in_environment(customer.settings or {}, customer.settings_prod or {}, environment)[0]
 
 
 def reveal_secret(db: Session, customer: Customer, key: str, user: User) -> str:
@@ -132,8 +202,21 @@ def secret_setting_keys(db: Session, customer: Customer) -> list[str]:
     return sorted(read_secret_settings(db, customer))
 
 
+def prod_secret_setting_keys(db: Session, customer: Customer) -> tuple[list[str], list[str]]:
+    """DEV-873 — which ``@customer-secret`` settings have a PROD value of their own stored, and which are switched off
+    in PROD — names only."""
+    prod = read_secret_settings_prod(db, customer)
+    return sorted(k for k, v in prod.items() if v), sorted(k for k, v in prod.items() if not v)
+
+
 def _write_secret_settings(
-    db: Session, project_id: UUID, slug: str, credential_id: Optional[UUID], values: Mapping[str, str]
+    db: Session,
+    project_id: UUID,
+    slug: str,
+    credential_id: Optional[UUID],
+    values: Mapping[str, str],
+    *,
+    prod: bool = False,
 ) -> UUID:
     content = json.dumps(dict(values), ensure_ascii=False, sort_keys=True)
     if credential_id is not None:
@@ -142,12 +225,24 @@ def _write_secret_settings(
     cred = credentials_service.create(
         db,
         CredentialCreate(
-            title=f"Customer settings: {slug}",
-            filename=_settings_filename(project_id, slug),
+            title=f"Customer settings{' for PROD' if prod else ''}: {slug}",
+            filename=_settings_filename(project_id, slug, prod=prod),
             content=content,
         ),
     )
     return cred.id
+
+
+def _merged_prod(stored: Optional[Mapping[str, str]], given: Mapping[str, Optional[str]]) -> Optional[dict[str, str]]:
+    """DEV-873 — the PROD values after an edit: a given value replaces the stored one (blank = ``""``, switched off in
+    PROD), ``None`` takes the PROD value away (the same as UAT again), the rest stays. No PROD value left = ``None``."""
+    merged = dict(stored or {})
+    for key, value in given.items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = value if value.strip() else ""
+    return merged or None
 
 
 def _plain_settings(values: Optional[Mapping[str, str]]) -> Optional[dict[str, str]]:
@@ -265,7 +360,7 @@ def create(db: Session, project_id: UUID, data: CustomerCreate) -> Customer:
             "zákazníci nemôžu zdieľať jeden priečinok inštalácie."
         )
 
-    _check_settings(db, project_id, data.settings, data.secret_settings)
+    _check_settings(db, project_id, data)
 
     credential_id: UUID | None = None
     if data.secret:
@@ -274,6 +369,10 @@ def create(db: Session, project_id: UUID, data: CustomerCreate) -> Customer:
     secret_values = {k: v for k, v in (data.secret_settings or {}).items() if v}
     if secret_values:
         settings_credential_id = _write_secret_settings(db, project_id, data.slug, None, secret_values)
+    settings_prod_credential_id: UUID | None = None
+    secret_prod = _merged_prod(None, data.secret_settings_prod or {})  # DEV-873
+    if secret_prod:
+        settings_prod_credential_id = _write_secret_settings(db, project_id, data.slug, None, secret_prod, prod=True)
 
     prod_host = prod_machines.check(data.prod_host)  # DEV-274 — before anything is written
     language = _checked_language(db, project_id, data.language)  # DEV-395
@@ -289,6 +388,8 @@ def create(db: Session, project_id: UUID, data: CustomerCreate) -> Customer:
         credential_id=credential_id,
         settings=_plain_settings(data.settings),
         settings_credential_id=settings_credential_id,
+        settings_prod=_merged_prod(None, data.settings_prod or {}),  # DEV-873
+        settings_prod_credential_id=settings_prod_credential_id,
     )
     db.add(customer)
     db.flush()
@@ -326,7 +427,7 @@ def update(db: Session, customer_id: UUID, data: CustomerUpdate) -> Customer:
             resolve to another customer's instance directory (router → 404 / 409).
     """
     customer = get_by_id(db, customer_id)
-    _check_settings(db, customer.project_id, data.settings, data.secret_settings)
+    _check_settings(db, customer.project_id, data)
     # DEV-274 — the machine is checked with every other conflict, before any mutation.
     new_prod_host = prod_machines.check(data.prod_host) if data.prod_host is not None else None
     new_language = _checked_language(db, customer.project_id, data.language)  # DEV-395
@@ -391,17 +492,26 @@ def update(db: Session, customer_id: UUID, data: CustomerUpdate) -> Customer:
         customer.settings_credential_id = _write_secret_settings(
             db, customer.project_id, customer.slug, customer.settings_credential_id, merged
         )
+    # DEV-873 — the PROD values are merged: what was not named stays, ``None`` takes one away.
+    if data.settings_prod:
+        customer.settings_prod = _merged_prod(customer.settings_prod, data.settings_prod)
+    if data.secret_settings_prod:
+        merged_prod = _merged_prod(read_secret_settings_prod(db, customer), data.secret_settings_prod) or {}
+        if merged_prod or customer.settings_prod_credential_id is not None:
+            customer.settings_prod_credential_id = _write_secret_settings(
+                db, customer.project_id, customer.slug, customer.settings_prod_credential_id, merged_prod, prod=True
+            )
 
     db.flush()
     return customer
 
 
 def delete(db: Session, customer_id: UUID) -> None:
-    """Delete a customer registry row and its stored secret (if any).
+    """Delete a customer registry row and its stored secrets (if any).
 
-    The customer's credentials-store entry (DB row + on-disk file) is removed
-    so no orphan secret survives. ``ON DELETE SET NULL`` on ``credential_id``
-    is the defensive fallback; here we delete the credential explicitly.
+    The customer's credentials-store entries (DB row + on-disk file) — the admin password, the settings' secrets and
+    (DEV-873) the PROD settings' secrets — are removed so no orphan secret survives. ``ON DELETE SET NULL`` on the
+    pointers is the defensive fallback; here we delete the credentials explicitly.
 
     Refuses a customer that has a DEPLOY HISTORY. ``deploy_events.customer_id`` is ``ON DELETE
     CASCADE`` (migration 076), so deleting the row silently erases every deploy and accept event
@@ -418,7 +528,12 @@ def delete(db: Session, customer_id: UUID) -> None:
             (router → 409).
     """
     customer = get_by_id(db, customer_id)
-    credential_id = customer.credential_id
+    # Every secret of the customer goes with it — the admin password, the settings' and (DEV-873) the PROD settings'.
+    credential_ids = [
+        c
+        for c in (customer.credential_id, customer.settings_credential_id, customer.settings_prod_credential_id)
+        if c is not None
+    ]
 
     event_count = db.scalar(select(func.count()).select_from(DeployEvent).where(DeployEvent.customer_id == customer_id))
     if event_count:
@@ -431,7 +546,7 @@ def delete(db: Session, customer_id: UUID) -> None:
     db.delete(customer)
     db.flush()
 
-    if credential_id is not None:
+    for credential_id in credential_ids:
         try:
             credentials_service.delete(db, credential_id)
         except ValueError:

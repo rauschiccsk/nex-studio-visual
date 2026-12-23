@@ -15,16 +15,28 @@
  * spraviť živšie s fabami.“ A group is the app's `# @group`; an app that names none is grouped by the first word of its
  * variables and says so. Each field: its name, its sentence (`# @hint`), its state — missing (required, empty), filled,
  * stored (a secret), optional — and the variable once, small.
+ *
+ * DEV-873 — a setting may have its own value for PROD. NEX DualBook for MÁGERSTAV has twelve addresses of NEX Genesis
+ * servers that exist only next to UAT. Each field says where its value holds; „Iná hodnota pre PROD“ opens a PROD field
+ * under it, whose empty value switches the setting off in PROD, and „Rovnaká ako v UAT“ takes it away again. A secret
+ * PROD value is write-only like any other secret. Without `prod` (the row on UAT / PROD) the fields write the base value.
  */
 
 import { CircleAlert, CircleCheck, Circle, Lock } from "lucide-react";
 
 import SecretInput from "@/components/customers/SecretInput";
-import { customerSettings } from "@/lib/customerSettings";
+import { customerSettings, type ProdForm } from "@/lib/customerSettings";
 import type { CustomerSetting, CustomerSettingsContract } from "@/types/customer";
 
 const INPUT =
   "mt-1 w-full rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text-primary)]";
+
+/** DEV-873 — the customer's own PROD values as the form holds them, and how it changes them. */
+interface ProdValues extends ProdForm {
+  onOpen: (key: string, open: boolean) => void;
+  onValue: (key: string, value: string) => void;
+  onSecret: (key: string, value: string) => void;
+}
 
 interface Props {
   /** DEV-590 — the app the settings are for (the project's name). */
@@ -40,6 +52,8 @@ interface Props {
   storedSecrets: string[];
   /** DEV-437 — for the Administrator only: fetches a stored secret for the eye. */
   onReveal?: (key: string) => Promise<string>;
+  /** DEV-873 — the PROD values of their own; absent = the fields write one value for UAT and PROD. */
+  prod?: ProdValues;
 }
 
 /** DEV-672 — the four states of a field, each with its colour and its word. */
@@ -67,6 +81,14 @@ const STATE: Record<FieldState, { word: string; tone: string; edge: string }> = 
     edge: "border-l-[var(--color-border-default)]",
   },
 };
+
+/** DEV-873 — a PROD value of its own: entered, stored (a secret), or empty = the setting switched off in PROD. */
+const PROD_OFF = {
+  word: "v PROD vypnuté",
+  tone: "bg-[var(--color-state-muted-bg,var(--color-surface))] text-[var(--color-text-muted)]",
+};
+
+const LINK = "text-[11px] font-medium text-[var(--color-text-link)] underline hover:text-[var(--color-accent-primary-hover)]";
 
 function StateIcon({ state }: { state: FieldState }) {
   const cls = "h-3 w-3";
@@ -111,6 +133,7 @@ export default function CustomerSettingsFields({
   onSecret,
   storedSecrets,
   onReveal,
+  prod,
 }: Props) {
   const fields = customerSettings(contract);
   // DEV-164: a Web project's administration has an address of its own — the cockpit fills it in like the web's.
@@ -135,11 +158,78 @@ export default function CustomerSettingsFields({
   const groups = groupsOf(fields);
   const missing = fields.filter((s) => stateOf(s) === "missing");
   const unnamedGroups = groups.some((g) => !g.named);
+  const anyProd = !!prod && fields.some((s) => prod.open.includes(s.key));
+
+  /** DEV-873 — where the field's value holds and, opened, its PROD value with what an empty one means. */
+  const prodPart = (s: CustomerSetting) => {
+    if (!prod) return null;
+    const secret = s.kind === "customer_secret";
+    if (!prod.open.includes(s.key))
+      return (
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--color-text-muted)]">
+          Platí v UAT aj PROD.
+          <button type="button" onClick={() => prod.onOpen(s.key, true)} className={LINK}>
+            Iná hodnota pre PROD
+          </button>
+        </span>
+      );
+    const typed = ((secret ? prod.secrets : prod.values)[s.key] ?? "").trim();
+    const stored = secret && prod.storedSecrets.includes(s.key);
+    const state = typed ? STATE.filled : stored ? STATE.stored : s.required ? STATE.missing : PROD_OFF;
+    const word = typed ? STATE.filled.word : stored ? STATE.stored.word : PROD_OFF.word;
+    const label = `${s.label} — hodnota pre PROD`;
+    return (
+      <div data-testid={`prod-${s.key}`} className="mt-2 rounded border border-dashed border-[var(--color-border-default)] p-2 text-xs">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-[var(--color-text-secondary)]">
+            Hodnota vyššie platí v UAT. <span className="font-medium text-[var(--color-text-primary)]">Hodnota pre PROD:</span>
+          </span>
+          <span className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${state.tone}`}>
+            {word}
+          </span>
+        </span>
+        {secret ? (
+          <SecretInput
+            value={prod.secrets[s.key] ?? ""}
+            onChange={(value) => prod.onSecret(s.key, value)}
+            stored={stored}
+            newPlaceholder="prázdne = v PROD vypnuté"
+            label={label}
+            className={INPUT}
+          />
+        ) : (
+          <input
+            aria-label={label}
+            spellCheck={false}
+            type="text"
+            autoComplete="off"
+            value={prod.values[s.key] ?? ""}
+            onChange={(e) => prod.onValue(s.key, e.target.value)}
+            placeholder="prázdne = v PROD vypnuté"
+            className={INPUT}
+          />
+        )}
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--color-text-muted)]">
+          {stored && !typed
+            ? "V PROD platí vlastná uložená hodnota — prázdne pole ju nemení."
+            : "Prázdne pole = v PROD vypnuté: aplikácia toto nastavenie v PROD nedostane."}
+          {s.required && !typed && !stored && (
+            <span className="text-[var(--color-state-error-fg)]">Povinné — PROD sa bez neho nenasadí.</span>
+          )}
+          <button type="button" onClick={() => prod.onOpen(s.key, false)} className={LINK}>
+            Rovnaká ako v UAT
+          </button>
+        </span>
+      </div>
+    );
+  };
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border-default)] p-3">
       <legend className="px-1 text-xs font-semibold text-[var(--color-text-secondary)]">
-        {`Nastavenia aplikácie ${app} pre ${customer.trim() ? `zákazníka ${customer.trim()}` : "tohto zákazníka"} — platia v UAT aj PROD`}
+        {`Nastavenia aplikácie ${app} pre ${customer.trim() ? `zákazníka ${customer.trim()}` : "tohto zákazníka"} — platia v UAT aj PROD${
+          anyProd ? ", okrem tých s vlastnou hodnotou pre PROD" : ""
+        }`}
       </legend>
       {problems.length > 0 && (
         <p role="alert" className="text-[11px] text-[var(--color-state-error-fg)]">
@@ -181,56 +271,55 @@ export default function CustomerSettingsFields({
                 const secret = s.kind === "customer_secret";
                 const state = stateOf(s);
                 return (
-                  <label
-                    key={s.key}
-                    data-state={state}
-                    className={`block border-l-2 pl-2 text-xs ${STATE[state].edge}`}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[var(--color-text-primary)]">
-                        {s.label}
-                        {s.required && (
-                          <span className="text-[var(--color-state-error-fg)]" title="Povinné — bez neho sa nasadenie nespustí">
-                            {" "}
-                            *
-                          </span>
-                        )}
+                  <div key={s.key}>
+                    <label data-state={state} className={`block border-l-2 pl-2 text-xs ${STATE[state].edge}`}>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-[var(--color-text-primary)]">
+                          {s.label}
+                          {s.required && (
+                            <span className="text-[var(--color-state-error-fg)]" title="Povinné — bez neho sa nasadenie nespustí">
+                              {" "}
+                              *
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${STATE[state].tone}`}
+                        >
+                          <StateIcon state={state} />
+                          {STATE[state].word}
+                        </span>
                       </span>
-                      <span
-                        className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${STATE[state].tone}`}
-                      >
-                        <StateIcon state={state} />
-                        {STATE[state].word}
-                      </span>
-                    </span>
-                    {s.hint && <span className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">{s.hint}</span>}
-                    {secret ? (
-                      <SecretInput
-                        value={secrets[s.key] ?? ""}
-                        onChange={(value) => onSecret(s.key, value)}
-                        stored={storedSecrets.includes(s.key)}
-                        newPlaceholder="uloží sa bezpečne"
-                        reveal={onReveal ? () => onReveal(s.key) : undefined}
-                        label={s.label}
-                        className={INPUT}
-                      />
-                    ) : (
-                      <input
-                        aria-label={s.label}
-                        spellCheck={false}
-                        type="text"
-                        autoComplete="off"
-                        value={values[s.key] ?? ""}
-                        onChange={(e) => onValue(s.key, e.target.value)}
-                        className={INPUT}
-                      />
-                    )}
-                    {s.labelled !== false && (
-                      <span className="mt-1 block font-mono text-[10px] text-[var(--color-role-code,var(--color-text-muted))]">
-                        {s.key}
-                      </span>
-                    )}
-                  </label>
+                      {s.hint && <span className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">{s.hint}</span>}
+                      {secret ? (
+                        <SecretInput
+                          value={secrets[s.key] ?? ""}
+                          onChange={(value) => onSecret(s.key, value)}
+                          stored={storedSecrets.includes(s.key)}
+                          newPlaceholder="uloží sa bezpečne"
+                          reveal={onReveal ? () => onReveal(s.key) : undefined}
+                          label={s.label}
+                          className={INPUT}
+                        />
+                      ) : (
+                        <input
+                          aria-label={s.label}
+                          spellCheck={false}
+                          type="text"
+                          autoComplete="off"
+                          value={values[s.key] ?? ""}
+                          onChange={(e) => onValue(s.key, e.target.value)}
+                          className={INPUT}
+                        />
+                      )}
+                      {s.labelled !== false && (
+                        <span className="mt-1 block font-mono text-[10px] text-[var(--color-role-code,var(--color-text-muted))]">
+                          {s.key}
+                        </span>
+                      )}
+                    </label>
+                    {prodPart(s)}
+                  </div>
                 );
               })}
             </div>
