@@ -16909,6 +16909,42 @@ VIZUAL_PREVIEW_FAILING = (
     "schváľ."
 )
 
+#: How the link to the Vizuál is announced — said only about a preview that answers (DEV-874).
+_VIZUAL_READY = "Vizuál je pripravený — otvor si ho:"
+#: DEV-874 — the first draft's announcement over a live preview that did not answer when the Staviteľ's turn ended, by
+#: what the end of the turn found. 23.12.2026 NEX Inbox 2.4.0: „Vizuál je pripravený — otvor si ho“ went out over a
+#: preview broken for eight minutes. Said in the past — the screen shows the message with its link and list only once
+#: the preview runs (DEV-568), so it must read true then too.
+_VIZUAL_DRAFT_DONE = "Prvý návrh vizuálu je hotový. Keď ho Staviteľ dokončil,"
+_VIZUAL_DRAFT_PREVIEW_DOWN = (
+    f"živý náhľad nebežal — spusti ho tlačidlom {_press('restart_preview')} a potom si ho otvor:"
+)
+_VIZUAL_DRAFT_OPENINGS = {
+    "starting": f"{_VIZUAL_DRAFT_DONE} živý náhľad sa ešte pripravoval — otvor si ho, keď sa pripraví:",
+    "failing": (
+        f"{_VIZUAL_DRAFT_DONE} živý náhľad hlásil chybu — spusti ho znova tlačidlom {_press('restart_preview')} "
+        "a potom si ho otvor:"
+    ),
+    "stopped": f"{_VIZUAL_DRAFT_DONE} {_VIZUAL_DRAFT_PREVIEW_DOWN}",
+    "missing": f"{_VIZUAL_DRAFT_DONE} {_VIZUAL_DRAFT_PREVIEW_DOWN}",
+}
+#: DEV-874 — the look at the preview after the turn failed: whether it answers is not known.
+_VIZUAL_DRAFT_PREVIEW_UNKNOWN = (
+    f"{_VIZUAL_DRAFT_DONE} stav živého náhľadu sa nepodarilo zistiť — ak sa neotvorí, spusti ho tlačidlom "
+    f"{_press('restart_preview')}:"
+)
+
+
+def _first_draft_opening(seen: Optional[dict]) -> str:
+    """DEV-874: how the first draft's link is announced — „pripravený“ only when the look at the end of the Staviteľ's
+    turn (:func:`vizual_preview` with ``turn_over``) found the preview answering; ``seen`` is ``None`` when that look
+    failed. ``not_needed``: the cockpit serves the agent's mockup itself, and it always answers."""
+    if seen is None:
+        return _VIZUAL_DRAFT_PREVIEW_UNKNOWN
+    if seen["state"] in ("running", "not_needed"):
+        return _VIZUAL_READY
+    return _VIZUAL_DRAFT_OPENINGS.get(seen["state"], _VIZUAL_DRAFT_PREVIEW_UNKNOWN)
+
 
 #: DEV-505 — „Spustiť náhľad znova“ while the agent's turn runs: the agent may be installing the project's libraries.
 VIZUAL_PREVIEW_WAITS_FOR_TURN = (
@@ -16954,7 +16990,11 @@ async def vizual_preview(db: Session, version_id: uuid.UUID, *, turn_over: bool 
             **_preview_of(surface),
             cap=VIZUAL_PREVIEW_STATE_CAP,
         )
-        if found["state"] == "running":
+        if found["state"] in ("running", "starting"):
+            # DEV-874: one still starting on libraries installed after it started (or on an older preview config,
+            # under a former name) is no more current than a running one, and waiting will not mend it — 23.12.2026
+            # NEX Inbox 2.4.0 read „starting“ for eight minutes after the Staviteľ's reinstall. A freshly started one
+            # is current and is left to start: rebuilding it would restart it before it ever answers.
             if not in_turn and not await run_blocking(
                 vizual_sandbox.preview_is_current, slug, **_preview_of(surface), cap=VIZUAL_PREVIEW_STATE_CAP
             ):
@@ -17173,20 +17213,24 @@ async def _run_vizual_round(
     # Announce the preview URL ONCE — on the first entry into the stage (no prior vizual_url note on record).
     # The change-request loop re-enters this round every turn (spin_up is idempotent), so re-recording the URL
     # each time would spam the board; guard it on the durable-message probe instead.
-    async def _announce_preview(checklist: Optional[VizualChecklist] = None, *, expected: bool = False) -> None:
+    async def _announce_preview(
+        checklist: Optional[VizualChecklist] = None, *, expected: bool = False, opening: str = _VIZUAL_READY
+    ) -> None:
         # DEV-36: the first draft's list of what to check rides on this message, so it stands right before the
         # link. ``expected`` — a turn that should have produced one did not: say so here, next to the link.
+        # DEV-874: ``opening`` — the first draft says how the end of the turn found the preview
+        # (:func:`_first_draft_opening`); the link and the list ride on the message whatever it says, so the link is
+        # recorded once per stage and the screen shows both once the preview runs (DEV-568).
         if _vizual_url_recorded(db, version_id):
             return
-        content = f"Vizuál je pripravený — otvor si ho: {url}"
+        links = url
         payload: dict[str, Any] = {"phase": "vizual", "vizual_url": url}
         if len(urls) > 1:
             # DEV-162: each frontend's preview by the name the Manažér knows it.
             labels = {s.directory: s.label for s in surfaces}
-            content = "Vizuál je pripravený — otvor si ho: " + ", ".join(
-                f"{labels[directory]} {address}" for directory, address in urls.items()
-            )
+            links = ", ".join(f"{labels[directory]} {address}" for directory, address in urls.items())
             payload["vizual_urls"] = [{"label": labels[d], "url": address} for d, address in urls.items()]
+        content = f"{opening} {links}"
         if checklist is not None:
             payload["vizual_checklist"] = _vizual_checklist_payload(checklist, urls, "first", surfaces)
         elif expected:
@@ -17300,9 +17344,12 @@ async def _run_vizual_round(
 
     # DEV-241: the agent may have raised or added a library — HMR carries code, not libraries Vite bundled at start.
     # Looking at the preview builds it anew on the libraries the agent left, BEFORE the Manažér is sent to walk it.
+    # DEV-874: what that look found is what the first draft's announcement says — ``None`` when the look failed (a first
+    # draft is always drawn in the live preview: it has no mockup).
+    seen: Optional[dict] = None
     if mockup_rel is None:
         try:
-            await vizual_preview(db, version_id, turn_over=True)
+            seen = await vizual_preview(db, version_id, turn_over=True)
         except Exception:  # noqa: BLE001 — the turn's work is done; the state check of the Riadiace centrum retries
             logger.exception("vizual: checking the preview after the turn failed for %s", slug)
 
@@ -17310,8 +17357,9 @@ async def _run_vizual_round(
     # Manažér. NEVER advance the stage here — only a ``schvalit`` action moves vizual → programovanie.
     state.status = "awaiting_manazer"
     if first_draft:
-        # Only NOW is there something behind the link, so this is where the URL gets announced (ICCINT-27).
-        await _announce_preview(checklist, expected=True)
+        # Only NOW is there something behind the link, so this is where the URL gets announced (ICCINT-27) — DEV-874:
+        # „pripravený“ only over a preview that answers.
+        await _announce_preview(checklist, expected=True, opening=_first_draft_opening(seen))
         state.next_action = "Prvý návrh vizuálu je hotový — pozri sa; napíš, čo zmeniť, alebo schváľ."
     else:
         # A change gets its own list — not a second announcement of the link (that stays once per stage).

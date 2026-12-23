@@ -853,24 +853,31 @@ def _stopped_reason(name: str) -> Optional[str]:
 
 #: DEV-447 — how long the readiness probe may wait for the preview's own page and its app entry, in seconds.
 READY_PROBE_SECONDS = 8
-#: DEV-567 — the probe's exit when the app's entry module answers with an error of its own (Vite could not build it):
-#: the preview runs, and waiting will not mend it. Vite's own sentence comes on the probe's output.
+#: DEV-567 — the probe's exit when the preview answers with an error of its own (Vite could not build the app's entry
+#: module — DEV-874: or its page): the preview runs, and waiting will not mend it. Vite's own sentence comes on the
+#: probe's output.
 PROBE_FAILING_EXIT = 3
 #: DEV-447 — asked INSIDE the preview container (its Node): the page, then the app's entry module the page names last —
-#: Vite answers that only once it has its libraries ready. Exit 0 = the preview answers; DEV-567: exit 3 = the entry
-#: module answered 500 with Vite's error (its ``message`` printed); any other answer (504 while Vite optimizes, no
-#: answer yet) = 1, still starting.
+#: Vite answers that only once it has its libraries ready. Exit 0 = the preview answers. DEV-567, DEV-874: exit 3 = the
+#: page or the entry module answered 500 — only Vite answers inside the container, and a 500 is its error page (its
+#: ``message`` printed; ``HTTP 500`` when the page carries none). Any other answer (504 while Vite optimizes its
+#: libraries, no answer yet, a refused connection) = 1, still starting.
+#:
+#: DEV-874 — 23.12.2026 NEX Inbox 2.4.0: the Staviteľ reinstalled the libraries under the running Vite and from then on
+#: Vite answered the page itself 500 („Unexpected end of input“); the probe took that for „no answer yet“ and the
+#: preview read „starting“ for as long as it ran.
 _READY_PROBE = (
-    "const base='http://127.0.0.1:5173';const s=AbortSignal.timeout(%d);"
-    "fetch(base+'/',{signal:s}).then(r=>r.ok?r.text():Promise.reject()).then(h=>{"
-    'const m=[...h.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)].map(x=>x[1]);'
-    "return m.length?fetch(base+m[m.length-1],{signal:s}):{ok:true}})"
-    ".then(async r=>{if(r.ok)process.exit(0);if(r.status!==500)process.exit(1);"
+    "const base='http://127.0.0.1:%d';const s=AbortSignal.timeout(%d);"
+    "const failing=async r=>{if(r.status!==500)process.exit(1);"
     "const t=await r.text();const e=t.match(/const error = (\\{[\\s\\S]*?\\})\\s*\\n/);"
     "let w='';try{w=e?JSON.parse(e[1]).message||'':''}catch(x){}"
-    "process.stdout.write(String(w||'HTTP 500'));process.exit(%d)})"
+    "process.stdout.write(String(w||'HTTP 500'));process.exit(%d)};"
+    "fetch(base+'/',{signal:s}).then(async r=>{if(!r.ok)return failing(r);const h=await r.text();"
+    'const m=[...h.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)].map(x=>x[1]);'
+    "if(!m.length)process.exit(0);const q=await fetch(base+m[m.length-1],{signal:s});"
+    "if(q.ok)process.exit(0);return failing(q)})"
     ".catch(()=>process.exit(1))"
-) % (READY_PROBE_SECONDS * 1000, PROBE_FAILING_EXIT)
+) % (VITE_INTERNAL_PORT, READY_PROBE_SECONDS * 1000, PROBE_FAILING_EXIT)
 
 
 def preview_answer(name: str) -> tuple[bool, Optional[str]]:
@@ -878,10 +885,10 @@ def preview_answer(name: str) -> tuple[bool, Optional[str]]:
     prepares its libraries after a start (20.11.2026 Orthodox Hermenia: the strip offered the link at once and the
     opened preview said it was still being prepared).
 
-    DEV-567 — ``(answers, failure)``: ``failure`` is Vite's sentence when the entry module answers with an error.
-    30.11.2026 NEX DualBook 0.2.0: the Staviteľ reinstalled the libraries under a running preview, Vite lost
-    ``@babel/core`` and answered every page 500 for an hour while the cockpit said the preview was still being
-    prepared. Never raises; a probe that cannot run is ``(False, None)``."""
+    DEV-567 — ``(answers, failure)``: ``failure`` is Vite's sentence when the entry module — DEV-874: or the page
+    itself — answers with an error. 30.11.2026 NEX DualBook 0.2.0: the Staviteľ reinstalled the libraries under a
+    running preview, Vite lost ``@babel/core`` and answered every page 500 for an hour while the cockpit said the
+    preview was still being prepared. Never raises; a probe that cannot run is ``(False, None)``."""
     try:
         proc = subprocess.run(
             ["docker", "exec", name, "node", "-e", _READY_PROBE],
@@ -900,8 +907,8 @@ def preview_state(slug: str, *, directory: str = MAIN_FRONTEND) -> dict:
     """DEV-127: ``{"state": "running" | "starting" | "failing" | "stopped" | "missing", "url", "reason"}``.
 
     DEV-447: ``starting`` — the container runs, the preview does not answer yet (Vite prepares its libraries); its
-    address is given only once it answers. DEV-567: ``failing`` — it runs and answers its app with an error, Vite's
-    sentence in ``reason``; it does not mend by waiting and is started again like a stopped one.
+    address is given only once it answers. DEV-567: ``failing`` — it runs and answers its app (DEV-874: or its page)
+    with an error, Vite's sentence in ``reason``; it does not mend by waiting and is started again like a stopped one.
 
     ``stopped`` carries the last error line the preview left, so the cockpit can say WHY it is not running —
     on 28.09.2026 the preview of NEX Manager 1.3.0 died seven minutes after „Vizuál je pripravený" and the

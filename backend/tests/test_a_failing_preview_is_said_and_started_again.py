@@ -62,14 +62,8 @@ def test_one_that_does_not_answer_yet_is_still_preparing(monkeypatch) -> None:
     assert vizual_sandbox.preview_state("nex-dualbook") == {"state": "starting", "url": None, "reason": None}
 
 
-def test_the_probe_asks_for_the_entry_module_and_ends_failing_only_on_its_500() -> None:
-    """The probe runs in the preview's Node — what it does is read from its text: the entry module's 500 with Vite's
-    error object ends it with the failing exit, anything else not ready yet."""
-    probe = vizual_sandbox._READY_PROBE
-
-    assert "if(r.status!==500)process.exit(1)" in probe
-    assert f"process.exit({vizual_sandbox.PROBE_FAILING_EXIT})" in probe
-    assert "const error = " in probe and "JSON.parse(e[1]).message" in probe
+# DEV-874: the probe itself — the entry module's 500 with Vite's error object, the page's, 504, no answer — is run for
+# real in Node against a stand-in for Vite in test_a_preview_whose_page_answers_with_an_error_is_failing.py.
 
 
 # ── the cockpit says it and starts it again ───────────────────────────────────────────
