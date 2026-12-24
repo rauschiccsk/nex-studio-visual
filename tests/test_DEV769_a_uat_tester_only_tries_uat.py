@@ -10,7 +10,8 @@ What these tests hold:
 1. **The boundary is the marked routes** — every route of the application that knows its user refuses a tester before
    its body runs, except the ones marked for it; the marked set is pinned to the Director's decision. No WebSocket takes
    a tester. A person's account is untouched.
-2. **What a tester sees** — the projects running in UAT, and on them nothing to operate.
+2. **What a tester sees** — the projects running in UAT, and on them the UAT deploy alone (DEV-929); the acceptance and
+   PROD stay closed.
 3. **What a tester records** — „Vyskúšané“ and „Nefunguje“ under its own name; never a postponement, never over the
    Manažér's postponement, and it takes back only its own record. A ticket only „Nefunguje v UAT“; a password only its
    own.
@@ -24,6 +25,7 @@ import uuid
 
 import pytest
 
+from backend.api.routes.deploy import TESTER_UAT_ONLY
 from backend.core import uat_tester
 from backend.core.security import get_current_user, require_shu_or_above, verify_ws_token
 from backend.db.models.customers import Customer
@@ -62,6 +64,13 @@ GRANTED = {
     ("POST", "/api/v1/customers/{customer_id}/uat-launch", "uat_launch"),
     ("PUT", "/api/v1/customers/{customer_id}/uat-checks", "put_uat_check"),
     ("POST", "/api/v1/projects/{slug}/plane-tickets", "file_prepared_ticket"),
+    # DEV-929 — Director 25.12.2026: „Súhlasím, chcem aby v UAT si mal právo všetko robiť. UAT je len testovcie
+    # prostredie.“ Deploy to UAT (never PROD) and change the UAT values of the customer's plain settings (never a
+    # secret, a PROD value or the rest of the card), with the two reads the window of those settings needs.
+    ("POST", "/api/v1/customers/{customer_id}/deploy", "deploy_customer"),
+    ("PATCH", "/api/v1/customers/{customer_id}", "update_customer"),
+    ("GET", "/api/v1/projects/{slug}/customers", "list_customers"),
+    ("GET", "/api/v1/projects/{slug}/customer-settings", "customer_settings_contract"),
 }
 
 
@@ -218,7 +227,8 @@ class TestWhatATesterSees:
         assert not seen & {never.slug, failed.slug, archived.slug}
         assert r.json()["total"] == len(seen)
 
-    def test_the_matrix_offers_a_tester_nothing_to_operate(self, client, db_session, project):  # noqa: F811
+    def test_the_matrix_offers_a_tester_the_uat_deploy_and_nothing_of_prod(self, client, db_session, project):  # noqa: F811
+        """DEV-929 — since 25.12.2026 a tester deploys to UAT; the acceptance and PROD stay the Manažér's."""
         _db, _owner, _version, _customer, _other = _world(project)
         _signed_in_for_real()
         slug = db_session.get(Project, _version.project_id).slug
@@ -227,10 +237,17 @@ class TestWhatATesterSees:
         r = client.get(f"/api/v1/projects/{slug}/deploy-matrix", headers=_bearer(tester))
 
         assert r.status_code == 200, r.text
-        assert (r.json()["can_deploy"], r.json()["can_accept"], r.json()["can_deploy_prod"]) == (False, False, False)
-        for action in ("deploy", "accept"):
-            refused = client.post(f"/api/v1/customers/{_customer.id}/{action}", headers=_bearer(tester), json={})
-            assert (refused.status_code, refused.json()["detail"]) == (403, uat_tester.REFUSED)
+        assert (r.json()["can_deploy"], r.json()["can_accept"], r.json()["can_deploy_prod"]) == (True, False, False)
+        refused = client.post(
+            f"/api/v1/customers/{_customer.id}/accept", headers=_bearer(tester), json={"version_number": "1.0.0"}
+        )
+        assert (refused.status_code, refused.json()["detail"]) == (403, uat_tester.REFUSED)
+        prod = client.post(
+            f"/api/v1/customers/{_customer.id}/deploy",
+            headers=_bearer(tester),
+            json={"version_number": "1.0.0", "environment": "prod"},
+        )
+        assert (prod.status_code, prod.json()["detail"]) == (403, TESTER_UAT_ONLY)
 
 
 # ── 3. what a tester records ──────────────────────────────────────────────────────────────────────────────────────────

@@ -334,7 +334,12 @@ def _keep_the_refusal(
         logger.warning("the refusal of a deploy for customer %s could not be kept", customer_id, exc_info=True)
 
 
+#: DEV-929 — what a UAT tester hears when it asks for a deploy to PROD.
+TESTER_UAT_ONLY = "Konto UAT testera nasadzuje len do UAT — PROD nasadzuje Manažér."
+
+
 @router.post("/customers/{customer_id}/deploy", response_model=DeployResult)
+@uat_tester.tester_may  # DEV-929 — a UAT tester deploys to UAT only; narrowed below
 async def deploy_customer(
     customer_id: UUID,
     payload: DeployRequest,
@@ -353,6 +358,10 @@ async def deploy_customer(
     and a separate "PROD needs role ri" clause would be the one rule the simplification did not reach.
     """
     authz.assert_customer_access(db, current_user, customer_id)
+    # DEV-929 — UAT is the tester's (Director 25.12.2026: „…v UAT si mal právo všetko robiť. UAT je len testovcie
+    # prostredie.“); PROD stays the Manažér's.
+    if uat_tester.is_tester(current_user) and payload.environment != "uat":
+        raise uat_tester.refuse(TESTER_UAT_ONLY)
     try:
         # Keep the outcome itself, do not destructure it away. `DeployOutcome` IS the (event, url,
         # bumped_to) tuple for every existing caller, but it also carries `.warnings` — the channel

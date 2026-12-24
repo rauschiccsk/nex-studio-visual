@@ -16,7 +16,12 @@ How the boundary holds:
   so everything the screen offers from it (Nasadiť, Akceptovať) stays closed.
 * The few writes a tester makes are narrowed where they are made: a UAT check only „Vyskúšané“ or „Nefunguje“ (never
   over a change the Manažér postponed; only its own record taken back), a ticket only „Nefunguje v UAT“, a password
-  only its own.
+  only its own, a deploy only to UAT (DEV-929), and on the customer's card only the UAT values of the plain settings —
+  PROD keeps what it had, secrets and the rest of the card stay the Manažér's (DEV-929).
+
+DEV-929 — 25.12.2026 the Director widened the role to the whole of UAT: „Súhlasím, chcem aby v UAT si mal právo všetko
+robiť. UAT je len testovcie prostredie.“ The acceptance stays closed (it opens PROD, which the Director checks) and so
+do the secrets (keys are entered by the Director himself).
 
 The list of marked routes is a guard, not documentation: ``tests/test_DEV769_a_uat_tester_only_tries_uat.py`` names
 every one of them and fails on any route marked without the Director's decision written next to it.

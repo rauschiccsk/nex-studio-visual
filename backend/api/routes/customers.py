@@ -25,7 +25,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
-from backend.core import authz
+from backend.core import authz, uat_tester
 from backend.core.errors import http_error
 from backend.core.security import get_current_user, require_shu_or_above
 from backend.db.models.customers import Customer
@@ -89,6 +89,7 @@ def list_prod_machines(current_user: User = Depends(get_current_user)) -> list[P
 
 
 @router.get("/projects/{slug}/customers", response_model=list[CustomerRead])
+@uat_tester.tester_may  # DEV-929 — the window of the UAT settings reads the customer; secrets come only as names
 def list_customers(
     slug: str,
     db: Session = Depends(get_db),
@@ -102,6 +103,7 @@ def list_customers(
 
 
 @router.get("/projects/{slug}/customer-settings", response_model=CustomerSettingsContractRead)
+@uat_tester.tester_may  # DEV-929 — what the app asks of the customer, for the window of the UAT settings
 def customer_settings_contract(
     slug: str,
     db: Session = Depends(get_db),
@@ -199,6 +201,7 @@ def reveal_customer_secret(
 
 
 @router.patch("/customers/{customer_id}", response_model=CustomerRead)
+@uat_tester.tester_may  # DEV-929 — narrowed below to the UAT values of the plain settings
 def update_customer(
     customer_id: UUID,
     payload: CustomerUpdate,
@@ -215,12 +218,46 @@ def update_customer(
     """
     # v4.0.35: ownership gate (owner-or-admin) before any mutation.
     authz.assert_customer_access(db, current_user, customer_id)
+    if uat_tester.is_tester(current_user):
+        return _update_uat_settings_as_tester(db, current_user, customer_id, payload)
     try:
         customer = customer_service.update(db, customer_id, payload)
         db.commit()
     except ValueError as exc:
         db.rollback()
         raise http_error(exc) from exc
+    db.refresh(customer)
+    return _to_read(customer, db)
+
+
+#: DEV-929 — what a UAT tester hears when its edit reaches past the UAT values of the plain settings.
+TESTER_SETTINGS_ONLY = (
+    "Konto UAT testera mení v karte zákazníka len hodnoty nastavení pre UAT — tajné kódy, hodnoty pre PROD "
+    "a údaje zákazníka mení Manažér."
+)
+
+
+def _update_uat_settings_as_tester(
+    db: Session, current_user: User, customer_id: UUID, payload: CustomerUpdate
+) -> CustomerRead:
+    """DEV-929 — a UAT tester may change only ``settings`` (the plain values its UAT installation gets); PROD keeps
+    what it had (:func:`customer_service.update_uat_settings`). Every other field of the card stays the Manažér's."""
+    others = sorted(f for f in payload.model_fields_set - {"settings"} if getattr(payload, f) is not None)
+    if others or payload.settings is None:
+        raise uat_tester.refuse(TESTER_SETTINGS_ONLY)
+    try:
+        customer, changed = customer_service.update_uat_settings(db, customer_id, payload.settings)
+        db.commit()
+    except ValueError as exc:
+        db.rollback()
+        raise http_error(exc) from exc
+    # Who changed what — the variables, never their values.
+    logger.info(
+        "customer UAT settings changed by a UAT tester: customer=%s user=%s variables=%s",
+        customer.id,
+        current_user.username,
+        ",".join(changed) or "-",
+    )
     db.refresh(customer)
     return _to_read(customer, db)
 

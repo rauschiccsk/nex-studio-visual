@@ -26,6 +26,7 @@ import { openUatApp } from "@/lib/uatLaunch";
 import { ApiError } from "@/services/api";
 import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
 import RebuildUatDialog from "@/components/deploy/RebuildUatDialog";
+import UatSettingsDialog from "@/components/deploy/UatSettingsDialog";
 import { humanizeApiError } from "@/services/apiError";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useAuthStore } from "@/store/authStore";
@@ -72,10 +73,18 @@ export interface DeployMatrixPageProps {
 // CANNOT start — and it sat directly above the notice explaining why. Telling someone to do the impossible
 // is the same defect as the silent grey button, one line higher up.
 /** DEV-769 — what the UAT tab says to a UAT tester instead of the deploy → test → accept the Manažér follows.
+ *  DEV-929 — the tester deploys to UAT and changes the UAT settings too; the acceptance stays the Manažér's.
  *  @internal — exported for its test. */
 export const TESTER_INTRO =
-  "Skúšaš verziu, ktorá beží u zákazníka v UAT: otvor aplikáciu, prejdi skúšky a pri každej zapíš, či funguje. " +
-  "Nasadenie a prijatie robí Manažér.";
+  "Skúšaš verziu u zákazníka v UAT: nasaď ju, otvor aplikáciu, prejdi skúšky a pri každej zapíš, či funguje. " +
+  "Nastavenia pre UAT zmeníš cez „Nastavenia UAT…“ pri zákazníkovi. Prijatie verzie a PROD robí Manažér.";
+
+/** DEV-929 — what a tester's row says once the UAT settings are stored. @internal — exported for its test. */
+export const UAT_SETTINGS_SAVED = "Nastavenia UAT uložené — inštalácia ich dostane pri ďalšom nasadení.";
+
+/** DEV-929 — what a tester's row says when the deploy waits for settings. @internal — exported for its test. */
+export const TESTER_MISSING =
+  "Doplň ich cez „Nastavenia UAT…“ pri zákazníkovi. Tajné kódy, inicializačné heslo a hodnoty pre PROD dopĺňa Manažér.";
 
 const LABELS: Record<DeployEnvironment, { title: string; intro: string; introPaused: string; column: string }> =
   {
@@ -132,9 +141,13 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   const selectedProject = useActiveContextStore((s) => s.selectedProject);
   const slug = selectedProject?.slug;
   const labels = LABELS[environment];
-  // DEV-769: a UAT tester tries the installation and records what it found — deploying, adopting and the acceptance
-  // are the Manažér's, so the tester's screen does not offer them at all (the backend refuses them anyway).
+  // DEV-769: a UAT tester tries the installation and records what it found — adopting and the acceptance are the
+  // Manažér's, so the tester's screen does not offer them at all (the backend refuses them anyway).
   const tester = useAuthStore((s) => isUatTester(s.user));
+  // DEV-929: on UAT the tester deploys too (Director 25.12.2026: „…v UAT si mal právo všetko robiť…“); PROD never.
+  const operates = !tester || environment === "uat";
+  // DEV-929: the customer whose UAT settings a tester is changing (null = the dialog is closed).
+  const [uatSettingsOf, setUatSettingsOf] = useState<DeployMatrixRow | null>(null);
 
   // DEV-579: while NEX Studio Visual is being updated, no deploy starts — the restart would cut it in half.
   const cockpitUpdating = useCockpitUpdatingStore((s) => s.updating);
@@ -593,7 +606,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
       {/* v4.0.54: WHY Nasadiť is closed + the way out, on BOTH tabs. Renders nothing when a version is
           deployable. Placed ABOVE the table so it can't be read as a per-row detail — one commit in the
           project un-verifies every unreleased finished version at once, so the cause is project-wide. */}
-      {matrix && slug && !tester && (
+      {matrix && slug && operates && (
         <DeployBlockNotice
           block={matrix.deployability}
           projectSlug={slug}
@@ -623,7 +636,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
               <tr className="border-b border-[var(--color-border-default)] text-xs text-[var(--color-role-heading,var(--color-text-muted))]">
                 <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Zákazník</th>
                 <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">{labels.column}</th>
-                {!tester && (
+                {operates && (
                   <>
                     <th className="px-3 py-2 font-medium text-[var(--color-role-heading,currentColor)]">Nasadiť verziu</th>
                     <th className="px-3 py-2 font-medium text-right text-[var(--color-role-heading,currentColor)]">Akcie</th>
@@ -676,6 +689,17 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       <div className="font-mono text-[11px] text-[var(--color-role-code,var(--color-text-muted))]">{row.customer_slug}</div>
                       {environment === "prod" && row.prod_machine && (
                         <div className="text-[11px] text-[var(--color-text-muted)]">na stroji {row.prod_machine}</div>
+                      )}
+                      {/* DEV-929 — the tester's way to the values the UAT installation gets (the Manažér has Zákazníci). */}
+                      {tester && environment === "uat" && slug && (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => setUatSettingsOf(row)}
+                          className="mt-1 rounded-full border border-[var(--color-border-strong)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors"
+                        >
+                          Nastavenia UAT…
+                        </button>
                       )}
                     </td>
 
@@ -779,7 +803,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       ))}
                     </td>
 
-                    {!tester && (
+                    {operates && (
                     <>
                     {/* Nasadiť version picker (verified versions only) */}
                     <td className="px-3 py-3 max-md:block max-md:py-1.5">
@@ -820,7 +844,16 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           <Loader2 className="h-3 w-3 animate-spin" /> Nasadzujem… (~2 min, počkaj)
                         </div>
                       )}
-                      {slug && canDeploy && missingOf(row) && (
+                      {/* DEV-929 — a tester reads what is missing and fills the plain settings in its own dialog. */}
+                      {slug && canDeploy && tester && missingOf(row) && (
+                        <div className="mt-2 space-y-1 rounded-lg border border-[var(--color-state-warning-fg)]/40 bg-[var(--color-state-warning-bg)] p-2 text-[11px] text-[var(--color-state-warning-fg)]">
+                          {(missingOf(row) as DeployMissing).said.map((sentence) => (
+                            <p key={sentence}>{sentence}</p>
+                          ))}
+                          <p>{TESTER_MISSING}</p>
+                        </div>
+                      )}
+                      {slug && canDeploy && !tester && missingOf(row) && (
                         <DeployMissingPanel
                           projectSlug={slug}
                           appName={selectedProject.name}
@@ -1000,6 +1033,23 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           byTicket={matrix?.auth_mode === "token"}
           appName={selectedProject.name}
           tester={tester}
+        />
+      )}
+
+      {/* DEV-929: a tester changes what the customer's UAT installation gets of the settings. */}
+      {uatSettingsOf && slug && (
+        <UatSettingsDialog
+          projectSlug={slug}
+          appName={selectedProject.name}
+          customerId={uatSettingsOf.customer_id}
+          customerName={uatSettingsOf.customer_name}
+          onClose={() => setUatSettingsOf(null)}
+          onSaved={() => {
+            const id = uatSettingsOf.customer_id;
+            setUatSettingsOf(null);
+            setRowNotice((prev) => ({ ...prev, [id]: UAT_SETTINGS_SAVED }));
+            void load(true);
+          }}
         />
       )}
 

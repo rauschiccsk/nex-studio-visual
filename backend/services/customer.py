@@ -506,6 +506,44 @@ def update(db: Session, customer_id: UUID, data: CustomerUpdate) -> Customer:
     return customer
 
 
+def update_uat_settings(db: Session, customer_id: UUID, settings: Mapping[str, str]) -> tuple[Customer, list[str]]:
+    """DEV-929 — a UAT tester changes what the customer's UAT installation gets of the plain (``@customer``) settings;
+    PROD keeps exactly what it had.
+
+    Only the variables named change (an empty value takes one away); the others stay. A setting without a PROD value
+    of its own gets in PROD the base value (DEV-873), so before the base value of such a setting changes, its value so
+    far becomes its PROD value — an empty one (the setting switched off in PROD) where it had none. The Manažér then
+    reads it on the customer's card as a PROD value of its own. Director 25.12.2026: „Súhlasím, chcem aby v UAT si
+    mal právo všetko robiť. UAT je len testovcie prostredie.“
+
+    Returns the customer and the variables whose UAT value changed.
+
+    Raises:
+        ValueError: customer not found, or a variable the app does not declare as a plain setting.
+    """
+    customer = get_by_id(db, customer_id)
+    bad = env_contract.undeclared(project_contract(db, customer.project_id), list(settings), [])
+    if bad:
+        raise ValueError(
+            "Aplikácia tieto nastavenia zákazníka nedeklaruje (alebo ich deklaruje ako iný druh): " + ", ".join(bad)
+        )
+    old = dict(customer.settings or {})
+    new = dict(old)
+    for key, value in settings.items():
+        if value and value.strip():
+            new[key] = value
+        else:
+            new.pop(key, None)
+    changed = sorted(key for key in settings if old.get(key) != new.get(key))
+    prod = dict(customer.settings_prod or {})
+    for key in changed:
+        prod.setdefault(key, old.get(key, ""))
+    customer.settings = new or None
+    customer.settings_prod = prod or None
+    db.flush()
+    return customer, changed
+
+
 def delete(db: Session, customer_id: UUID) -> None:
     """Delete a customer registry row and its stored secrets (if any).
 

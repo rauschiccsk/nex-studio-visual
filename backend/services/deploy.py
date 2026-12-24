@@ -65,7 +65,7 @@ from uuid import UUID
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from backend.core import authz
+from backend.core import authz, uat_tester
 from backend.core.errors import ConflictError, NotFoundError
 from backend.db.models.customers import Customer
 from backend.db.models.deploy import (
@@ -999,7 +999,8 @@ def build_matrix(
         # an action the caller was in fact allowed. One source, one answer.
         "can_accept": _may_operate,
         "can_deploy_prod": _may_operate,
-        "can_deploy": _may_operate,
+        # DEV-929 — a UAT tester deploys to UAT (the PROD flag above stays closed to it, and so does the acceptance).
+        "can_deploy": _may_operate or (user is not None and uat_tester.is_tester(user)),
         # v4.0.54: WHY the Nasadiť button is closed, so the screen never greys out in silence. Computed from
         # the SAME verified list (no second recompute) — see :func:`deployability`.
         "deployability": ci_block or deployability(db, project, verified_versions=verified, user=user),

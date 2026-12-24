@@ -20,6 +20,9 @@
  * servers that exist only next to UAT. Each field says where its value holds; „Iná hodnota pre PROD“ opens a PROD field
  * under it, whose empty value switches the setting off in PROD, and „Rovnaká ako v UAT“ takes it away again. A secret
  * PROD value is write-only like any other secret. Without `prod` (the row on UAT / PROD) the fields write the base value.
+ *
+ * DEV-929 — `uatOnly`: a UAT tester changes the values for UAT alone (PROD keeps its own, the server sees to it); the
+ * heading says so and a secret is named with its state, never asked for — keys are entered by the Manažér.
  */
 
 import { CircleAlert, CircleCheck, Circle, Lock } from "lucide-react";
@@ -54,7 +57,12 @@ interface Props {
   onReveal?: (key: string) => Promise<string>;
   /** DEV-873 — the PROD values of their own; absent = the fields write one value for UAT and PROD. */
   prod?: ProdValues;
+  /** DEV-929 — the values hold for UAT alone and the secrets are read only (a UAT tester's window). */
+  uatOnly?: boolean;
 }
+
+/** DEV-929 — what a UAT tester reads in place of a secret field. @internal — exported for its test. */
+export const SECRET_BY_MANAZER = "Tajné kódy zadáva Manažér.";
 
 /** DEV-672 — the four states of a field, each with its colour and its word. */
 type FieldState = "missing" | "filled" | "stored" | "optional";
@@ -134,6 +142,7 @@ export default function CustomerSettingsFields({
   storedSecrets,
   onReveal,
   prod,
+  uatOnly = false,
 }: Props) {
   const fields = customerSettings(contract);
   // DEV-164: a Web project's administration has an address of its own — the cockpit fills it in like the web's.
@@ -227,8 +236,10 @@ export default function CustomerSettingsFields({
   return (
     <fieldset className="space-y-3 rounded-lg border border-[var(--color-border-default)] p-3">
       <legend className="px-1 text-xs font-semibold text-[var(--color-text-secondary)]">
-        {`Nastavenia aplikácie ${app} pre ${customer.trim() ? `zákazníka ${customer.trim()}` : "tohto zákazníka"} — platia v UAT aj PROD${
-          anyProd ? ", okrem tých s vlastnou hodnotou pre PROD" : ""
+        {`Nastavenia aplikácie ${app} pre ${customer.trim() ? `zákazníka ${customer.trim()}` : "tohto zákazníka"} — ${
+          uatOnly
+            ? "zmena platí len pre UAT, PROD si ponechá doterajšie hodnoty"
+            : `platia v UAT aj PROD${anyProd ? ", okrem tých s vlastnou hodnotou pre PROD" : ""}`
         }`}
       </legend>
       {problems.length > 0 && (
@@ -291,7 +302,11 @@ export default function CustomerSettingsFields({
                         </span>
                       </span>
                       {s.hint && <span className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">{s.hint}</span>}
-                      {secret ? (
+                      {secret && uatOnly ? (
+                        <span data-testid={`secret-${s.key}`} className="mt-1 block text-[11px] text-[var(--color-text-secondary)]">
+                          {SECRET_BY_MANAZER}
+                        </span>
+                      ) : secret ? (
                         <SecretInput
                           value={secrets[s.key] ?? ""}
                           onChange={(value) => onSecret(s.key, value)}

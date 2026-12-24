@@ -28,6 +28,8 @@ function centredColumn(text: string): boolean {
 /** Where a wide max-width is right, and why. */
 const ALLOWED: Record<string, string> = {
   "components/deploy/AdoptInstanceDialog.tsx": "dialóg nad stránkou — okno má vlastnú šírku, stránka pod ním nie",
+  "components/deploy/UatSettingsDialog.tsx":
+    "dialóg nad stránkou (DEV-929) — okno má vlastnú šírku pre dva stĺpce nastavení, stránka pod ním nie",
 };
 
 function sources(dir: string): string[] {

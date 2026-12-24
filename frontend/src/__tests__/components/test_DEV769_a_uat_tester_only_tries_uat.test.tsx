@@ -13,7 +13,8 @@ import { MemoryRouter } from "react-router-dom";
 import { useState } from "react";
 import "@testing-library/jest-dom/vitest";
 
-const { deploy, poradca, projects, users } = vi.hoisted(() => ({
+const { customers, deploy, poradca, projects, users } = vi.hoisted(() => ({
+  customers: { getCustomerSettingsContract: vi.fn(), listCustomers: vi.fn(), updateCustomer: vi.fn() },
   deploy: {
     getDeployMatrix: vi.fn(),
     deployCustomer: vi.fn(),
@@ -33,6 +34,7 @@ const { deploy, poradca, projects, users } = vi.hoisted(() => ({
   projects: { listProjectsApi: vi.fn() },
   users: { listUatTestersApi: vi.fn(), setUatTesterApi: vi.fn() },
 }));
+vi.mock("@/services/api/customers", () => customers);
 vi.mock("@/services/api/deploy", () => deploy);
 vi.mock("@/services/api/poradca", () => poradca);
 vi.mock("@/services/api/projects", () => projects);
@@ -53,12 +55,12 @@ vi.mock("@/components/planeTickets/PreparedTicketDialog", () => ({
 }));
 
 import { useAuthStore } from "@/store/authStore";
-import DeployMatrixPage, { TESTER_INTRO } from "@/components/deploy/DeployMatrixPage";
+import DeployMatrixPage, { TESTER_INTRO, TESTER_MISSING, UAT_SETTINGS_SAVED } from "@/components/deploy/DeployMatrixPage";
 import UatWalkthrough, { TESTER_DONE, UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
 import UatGuidePanel, { TESTER_LEAVES_POSTPONED } from "@/components/deploy/UatGuidePanel";
 import UatTesterPanel from "@/components/settings/UatTesterPanel";
 import { useActiveContextStore } from "@/store/activeContextStore";
-import type { DeployMatrix, DeployMatrixRow, UatProgress } from "@/types/deploy";
+import type { DeployMatrix, DeployMatrixRow, DeployMissing, UatProgress } from "@/types/deploy";
 
 const TESTER = { id: "t1", username: "dedo", email: "dedo@example.com", role: "shu", uat_tester: true };
 const MANAZER = { id: "m1", username: "manazer", email: "manazer@example.com", role: "ri", uat_tester: false };
@@ -98,7 +100,7 @@ function progress(
 }
 
 beforeEach(() => {
-  for (const group of [deploy, poradca, projects, users]) for (const fn of Object.values(group)) fn.mockReset();
+  for (const group of [customers, deploy, poradca, projects, users]) for (const fn of Object.values(group)) fn.mockReset();
   window.sessionStorage.clear();
   deploy.getUatGuide.mockResolvedValue({ source: "guide", sections: SECTIONS, addresses: [], logins: [] });
   deploy.getDeployProgress.mockResolvedValue({ bezi: false, krok: null, trva_sekund: 0, krok_trva_sekund: 0 });
@@ -141,29 +143,79 @@ function matrix(): DeployMatrix {
   } as unknown as DeployMatrix;
 }
 
-function renderTab() {
+function renderTab(over: Partial<DeployMatrix> = {}, environment: "uat" | "prod" = "uat") {
   useActiveContextStore.setState({ selectedProject: { slug: "nex-knowledge", name: "NEX Knowledge" } });
-  deploy.getDeployMatrix.mockResolvedValue(matrix());
+  deploy.getDeployMatrix.mockResolvedValue({ ...matrix(), ...over });
   deploy.getUatGuide.mockReturnValue(new Promise(() => {}));
   deploy.getUatChecks.mockReturnValue(new Promise(() => {}));
   return render(
     <MemoryRouter>
-      <DeployMatrixPage environment="uat" />
+      <DeployMatrixPage environment={environment} />
     </MemoryRouter>,
   );
 }
 
 describe("the UAT tab of a tester", () => {
-  it("says what a tester does and offers no deploy, no adoption and no column of actions", async () => {
-    renderTab();
+  // DEV-929 — since 25.12.2026 the tester deploys to UAT (the server says so in `can_deploy`); the adoption and the
+  // acceptance stay the Manažér's.
+  it("says what a tester does, offers the UAT deploy and no adoption or acceptance", async () => {
+    renderTab({ can_deploy: true });
 
     expect(within(await screen.findByRole("table")).getByText("MÁGERSTAV")).toBeInTheDocument();
     // The intro follows the project's name in the same line.
     expect(screen.getByText((text) => text.includes(TESTER_INTRO))).toBeInTheDocument();
-    expect(screen.queryAllByText("Nasadiť verziu")).toEqual([]);
-    expect(screen.queryByRole("columnheader", { name: "Akcie" })).toBeNull();
+    expect(screen.getAllByText("Nasadiť verziu").length).toBeGreaterThan(0);
+    expect(screen.getByRole("columnheader", { name: "Akcie" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Nasadiť/ }).length).toBe(2);
     expect(screen.queryByRole("button", { name: /Prevziať inštaláciu/ })).toBeNull();
+    for (const accept of screen.getAllByRole("button", { name: /Akceptovať/ })) expect(accept).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "Nastavenia UAT…" }).length).toBe(2);
+  });
+
+  it("stores the UAT settings of a customer and says when the installation gets them", async () => {
+    customers.getCustomerSettingsContract.mockResolvedValue({
+      settings: [{ key: "PLANE_URL", kind: "customer", required: true, label: "Adresa Plane" }],
+      problems: [],
+      legacy_admin: false,
+    });
+    customers.listCustomers.mockResolvedValue([{ id: "icc", settings: { PLANE_URL: "https://plane.test" }, secret_settings_set: [] }]);
+    customers.updateCustomer.mockResolvedValue({});
+    renderTab({ can_deploy: true });
+
+    const [first] = await screen.findAllByRole("button", { name: "Nastavenia UAT…" });
+    fireEvent.click(first as HTMLElement);
+    fireEvent.change(await screen.findByLabelText("Adresa Plane"), { target: { value: "https://127.0.0.1:9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Uložiť pre UAT" }));
+
+    expect(await screen.findByText(`✓ ${UAT_SETTINGS_SAVED}`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(customers.updateCustomer.mock.calls).toEqual([["icc", { settings: { PLANE_URL: "https://127.0.0.1:9" } }]]);
+    await waitFor(() => expect(deploy.getDeployMatrix).toHaveBeenCalledTimes(2));
+  });
+
+  it("reads what the deploy waits for and is sent to its own window, not the Manažér's form", async () => {
+    const said = "Zákazníkovi chýbajú povinné nastavenia: Adresa Plane.";
+    const [icc, mager] = matrix().rows as [DeployMatrixRow, DeployMatrixRow];
+    const missing: DeployMissing = {
+      settings: [{ key: "PLANE_URL", kind: "customer", label: "Adresa Plane" }],
+      admin_password: false,
+      apps: [],
+      said: [said],
+    };
+    renderTab({ can_deploy: true, rows: [{ ...icc, uat_missing: missing }, mager] });
+
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.getByText(TESTER_MISSING)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Čo zákazníkovi chýba pred nasadením" })).toBeNull();
+  });
+
+  it("the PROD tab offers a tester nothing to operate", async () => {
+    renderTab({ can_deploy: true }, "prod");
+
+    expect(within(await screen.findByRole("table")).getByText("MÁGERSTAV")).toBeInTheDocument();
+    expect(screen.queryAllByText("Nasadiť verziu")).toEqual([]);
     expect(screen.queryByRole("button", { name: /^Nasadiť/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nastavenia UAT…" })).toBeNull();
   });
 
   it("the Manažér's tab is as it was", async () => {
@@ -175,6 +227,7 @@ describe("the UAT tab of a tester", () => {
     expect(screen.getAllByText("Nasadiť verziu").length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "Akcie" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Prevziať inštaláciu/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nastavenia UAT…" })).toBeNull();
   });
 });
 
