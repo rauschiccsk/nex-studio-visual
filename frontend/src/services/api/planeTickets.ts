@@ -18,7 +18,7 @@ export function putTicketIntoVersionApi(slug: string, issueId: string, versionId
   return api.post<VersionTicket>(`/projects/${slug}/plane-tickets/${issueId}/version`, { version_id: versionId });
 }
 
-/** DEV-455 — „Vyradiť z verzie": while the version has not carried the ticket to the Staviteľ yet. */
+/** DEV-455, DEV-933 — „Vyradiť z verzie": a ticket the version does not solve, until the version is deployed to PROD. */
 export function takeTicketOutOfVersionApi(slug: string, issueId: string, versionId: string): Promise<VersionTicket> {
   return api.delete<VersionTicket>(`/projects/${slug}/plane-tickets/${issueId}/version/${versionId}`);
 }

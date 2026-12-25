@@ -2,8 +2,8 @@
 
 * ``GET /projects/{slug}/plane-tickets?closed=false`` → open tickets (``closed=true`` → done and cancelled).
 * ``POST /projects/{slug}/plane-tickets/{issue_id}/version`` → the ticket goes into a version that solves it
-  (DEV-455); ``DELETE …/version/{version_id}`` takes it out while the version has not started on it. The ticket
-  moves in Plane with a comment. A fast fix from a ticket starts at ``/pipeline/fast-fix``.
+  (DEV-455); ``DELETE …/version/{version_id}`` takes it out until the version is deployed to PROD (DEV-933).
+  The ticket moves in Plane with a comment. A fast fix from a ticket starts at ``/pipeline/fast-fix``.
 
 Reading founds nothing in Plane. Access as everywhere in the cockpit: the project's owner and the admin.
 """
@@ -158,7 +158,7 @@ def take_plane_ticket_out_of_version(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> VersionTicketRead:
-    """„Vyradiť z verzie" — while the version has not carried the ticket to the Staviteľ yet (DEV-455)."""
+    """„Vyradiť z verzie" — a ticket the version does not solve, until it is deployed to PROD (DEV-455, DEV-933)."""
     project = authz.assert_project_slug_access(db, current_user, slug)
     version = _version_of(db, project, version_id)
     link = version_tickets.of_issue(db, issue_id)

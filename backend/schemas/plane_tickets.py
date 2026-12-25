@@ -36,6 +36,10 @@ class PlaneTicketRead(BaseModel):
         default=None,
         description="DEV-571: the build of another project that waits on the ticket („NEX Finance 0.1.0“).",
     )
+    removable_from: Optional[UUID] = Field(
+        default=None,
+        description="DEV-933: the version the ticket can still be taken out of — until it is deployed to PROD.",
+    )
 
 
 class OpenVersionRead(BaseModel):

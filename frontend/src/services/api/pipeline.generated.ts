@@ -3325,7 +3325,7 @@ export interface paths {
         post?: never;
         /**
          * Take Plane Ticket Out Of Version
-         * @description „Vyradiť z verzie" — while the version has not carried the ticket to the Staviteľ yet (DEV-455).
+         * @description „Vyradiť z verzie" — a ticket the version does not solve, until it is deployed to PROD (DEV-455, DEV-933).
          */
         delete: operations["take_plane_ticket_out_of_version_api_v1_projects__slug__plane_tickets__issue_id__version__version_id__delete"];
         options?: never;
@@ -7931,6 +7931,11 @@ export interface components {
              * @description The ticket's id in Plane — what „Do Zásobníka“ and a fast fix name it by.
              */
             issue_id: string;
+            /**
+             * Removable From
+             * @description DEV-933: the version the ticket can still be taken out of — until it is deployed to PROD.
+             */
+            removable_from?: string | null;
             /**
              * State
              * @description The ticket's column in Plane.

@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterable, Optional
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -154,6 +155,8 @@ class ProjectTicket:
     in_version: Optional[str] = None
     #: DEV-571 — the build of another project that waits on the ticket („NEX Finance 0.1.0“).
     waited_by: Optional[str] = None
+    #: DEV-933 — the version the ticket can still be taken out of: until that version is deployed to PROD.
+    removable_from: Optional[UUID] = None
 
 
 @dataclass(frozen=True)
@@ -196,6 +199,7 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
     from backend.services import version_tickets
 
     in_versions = version_tickets.versions_of_project(db, project.id)
+    removable = version_tickets.removable(db, project.id)
     issues = gateway.module_tickets(module["id"])
     # DEV-571: the build of another project that stands on the ticket.
     from backend.services import project_wait
@@ -229,6 +233,7 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
                 fix_version=fixes.get(issue["id"]),
                 in_version=in_versions.get(issue["id"]),
                 waited_by=waiting.get(issue["id"]),
+                removable_from=removable.get(issue["id"]),
             )
         )
     rows.sort(key=lambda t: t.updated_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)

@@ -21,6 +21,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
 from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
@@ -199,22 +200,70 @@ def assign(
     return link, warning
 
 
+def removal_refusal(link: VersionTicket, version: Version, *, in_prod: bool) -> Optional[str]:
+    """Why the ticket can no longer leave ``version`` — ``None`` while it can (DEV-933).
+
+    The line is the version's PROD deploy (``in_prod``: a successful one at any customer, :func:`prod_versions`), which
+    closes its tickets (:func:`close_deployed`) — or the PROD deploy of a newer version that contains it (DEV-621,
+    ``closed_at``). A ticket Plane did not close stays open for the next PROD deploy, yet the version solved it. Until
+    then the Manažér may take out a ticket the version does not solve — in Príprava, past it, in a built version: the
+    Staviteľ works from the approved Špecifikácia, not from the list of tickets. 25.12.2026 the Príprava of NEX Inbox
+    2.5.0 asked whether DEV-747 belongs to the version, the Manažér said to a separate one, and the cockpit refused to
+    take it out because the Staviteľ already had it — its PROD deploy would have closed a ticket it never solved.
+    """
+    if in_prod or link.closed_at is not None:
+        return (
+            f"Verzia {version.version_number} je už nasadená na PROD — tiket {link.plane_identifier} sa z nej "
+            "vyradiť nedá."
+        )
+    return None
+
+
+def prod_versions(db: Session, project_id) -> set[str]:
+    """The numbers of the project's versions deployed to PROD successfully, at any customer."""
+    return set(
+        db.execute(
+            select(DeployEvent.version_number).where(
+                DeployEvent.project_id == project_id,
+                DeployEvent.environment == "prod",
+                DeployEvent.event_type == "deploy",
+                DeployEvent.status == "ok",
+            )
+        ).scalars()
+    )
+
+
+def removable(db: Session, project_id) -> dict[str, object]:
+    """``{issue id: version id}`` — the tickets of the project the Manažér may still take out, and of which version
+    (DEV-933): what the tab offers is what :func:`remove` takes."""
+    in_prod = prod_versions(db, project_id)
+    rows = db.execute(
+        select(VersionTicket, Version)
+        .join(Version, Version.id == VersionTicket.version_id)
+        .where(Version.project_id == project_id)
+    ).all()
+    return {
+        link.plane_issue_id: version.id
+        for link, version in rows
+        if removal_refusal(link, version, in_prod=version.version_number in in_prod) is None
+    }
+
+
 def remove(
     db: Session, plane: PlaneGateway, project: Project, version: Version, issue_id: str, user: User
 ) -> Optional[str]:
-    """Take the ticket out of a version that has not taken it into its Špecifikácia yet — the warning, if any.
+    """Take a ticket the version does not solve out of it — until the version is deployed to PROD (DEV-933); the
+    warning, if any.
 
     Raises:
-        TicketRefused: the ticket is not in the version, or the version already works on it.
+        TicketRefused: the ticket is not in the version, or the version is already deployed to PROD.
     """
     link = of_issue(db, issue_id)
     if link is None or link.version_id != version.id:
         raise TicketRefused(f"Tiket vo verzii {version.version_number} nie je.")
-    refusal = assign_refusal(db, version)
-    if refusal or link.delivered_at is not None:
-        raise TicketRefused(
-            f"Verzia {version.version_number} už na tikete {link.plane_identifier} pracuje — vyradiť sa nedá."
-        )
+    refusal = removal_refusal(link, version, in_prod=version.version_number in prod_versions(db, project.id))
+    if refusal:
+        raise TicketRefused(refusal)
     db.delete(link)
     db.flush()
     return _follow(

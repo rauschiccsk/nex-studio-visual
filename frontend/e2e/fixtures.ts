@@ -1599,6 +1599,8 @@ export function registerFixtures(): void {
         text: "REBIOP má skutočný GTIN len v čiarach čiarového kódu.",
         fix_version: null,
         in_version: `v${VERSION.version_number}`,
+        // DEV-933: the version is not in PROD yet — the ticket can still be taken out.
+        removable_from: VERSION.id,
       },
       {
         issue_id: "i114",

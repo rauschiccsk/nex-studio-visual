@@ -255,24 +255,21 @@ export default function PlaneTicketsPage() {
                   )}
                 </div>
               )}
-              {!t.closed &&
-                t.in_version &&
-                (() => {
-                  const version = data.open_versions.find((v) => `v${v.version_number}` === t.in_version);
-                  return version ? (
-                    <div className="flex flex-wrap items-center gap-2 mt-2">
-                      <button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => takeOut(t, version.id, version.version_number)}
-                        className={ACTION}
-                      >
-                        {busy === t.issue_id ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
-                        Vyradiť z verzie
-                      </button>
-                    </div>
-                  ) : null;
-                })()}
+              {/* DEV-933: the backend says which version the ticket can still leave — until it is deployed to PROD,
+                  past Príprava too; the list of versions a ticket can go INTO is not that. */}
+              {!t.closed && t.in_version && t.removable_from && (
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => takeOut(t, t.removable_from ?? "", (t.in_version ?? "").replace(/^v/, ""))}
+                    className={ACTION}
+                  >
+                    {busy === t.issue_id ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
+                    Vyradiť z verzie
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

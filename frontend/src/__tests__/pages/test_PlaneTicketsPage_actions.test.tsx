@@ -124,12 +124,33 @@ describe("PlaneTicketsPage — from a ticket into a version (DEV-455, DEV-492)",
   });
 
   it("takes a ticket out of a version that is still open", async () => {
-    list.mockResolvedValue(answer(ticket({ issue_id: "i204", identifier: "DEV-204", in_version: "v2.0.0" })));
+    list.mockResolvedValue(
+      answer(ticket({ issue_id: "i204", identifier: "DEV-204", in_version: "v2.0.0", removable_from: "v-200" })),
+    );
     takeOut.mockResolvedValue({ issue_id: "i204", identifier: "DEV-204", version_number: "2.0.0", plane_warning: null });
     render(<PlaneTicketsPage />);
     fireEvent.click(within(await row("DEV-204")).getByRole("button", { name: /Vyradiť z verzie/ }));
     expect(await screen.findByText("Tiket je vyradený z verzie v2.0.0.")).toBeInTheDocument();
     expect(takeOut).toHaveBeenCalledWith("nex-inbox", "i204", "v-200");
+  });
+
+  // DEV-933 — Director 25.12.2026: „súhlasím“ to taking out a ticket the version does not solve until its PROD deploy.
+  // NEX Inbox 2.5.0 was past the point where a ticket can go in, and its DEV-747 had to come out all the same.
+  it("takes a ticket out of a version that takes no more tickets — the backend says where, the list of versions does not", async () => {
+    list.mockResolvedValue(
+      answer(ticket({ issue_id: "i747", identifier: "DEV-747", in_version: "v2.5.0", removable_from: "v-250" })),
+    );
+    takeOut.mockResolvedValue({ issue_id: "i747", identifier: "DEV-747", version_number: "2.5.0", plane_warning: null });
+    render(<PlaneTicketsPage />);
+    fireEvent.click(within(await row("DEV-747")).getByRole("button", { name: /Vyradiť z verzie/ }));
+    expect(await screen.findByText("Tiket je vyradený z verzie v2.5.0.")).toBeInTheDocument();
+    expect(takeOut).toHaveBeenCalledWith("nex-inbox", "i747", "v-250");
+  });
+
+  it("offers no taking out where the PROD deploy already closed the ticket, even in a version still open", async () => {
+    list.mockResolvedValue(answer(ticket({ issue_id: "i206", identifier: "DEV-206", in_version: "v2.0.0" })));
+    render(<PlaneTicketsPage />);
+    expect(within(await row("DEV-206")).queryByRole("button", { name: /Vyradiť z verzie/ })).toBeNull();
   });
 
   it("without a version to go into, says to found a version or a fast fix — and starts nothing itself", async () => {
