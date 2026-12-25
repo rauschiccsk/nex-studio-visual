@@ -23,7 +23,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, version_tickets
+from backend.services import plane_tickets, version_labels, version_tickets
 from backend.services.plane_gateway import PlaneError
 
 CANCEL_FINISHED = "Verzia {number} je hotová — zrušiť sa dá len verzia, ktorá ešte nič neurobila."
@@ -127,6 +127,11 @@ def give_tickets_back(plane_factory, cancelled: Cancelled, who: str) -> Optional
             )
             if warning:
                 warnings.append(warning)
+        # DEV-935: the cancelled version's label goes away — off all its tickets at once.
+        if plane is not None:
+            warnings += version_labels.tidy(
+                lambda: plane, [version_labels.label_of(cancelled.project_name, cancelled.version_number)]
+            )
     if cancelled.started_from is not None:
         warning = plane_tickets.follow_fix(plane_factory, cancelled.started_from, "cancelled", version=version, who=who)
         if warning:

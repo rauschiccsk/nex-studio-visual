@@ -27,7 +27,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
-from backend.services import plane_tickets
+from backend.services import plane_tickets, version_labels
 from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound
 
 #: A version that is finished takes no more tickets.
@@ -197,7 +197,11 @@ def assign(
         project=project.name,
         who=plane_tickets.person(user),
     )
-    return link, warning
+    # DEV-935: the ticket carries the label of its version.
+    labelled = version_labels.follow_assigned(
+        plane, link.plane_identifier, link.plane_issue_id, version_labels.label_of(project.name, version.version_number)
+    )
+    return link, " ".join(w for w in (warning, labelled) if w) or None
 
 
 def removal_refusal(link: VersionTicket, version: Version, *, in_prod: bool) -> Optional[str]:
@@ -266,7 +270,7 @@ def remove(
         raise TicketRefused(refusal)
     db.delete(link)
     db.flush()
-    return _follow(
+    warning = _follow(
         plane,
         link,
         "removed",
@@ -274,6 +278,15 @@ def remove(
         project=project.name,
         who=plane_tickets.person(user),
     )
+    # DEV-935: off the ticket; the version's label goes away with its last ticket.
+    labelled = version_labels.follow_removed(
+        plane,
+        link.plane_identifier,
+        link.plane_issue_id,
+        version_labels.label_of(project.name, version.version_number),
+        last=not version_labels.has_open_tickets(db, project.id, version.version_number),
+    )
+    return " ".join(w for w in (warning, labelled) if w) or None
 
 
 def cancel_failed(identifier: str, why: str) -> str:

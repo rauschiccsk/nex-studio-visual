@@ -83,7 +83,20 @@ class FakePlane:
                 },
             )
         if path == f"{P}/labels/":
+            if method == "POST":
+                # DEV-935: the cockpit founds the labels of its versions.
+                label = {"id": f"l-new-{len(self.labels) + 1}", "name": body["name"], "parent": body.get("parent")}
+                label["color"] = body.get("color")
+                self.labels.append(label)
+                return httpx.Response(201, json=label)
             return httpx.Response(200, json={"results": self.labels})
+        if path.startswith(f"{P}/labels/") and method == "DELETE":
+            # Plane lets go of a deleted label on every ticket that carried it.
+            label_id = path.removeprefix(f"{P}/labels/").strip("/")
+            self.labels = [lab for lab in self.labels if lab["id"] != label_id]
+            for issue in self.issues.values():
+                issue["labels"] = [lab for lab in issue.get("labels") or [] if lab != label_id]
+            return httpx.Response(204)
         if path == f"{P}/modules/":
             if method == "POST":
                 self.modules.append({"id": f"m{len(self.modules) + 1}", "name": body["name"]})

@@ -1906,6 +1906,32 @@ async def _close_version_tickets(
     except BlockingWorkTimedOut:
         return [f"Tikety verzie v{deployed_version} sa do 2 minút neuzavreli — Plane neodpovedal."]
     version_tickets.mark_closed(db, closed)
+    # DEV-935: the label of every version this deploy closed tickets of and no open ticket is left in goes away — off
+    # all its tickets at once; a deploy that closed nothing asks Plane nothing.
+    from backend.db.models.version_tickets import VersionTicket
+    from backend.services import version_labels
+
+    project = db.get(Project, version.project_id)
+    numbers = sorted(
+        set(
+            db.execute(
+                select(Version.version_number)
+                .join(VersionTicket, VersionTicket.version_id == Version.id)
+                .where(VersionTicket.id.in_(closed))
+            ).scalars()
+        )
+    )
+    finished = [
+        version_labels.label_of(project.name, number)
+        for number in numbers
+        if not version_labels.has_open_tickets(db, project.id, number)
+    ]
+    if not finished:
+        return warnings
+    try:
+        warnings += await run_blocking(version_labels.tidy, plane_tickets.gateway, finished, cap=60)
+    except BlockingWorkTimedOut:
+        warnings.append(f"Štítky verzií {', '.join(finished)} sa v Plane do minúty nezmazali.")
     return warnings
 
 

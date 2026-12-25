@@ -41,6 +41,10 @@ class PlaneMismatch(PlaneError):
     """Plane accepted a write but reads back something else — the write is not to be reported as done."""
 
 
+class PlaneThrottled(PlaneError):
+    """Plane answered 429 — too many requests on this key; a later try goes through (DEV-935)."""
+
+
 class PlaneNotFound(PlaneError):
     """Plane answered 404 — what was asked for is not there."""
 
@@ -146,7 +150,7 @@ class PlaneGateway:
             if self._client is None:
                 client.close()
         if response.status_code == 429:
-            raise PlaneError("Plane je práve preťažený (príliš veľa požiadaviek) — skús to o chvíľu znova.")
+            raise PlaneThrottled("Plane je práve preťažený (príliš veľa požiadaviek) — skús to o chvíľu znova.")
         if response.status_code in (401, 403):
             raise PlaneError(
                 "Plane prístup NEX Studio Visual odmietol — kľúč je neplatný, alebo účet NEX Studio Visual nie je "
@@ -224,6 +228,34 @@ class PlaneGateway:
         if not found:
             raise PlaneError(f"Evidencia {self.project_identifier} nemá štítok „{name}“.")
         return found[0]
+
+    def ensure_label(self, name: str, *, color: str, parent: Optional[str] = None) -> str:
+        """The id of the label ``name`` in the group ``parent`` (``None``: a group itself) — founded when missing and
+        read back (DEV-935)."""
+
+        def same() -> list[dict]:
+            return [
+                lab
+                for lab in self.labels()
+                if name_key(lab.get("name", "")) == name_key(name) and (lab.get("parent") or None) == parent
+            ]
+
+        if same():
+            return same()[0]["id"]
+        body: dict[str, Any] = {"name": name, "color": color}
+        if parent:
+            body["parent"] = parent
+        self._request("POST", self._project_path("labels/"), body)
+        self._cache.labels = None
+        founded = same()
+        if len(founded) != 1:
+            raise PlaneMismatch(f"Štítok „{name}“ sa v evidencii {self.project_identifier} po založení nenašiel.")
+        return founded[0]["id"]
+
+    def delete_label(self, label_id: str) -> None:
+        """Delete a label — Plane lets go of it on every ticket that carried it (DEV-935)."""
+        self._request("DELETE", self._project_path(f"labels/{label_id}/"))
+        self._cache.labels = None
 
     def modules(self) -> list[dict]:
         """Live modules — Plane deletes and archives softly, such a module is still listed but does not count."""
@@ -342,6 +374,13 @@ class PlaneGateway:
         comments = self._results(self._request("GET", self._project_path(f"issues/{issue_id}/comments/")))
         if not any(_html_to_text(c.get("comment_html", "")) == _html_to_text(body) for c in comments):
             raise PlaneMismatch("Komentár sa po zápise medzi komentármi tiketu nenašiel.")
+
+    def set_labels(self, issue_id: str, label_ids: list[str]) -> None:
+        """The ticket's labels, all of them — Plane replaces the whole set — read back (DEV-935)."""
+        wanted = sorted(set(label_ids))
+        self._request("PATCH", self._project_path(f"issues/{issue_id}/"), {"labels": wanted})
+        if sorted(self.get_ticket(issue_id).get("labels") or []) != wanted:
+            raise PlaneMismatch("Štítky tiketu sa v Plane nezmenili.")
 
     def set_state(self, issue_id: str, state: str) -> None:
         wanted = self.state_id(state)

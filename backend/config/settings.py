@@ -247,6 +247,10 @@ class Settings(BaseSettings):
     # would write to Plane).
     plane_follow_interval_seconds: int = 60
     plane_follow_enabled: bool = True
+    # DEV-935 — how long a run over many tickets (the sync of the version labels) waits when Plane says it gets too
+    # many requests (429) before it tries the same ticket again; how many times it tries one ticket.
+    plane_rate_limit_pause_seconds: int = 60
+    plane_rate_limit_tries: int = 3
     # DEV-154: below this many measured versions the orientačná cena says it rests on too few to be firm.
     price_estimate_min_samples: int = 5
     # DEV-86: NS Code — the largest file it shows (a bigger one says so instead of loading the browser), how many lines
