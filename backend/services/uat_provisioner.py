@@ -3376,13 +3376,15 @@ class VersionChanges:
 
     ``removed`` are the services the version dropped (the installation's keys), each with the services that waited for
     it; ``moved`` the services it moved to other networks, each with ``(networks left, networks joined)``;
-    ``networks_removed`` the networks that went out of the installation. ``refused`` says why the installation was left
-    as it is although the version changed it — then the fields above say what the version changed, and nothing of it
-    went in; empty when the changes went in (``dropped``)."""
+    ``networks_removed`` the networks that went out of the installation; ``reconfigured`` the services it kept whose
+    start, variables or mounts the version changed (DEV-952, :class:`Reconfigured`). ``refused`` says why the
+    installation was left as it is although the version changed it — then the fields above say what the version
+    changed, and nothing of it went in; empty when the changes went in (``dropped``)."""
 
     removed: dict[str, list[str]] = field(default_factory=dict)
     moved: dict[str, tuple[list[str], list[str]]] = field(default_factory=dict)
     networks_removed: list[str] = field(default_factory=list)
+    reconfigured: dict[str, Reconfigured] = field(default_factory=dict)
     refused: str = ""
     dropped: Dropped = field(default_factory=Dropped)
 
@@ -3446,6 +3448,115 @@ def _move_between_networks(
         svc["networks"] = list(current)
 
 
+#: DEV-952 — what starts a service: a version that changes it changes what the service does.
+START_KEYS = ("command", "entrypoint")
+_ABSENT = object()
+
+
+def _variables(svc: dict[str, Any]) -> dict[str, Any]:
+    """The variables of *svc* by name, from a mapping or a ``KEY=value`` list — a bare ``KEY`` (passed through from
+    the shell) is ``None``, as in the mapping form."""
+    env = svc.get("environment")
+    if isinstance(env, dict):
+        return {str(name): value for name, value in env.items()}
+    if not isinstance(env, list):
+        return {}
+    out: dict[str, Any] = {}
+    for item in env:
+        name, sep, value = str(item).partition("=")
+        out[name] = value if sep else None
+    return out
+
+
+def _mount_key(entry: Any) -> Optional[str]:
+    """Where a ``volumes`` entry lands in the container, short or long form — what tells one mount from another."""
+    target = entry.get("target") if isinstance(entry, dict) else compose_mount.target(str(entry))
+    return str(target).rstrip("/") or "/" if target else None
+
+
+def _mounts(svc: dict[str, Any]) -> dict[str, Any]:
+    return {key: entry for entry in svc.get("volumes") or [] if (key := _mount_key(entry))}
+
+
+def _differing(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(sorted(k for k in before.keys() | after.keys() if before.get(k, _ABSENT) != after.get(k, _ABSENT)))
+
+
+@dataclass(frozen=True)
+class Reconfigured:
+    """DEV-952 — what the version being deployed changed in a service the installation keeps: how it starts (of
+    :data:`START_KEYS`), its variables by name and its mounts by their path in the container."""
+
+    start: tuple[str, ...] = ()
+    variables: tuple[str, ...] = ()
+    mounts: tuple[str, ...] = ()
+
+
+def _reconfigured(then: dict[str, Any], now: dict[str, Any]) -> Reconfigured:
+    """What of :class:`Reconfigured` the service *then* (the project at the installed version) changed into *now*."""
+    return Reconfigured(
+        start=tuple(key for key in START_KEYS if then.get(key, _ABSENT) != now.get(key, _ABSENT)),
+        variables=_differing(_variables(then), _variables(now)),
+        mounts=_differing(_mounts(then), _mounts(now)),
+    )
+
+
+def _reconfigure(
+    svc: dict[str, Any], change: Reconfigured, new: dict[str, Any], *, own_keys: frozenset[str]
+) -> tuple[Reconfigured, list[str]]:
+    """*svc* takes from *new* (the service as the cockpit writes it into a new installation) what *change* names —
+    each item as *new* has it, or gone when *new* has none; every other item of *svc* stays as it is, the form of its
+    ``environment`` too. A variable the installation keeps in its ``.env`` (*own_keys*) goes in as a reference to its
+    OWN value, never with the project's (ICCINT-104, DEV-488: a development value must not reach a customer).
+
+    Returns what of *change* the installation really changed — an item it had as *new* has it is not a change — and
+    the sources of the mounts it took, for the volumes they may need."""
+    before = copy.deepcopy(svc)
+    for key in change.start:
+        if key in new:
+            svc[key] = copy.deepcopy(new[key])
+        else:
+            svc.pop(key, None)
+    if change.variables:
+        wanted = {name: f"${{{name}}}" if name in own_keys else value for name, value in _variables(new).items()}
+        env = svc.get("environment")
+        if isinstance(env, list):
+            kept: Any = [item for item in env if str(item).partition("=")[0] not in change.variables]
+            kept += [
+                name if wanted[name] is None else f"{name}={wanted[name]}"
+                for name in change.variables
+                if name in wanted
+            ]
+        else:
+            kept = {name: value for name, value in (env or {}).items() if name not in change.variables}
+            kept.update({name: copy.deepcopy(wanted[name]) for name in change.variables if name in wanted})
+        if kept:
+            svc["environment"] = kept
+        else:
+            svc.pop("environment", None)
+    taken: list[Any] = []
+    if change.mounts:
+        taken = [copy.deepcopy(e) for e in new.get("volumes") or [] if _mount_key(e) in change.mounts]
+        entries = [e for e in svc.get("volumes") or [] if _mount_key(e) not in change.mounts] + taken
+        if entries:
+            svc["volumes"] = entries
+        else:
+            svc.pop("volumes", None)
+    done = Reconfigured(
+        start=tuple(key for key in change.start if before.get(key, _ABSENT) != svc.get(key, _ABSENT)),
+        variables=tuple(
+            n for n in change.variables if _variables(before).get(n, _ABSENT) != _variables(svc).get(n, _ABSENT)
+        ),
+        mounts=tuple(t for t in change.mounts if _mounts(before).get(t, _ABSENT) != _mounts(svc).get(t, _ABSENT)),
+    )
+    sources = [
+        str(e.get("source")) if isinstance(e, dict) else compose_mount.source(str(e)) or ""
+        for e in taken
+        if not isinstance(e, dict) or e.get("type", "volume") == "volume"
+    ]
+    return done, sources
+
+
 def version_changes_into_installation(
     bumped: dict[str, Any],
     then: dict[str, Any],
@@ -3453,11 +3564,19 @@ def version_changes_into_installation(
     cockpits_render: dict[str, Any],
     *,
     keep: set[str],
+    own_keys: frozenset[str] = frozenset(),
 ) -> VersionChanges:
     """DEV-813 — what the version being deployed (*source*) changed against the one the installation runs (*then*, the
     project's compose at that version's tag, :func:`project_compose_at`) in what the installation is made of goes into
     *bumped*: a service the version dropped goes out with every waiting for it, a service it moved to other networks
-    moves the same way, and a network it dropped goes out once no service is on it.
+    moves the same way, a network it dropped goes out once no service is on it, and what it changed in a service the
+    installation keeps — its start (:data:`START_KEYS`), a variable by name, a mount by its path in the container —
+    goes in as the cockpit writes it into a new installation (:func:`_reconfigure`, *own_keys* the names in the
+    installation's ``.env``).
+
+    25.12.2026 NEX Archive 0.2.1 changed the command of its one-shot step ``prepare-storage`` to a script that hands the
+    empty archive folder to the app (DEV-904); the UAT of ICC ran the step in the 0.2.1 image with the 0.2.0 command,
+    the folder stayed root's and nothing could be archived (DEV-951, DEV-952).
 
     18.12.2026 Author Asistent 1.1.0 dropped ``egress`` and ``claude-home-owner`` (the call to Claude went onto the app
     template) and moved ``worker`` from the closed network ``ai_internal`` to ``app``. A redeploy only raises the
@@ -3491,13 +3610,21 @@ def version_changes_into_installation(
             left, joined = sorted(before - after - keep), sorted(after - before)
             if left or joined:
                 moved[key_of[name]] = (left, joined)
+    reconfigured = {
+        key_of[name]: change
+        for name, svc in then_services.items()
+        if name in source_services
+        and name in key_of
+        and isinstance(svc, dict)
+        and (change := _reconfigured(svc, source_services[name] or {})) != Reconfigured()
+    }
     networks = bumped.get("networks") or {}
     unnamed = [
         network
         for network in set(then.get("networks") or {}) - set(source.get("networks") or {}) - keep
         if network in networks
     ]
-    if not removed and not moved and not unnamed:
+    if not removed and not moved and not unnamed and not reconfigured:
         return VersionChanges()
     own = sorted(set(key_of) - set(rendered) - set(gone_names))
     naming = sorted(
@@ -3510,6 +3637,7 @@ def version_changes_into_installation(
             removed=removed,
             moved=moved,
             networks_removed=sorted(unnamed),
+            reconfigured=reconfigured,
             refused=(
                 f"inštalácia má služby, ktoré NEX Studio Visual do novej inštalácie nezapisuje ({', '.join(own)})"
                 if own
@@ -3535,6 +3663,19 @@ def version_changes_into_installation(
                 definition = rendered_networks.get(network, source_networks.get(network))
                 networks[network] = copy.deepcopy(definition) if definition is not None else {}
                 bumped["networks"] = networks
+    volumes = bumped.get("volumes") or {}
+    applied: dict[str, Reconfigured] = {}
+    for key, change in reconfigured.items():
+        render = rendered.get(by_key[key])
+        new = render if isinstance(render, dict) else source_services.get(by_key[key]) or {}
+        done, sources = _reconfigure(services[key], change, new, own_keys=own_keys)
+        if done != Reconfigured():
+            applied[key] = done
+        for volume in sources:
+            definition = (cockpits_render.get("volumes") or {}).get(volume, (source.get("volumes") or {}).get(volume))
+            if definition is not None and volume not in volumes:
+                volumes[volume] = copy.deepcopy(definition)
+                bumped["volumes"] = volumes
     on_a_network = {network for svc in services.values() if isinstance(svc, dict) for network in _networks_of(svc)}
     networks_removed = sorted(
         network
@@ -3555,6 +3696,7 @@ def version_changes_into_installation(
         removed=removed,
         moved=moved,
         networks_removed=networks_removed,
+        reconfigured=applied,
         dropped=Dropped(services=tuple(sorted(gone)), networks=tuple(docker_names)),
     )
 
@@ -3569,6 +3711,8 @@ def version_changes_said(changes: VersionChanges, *, environment: str) -> list[s
         what.append(f"presunula služby {', '.join(sorted(changes.moved))} do iných sietí")
     if changes.networks_removed:
         what.append(f"zrušila siete {', '.join(changes.networks_removed)}")
+    if changes.reconfigured:
+        what.append(f"zmenila nastavenie služieb {', '.join(sorted(changes.reconfigured))}")
     if changes.refused:
         said.append(
             f"Nová verzia {' a '.join(what)}, no {changes.refused}, preto NEX Studio Visual "
@@ -3600,7 +3744,25 @@ def version_changes_said(changes: VersionChanges, *, environment: str) -> list[s
         said.append(f"Nová verzia presunula služby do iných sietí — inštalácia to prevzala: {'; '.join(moves)}.")
     if changes.networks_removed:
         said.append(f"Siete {', '.join(changes.networks_removed)} nová verzia zrušila — z inštalácie sú preč.")
+    if changes.reconfigured:
+        said.append(
+            "Nová verzia zmenila nastavenie služieb — inštalácia ho prevzala: "
+            + "; ".join(
+                f"{service} ({_reconfigured_said(change)})" for service, change in sorted(changes.reconfigured.items())
+            )
+            + "."
+        )
     return said
+
+
+def _reconfigured_said(change: Reconfigured) -> str:
+    """What of a service changed, by names only — a variable's value may be a secret and is never said."""
+    parts = ["spúšťací príkaz"] if change.start else []
+    if change.variables:
+        parts.append(("premenná " if len(change.variables) == 1 else "premenné ") + ", ".join(change.variables))
+    if change.mounts:
+        parts.append(("pripojenie " if len(change.mounts) == 1 else "pripojenia ") + ", ".join(change.mounts))
+    return "; ".join(parts)
 
 
 def new_services_into_installation(
@@ -5201,7 +5363,12 @@ def provision_uat(
         then = project_compose_at(project_dir, verzia_instalacie)
         if then is not None:
             changes = version_changes_into_installation(
-                povysene, then, source, cockpits_render, keep=_shared_networks(povysene, routing.network)
+                povysene,
+                then,
+                source,
+                cockpits_render,
+                keep=_shared_networks(povysene, routing.network),
+                own_keys=frozenset(_parse_env_file(env_path)) if env_path.is_file() else frozenset(),
             )
             warnings.extend(version_changes_said(changes, environment=environment))
             dropped = changes.dropped

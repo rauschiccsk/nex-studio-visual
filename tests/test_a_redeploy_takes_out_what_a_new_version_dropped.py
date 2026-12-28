@@ -212,7 +212,9 @@ def test_what_the_version_dropped_goes_out_and_the_worker_moves_to_the_apps_netw
 
 
 def test_nothing_else_of_the_installation_changes(tmp_path, monkeypatch):
-    """Its volumes and the mounts of the Claude home stay — the data of a dropped service are the customer's."""
+    """Its volumes stay — the data of a dropped service are the customer's. The mounts of the Claude home the version
+    took out of ``backend`` and ``worker`` go out of them (DEV-952, Director 28.12.2026: „Súhlasím“); the volume
+    stays."""
     project = _project(tmp_path, monkeypatch)
     _deploy(tmp_path, "1.0.1", uat="only-the-version")
     only_the_version = _compose(_deploy(tmp_path, "1.1.0", uat="only-the-version"))
@@ -230,9 +232,10 @@ def test_nothing_else_of_the_installation_changes(tmp_path, monkeypatch):
     expected["services"]["db"]["networks"] = ["app"]
     expected["services"]["worker"]["networks"] = ["app"]
     del expected["networks"]["ai_internal"], expected["networks"]["egress_out"]
+    for name in ("backend", "worker"):  # DEV-952: SOURCE_110 mounts no Claude home there
+        del expected["services"][name]["volumes"]
     assert changed == expected
     assert "claude_home" in changed["volumes"]
-    assert any(m.startswith("claude_home:") for m in changed["services"]["worker"]["volumes"])
 
 
 def test_without_the_version_the_installation_runs_nothing_goes_out_and_it_is_said(tmp_path, monkeypatch):
@@ -267,9 +270,9 @@ def test_an_installation_with_its_own_service_names_keeps_what_it_has(tmp_path, 
     assert P._networks_of(services["worker"]) == {"ai_internal"}
     assert [w for w in again.warnings if "egress" in w] == [
         "Nová verzia zrušila služby claude-home-owner, egress a presunula služby db, worker do iných sietí a zrušila "
-        "siete ai_internal, egress_out, no inštalácia má služby, ktoré NEX Studio Visual do novej inštalácie "
-        "nezapisuje (redis), preto NEX Studio Visual inštaláciu v tomto nezmenilo. „Postaviť nanovo“ postaví "
-        "UAT celé z projektu (dáta UAT sa zahodia)."
+        "siete ai_internal, egress_out a zmenila nastavenie služieb backend, worker, no inštalácia má služby, ktoré "
+        "NEX Studio Visual do novej inštalácie nezapisuje (redis), preto NEX Studio Visual inštaláciu v tomto "
+        "nezmenilo. „Postaviť nanovo“ postaví UAT celé z projektu (dáta UAT sa zahodia)."
     ]
     assert again.dropped == P.Dropped()
 
