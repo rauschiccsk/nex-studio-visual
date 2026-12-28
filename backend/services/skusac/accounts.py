@@ -1,0 +1,218 @@
+"""Skúšač UAT's own accounts in a customer's UAT (DEV-979) — it signs in as itself, never as a person.
+
+Every app NEX Studio Visual builds keeps its people in the template's table (``nex_app_kit.User``, ``kit_users``) and
+hashes passwords the template's way; NEX Manager adds who may open which app (``module_grants``). So the accounts are
+made by the app's OWN code: a short program runs in the installation's backend container (``docker exec -i``, as the
+check of NEX Knowledge does, DEV-410), imports the app's kit and creates or refreshes the two accounts —
+
+* ``skusac`` — an administrator: many cards are on the screens of one;
+* ``skusac-pouzivatel`` — a person without an administrator's rights, for the cards that need one or a colleague;
+
+active, not locked, no password change due. In NEX Manager both get every app of the customer, so an app that opens
+from it opens for Skúšač too. A password is made for one run and kept nowhere: it goes to the program over stdin, to
+the browser over its stdin, and never into an answer the agent or a person reads (:func:`scrubbed`). Between runs
+nobody knows it. UAT only — a folder outside ``/opt/uat`` is refused before anything runs.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Optional
+
+import yaml
+from sqlalchemy.orm import Session
+
+from backend.db.models.customers import Customer
+from backend.db.models.projects import Project
+from backend.services import launch_pairing, uat_provisioner
+
+#: How long the program in the app may take — hashing two passwords and a few rows.
+_PROGRAM_SECONDS = 60
+
+
+@dataclass(frozen=True)
+class Account:
+    username: str
+    role: str
+    first_name: str
+    last_name: str
+
+
+ADMIN = Account("skusac", "admin", "Skúšač", "UAT — správca")
+PERSON = Account("skusac-pouzivatel", "user", "Skúšač", "UAT — používateľ")
+ACCOUNTS = (ADMIN, PERSON)
+
+#: The login form of the template (nex-app-kit) — measured on NEX Manager of MÁGERSTAV 28.12.2026.
+USERNAME_FIELD = "input[autocomplete='username']"
+PASSWORD_FIELD = "input[type='password']"
+SUBMIT = "button[type='submit']"
+
+#: Runs inside the app's backend: the app's own kit, model and hashing. Reads what to do on stdin, prints one JSON line.
+PROGRAM = r"""
+import json, sys
+from sqlalchemy import select
+from app.kit import kit
+from nex_app_kit import User
+from nex_app_kit.passwords import hash_password, verify_password
+
+wanted = json.load(sys.stdin)
+names, granted = [], 0
+with kit._session_factory() as db:
+    now = kit.clock()
+    for account in wanted["accounts"]:
+        user = db.scalars(select(User).where(User.username == account["username"])).first()
+        if user is None:
+            user = User(username=account["username"], created_at=now, failed_logins=0, source="local",
+                        role=account["role"], is_active=True, must_change_password=False)
+            db.add(user)
+        if not verify_password(account["password"], user.password_hash):
+            user.password_hash = hash_password(account["password"], kit.bcrypt_rounds)
+        user.role = account["role"]
+        user.first_name, user.last_name = account["first_name"], account["last_name"]
+        user.is_active, user.must_change_password, user.source = True, False, "local"
+        user.failed_logins, user.locked_until, user.updated_at = 0, None, now
+        names.append(account["username"])
+    db.flush()
+    if wanted["grant_modules"]:
+        from app.db.models.grant import ModuleGrant
+        from app.db.models.module import Module
+        ids = list(db.scalars(select(User.id).where(User.username.in_(names))))
+        have = {(g.user_id, g.module_id) for g in db.scalars(select(ModuleGrant).where(ModuleGrant.user_id.in_(ids)))}
+        for module_id in db.scalars(select(Module.id)):
+            for user_id in ids:
+                if (user_id, module_id) not in have:
+                    db.add(ModuleGrant(user_id=user_id, module_id=module_id))
+                    granted += 1
+    db.commit()
+print(json.dumps({"ok": True, "accounts": names, "granted": granted}))
+"""
+
+
+class AccountsUnavailable(RuntimeError):
+    """The accounts could not be made — said to the Manažér as it is, never with a password."""
+
+
+@dataclass(frozen=True)
+class Door:
+    """Where Skúšač signs in for one run, and the passwords of its accounts there — in memory, never printed."""
+
+    address: str
+    passwords: dict[str, str] = field(repr=False)
+
+
+def backend_container(installation_dir: Path) -> Optional[str]:
+    """The installation's backend container — the service whose ``container_name`` ends in ``-backend`` and keeps
+    running (not a one-off migration)."""
+    compose = installation_dir / "docker-compose.yml"
+    try:
+        data = yaml.safe_load(compose.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    services = (data.get("services") or {}).values() if isinstance(data, dict) else ()
+    names = [
+        str(svc["container_name"])
+        for svc in services
+        if isinstance(svc, dict) and svc.get("container_name") and not uat_provisioner.ends_after_its_run(svc)
+    ]
+    return next((name for name in names if name.endswith("-backend")), None)
+
+
+def _run_program(container: str, payload: dict[str, Any]) -> str:
+    """Run :data:`PROGRAM` in ``container`` with ``payload`` on stdin; its last line. A seam for the tests."""
+    done = subprocess.run(
+        ["docker", "exec", "-i", container, "python3", "-c", PROGRAM],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=_PROGRAM_SECONDS,
+        check=False,
+    )
+    if done.returncode != 0:
+        tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["bez výpisu"]
+        raise AccountsUnavailable(f"program v kontajneri {container} skončil chybou: {tail[0][:300]}")
+    return (done.stdout.strip().splitlines() or [""])[-1]
+
+
+def ensure(installation_dir: Path, *, grant_modules: bool) -> dict[str, str]:
+    """Create or refresh :data:`ACCOUNTS` in the UAT installation at ``installation_dir`` with fresh passwords;
+    ``{username: password}`` for this run. ``grant_modules`` — NEX Manager: give both accounts every app."""
+    uat_root = uat_provisioner.UAT_ROOT.resolve()
+    if not installation_dir.resolve().is_relative_to(uat_root):
+        raise AccountsUnavailable(f"Kontá Skúšača zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
+    container = backend_container(installation_dir)
+    if container is None:
+        raise AccountsUnavailable(f"V inštalácii {installation_dir} som nenašiel backend aplikácie.")
+    passwords = {account.username: secrets.token_urlsafe(24) for account in ACCOUNTS}
+    payload = {
+        "grant_modules": grant_modules,
+        "accounts": [
+            {
+                "username": a.username,
+                "role": a.role,
+                "first_name": a.first_name,
+                "last_name": a.last_name,
+                "password": passwords[a.username],
+            }
+            for a in ACCOUNTS
+        ],
+    }
+    try:
+        line = _run_program(container, payload)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AccountsUnavailable(f"Docker v kontajneri {container} neodpovedal: {type(exc).__name__}") from exc
+    try:
+        answer = json.loads(line)
+    except ValueError as exc:
+        raise AccountsUnavailable(f"Program v kontajneri {container} odpovedal nezrozumiteľne.") from exc
+    if not isinstance(answer, dict) or answer.get("accounts") != [a.username for a in ACCOUNTS]:
+        raise AccountsUnavailable(f"Program v kontajneri {container} kontá nezaložil: {str(answer)[:200]}")
+    return passwords
+
+
+def doors(db: Session, customer: Customer, project: Project) -> list[Door]:
+    """Skúšač's accounts for trying *project* at *customer*, made fresh: in the customer's UAT NEX Manager with every
+    app granted (an app with sign-in by ticket opens from it), and in the app itself when it has its own password.
+    Nothing when neither is on UAT — the run then says it cannot sign in."""
+    from backend.services import deploy
+
+    customer_dir = deploy._customer_dir_slug(customer)
+    found = []
+    manager_address = deploy.manager_urls(db, "uat").get(customer_dir)
+    manager_dir = uat_provisioner.instance_dir_for(
+        environment="uat", customer_slug=customer_dir, full_project_slug=launch_pairing.MANAGER_PROJECT
+    )
+    if manager_address and manager_dir.is_dir():
+        found.append(Door(manager_address, ensure(manager_dir, grant_modules=True)))
+    if project.auth_mode == "password" and project.slug != launch_pairing.MANAGER_PROJECT:
+        app_dir = uat_provisioner.instance_dir_for(
+            environment="uat", customer_slug=customer_dir, full_project_slug=project.slug
+        )
+        found.append(Door(deploy.uat_addresses(customer, project)[""], ensure(app_dir, grant_modules=False)))
+    return found
+
+
+async def sign_in(browser: Any, address: str, username: str, passwords: dict[str, str]) -> dict[str, Any]:
+    """Sign in at ``address`` as ``username`` through the template's login form. The browser's answer after it — the
+    page signed in to, ``signed_in`` true — or the step that failed with ``signed_in`` false; never the password, which
+    goes into the field and nowhere else (:meth:`FencedBrowser.hide` for the whole run)."""
+    if username not in passwords:
+        raise AccountsUnavailable(f"Konto {username} Skúšač v tomto behu nemá.")
+    browser.hide(*passwords.values())
+    steps = [
+        ("open", {"url": address}),
+        ("fill", {"selector": USERNAME_FIELD, "value": username}),
+        ("fill", {"selector": PASSWORD_FIELD, "value": passwords[username]}),
+        ("click", {"selector": SUBMIT}),
+        # Signed in = the login form is gone; a refused password leaves it with the app's message.
+        ("wait", {"selector": PASSWORD_FIELD, "state": "detached"}),
+    ]
+    for op, params in steps:
+        answer = await browser.step(op, **params)
+        if not answer.get("ok"):
+            failed = await browser.step("read")
+            return {**failed, "ok": False, "signed_in": False, "failed_step": op, "error": answer.get("error")}
+    return {**await browser.step("read"), "signed_in": True}

@@ -30,6 +30,11 @@ SETTLE_MS = 5000
 #: The window sizes a step may ask for — from the smallest phone to a large monitor.
 WIDTH_RANGE = (320, 3840)
 HEIGHT_RANGE = (480, 2400)
+#: A value typed into a password field is hidden in every later answer — the accessibility tree shows a field's value
+#: (measured 28.12.2026 on NEX Manager's login). Shorter values are a test's input, not a secret, and hiding them would
+#: garble every word they occur in.
+HIDDEN_MIN_LENGTH = 6
+MASK = "••••••"
 #: Operations after which the answer carries the page's accessibility tree — the ones that change what is on it.
 TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "read"}
 
@@ -43,6 +48,19 @@ def say(answer):
     sys.stdout.flush()
 
 
+def masked(value, hidden):
+    """``value`` with every hidden string replaced — through lists and objects, so no escaping can let one through."""
+    if isinstance(value, str):
+        for secret in hidden:
+            value = value.replace(secret, MASK)
+        return value
+    if isinstance(value, list):
+        return [masked(item, hidden) for item in value]
+    if isinstance(value, dict):
+        return {key: masked(item, hidden) for key, item in value.items()}
+    return value
+
+
 def clip(text, limit):
     text = text or ""
     return text if len(text) <= limit else text[:limit] + f"\n… (skrátené, spolu {len(text)} znakov)"
@@ -54,6 +72,7 @@ class Worker:
         self.allowed = set(config["allowed"])
         self.text_limit = int(config["text_limit"])
         self.accept_next_dialog = False
+        self.hidden = set()
         self.events = {"failed_requests": [], "console_errors": [], "dialogs": [], "downloads": [], "new_tabs": []}
         self.page = context.new_page()
         self._watch(self.page)
@@ -146,7 +165,10 @@ class Worker:
         self._settle()
 
     def op_fill(self, selector=None, value=""):
-        self._locator(selector).fill(str(value))
+        target = self._locator(selector)
+        if len(str(value)) >= HIDDEN_MIN_LENGTH and target.evaluate("e => e.type === 'password'"):
+            self.hidden.add(str(value))
+        target.fill(str(value))
 
     def op_press(self, key, selector=None):
         if selector:
@@ -299,7 +321,7 @@ def main():
                 answer = {"ok": False, "error": clip(str(exc), 2000)}
             if op not in ("screenshot", "fence_check", "evaluate"):
                 answer.update(worker.state(with_tree=op in TREE_AFTER and answer["ok"]))
-            say(answer)
+            say(masked(answer, worker.hidden))
         context.close()
         browser.close()
 

@@ -129,6 +129,23 @@ def browser_argv(name: str, run: str, network: str, hosts: Sequence[str]) -> lis
     ]  # fmt: skip
 
 
+#: What a hidden value becomes in an answer — the same mark the browser itself uses.
+MASK = "••••••"
+
+
+def masked(value: Any, hidden: set[str]) -> Any:
+    """``value`` with every hidden string replaced, through lists and objects."""
+    if isinstance(value, str):
+        for secret in hidden:
+            value = value.replace(secret, MASK)
+        return value
+    if isinstance(value, list):
+        return [masked(item, hidden) for item in value]
+    if isinstance(value, dict):
+        return {key: masked(item, hidden) for key, item in value.items()}
+    return value
+
+
 class FencedBrowser:
     """One run of the fenced browser for a set of allowed names (:func:`fence.allowed_hosts`)::
 
@@ -146,6 +163,7 @@ class FencedBrowser:
         self._proc: Optional[asyncio.subprocess.Process] = None
         self._lock = asyncio.Lock()
         self._stderr = bytearray()
+        self._hidden: set[str] = set()
         self._stderr_task: Optional[asyncio.Task[None]] = None
 
     async def __aenter__(self) -> "FencedBrowser":
@@ -229,9 +247,15 @@ class FencedBrowser:
                 await asyncio.wait_for(asyncio.shield(task), timeout=3)
         return self._stderr.decode("utf-8", errors="replace").strip()[-800:]
 
+    def hide(self, *values: str) -> None:
+        """Never let ``values`` out of this run's answers — the passwords of its accounts. The browser hides what is
+        typed into a password field by itself; this is the second wall, for what the backend knows is secret."""
+        self._hidden.update(v for v in values if v)
+
     async def step(self, op: str, **params: Any) -> dict[str, Any]:
-        """One step of the browser (:mod:`.browser_worker` names them); its answer as the browser gave it. A step the
-        page refuses comes back with ``ok`` false and the reason; a browser that stopped answering raises."""
+        """One step of the browser (:mod:`.browser_worker` names them); its answer as the browser gave it, hidden
+        values masked. A step the page refuses comes back with ``ok`` false and the reason; a browser that stopped
+        answering raises."""
         async with self._lock:
             proc = self._proc
             if proc is None or proc.stdin is None or proc.returncode is not None:
@@ -241,7 +265,7 @@ class FencedBrowser:
                 await proc.stdin.drain()
             except (BrokenPipeError, ConnectionResetError) as exc:
                 raise BrowserUnavailable(f"Prehliadač Skúšača skončil: {await self._stderr_tail()}") from exc
-            return await self._answer(settings.skusac_browser_step_seconds + 15, op)
+            return masked(await self._answer(settings.skusac_browser_step_seconds + 15, op), self._hidden)
 
     async def close(self) -> None:
         """Stop the browser and remove the run's three docker objects. Never raises; safe to call twice."""

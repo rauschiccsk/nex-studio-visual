@@ -396,12 +396,18 @@ class _Locator:
 
     def fill(self, value: str) -> None:
         self.page.did.append(("fill", self.selector, value))
+        self.page.typed.append(value)
+
+    def evaluate(self, expression: str) -> bool:
+        assert expression == "e => e.type === 'password'"
+        return "password" in self.selector
 
     def inner_text(self) -> str:
         return "x" * 50
 
     def aria_snapshot(self, timeout: int) -> str:
-        return '- button "Uložiť"'
+        typed = "".join(f"\n- textbox: {value}" for value in self.page.typed)
+        return '- button "Uložiť"' + typed
 
     def screenshot(self, type: str) -> bytes:
         return b"PNG"
@@ -410,6 +416,7 @@ class _Locator:
 class _Page:
     def __init__(self) -> None:
         self.did: list[tuple] = []
+        self.typed: list[str] = []
         self.url = "about:blank"
         self.handlers: dict[str, object] = {}
 
@@ -446,6 +453,9 @@ class _Page:
 
     def screenshot(self, type: str, full_page: bool) -> bytes:
         return b"PNG"
+
+    def evaluate(self, expression: str) -> str:
+        return "Tajne-heslo-42 v titulku"
 
     def bring_to_front(self) -> None: ...
 
@@ -592,6 +602,31 @@ def test_a_field_is_found_by_its_label_or_placeholder_as_a_person_names_it(worke
         ("fill", "[placeholder] Hľadať", "faktúra"),
         ("click", "role=button[name='Prihlásiť sa']"),
     ]
+
+
+def test_what_is_typed_into_a_password_field_never_comes_back(worker_module, monkeypatch: pytest.MonkeyPatch) -> None:
+    steps = [
+        {"op": "fill", "selector": "input[type='password']", "value": "Tajne-heslo-42"},
+        {"op": "fill", "selector": "input[autocomplete='username']", "value": "skusac-meno"},
+        {"op": "fill", "selector": "input[type='password']", "value": "abc"},
+        {"op": "click", "selector": "button[type='submit']"},
+        {"op": "evaluate", "expression": "document.title"},
+    ]
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(map(json.dumps, steps)) + "\n"))
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "argv", ["-c", json.dumps({**CONFIG, "text_limit": 500})])
+    worker_module.main()
+    assert "Tajne-heslo-42" not in out.getvalue()
+    lines = out.getvalue().splitlines()
+    clicked, evaluated = json.loads(lines[4]), json.loads(lines[5])
+    assert clicked["tree"].splitlines()[1:] == [
+        f"- textbox: {worker_module.MASK}",
+        "- textbox: skusac-meno",
+        "- textbox: abc",
+    ]
+    assert evaluated["result"] == json.dumps(f"{worker_module.MASK} v titulku", ensure_ascii=False)
+    assert worker_module.MASK == browser.MASK
 
 
 def test_the_fence_check_tells_what_answered_and_what_did_not(worker_module) -> None:
