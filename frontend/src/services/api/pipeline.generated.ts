@@ -530,6 +530,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{customer_id}/skusac": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest Skusac
+         * @description The latest run of Skúšač UAT over ``version`` at this customer — ``null`` before the first.
+         */
+        get: operations["latest_skusac_api_v1_customers__customer_id__skusac_get"];
+        put?: never;
+        /**
+         * Start Skusac
+         * @description Start Skúšač UAT over the cards of ``version_number`` in this customer's UAT.
+         */
+        post: operations["start_skusac_api_v1_customers__customer_id__skusac_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{customer_id}/uat-checks": {
         parameters: {
             query?: never;
@@ -3506,6 +3530,46 @@ export interface paths {
         get: operations["list_release_notes_api_v1_release_notes_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skusac/results/{result_id}/screenshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skusac Screenshot
+         * @description The screenshot that is the evidence of a card's result.
+         */
+        get: operations["skusac_screenshot_api_v1_skusac_results__result_id__screenshot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skusac/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Skusac
+         * @description Stop a run — the card being tried ends unfinished; the results of the cards before it stay.
+         */
+        post: operations["stop_skusac_api_v1_skusac_runs__run_id__stop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9481,6 +9545,98 @@ export interface components {
             /** Setup Warnings */
             setup_warnings: string[];
         };
+        /** SkusacResultRead */
+        SkusacResultRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Has Screenshot */
+            has_screenshot: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item */
+            item: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "tested" | "broken" | "human" | "unfinished";
+            /** Quote */
+            quote?: string | null;
+            /** Said */
+            said: string;
+            /** Seconds */
+            seconds?: number | null;
+            /** Steps */
+            steps: number;
+            /** Url */
+            url?: string | null;
+        };
+        /** SkusacRunRead */
+        SkusacRunRead: {
+            /** Cards */
+            cards: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current */
+            current?: string | null;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Error */
+            error?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Results */
+            results: components["schemas"]["SkusacResultRead"][];
+            /** Started At */
+            started_at?: string | null;
+            /** Started By */
+            started_by?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed" | "stopped";
+            /** Steps */
+            steps: components["schemas"]["SkusacStepRead"][];
+            /** Version Number */
+            version_number: string;
+        };
+        /** SkusacStart */
+        SkusacStart: {
+            /** Version Number */
+            version_number: string;
+        };
+        /** SkusacStepRead */
+        SkusacStepRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Card */
+            card: string;
+            /** Target */
+            target: string;
+            /** Tool */
+            tool: string;
+        };
         /**
          * StandingRead
          * @description The projects the person works on, those waiting on a person first, the longest waiting at the top.
@@ -11969,6 +12125,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerSecretRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_skusac_api_v1_customers__customer_id__skusac_get: {
+        parameters: {
+            query: {
+                version: string;
+            };
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkusacRunRead"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_skusac_api_v1_customers__customer_id__skusac_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkusacStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkusacRunRead"];
                 };
             };
             /** @description Validation Error */
@@ -16859,6 +17083,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseNote"][];
+                };
+            };
+        };
+    };
+    skusac_screenshot_api_v1_skusac_results__result_id__screenshot_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_skusac_api_v1_skusac_runs__run_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkusacRunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

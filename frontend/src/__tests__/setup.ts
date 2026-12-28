@@ -1,12 +1,17 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
-import { afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 // How long findBy… / waitFor wait for the screen to show what a test expects. Testing Library's 1 s is measured on a
 // fast machine: 22.10.2026 GitHub's runner took 140 s for the run that took 76 s on the commit before, and a Poradca
 // test whose text appeared after 1 068 ms failed though nothing was wrong (CI run 39829404278). A test that fails
 // still fails — it only waits longer before saying so; what it asserts does not change.
 configure({ asyncUtilTimeout: 5000 });
+
+// DEV-980: the UAT page asks Skúšač UAT for its latest run of every version a customer's UAT runs. A test of the page
+// that is not about Skúšač gets this still stand-in — no request leaves the test — and a test about it mocks the module
+// itself, which replaces this one.
+vi.mock("@/services/api/skusac", () => import("./fixtures/skusacApi"));
 
 // Isolate persisted UI state (localStorage) between tests so a component that writes a preference
 // (e.g. TaskPlanPanel's per-version expand/collapse set — CR-V2-023) cannot leak into the next test.

@@ -394,6 +394,10 @@ class _Locator:
     def click(self) -> None:
         self.page.did.append(("click", self.selector))
 
+    def set_input_files(self, path: str) -> None:
+        with open(path, "rb") as given:
+            self.page.did.append(("upload", self.selector, path, given.read()))
+
     def fill(self, value: str) -> None:
         self.page.did.append(("fill", self.selector, value))
         self.page.typed.append(value)
@@ -602,6 +606,23 @@ def test_a_field_is_found_by_its_label_or_placeholder_as_a_person_names_it(worke
         ("fill", "[placeholder] Hľadať", "faktúra"),
         ("click", "role=button[name='Prihlásiť sa']"),
     ]
+
+
+def test_a_file_of_the_test_set_lands_in_the_containers_tmp_under_its_own_name(
+    worker_module, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(worker_module, "UPLOAD_DIR", str(tmp_path / "upload"))
+    worker = _worker(worker_module)
+    data = base64.b64encode(b"%PDF-1.7 faktura").decode()
+    worker.op_upload("input[type='file']", "../../etc/faktura.pdf", data)
+    assert worker.page.did == [
+        ("upload", "input[type='file']", str(tmp_path / "upload" / "faktura.pdf"), b"%PDF-1.7 faktura")
+    ]
+    assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == ["faktura.pdf"]
+    with pytest.raises(worker_module.Refused, match="meno"):
+        worker.op_upload("input[type='file']", "..", data)
+    with pytest.raises(ValueError):
+        worker.op_upload("input[type='file']", "faktura.pdf", "nie je base64!")
 
 
 def test_what_is_typed_into_a_password_field_never_comes_back(worker_module, monkeypatch: pytest.MonkeyPatch) -> None:

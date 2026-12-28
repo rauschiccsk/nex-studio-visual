@@ -1,0 +1,418 @@
+"""The tools of Skúšač UAT for one card: the fenced browser, signing in and the card's result (DEV-980).
+
+The backend serves them on the card's unix socket (:class:`backend.services.poradca.mcp_server.McpServer`); every answer
+passes the secret filter, and the browser has already masked the passwords (:mod:`.browser`). A card has a cap of
+steps: past it every tool but the result says so — the rule of when to stop is the backend's, not a promise in the
+prompt.
+"""
+
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional
+
+from backend.config.settings import settings
+from backend.db.models.skusac import BROKEN, HUMAN, TESTED
+from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
+from backend.services.skusac import accounts
+
+#: What the agent writes as a result, and what it records.
+RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
+#: The accounts the agent asks for, by the role they have in the app.
+ACCOUNT_NAMES = {"admin": accounts.ADMIN.username, "user": accounts.PERSON.username}
+_EVENTS = {
+    "failed_requests": "Neúspešné požiadavky",
+    "console_errors": "Chyby v konzole",
+    "dialogs": "Dialógy (zatvorené, ak si ich neprijal)",
+    "downloads": "Stiahnuté súbory",
+    "new_tabs": "Nové karty",
+}
+
+
+@dataclass
+class Shot:
+    png: bytes
+    url: Optional[str]
+
+
+@dataclass
+class CardResult:
+    outcome: str
+    said: str
+    quote: Optional[str]
+    screenshot: Optional[bytes]
+    url: Optional[str]
+
+
+@dataclass
+class CardSession:
+    """One card's browser, accounts and files, and what the agent did with them."""
+
+    browser: Any
+    doors: list[accounts.Door]
+    #: The card's files of the version's test set, by the name the card gives them.
+    files: list[str]
+    read_file: Callable[[str], Optional[bytes]]
+    steps: int = 0
+    url: Optional[str] = None
+    shots: list[Shot] = field(default_factory=list)
+    result: Optional[CardResult] = None
+
+    def count(self) -> None:
+        if self.result is not None:
+            raise ToolError("Výsledok karty je už zapísaný — skúška tejto karty sa skončila.")
+        self.steps += 1
+        if self.steps > settings.skusac_card_steps:
+            raise ToolError(
+                f"Strop {settings.skusac_card_steps} krokov na kartu je minutý. Zapíš výsledok (record_result): "
+                "čo si zistil, a keď to na rozhodnutie nestačí, „pre_cloveka“ s dôvodom."
+            )
+
+    async def step(self, op: str, **params: Any) -> dict[str, Any]:
+        self.count()
+        answer = await self.browser.step(op, **params)
+        if answer.get("url"):
+            self.url = str(answer["url"])
+        return answer
+
+    async def shot(self, *, full_page: bool = False, selector: Optional[str] = None) -> tuple[int, dict[str, Any]]:
+        params: dict[str, Any] = {"full_page": full_page}
+        if selector:
+            params["selector"] = selector
+        answer = await self.step("screenshot", **params)
+        if not answer.get("ok") or not answer.get("png"):
+            return 0, answer
+        self.shots.append(Shot(base64.b64decode(answer["png"]), self.url))
+        return len(self.shots), answer
+
+
+def said(answer: dict[str, Any]) -> str:
+    """A browser's answer as the agent reads it — the page, its tabs, what happened on it, and its tree."""
+    lines = []
+    if not answer.get("ok"):
+        lines.append(f"Krok sa nepodaril: {answer.get('error') or 'bez dôvodu'}")
+    if answer.get("url"):
+        lines.append(f"Adresa: {answer['url']}")
+    if answer.get("title"):
+        lines.append(f"Nadpis stránky: {answer['title']}")
+    tabs = answer.get("tabs") or []
+    if len(tabs) > 1:
+        current = answer.get("tab", 0)
+        listed = ", ".join(f"{i}{' (táto)' if i == current else ''} {url}" for i, url in enumerate(tabs))
+        lines.append(f"Karty prehliadača: {listed}")
+    for key, label in _EVENTS.items():
+        if answer.get(key):
+            lines.append(f"{label}: " + "; ".join(str(item) for item in answer[key]))
+    for key, label in (("signed_in", "Prihlásený"), ("failed_step", "Zlyhal krok"), ("viewport", "Okno")):
+        if key in answer:
+            lines.append(f"{label}: {answer[key]}")
+    if "accept_next_dialog" in answer:
+        lines.append("Najbližší dialóg prijmem." if answer["accept_next_dialog"] else "Najbližší dialóg zatvorím.")
+    if "result" in answer:
+        lines.append(f"Výsledok: {answer['result']}")
+    if answer.get("text"):
+        lines.append(f"Text:\n{answer['text']}")
+    if answer.get("tree"):
+        lines.append(f"Obrazovka (strom prístupnosti):\n{answer['tree']}")
+    if answer.get("tree_error"):
+        lines.append(f"Strom obrazovky sa nepodarilo prečítať: {answer['tree_error']}")
+    return "\n".join(lines) or "Hotovo."
+
+
+def _text(args: dict, key: str, *, required: bool = True) -> Optional[str]:
+    value = args.get(key)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if required:
+            raise ToolError(f"Chýba „{key}“.")
+        return None
+    if not isinstance(value, str):
+        raise ToolError(f"„{key}“ je text.")
+    return value
+
+
+def _selector_schema(extra: Optional[dict] = None, required: tuple[str, ...] = ("selector",)) -> dict:
+    props = {
+        "selector": {
+            "type": "string",
+            "description": "Prvok, ako ho vidí človek: role=button[name='Uložiť'], label=Heslo, placeholder=Hľadať, "
+            "text=Faktúry, alebo CSS (input[type='email']).",
+        }
+    }
+    props.update(extra or {})
+    return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
+
+
+def build_tools(card: CardSession) -> list[Tool]:
+    """The card's tools — each answer is what the browser saw after the step."""
+
+    async def browse(op: str, args: dict, **params: Any) -> str:
+        return said(await card.step(op, **params))
+
+    async def open_(args: dict) -> str:
+        return await browse("open", args, url=_text(args, "url"))
+
+    async def click(args: dict) -> str:
+        return await browse("click", args, selector=_text(args, "selector"))
+
+    async def fill(args: dict) -> str:
+        return await browse("fill", args, selector=_text(args, "selector"), value=str(args.get("value", "")))
+
+    async def press(args: dict) -> str:
+        return await browse("press", args, key=_text(args, "key"), selector=_text(args, "selector", required=False))
+
+    async def select(args: dict) -> str:
+        return await browse("select", args, selector=_text(args, "selector"), value=_text(args, "value"))
+
+    async def check(args: dict) -> str:
+        return await browse("check", args, selector=_text(args, "selector"), checked=bool(args.get("checked", True)))
+
+    async def hover(args: dict) -> str:
+        return await browse("hover", args, selector=_text(args, "selector"))
+
+    async def read(args: dict) -> str:
+        return await browse("read", args, selector=_text(args, "selector", required=False))
+
+    async def wait(args: dict) -> str:
+        selector = _text(args, "selector", required=False)
+        if selector:
+            return await browse("wait", args, selector=selector, state=args.get("state") or "visible")
+        return await browse("wait", args, ms=int(args.get("ms") or 1000))
+
+    async def viewport(args: dict) -> str:
+        return await browse("viewport", args, width=args.get("width"), height=args.get("height", 900))
+
+    async def back(args: dict) -> str:
+        return await browse("back", args)
+
+    async def reload(args: dict) -> str:
+        return await browse("reload", args)
+
+    async def tab(args: dict) -> str:
+        return await browse("tab", args, index=args.get("index", 0))
+
+    async def dialog(args: dict) -> str:
+        return await browse("dialog", args, accept=bool(args.get("accept", True)))
+
+    async def evaluate(args: dict) -> str:
+        return await browse("evaluate", args, expression=_text(args, "expression"))
+
+    async def upload(args: dict) -> str:
+        name = _text(args, "file")
+        if name not in card.files:
+            raise ToolError(
+                f"Súbor {name} karta nemenuje; smieš nahrať len "
+                + (", ".join(card.files) if card.files else "nič — karta súbor nemá")
+                + "."
+            )
+        data = card.read_file(name)
+        if data is None:
+            raise ToolError(f"Súbor {name} v skúšobnej sade overeného commitu verzie nie je.")
+        if len(data) > settings.skusac_upload_mb * 1024 * 1024:
+            raise ToolError(f"Súbor {name} je väčší než {settings.skusac_upload_mb} MB.")
+        encoded = base64.b64encode(data).decode("ascii")
+        return await browse("upload", args, selector=_text(args, "selector"), name=name, data=encoded)
+
+    async def screenshot(args: dict) -> "str | ToolOutput":
+        number, answer = await card.shot(
+            full_page=bool(args.get("full_page", False)), selector=_text(args, "selector", required=False)
+        )
+        if not number:
+            return said(answer)
+        where = f" ({card.url})" if card.url else ""
+        return ToolOutput(f"Snímka č. {number}{where}.", images=(("image/png", answer["png"]),))
+
+    async def sign_in(args: dict) -> str:
+        account = args.get("account")
+        if account not in ACCOUNT_NAMES:
+            raise ToolError("Konto je „admin“ (správca) alebo „user“ (bežný používateľ).")
+        if not card.doors:
+            raise ToolError("Skúšač v tomto behu nemá kde sa prihlásiť — u zákazníka nie je NEX Manager v UAT.")
+        address = args.get("address") or card.doors[0].address
+        door = next((d for d in card.doors if d.address.rstrip("/") == str(address).rstrip("/")), None)
+        if door is None:
+            raise ToolError("Prihlásiť sa dá len na " + ", ".join(d.address for d in card.doors) + ".")
+        card.count()
+        answer = await accounts.sign_in(card.browser, door.address, ACCOUNT_NAMES[account], door.passwords)
+        if answer.get("url"):
+            card.url = str(answer["url"])
+        return said(answer)
+
+    async def record_result(args: dict) -> str:
+        if card.result is not None:
+            raise ToolError("Výsledok karty je už zapísaný.")
+        outcome = RESULTS.get(str(args.get("result")))
+        if outcome is None:
+            raise ToolError("Výsledok je „vyskusane“, „nefunguje“ alebo „pre_cloveka“.")
+        text = _text(args, "said")
+        quote = _text(args, "quote", required=outcome != HUMAN)
+        number = args.get("screenshot")
+        if number is not None:
+            if not isinstance(number, int) or not 1 <= number <= len(card.shots):
+                raise ToolError(f"Snímka č. {number} v tejto karte nie je; urobil si {len(card.shots)}.")
+            shot: Optional[Shot] = card.shots[number - 1]
+        elif outcome == HUMAN:
+            shot = card.shots[-1] if card.shots else None
+        else:
+            # The evidence of a result is the screen at the moment it is written — taken now when none was named.
+            taken, answer = await card.shot()
+            if not taken:
+                raise ToolError("Snímku na dôkaz sa nepodarilo urobiť: " + said(answer))
+            shot = card.shots[-1]
+        card.result = CardResult(
+            outcome, text or "", quote, shot.png if shot else None, (shot.url if shot else None) or card.url
+        )
+        return "Výsledok je zapísaný. Skúška karty sa skončila — už nič nerob."
+
+    selector_only = _selector_schema()
+    return [
+        Tool(
+            "sign_in",
+            "Prihlási Skúšača jeho kontom cez prihlasovací formulár aplikácie (heslo nikdy neuvidíš). Bez adresy na "
+            "prvú z adries prihlásenia v zadaní karty — v NEX Manageri zákazníka, odkiaľ sa aplikácie spúšťajú "
+            "tlačidlom „Spustiť“.",
+            {
+                "type": "object",
+                "properties": {
+                    "account": {"type": "string", "enum": list(ACCOUNT_NAMES), "description": "admin = správca"},
+                    "address": {"type": "string", "description": "Adresa prihlásenia zo zadania karty."},
+                },
+                "required": ["account"],
+                "additionalProperties": False,
+            },
+            sign_in,
+            lambda a: f"{a.get('account', '')} {a.get('address', '')}".strip(),
+        ),
+        Tool(
+            "open",
+            "Otvorí adresu (len adresy UAT tohto zákazníka zo zadania karty).",
+            {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+            open_,
+            lambda a: str(a.get("url", "")),
+        ),
+        Tool("click", "Klikne na prvok.", selector_only, click, lambda a: str(a.get("selector", ""))),
+        Tool(
+            "fill",
+            "Vyplní pole (predošlý obsah nahradí).",
+            _selector_schema({"value": {"type": "string"}}, ("selector", "value")),
+            fill,
+            lambda a: str(a.get("selector", "")),
+        ),
+        Tool(
+            "press",
+            "Stlačí kláves (Enter, Escape, Tab, ArrowDown, Control+A …), voliteľne v prvku.",
+            _selector_schema({"key": {"type": "string"}}, ("key",)),
+            press,
+            lambda a: str(a.get("key", "")),
+        ),
+        Tool(
+            "select",
+            "Vyberie možnosť v rozbaľovacom zozname podľa jej textu alebo hodnoty.",
+            _selector_schema({"value": {"type": "string"}}, ("selector", "value")),
+            select,
+            lambda a: str(a.get("selector", "")),
+        ),
+        Tool(
+            "check",
+            "Zaškrtne alebo odškrtne políčko či prepínač.",
+            _selector_schema({"checked": {"type": "boolean"}}),
+            check,
+            lambda a: str(a.get("selector", "")),
+        ),
+        Tool(
+            "hover",
+            "Prejde myšou nad prvok (bublina, ponuka).",
+            selector_only,
+            hover,
+            lambda a: str(a.get("selector", "")),
+        ),
+        Tool(
+            "read",
+            "Prečíta text stránky alebo prvku tak, ako ho vidí človek.",
+            _selector_schema(required=()),
+            read,
+            lambda a: str(a.get("selector", "") or "stránka"),
+        ),
+        Tool(
+            "wait",
+            "Počká, kým sa prvok objaví (state visible), zmizne (hidden, detached) — alebo najviac 10 s (ms).",
+            _selector_schema(
+                {
+                    "state": {"type": "string", "enum": ["visible", "hidden", "attached", "detached"]},
+                    "ms": {"type": "integer"},
+                },
+                (),
+            ),
+            wait,
+            lambda a: str(a.get("selector") or f"{a.get('ms', 1000)} ms"),
+        ),
+        Tool(
+            "screenshot",
+            "Urobí snímku obrazovky (alebo prvku či celej stránky) a ukáže ti ju. Snímka je dôkaz — jej číslo "
+            "uvedieš vo výsledku.",
+            _selector_schema({"full_page": {"type": "boolean"}}, ()),
+            screenshot,
+            lambda a: str(a.get("selector", "") or ("celá stránka" if a.get("full_page") else "obrazovka")),
+        ),
+        Tool(
+            "viewport",
+            "Zmení veľkosť okna — napríklad 390×844 ako mobil; na začiatku je 1440×900.",
+            {
+                "type": "object",
+                "properties": {"width": {"type": "integer"}, "height": {"type": "integer"}},
+                "required": ["width"],
+            },
+            viewport,
+            lambda a: f"{a.get('width')}×{a.get('height', 900)}",
+        ),
+        Tool("back", "Krok späť v histórii prehliadača.", {"type": "object", "properties": {}}, back, lambda a: ""),
+        Tool("reload", "Obnoví stránku.", {"type": "object", "properties": {}}, reload, lambda a: ""),
+        Tool(
+            "tab",
+            "Prepne na kartu prehliadača podľa poradia (0 = prvá); nová karta sa stane aktívnou sama.",
+            {"type": "object", "properties": {"index": {"type": "integer"}}, "required": ["index"]},
+            tab,
+            lambda a: str(a.get("index", "")),
+        ),
+        Tool(
+            "dialog",
+            "Povie, či najbližší dialóg prehliadača (potvrdenie „Naozaj vymazať?“) prijať; inak ho prehliadač zatvorí.",
+            {"type": "object", "properties": {"accept": {"type": "boolean"}}, "required": ["accept"]},
+            dialog,
+            lambda a: "prijať" if a.get("accept", True) else "zatvoriť",
+        ),
+        Tool(
+            "evaluate",
+            "Vyhodnotí výraz JavaScriptu na stránke a vráti výsledok — len na čítanie toho, čo obrazovka "
+            "neukáže (napríklad farbu prvku); kroky karty rob ako človek, klikaním.",
+            {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]},
+            evaluate,
+            lambda a: str(a.get("expression", ""))[:80],
+        ),
+        Tool(
+            "upload",
+            "Nahrá do poľa na súbor súbor zo skúšobnej sady verzie, ktorý karta menuje (riadok Súbor).",
+            _selector_schema({"file": {"type": "string"}}, ("selector", "file")),
+            upload,
+            lambda a: str(a.get("file", "")),
+        ),
+        Tool(
+            "record_result",
+            "Zapíše výsledok karty a skúšku karty ukončí. vyskusane = funguje, ako karta hovorí; nefunguje = "
+            "nefunguje (said: čo si urobil a čo sa stalo, quote: doslovné slová z obrazovky); pre_cloveka = stroj to "
+            "vyskúšať nevie (said: prečo). screenshot = číslo snímky na dôkaz; bez neho urobím snímku teraz.",
+            {
+                "type": "object",
+                "properties": {
+                    "result": {"type": "string", "enum": list(RESULTS)},
+                    "said": {"type": "string"},
+                    "quote": {"type": "string"},
+                    "screenshot": {"type": "integer"},
+                },
+                "required": ["result", "said"],
+                "additionalProperties": False,
+            },
+            record_result,
+            lambda a: str(a.get("result", "")),
+        ),
+    ]

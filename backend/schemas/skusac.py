@@ -1,0 +1,51 @@
+"""Skúšač UAT on the UAT page — a run over a version's cards at a customer and its results (DEV-980)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal, Optional
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class SkusacStart(BaseModel):
+    version_number: str = Field(min_length=1, max_length=50)
+
+
+class SkusacStepRead(BaseModel):
+    card: str
+    tool: str
+    target: str
+    at: datetime
+
+
+class SkusacResultRead(BaseModel):
+    id: UUID
+    item: str
+    outcome: Literal["tested", "broken", "human", "unfinished"]
+    said: str
+    quote: Optional[str] = None
+    url: Optional[str] = None
+    has_screenshot: bool
+    steps: int
+    seconds: Optional[float] = None
+    created_at: datetime
+
+
+class SkusacRunRead(BaseModel):
+    id: UUID
+    customer_id: UUID
+    version_number: str
+    status: Literal["queued", "running", "done", "failed", "stopped"]
+    cards: list[str]
+    current: Optional[str] = None
+    #: The person who started the run — a name, ``None`` for a deleted account.
+    started_by: Optional[str] = None
+    error: Optional[str] = None
+    created_at: datetime
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+    #: The latest steps of the agent, newest last.
+    steps: list[SkusacStepRead]
+    results: list[SkusacResultRead]

@@ -40,6 +40,7 @@ from backend.api.routes.project_surfaces import router as project_surfaces_route
 from backend.api.routes.projects import router as projects_router
 from backend.api.routes.rag import router as rag_router
 from backend.api.routes.release_notes import router as release_notes_router
+from backend.api.routes.skusac import router as skusac_router
 from backend.api.routes.standing import router as standing_router
 from backend.api.routes.subscription_usage import router as subscription_usage_router
 from backend.api.routes.system_settings import router as system_settings_router
@@ -62,6 +63,7 @@ from backend.services.poradca import readiness as poradca_readiness
 from backend.services.poradca import runner as poradca_runner
 from backend.services.poradca import sandbox as poradca_sandbox
 from backend.services.skusac import browser as skusac_browser
+from backend.services.skusac import runner as skusac_runner
 
 # Route application loggers at INFO to stderr so ``docker logs`` surfaces
 # request-level diagnostics (SSE state, Claude subprocess events, spec
@@ -471,6 +473,11 @@ async def lifespan(app: FastAPI):
         swept_skusac = await _sweep_skusac_browsers()
         if swept_skusac:
             logger.info("Skúšač UAT: removed %d docker object(s) of browsers cut off by the restart", swept_skusac)
+        # DEV-980: a run is driven by THIS process — one a restart cut off ends with why; its agents' containers went
+        # with ``_reap_build_orphans`` above (their owner label), its results stay.
+        cut_off = skusac_runner.interrupted(db)
+        if cut_off:
+            logger.info("Skúšač UAT: %d run(s) cut off by the restart are closed with the reason", cut_off)
     finally:
         db.close()
 
@@ -602,6 +609,7 @@ app.include_router(client_errors_router, prefix="/api/v1")  # DEV-192 chyby str�
 # The deploy router (CR-V2-026) also mounts under the bare ``/api/v1`` prefix
 # because its routes sit under ``/customers/{id}/deploy`` | ``/accept`` — see design §3 Deploy & Customers.
 app.include_router(deploy_router, prefix="/api/v1")
+app.include_router(skusac_router, prefix="/api/v1")
 app.include_router(metrics_router, prefix="/api/v1")
 # The external-cost router (CR-V2-063) feeds the same Náklady screen as the metrics router and shares
 # its ``/projects/{slug}/…`` path family, so it mounts under the same bare ``/api/v1`` prefix.

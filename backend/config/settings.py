@@ -242,6 +242,20 @@ class Settings(BaseSettings):
     skusac_browser_action_seconds: int = 15
     #: The most characters of a page's text and of its accessibility tree one answer carries.
     skusac_text_limit: int = 20000
+    # DEV-980 — the agent Skúšač UAT: each card is tried by its own short session of the agent (a fresh context and a
+    # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
+    # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.
+    skusac_model: str = "sonnet"
+    skusac_effort: str = "high"
+    skusac_card_seconds: int = 900
+    skusac_card_steps: int = 150
+    skusac_run_seconds: int = 4 * 3600
+    #: Runs at once on this machine — each holds a browser and an agent; more wait in a queue.
+    skusac_max_runs: int = 1
+    skusac_agent_memory: str = "1g"
+    skusac_agent_pids: int = 256
+    #: The largest file of a version's test set the browser uploads into a form.
+    skusac_upload_mb: int = 20
     # DEV-210: how long the measured history of builds behind the forecast of an agent's work is held — the task plan
     # asks for it at every new message of a build, and the history moves only when a build does.
     build_forecast_history_ttl_seconds: int = 600

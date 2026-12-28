@@ -1,0 +1,94 @@
+"""Skúšač UAT — a run of the agent that tries a version's cards in a customer's UAT, and what it found (DEV-980).
+
+28.12.2026 the Director: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu“. A run belongs to one
+version at one customer; each card it tried has one result with the evidence — what happened, a quote from the screen
+and a screenshot, kept with the result and deleted with it (never in the project's repository).
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
+
+from backend.db.models.base import Base, TimestampMixin, UUIDMixin
+
+#: The run waits for a free place (``settings.skusac_max_runs``).
+QUEUED = "queued"
+RUNNING = "running"
+DONE = "done"
+#: The run could not go on — ``error`` says why in a sentence for the Manažér.
+FAILED = "failed"
+STOPPED = "stopped"
+RUN_STATUSES = (QUEUED, RUNNING, DONE, FAILED, STOPPED)
+LIVE = (QUEUED, RUNNING)
+
+#: The card works as it says — the words of :mod:`backend.db.models.uat_check`, so a result reads the same.
+TESTED = "tested"
+#: The card does not work — ``said`` tells what happened, ``quote`` what the screen showed.
+BROKEN = "broken"
+#: A machine cannot try the card (a day still ahead, a telephone, the customer's live system) — ``said`` says why.
+HUMAN = "human"
+#: Skúšač did not finish the card — out of its time or steps, or the agent failed; ``said`` says which.
+UNFINISHED = "unfinished"
+OUTCOMES = (TESTED, BROKEN, HUMAN, UNFINISHED)
+
+
+class SkusacRun(Base, UUIDMixin, TimestampMixin):
+    __tablename__ = "skusac_runs"
+
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False)
+    version_id = Column(UUID(as_uuid=True), ForeignKey("versions.id", ondelete="CASCADE"), nullable=False)
+    started_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status = Column(String(10), nullable=False, default=QUEUED)
+    #: The cards to try, in the guide's order, as they were when the run started.
+    cards = Column(JSONB, nullable=False, default=list)
+    #: The card being tried now — ``None`` before the first and after the last.
+    current = Column(Text, nullable=True)
+    #: The latest steps of the agent — ``{"card", "tool", "target", "at"}`` — for the Manažér to follow the run.
+    steps = Column(JSONB, nullable=False, default=list)
+    error = Column(Text, nullable=True)
+    #: What the run's sessions of the agent spent, in the shape a build turn carries.
+    usage = Column(JSONB, nullable=True)
+    started_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    finished_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed', 'stopped')", name="ck_skusac_runs_status"),
+        # The UAT page asks for the latest run of a version at a customer — and a start, whether one is still live.
+        Index("ix_skusac_runs_customer_version", "customer_id", "version_id"),
+    )
+
+
+class SkusacResult(Base, UUIDMixin, TimestampMixin):
+    __tablename__ = "skusac_results"
+
+    run_id = Column(UUID(as_uuid=True), ForeignKey("skusac_runs.id", ondelete="CASCADE"), nullable=False)
+    #: The card as the guide titles it — the same words a result of a person carries (``uat_checks.item``).
+    item = Column(Text, nullable=False)
+    outcome = Column(String(12), nullable=False)
+    #: What happened, in a sentence for the Manažér.
+    said = Column(Text, nullable=False)
+    #: The words on the screen that show it.
+    quote = Column(Text, nullable=True)
+    screenshot = Column(LargeBinary, nullable=True)
+    #: Where the screenshot was taken.
+    url = Column(Text, nullable=True)
+    steps = Column(Integer, nullable=False, default=0)
+    seconds = Column(Float, nullable=True)
+    usage = Column(JSONB, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("outcome IN ('tested', 'broken', 'human', 'unfinished')", name="ck_skusac_results_outcome"),
+        UniqueConstraint("run_id", "item", name="uq_skusac_results_item"),
+    )

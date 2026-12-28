@@ -36,7 +36,9 @@ HEIGHT_RANGE = (480, 2400)
 HIDDEN_MIN_LENGTH = 6
 MASK = "••••••"
 #: Operations after which the answer carries the page's accessibility tree — the ones that change what is on it.
-TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "read"}
+TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "read", "upload"}
+#: Where a file of the version's test set is put before a form takes it — the container's own /tmp.
+UPLOAD_DIR = "/tmp/skusac-upload"
 
 
 class Refused(Exception):
@@ -240,6 +242,19 @@ class Worker:
         self.page = pages[index]
         self.page.bring_to_front()
 
+    def op_upload(self, selector=None, name="", data=""):
+        """Put a file of the version's test set into a file field — the backend sends its bytes; the name is only a
+        name (a wrong base64 is a ValueError, said to the agent)."""
+        base = os.path.basename(str(name).replace("\\", "/"))
+        if not base or base in (".", ".."):
+            raise Refused("Súbor potrebuje meno.")
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        path = os.path.join(UPLOAD_DIR, base)
+        with open(path, "wb") as out:
+            out.write(base64.b64decode(str(data), validate=True))
+        self._locator(selector).set_input_files(path)
+        self._settle()
+
     def op_dialog(self, accept=True):
         self.accept_next_dialog = bool(accept)
         return {"accept_next_dialog": self.accept_next_dialog}
@@ -275,6 +290,7 @@ OPERATIONS = {
     "reload": Worker.op_reload,
     "tab": Worker.op_tab,
     "dialog": Worker.op_dialog,
+    "upload": Worker.op_upload,
     "fence_check": Worker.op_fence_check,
 }
 

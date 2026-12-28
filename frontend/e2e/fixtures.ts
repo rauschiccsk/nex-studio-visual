@@ -1935,6 +1935,48 @@ export function registerFixtures(): void {
     untested: ["Objednávkový kód z ISDOC"],
     broken: [],
   });
+  // DEV-980: Skúšač UAT's latest run — finished, with a broken card that has a screenshot and a long quote, and a card
+  // for a person, so the guard measures the panel with its results.
+  answer("get", "/api/v1/customers/{customer_id}/skusac", {
+    id: "98098098-0980-4980-8980-980980980980",
+    customer_id: CUSTOMER.id,
+    version_number: "1.7.1",
+    status: "done",
+    cards: ["Detail faktúry sa otvorí aj v staršom prehliadači na serveri", "Objednávkový kód z ISDOC"],
+    current: null,
+    started_by: "Mária Manažérová",
+    error: null,
+    created_at: T2,
+    started_at: T2,
+    finished_at: T2,
+    steps: [],
+    results: [
+      {
+        id: "98098098-0980-4980-8980-980980980981",
+        item: "Detail faktúry sa otvorí aj v staršom prehliadači na serveri",
+        outcome: "broken",
+        said: "Detail faktúry EMOS sa otvoril, ale PDF ostalo prázdne aj po desiatich sekundách.",
+        quote: "Náhľad dokumentu sa nepodarilo načítať. Skúste to znova neskôr alebo kontaktujte správcu inštalácie.",
+        url: "https://uat-novak-inbox.icc.sk/invoices/9084643319",
+        has_screenshot: true,
+        steps: 14,
+        seconds: 88.4,
+        created_at: T2,
+      },
+      {
+        id: "98098098-0980-4980-8980-980980980982",
+        item: "Objednávkový kód z ISDOC",
+        outcome: "human",
+        said: "Karta potrebuje faktúru prijatú ako ISDOC; skúšobná sada ju nemá.",
+        quote: null,
+        url: null,
+        has_screenshot: false,
+        steps: 3,
+        seconds: 21.0,
+        created_at: T2,
+      },
+    ],
+  });
   answerUntyped<AdoptionPreview>(
     "get",
     "/api/v1/customers/{customer_id}/adoption-preview",

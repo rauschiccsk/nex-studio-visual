@@ -1,0 +1,617 @@
+"""A run of Skúšač UAT over a version's cards at one customer (DEV-980).
+
+28.12.2026 the Director: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu … A každý projekt bude
+testovať sám seba“. The Manažér starts a run on the UAT page; each card of the version's guide that can be tried now is
+tried by its own short session of the agent (:mod:`.agent`) with a fresh fenced browser (:mod:`.browser`), signed in
+with Skúšač's own accounts made for the run (:mod:`.accounts`). A card ends with its result and evidence
+(:mod:`.tools`) — or, out of its time or steps, as unfinished with the reason; the run goes on with the next card and
+stops after its own time. Akceptovať stays the Manažér's.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import shutil
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from functools import partial
+from pathlib import Path
+from typing import Any, Optional
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.config.settings import settings
+from backend.core.agent_env import agent_env
+from backend.db.models.customers import Customer
+from backend.db.models.foundation import User
+from backend.db.models.projects import Project
+from backend.db.models.skusac import DONE as RUN_DONE
+from backend.db.models.skusac import (
+    FAILED,
+    LIVE,
+    QUEUED,
+    RUNNING,
+    STOPPED,
+    UNFINISHED,
+    SkusacResult,
+    SkusacRun,
+)
+from backend.db.models.uat_check import BROKEN, POSTPONED, TESTED, UatCheck, UatTicket
+from backend.db.models.versions import Version
+from backend.db.session import SessionLocal
+from backend.services import (
+    build_db,
+    build_sandbox,
+    claude_agent,
+    delivery_statement,
+    subscription_usage,
+    uat_checks,
+    uat_guide,
+)
+from backend.services.claude_agent import UsageMetadata, merge_usage
+from backend.services.people import person_name
+from backend.services.poradca.context import known_secret_values
+from backend.services.poradca.mcp_server import McpServer
+from backend.services.poradca.secrets_filter import SecretFilter
+from backend.services.skusac import accounts, agent, fence, tools
+from backend.services.skusac.browser import BrowserUnavailable, FencedBrowser
+
+logger = logging.getLogger(__name__)
+
+CHARTER = Path(__file__).resolve().parents[3] / "templates" / "skusac-charter.md"
+#: How many of the latest steps a run keeps for the Manažér to follow it.
+STEPS_KEPT = 300
+_STREAM_LINE_LIMIT = 16 * 1024 * 1024
+
+ALREADY_RUNNING = "Skúšač už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
+NO_GUIDE = (
+    "Verzia {version} nemá karty skúšky (UAT_SKUSKA.md overeného commitu) — Skúšač skúša len karty; zmeny z poznámok k "
+    "vydaniu vyskúša človek."
+)
+NOTHING_NOW = "Žiadnu kartu verzie {version} sa teraz vyskúšať nedá — každá čaká; dôvod je pri karte."
+INTERRUPTED = "Beh prerušil reštart NEX Studio Visual — výsledky kariet, ktoré stihol, ostávajú; spusti ho znovu."
+RUN_OUT_OF_TIME = "Beh prekročil strop {minutes} minút — karta sa už neskúšala."
+CARD_OUT_OF_TIME = "Karta prekročila strop {minutes} minút — Skúšač ju nedokončil."
+NO_RESULT = "Skúšač skončil bez výsledku karty."
+STOPPED_CARD = "Beh zastavil Manažér počas tejto karty."
+GONE_CARD = "Karta už v návode overeného commitu nie je."
+
+_RESULT_WORDS = {TESTED: "Vyskúšané", BROKEN: "Nefunguje", POSTPONED: "Odložené"}
+_OUTCOME_WORDS = {
+    TESTED: "Vyskúšané",
+    BROKEN: "Nefunguje",
+    "human": "Pre človeka",
+    UNFINISHED: "Nedokončené",
+}
+
+
+class SkusacRefused(ValueError):
+    """A run that cannot start — said to the Manažér as it is."""
+
+
+@dataclass
+class _Live:
+    task: Optional[asyncio.Task] = None
+    stop: bool = False
+    container: Optional[str] = None
+
+
+_live: dict[UUID, _Live] = {}
+_slots: Optional[asyncio.Semaphore] = None
+
+
+def _semaphore() -> asyncio.Semaphore:
+    global _slots
+    if _slots is None:
+        _slots = asyncio.Semaphore(max(1, settings.skusac_max_runs))
+    return _slots
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@dataclass
+class Cards:
+    """What a run tries: the guide's cards that can be tried now, the verified commit and the project's repository."""
+
+    sections: list[uat_guide.Section]
+    sha: Optional[str]
+    repo: Path
+
+
+def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
+    """The cards of the version's guide (the verified commit's) that do not wait — not tried at the deployment, from a
+    day ahead, replaced by a newer version, or for an app the customer's UAT does not run yet (one rule with the UAT
+    page, :func:`uat_checks.scope_for` and :func:`uat_checks.waiting_for`).
+
+    Raises:
+        SkusacRefused: the version has no guide.
+    """
+    project = db.get(Project, customer.project_id)
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    sha, _source = delivery_statement.delivered_commit(db, version, repo)
+    found = uat_guide.for_commit(repo, version.version_number, sha)
+    if found.source != uat_guide.GUIDE:
+        raise SkusacRefused(NO_GUIDE.format(version=version.version_number))
+    _items, _same, requires, waits = uat_checks.scope_for(db, version, repo)
+    waiting = {**waits, **uat_checks.waiting_for(db, customer.id, requires)}
+    return Cards([s for s in found.guide.sections if s.title not in waiting], sha, repo)
+
+
+def not_on_uat(db: Session, customer: Customer, version: Version) -> Optional[str]:
+    """Why the version cannot be tried at this customer — its UAT does not run it; ``None`` when it does."""
+    from backend.services import deploy
+
+    project = db.get(Project, customer.project_id)
+    if version.version_number in deploy.uat_versions_to_test(db, project, customer.id):
+        return None
+    on_uat = deploy.current_version(db, customer.id, "uat")
+    running = f" (beží tam {on_uat})" if on_uat else ""
+    return uat_checks.NOT_ON_UAT.format(version=version.version_number, customer=customer.name, running=running)
+
+
+def prepare(db: Session, customer: Customer, version: Version, user: User) -> SkusacRun:
+    """Record a run of the version at the customer, queued; :func:`launch` starts it. The caller has checked access to
+    the customer. Blocking (the guide is read from git) — the route runs it in a thread.
+
+    Raises:
+        SkusacRefused: the version does not run in the customer's UAT, a run of it is going on, it has no guide, or
+            every card waits.
+    """
+    refused = not_on_uat(db, customer, version)
+    if refused is not None:
+        raise SkusacRefused(refused)
+    going = db.scalar(
+        select(SkusacRun.id).where(
+            SkusacRun.customer_id == customer.id, SkusacRun.version_id == version.id, SkusacRun.status.in_(LIVE)
+        )
+    )
+    if going is not None:
+        raise SkusacRefused(ALREADY_RUNNING)
+    found = cards_to_try(db, customer, version)
+    if not found.sections:
+        raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
+    run = SkusacRun(
+        customer_id=customer.id,
+        version_id=version.id,
+        started_by=user.id,
+        status=QUEUED,
+        cards=[s.title for s in found.sections],
+        steps=[],
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def launch(run_id: UUID) -> None:
+    """Start a recorded run in the background of this process."""
+    live = _Live()
+    _live[run_id] = live
+    live.task = asyncio.get_running_loop().create_task(_run(run_id), name=f"skusac-{run_id}")
+
+
+async def stop(run_id: UUID) -> bool:
+    """Stop a run — the card being tried ends unfinished. ``False`` when it no longer runs here."""
+    live = _live.get(run_id)
+    if live is None or live.task is None:
+        return False
+    live.stop = True
+    live.task.cancel()
+    return True
+
+
+def interrupted(db: Session) -> int:
+    """At startup: runs a restart cut off are failed with why (their containers the startup sweeps remove)."""
+    rows = db.scalars(select(SkusacRun).where(SkusacRun.status.in_(LIVE))).all()
+    for run in rows:
+        run.status, run.error, run.current, run.finished_at = FAILED, INTERRUPTED, None, _now()
+    db.commit()
+    return len(rows)
+
+
+# --- what a card's session is told ---------------------------------------------------------------------------------
+
+
+def _placed(text: Optional[str], addresses: dict[str, str]) -> str:
+    """The guide's placeholders of addresses with this customer's addresses (:data:`uat_guide.PLACEHOLDERS`)."""
+    text = text or ""
+    for placeholder, url in uat_guide.addresses(addresses).items():
+        host = url.split("://", 1)[-1].rstrip("/")
+        text = text.replace(f"https://{placeholder}", url.rstrip("/")).replace(placeholder, host)
+    return text
+
+
+def card_text(section: uat_guide.Section, addresses: dict[str, str]) -> str:
+    lines = [f"## Karta: {section.title}"]
+    for label, value in (("Obrazovka", section.screen), ("Údaje", section.data), ("Kedy", section.when)):
+        if value:
+            lines.append(f"{label}: {_placed(value, addresses)}")
+    if section.requires:
+        lines.append(f"Predpoklad: {section.requires}")
+    for label, items in (
+        ("Príprava", section.preparation),
+        ("Kroky", section.steps),
+        ("Čo sa má stať", section.expected),
+    ):
+        if items:
+            lines.append(f"{label}:")
+            lines += [
+                f"{n}. {_placed(i, addresses)}" if label == "Kroky" else f"- {_placed(i, addresses)}"
+                for n, i in enumerate(items, 1)
+            ]
+    if section.files:
+        lines.append("Súbory zo skúšobnej sady (nástroj upload): " + ", ".join(section.files))
+    return "\n".join(lines)
+
+
+def history_text(db: Session, customer_id: UUID, version_id: UUID, item: str, run_id: UUID) -> str:
+    """What is known about the card before this run: the person's result, its ticket, Skúšač's earlier results."""
+    lines = []
+    check = db.scalar(
+        select(UatCheck).where(
+            UatCheck.customer_id == customer_id, UatCheck.version_id == version_id, UatCheck.item == item
+        )
+    )
+    if check is not None:
+        who = person_name(db.get(User, check.checked_by)) if check.checked_by else None
+        note = f" — {check.note}" if check.note else ""
+        lines.append(
+            f"- {check.updated_at:%d.%m.%Y %H:%M} {who or 'niekto'}: {_RESULT_WORDS.get(check.status, check.status)}"
+            f"{note}"
+        )
+    for ticket in db.scalars(
+        select(UatTicket)
+        .where(UatTicket.customer_id == customer_id, UatTicket.version_id == version_id, UatTicket.item == item)
+        .order_by(UatTicket.created_at)
+    ):
+        state = "nefunguje dodnes" if ticket.followed_at is None else f"opravené {ticket.followed_at:%d.%m.%Y}"
+        lines.append(f"- Tiket „Nefunguje v UAT“ {ticket.plane_identifier} z {ticket.created_at:%d.%m.%Y}: {state}")
+    earlier = db.execute(
+        select(SkusacResult, SkusacRun.started_at)
+        .join(SkusacRun, SkusacRun.id == SkusacResult.run_id)
+        .where(
+            SkusacRun.customer_id == customer_id,
+            SkusacRun.version_id == version_id,
+            SkusacResult.item == item,
+            SkusacRun.id != run_id,
+        )
+        .order_by(SkusacResult.created_at.desc())
+        .limit(3)
+    ).all()
+    for result, _started in earlier:
+        quote = f" Na obrazovke: „{result.quote}“" if result.quote else ""
+        lines.append(
+            f"- {result.created_at:%d.%m.%Y %H:%M} Skúšač UAT: {_OUTCOME_WORDS.get(result.outcome, result.outcome)} — "
+            f"{result.said}{quote}"
+        )
+    return "\n".join(lines) if lines else "Kartu v tejto verzii u zákazníka ešte nikto neskúšal."
+
+
+def doors_text(doors: list[accounts.Door], manager_address: Optional[str]) -> str:
+    if not doors:
+        return "Prihlásiť sa nedá — u zákazníka nie je v UAT NEX Manager ani aplikácia s vlastným heslom."
+    lines = []
+    for door in doors:
+        what = (
+            "NEX Manager zákazníka — aplikácie spúšťa tlačidlom „Spustiť“"
+            if door.address == manager_address
+            else "aplikácia s vlastným prihlásením"
+        )
+        lines.append(f"- {door.address} ({what})")
+    return "\n".join(lines)
+
+
+@dataclass
+class _Context:
+    run_id: UUID
+    project_name: str
+    version_number: str
+    customer_name: str
+    hosts: list[str]
+    addresses: dict[str, str]
+    manager_address: Optional[str]
+    repo: Path
+    sha: Optional[str]
+    secret_values: list[str]
+    doors: list[accounts.Door] = field(default_factory=list)
+    secret_filter: SecretFilter = field(default_factory=SecretFilter)
+
+    @property
+    def passwords(self) -> list[str]:
+        return [p for door in self.doors for p in door.passwords.values()]
+
+
+def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: int, history: str) -> str:
+    addresses = "\n".join(
+        f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
+    )
+    return "\n\n".join(
+        [
+            "[Kontext z NEX Studio Visual]\n"
+            f"Projekt {ctx.project_name} · verzia {ctx.version_number} · zákazník {ctx.customer_name} · karta {index} "
+            f"z {total} · dnes {_now():%d.%m.%Y}",
+            f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
+            f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
+            card_text(section, ctx.addresses),
+            f"## História karty\n{history}",
+            "Vyskúšaj kartu podľa pravidiel Skúšača UAT a zapíš výsledok nástrojom record_result.",
+        ]
+    )
+
+
+# --- the run -------------------------------------------------------------------------------------------------------
+
+
+def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Section]]]]:
+    from backend.services import deploy
+
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        customer = db.get(Customer, run.customer_id)
+        version = db.get(Version, run.version_id)
+        project = db.get(Project, customer.project_id)
+        found = cards_to_try(db, customer, version)
+        by_title = {s.title: s for s in found.sections}
+        ctx = _Context(
+            run_id=run_id,
+            project_name=project.name,
+            version_number=version.version_number,
+            customer_name=customer.name,
+            hosts=fence.allowed_hosts(db, customer, project),
+            addresses=deploy.uat_addresses(customer, project),
+            manager_address=deploy.manager_urls(db, "uat").get(deploy._customer_dir_slug(customer)),
+            repo=found.repo,
+            sha=found.sha,
+            secret_values=known_secret_values(db, project),
+        )
+        ctx.doors = accounts.doors(db, customer, project)
+        run.status, run.started_at = RUNNING, _now()
+        db.commit()
+        return ctx, [(title, by_title.get(title)) for title in run.cards]
+
+
+def _history(ctx: _Context, item: str) -> str:
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, ctx.run_id)
+        return history_text(db, run.customer_id, run.version_id, item, ctx.run_id)
+
+
+def _set_current(run_id: UUID, item: Optional[str]) -> None:
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        run.current = item
+        db.commit()
+
+
+def _note_step(run_id: UUID, item: str, tool: str, target: str) -> None:
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        step = {"card": item, "tool": tool, "target": target, "at": _now().isoformat()}
+        run.steps = [*(run.steps or []), step][-STEPS_KEPT:]
+        db.commit()
+
+
+def _save(
+    run_id: UUID,
+    item: str,
+    result: Optional[tools.CardResult],
+    reason: str,
+    card: Any,
+    seconds: float,
+    usage: Optional[UsageMetadata],
+    secret_filter: SecretFilter,
+) -> None:
+    with SessionLocal() as db:
+        if result is None:
+            row = SkusacResult(run_id=run_id, item=item, outcome=UNFINISHED, said=secret_filter(reason))
+        else:
+            row = SkusacResult(
+                run_id=run_id,
+                item=item,
+                outcome=result.outcome,
+                said=secret_filter(result.said),
+                quote=secret_filter(result.quote) if result.quote else None,
+                screenshot=result.screenshot,
+                url=result.url,
+            )
+        row.steps = card.steps if card is not None else 0
+        row.seconds = round(seconds, 1)
+        row.usage = _usage_payload(usage)
+        db.add(row)
+        db.commit()
+
+
+def _finish(run_id: UUID, status: str, error: Optional[str], usage: Optional[UsageMetadata]) -> None:
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        run.status, run.error, run.current, run.finished_at = status, error, None, _now()
+        run.usage = _usage_payload(usage)
+        db.commit()
+
+
+def _usage_payload(meta: Optional[UsageMetadata]) -> Optional[dict]:
+    """Usage in the shape a build turn carries — Náklady price it by the same path."""
+    if meta is None:
+        return None
+    payload: dict = {"input_tokens": meta.input_tokens, "output_tokens": meta.output_tokens, "model": meta.model}
+    if meta.parts:
+        payload["parts"] = [p.to_payload() for p in meta.parts]
+    return payload
+
+
+async def _run(run_id: UUID) -> None:
+    live = _live[run_id]
+    status, error, usage = FAILED, None, None
+    try:
+        async with _semaphore():
+            ctx, cards = await asyncio.to_thread(_load, run_id)
+            ctx.secret_filter = SecretFilter([*ctx.secret_values, *ctx.passwords])
+            deadline = time.monotonic() + settings.skusac_run_seconds
+            for index, (item, section) in enumerate(cards, 1):
+                if time.monotonic() > deadline:
+                    reason = RUN_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60)
+                    await asyncio.to_thread(_save, run_id, item, None, reason, None, 0.0, None, ctx.secret_filter)
+                    continue
+                if section is None:
+                    await asyncio.to_thread(_save, run_id, item, None, GONE_CARD, None, 0.0, None, ctx.secret_filter)
+                    continue
+                await asyncio.to_thread(_set_current, run_id, item)
+                spent = await _card(ctx, live, section, index, len(cards))
+                usage = merge_usage(usage, spent)
+        status = RUN_DONE
+    except asyncio.CancelledError:
+        status = STOPPED
+    except (BrowserUnavailable, accounts.AccountsUnavailable, agent.AgentUnavailable, SkusacRefused) as exc:
+        status, error = FAILED, f"Skúšač nemôže pokračovať: {exc}"
+    except build_db.BuildDatabaseUnavailable as exc:
+        status, error = FAILED, f"Skúšač nemôže pokračovať: sieť karty sa nedá založiť ({exc})"
+    except Exception:  # noqa: BLE001 — a run must not stay hanging
+        logger.exception("skusac: run %s failed", run_id)
+        status, error = FAILED, "Skúšač zlyhal na strane NEX Studio Visual. Podrobnosti sú v logu backendu."
+    finally:
+        if live.stop:
+            status = STOPPED
+        await asyncio.to_thread(_finish, run_id, status, error, usage)
+        _live.pop(run_id, None)
+
+
+async def _card(
+    ctx: _Context, live: _Live, section: uat_guide.Section, index: int, total: int
+) -> Optional[UsageMetadata]:
+    """Try one card and save its result — a card cut off is saved unfinished with why. Returns what it spent."""
+    started = time.monotonic()
+    token = build_sandbox.turn_token()
+    browser = FencedBrowser(ctx.hosts, run=token)
+    card: Optional[tools.CardSession] = None
+    usage: Optional[UsageMetadata] = None
+    reason = NO_RESULT
+    server: Optional[McpServer] = None
+    run_path: Optional[Path] = None
+    network = agent.network_name(token)
+    network_made = False
+    try:
+        history = await asyncio.to_thread(_history, ctx, section.title)
+        await browser.start()
+        browser.hide(*ctx.passwords)
+        card = tools.CardSession(
+            browser,
+            ctx.doors,
+            list(section.files),
+            partial(uat_guide.test_set_file, ctx.repo, ctx.version_number, ctx.sha),
+        )
+        run_path = await asyncio.to_thread(agent.prepare_run_dir, token)
+
+        async def on_step(tool: str, target: str) -> None:
+            await asyncio.to_thread(_note_step, ctx.run_id, section.title, tool, target)
+
+        server = McpServer(str(run_path / agent.SOCKET_NAME), tools.build_tools(card), ctx.secret_filter, on_step)
+        await server.start()
+        await build_db.create_fenced_network(network, agent.OWNER, token)
+        network_made = True
+        call = agent.CardCall(
+            prompt=card_prompt(ctx, section, index, total, history),
+            charter=CHARTER.read_text(encoding="utf-8"),
+            session_id=uuid4(),
+            model=settings.skusac_model or None,
+            effort=settings.skusac_effort or None,
+        )
+        live.container = agent.container_name(token)
+        try:
+            usage, ended = await asyncio.wait_for(
+                _stream(agent.run_argv(token=token, network=network, call=call), ctx.secret_filter),
+                timeout=settings.skusac_card_seconds,
+            )
+            if card.result is None and ended:
+                reason = f"{NO_RESULT} ({ended})"
+        except asyncio.TimeoutError:
+            reason = CARD_OUT_OF_TIME.format(minutes=settings.skusac_card_seconds // 60)
+    except asyncio.CancelledError:
+        reason = STOPPED_CARD
+        raise
+    except Exception as exc:
+        said_plainly = (BrowserUnavailable, accounts.AccountsUnavailable, agent.AgentUnavailable)
+        reason = f"Kartu sa nepodarilo vyskúšať: {exc if isinstance(exc, said_plainly) else 'chyba NEX Studio Visual'}"
+        raise
+    finally:
+        if server is not None:
+            await server.close()
+        if live.container:
+            await build_sandbox.reap_container(live.container)
+            live.container = None
+        if network_made:
+            await build_db.remove_network(network)
+        await browser.close()
+        if run_path is not None:
+            shutil.rmtree(run_path, ignore_errors=True)
+        result = card.result if card is not None else None
+        await asyncio.shield(
+            asyncio.to_thread(
+                _save,
+                ctx.run_id,
+                section.title,
+                result,
+                reason,
+                card,
+                time.monotonic() - started,
+                usage,
+                ctx.secret_filter,
+            )
+        )
+    return usage
+
+
+async def _stream(argv: list[str], secret_filter: SecretFilter) -> tuple[Optional[UsageMetadata], str]:
+    """Run the card's container and read its ``stream-json``. Returns what it spent and — when it ended badly — why,
+    in a few words (the agent's own words stay with it; the result is what the tools recorded)."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=agent_env(),
+            limit=_STREAM_LINE_LIMIT,
+            start_new_session=True,
+        )
+    except FileNotFoundError as exc:
+        raise agent.AgentUnavailable(f"docker CLI nie je k dispozícii ({exc})") from exc
+    assert proc.stdout is not None and proc.stderr is not None
+    stderr_task = asyncio.ensure_future(proc.stderr.read())
+    usage: Optional[UsageMetadata] = None
+    is_error, result_text = False, None
+    try:
+        async for raw in proc.stdout:
+            line = raw.decode("utf-8", errors="replace").strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                evt = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(evt, dict):
+                continue
+            await subscription_usage.note_event(evt)  # Skúšač spends the same subscription as the builds
+            if evt.get("type") == "result":
+                result_text = evt.get("result")
+                is_error = bool(evt.get("is_error"))
+                usage = claude_agent._usage_from(evt)
+        await proc.wait()
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+    stderr_text = (await stderr_task).decode("utf-8", errors="replace").strip()
+    if proc.returncode == 0 and not is_error:
+        return usage, ""
+    if build_sandbox.looks_unavailable(stderr_text):
+        raise agent.AgentUnavailable(secret_filter(stderr_text)[:300])
+    logger.warning("skusac: card session ended rc=%s stderr=%s", proc.returncode, secret_filter(stderr_text)[:500])
+    detail = secret_filter(str(result_text or "")).strip()[:200] if is_error else ""
+    return usage, detail or f"kód {proc.returncode}"

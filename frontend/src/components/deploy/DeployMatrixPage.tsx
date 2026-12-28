@@ -19,6 +19,7 @@ import {
   getUatChecks,
   type DeployProgress,
 } from "@/services/api/deploy";
+import SkusacPanel from "@/components/deploy/SkusacPanel";
 import UatGuidePanel from "@/components/deploy/UatGuidePanel";
 import DeployTimeChecks from "@/components/deploy/DeployTimeChecks";
 import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
@@ -1028,6 +1029,8 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         </div>
       )}
 
+      {/* DEV-980: Skúšač UAT tries the cards of the version in each customer's UAT by itself, with evidence. */}
+      {environment === "uat" && slug && <SkusacPanel rows={rows} tester={tester} />}
       {/* DEV-539: the guide one change at a time with Sprievodca and Poradca — interactive, then Akceptovať or the fix. */}
       {environment === "uat" && slug && (
         <UatWalkthroughSection

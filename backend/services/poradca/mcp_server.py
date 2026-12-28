@@ -35,13 +35,22 @@ class ToolError(Exception):
 
 
 @dataclass(frozen=True)
+class ToolOutput:
+    """DEV-980 — an answer with pictures (Skúšač UAT sees the screen it tries): the text passes the secret filter and
+    the cap like any answer, each picture goes as ``(mime type, base64)``."""
+
+    text: str
+    images: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class Tool:
     """A single Poradca tool."""
 
     name: str
     description: str
     input_schema: dict
-    handler: Callable[[dict], Awaitable[str]]
+    handler: Callable[[dict], Awaitable["str | ToolOutput"]]
     #: Target for progress ("backend/x.py", "uat · backend") — from the arguments, never from the result.
     target: Callable[[dict], str]
 
@@ -161,8 +170,11 @@ class McpServer:
                 await self._on_step(tool.name, self._filter(target)[:200])
             except Exception:  # noqa: BLE001
                 logger.exception("poradca: on_step failed")
+        images: tuple[tuple[str, str], ...] = ()
         try:
             output = await tool.handler(arguments)
+            if isinstance(output, ToolOutput):
+                output, images = output.text, output.images
             is_error = False
         except ToolError as exc:
             output, is_error = str(exc), True
@@ -172,11 +184,12 @@ class McpServer:
         output = self._filter(output or "")
         if len(output) > MAX_OUTPUT_CHARS:
             output = output[:MAX_OUTPUT_CHARS] + f"\n… (skrátené na {MAX_OUTPUT_CHARS} znakov)"
-        return _tool_text(output, is_error=is_error)
+        return _tool_text(output, is_error=is_error, images=images)
 
 
-def _tool_text(text: str, *, is_error: bool) -> dict:
+def _tool_text(text: str, *, is_error: bool, images: tuple[tuple[str, str], ...] = ()) -> dict:
     out: dict = {"content": [{"type": "text", "text": text}]}
+    out["content"] += [{"type": "image", "data": data, "mimeType": mime} for mime, data in images]
     if is_error:
         out["isError"] = True
     return out

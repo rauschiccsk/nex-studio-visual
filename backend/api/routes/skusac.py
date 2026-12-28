@@ -1,0 +1,152 @@
+"""Skúšač UAT on the UAT page: start a run of a version at a customer, follow it, stop it, see its evidence (DEV-980).
+
+The run belongs to the customer's project: whoever may operate the project starts, follows and stops it (the same check
+as the acceptance). A UAT tester does not get these routes — which routes a tester may use is the Director's decision
+(DEV-769).
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.core import authz
+from backend.core.offload import run_blocking
+from backend.core.security import get_current_user, require_shu_or_above
+from backend.db.models.customers import Customer
+from backend.db.models.foundation import User
+from backend.db.models.skusac import SkusacResult, SkusacRun
+from backend.db.models.versions import Version
+from backend.db.session import get_db
+from backend.schemas.skusac import SkusacResultRead, SkusacRunRead, SkusacStart, SkusacStepRead
+from backend.services.people import person_name
+from backend.services.skusac import runner
+
+router = APIRouter()
+
+#: The steps a run read carries — enough to follow, not the whole history.
+STEPS_SHOWN = 20
+_PREPARE_CAP_S = 120.0
+
+
+def _version(db: Session, customer: Customer, version_number: str) -> Version:
+    version = db.scalar(
+        select(Version).where(Version.project_id == customer.project_id, Version.version_number == version_number)
+    )
+    if version is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
+    return version
+
+
+def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
+    version = db.get(Version, run.version_id)
+    results = db.execute(
+        select(
+            SkusacResult.id,
+            SkusacResult.item,
+            SkusacResult.outcome,
+            SkusacResult.said,
+            SkusacResult.quote,
+            SkusacResult.url,
+            SkusacResult.screenshot.isnot(None).label("has_screenshot"),
+            SkusacResult.steps,
+            SkusacResult.seconds,
+            SkusacResult.created_at,
+        )
+        .where(SkusacResult.run_id == run.id)
+        .order_by(SkusacResult.created_at)
+    ).all()
+    return SkusacRunRead(
+        id=run.id,
+        customer_id=run.customer_id,
+        version_number=version.version_number,
+        status=run.status,
+        cards=list(run.cards or []),
+        current=run.current,
+        started_by=person_name(db.get(User, run.started_by)) if run.started_by else None,
+        error=run.error,
+        created_at=run.created_at,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
+        results=[SkusacResultRead(**row._mapping) for row in results],
+    )
+
+
+@router.post("/customers/{customer_id}/skusac", response_model=SkusacRunRead, status_code=status.HTTP_201_CREATED)
+async def start_skusac(
+    customer_id: UUID,
+    payload: SkusacStart,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> SkusacRunRead:
+    """Start Skúšač UAT over the cards of ``version_number`` in this customer's UAT."""
+    customer = authz.assert_customer_access(db, current_user, customer_id)
+    version = _version(db, customer, payload.version_number)
+    try:
+        run = await run_blocking(runner.prepare, db, customer, version, current_user, cap=_PREPARE_CAP_S)
+    except runner.SkusacRefused as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    runner.launch(run.id)
+    return run_read(db, run)
+
+
+@router.get("/customers/{customer_id}/skusac", response_model=Optional[SkusacRunRead])
+def latest_skusac(
+    customer_id: UUID,
+    version: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Optional[SkusacRunRead]:
+    """The latest run of Skúšač UAT over ``version`` at this customer — ``null`` before the first."""
+    customer = authz.assert_customer_access(db, current_user, customer_id)
+    row = _version(db, customer, version)
+    run = db.scalar(
+        select(SkusacRun)
+        .where(SkusacRun.customer_id == customer.id, SkusacRun.version_id == row.id)
+        .order_by(SkusacRun.created_at.desc())
+        .limit(1)
+    )
+    return run_read(db, run) if run is not None else None
+
+
+def _run_of_customer(db: Session, user: User, run_id: UUID) -> SkusacRun:
+    run = db.get(SkusacRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Beh Skúšača sa nenašiel.")
+    authz.assert_customer_access(db, user, run.customer_id)
+    return run
+
+
+@router.post("/skusac/runs/{run_id}/stop", response_model=SkusacRunRead)
+async def stop_skusac(
+    run_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> SkusacRunRead:
+    """Stop a run — the card being tried ends unfinished; the results of the cards before it stay."""
+    run = _run_of_customer(db, current_user, run_id)
+    if not await runner.stop(run.id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Beh Skúšača už nebeží.")
+    db.refresh(run)
+    return run_read(db, run)
+
+
+@router.get("/skusac/results/{result_id}/screenshot")
+def skusac_screenshot(
+    result_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """The screenshot that is the evidence of a card's result."""
+    result = db.get(SkusacResult, result_id)
+    if result is None or result.screenshot is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Snímka sa nenašla.")
+    _run_of_customer(db, current_user, result.run_id)
+    return Response(
+        content=result.screenshot, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"}
+    )
