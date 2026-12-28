@@ -172,8 +172,11 @@ async def settle_ci_waits(db) -> None:
         await _broadcast_state(db, state.version_id, state)
         if state.status == "agent_working":
             schedule_dispatch(state.version_id)
-        elif not await agreement.step_to_verification(db, state.version_id):
+        elif not await agreement.step_to_verification(db, state.version_id) and not await agreement.fix_red_ci(
+            db, state.version_id
+        ):
             # DEV-570: a green CI after Programovanie — with the agreement the cockpit steps to Verifikácia itself.
+            # DEV-939: a red one goes back to the Staviteľ by itself, at most the agreement's rounds in a row.
             # DEV-682: otherwise the step is the Manažér's now — the checks ended, so now he hears it (the stop that
             # began the wait did not tell him: :func:`waits_on_others`).
             db.refresh(state)

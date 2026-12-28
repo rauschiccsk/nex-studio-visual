@@ -237,11 +237,11 @@ async def test_without_the_agreement_the_step_stays_the_managers(db_session, mon
 async def test_a_red_ci_is_no_step(db_session, monkeypatch, dispatched):  # noqa: F811
     version, state = await _green(db_session, monkeypatch, rows_=RED)
 
-    assert (state.current_stage, state.status) == ("programovanie", "awaiting_manazer")
-    assert dispatched == [] and _messages(db_session, version, kind="approval") == []
-    assert "opravit_podla_ci" in _board(db_session, version.id).available_actions
-    [red] = _gate_notes(db_session, version)
-    assert _messages(db_session, version, author="system", recipient="manazer")[-1].id == red.id, "no step was tried"
+    # DEV-939: a red CI goes back to the Staviteľ by itself (Director 28.12.2026: „Súhlasím“) — never to Verifikácia.
+    assert state.current_stage == "programovanie"
+    assert _messages(db_session, version, kind="approval") == []
+    [back] = _messages(db_session, version, kind="return")
+    assert back.payload.get("ci_red_fix") is True
 
 
 async def test_while_the_ci_runs_the_screen_says_the_cockpit_takes_the_step(db_session, monkeypatch):
@@ -251,7 +251,7 @@ async def test_while_the_ci_runs_the_screen_says_the_cockpit_takes_the_step(db_s
 
     said = (  # DEV-663: what comes when the checks pass, and what when they fail
         "Programovanie je hotové. Keď kontroly na GitHube prejdú, NEX Studio Visual spustí overenie samo; keď zlyhajú, "
-        "ponúkne sa „Vrátiť Staviteľovi na opravu“. Staviteľ a Poradca pracujú v dohode."
+        "vráti prácu Staviteľovi na opravu samo. Staviteľ a Poradca pracujú v dohode."
     )
     assert board.ci_gate is not None and board.ci_gate.message == said
     # The engine's sentence carries the button by its action; the board names it (DEV-376).

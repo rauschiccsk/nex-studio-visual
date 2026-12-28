@@ -288,6 +288,36 @@ def current_version(db: Session, customer_id: UUID, environment: str) -> Optiona
     return db.execute(stmt).scalar_one_or_none()
 
 
+def previous_version(db: Session, customer_id: UUID, environment: str) -> Optional[str]:
+    """DEV-941 — the version a customer ran in ``environment`` before the one it runs now; ``None`` before a second
+    version. A deployment of the same version again („Nasadiť znova“) does not make it its own predecessor: the changes
+    a deployment brought are those of the versions after the previous one, up to the current one."""
+    current = current_version(db, customer_id, environment)
+    if current is None:
+        return None
+    stmt = (
+        select(DeployEvent.version_number)
+        .where(
+            DeployEvent.customer_id == customer_id,
+            DeployEvent.environment == environment,
+            DeployEvent.event_type == "deploy",
+            DeployEvent.status.in_(RUNNING_STATUSES),
+            DeployEvent.version_number != current,
+        )
+        .order_by(DeployEvent.seq.desc())
+        .limit(1)
+    )
+    return db.execute(stmt).scalar_one_or_none()
+
+
+def covered_by_acceptance(db: Session, customer_id: UUID, version_number: str) -> bool:
+    """DEV-941 — whether *version_number* is at most the newest version the customer accepted or runs on PROD: an
+    acceptance of 1.3.0 carries the 1.2.0 before it, so a change of 1.2.0 tried at the deployment is recorded for it."""
+    known = [*accepted_versions(db, customer_id), current_version(db, customer_id, "prod")]
+    newest = max((number_order_key(v) for v in known if v), default=None)
+    return newest is not None and number_order_key(version_number) <= newest
+
+
 def last_deploy_attempt_failed(db: Session, customer_id: UUID, environment: str) -> bool:
     """True when the customer's MOST RECENT deploy attempt to ``environment`` FAILED.
 
@@ -941,6 +971,8 @@ def build_matrix(
                 "subdomain": customer.subdomain,
                 "uat_version": uat_version,
                 "prod_version": prod_version,
+                # DEV-941: the PROD page offers the changes tried at its last deployment — of the versions after this.
+                "prod_previous_version": previous_version(db, customer.id, "prod"),
                 # DEV-274: the machine PROD goes to — the PROD page says it at the customer's row.
                 "prod_machine": prod_machines.label(customer.prod_host),
                 # Honest-by-construction (audit #5): a failed newest attempt must not read as a green cell —

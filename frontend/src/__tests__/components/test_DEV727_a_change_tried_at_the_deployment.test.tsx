@@ -77,7 +77,14 @@ describe("the PROD page offers the changes tried at the deployment (DEV-727)", (
   });
 
   it("nothing when the deployment brings no such change", async () => {
-    render(<DeployTimeChecks slug="nex-inbox" rows={[row({ accepted_versions: ["2.1.0"], prod_version: "2.0.1" })]} verified={VERIFIED} />);
+    // DEV-941: PROD went 2.0.0 → 2.0.1 — the last deployment brought no change tried at it either.
+    render(
+      <DeployTimeChecks
+        slug="nex-inbox"
+        rows={[row({ accepted_versions: ["2.1.0"], prod_version: "2.0.1", prod_previous_version: "2.0.0" })]}
+        verified={VERIFIED}
+      />,
+    );
 
     await waitFor(() => expect(api.getUatGuide).toHaveBeenCalledWith("nex-inbox", "2.1.0"));
     expect(screen.queryByText(/Tieto zmeny sa dajú vyskúšať len pri nasadení/)).toBeNull();

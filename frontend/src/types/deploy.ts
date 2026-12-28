@@ -114,6 +114,9 @@ export interface DeployMatrixRow {
    * Nasadiť is open (the never-bypassed acceptance gate, §3.5).
    */
   accepted_versions: string[];
+  /** DEV-941: the version PROD ran before the current one (null before a second version) — the PROD page offers the
+   *  changes tried at the deployment of the versions after it until their result is recorded. */
+  prod_previous_version?: string | null;
   /** DEV-420: offered versions older than the one this UAT runs — only „Postaviť nanovo“, never preselected. */
   uat_older_versions?: string[];
   /** DEV-420: offered versions older than the one this PROD runs — never deployed there. */

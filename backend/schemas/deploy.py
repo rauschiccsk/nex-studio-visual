@@ -176,6 +176,11 @@ class DeployMatrixRow(BaseModel):
     subdomain: Optional[str] = None
     uat_version: Optional[str] = Field(default=None, description="Currently deployed UAT version (None = never).")
     prod_version: Optional[str] = Field(default=None, description="Currently deployed PROD version (None = never).")
+    prod_previous_version: Optional[str] = Field(
+        default=None,
+        description="DEV-941: the version PROD ran before the current one (None before a second version) — the PROD "
+        "page offers the changes tried at the deployment of the versions after it until their result is recorded.",
+    )
     prod_machine: str = Field(
         default="", description="DEV-274: the machine PROD is deployed to, as the screen names it."
     )

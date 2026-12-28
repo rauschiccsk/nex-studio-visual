@@ -682,6 +682,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       uat_last_deploy_warnings: [],
       uat_last_attempt_failed: false,
       prod_version: "1.7.1",
+      // DEV-941: the version PROD ran before its last deployment.
+      prod_previous_version: "1.7.0",
       prod_url: "https://magerstav-inbox.icc.sk",
       // DEV-728: the customer's NEX Manager in UAT, offered beside a token app.
       manager_uat_url: "https://uat-magerstav-manager.icc.sk",
@@ -717,6 +719,7 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       uat_last_deploy_warnings: [],
       uat_last_attempt_failed: false,
       prod_version: null,
+      prod_previous_version: null,
       prod_url: null,
       manager_uat_url: null,
       prod_last_deploy_at: null,

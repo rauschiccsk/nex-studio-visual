@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     # (one question per repository, not one per person), and how many of the newest runs it lists (GitHub's page cap).
     ci_runs_cache_seconds: int = 30
     ci_runs_listed: int = 100
+    # DEV-942: a fix of the red main branch is checked on GitHub before its task ends — how long the cockpit waits for
+    # the checks of the fix's side branch (Shopping Assistant's release acceptance took 18 min on 28.12.2026, plus a
+    # wait for the project's runner), and how often it asks.
+    red_fix_check_timeout_seconds: int = 2700
+    red_fix_check_poll_seconds: float = 30.0
     # DEV-378: the „Inštalácie“ page — how long the cockpit waits for an installation to say whether it lives, and how
     # long the answer is shared (one question per installation, not one per window, so a customer's server is spared).
     installation_status_timeout_seconds: float = 8.0

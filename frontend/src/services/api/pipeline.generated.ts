@@ -6487,6 +6487,11 @@ export interface components {
              */
             prod_older_versions?: string[];
             /**
+             * Prod Previous Version
+             * @description DEV-941: the version PROD ran before the current one (None before a second version) — the PROD page offers the changes tried at the deployment of the versions after it until their result is recorded.
+             */
+            prod_previous_version?: string | null;
+            /**
              * Prod Url
              * @description Link to the customer's live PROD instance (the PROD tab link); None until a PROD deploy.
              */

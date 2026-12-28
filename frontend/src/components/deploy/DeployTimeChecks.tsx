@@ -3,13 +3,15 @@
 // version already runs, so Sprievodca lets them wait (uat_checks.AT_DEPLOY_WAITS). 11.12.2026 NEX Inbox 1.12.0 at
 // MÁGERSTAV — „Ešte pred nasadením 1.12.0 si … poznač…“ in a UAT running 2.1.0; the Director: „…absolútne nie je jasné
 // čo máme robiť.“ — on the proposal: „Súhlasím“.
+// DEV-941 — after the deployment its changes stay offered until their result is recorded: 26.12.2026 NEX Websites for
+// ICC s.r.o. — the panel vanished with „Nasadiť“, before the card compared after the update could be recorded.
 import { useEffect, useState } from "react";
 
 import ErrorNote from "@/components/common/ErrorNote";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
-import { versionsBrought } from "@/lib/deployTimeChecks";
+import { versionsBrought, versionsJustDeployed } from "@/lib/deployTimeChecks";
 
 type Section = NonNullable<UatGuide["sections"]>[number];
 
@@ -25,16 +27,18 @@ const BUTTON =
 
 function Customer({ slug, row, verified }: { slug: string; row: DeployMatrixRow; verified: string[] }) {
   const brought = versionsBrought(row, verified);
+  // DEV-941: what the last deployment brought and nobody recorded yet — offered after it, when it is compared.
+  const deployed = versionsJustDeployed(row, verified).filter((v) => !brought.includes(v));
   const [found, setFound] = useState<{ version: string; section: Section }[]>([]);
   const [progress, setProgress] = useState<Record<string, UatProgress>>({});
   const [error, setError] = useState<HumanError | null>(null);
   const [busy, setBusy] = useState(false);
-  const key = brought.join(",");
+  const key = [...brought, ...deployed].join(",");
 
   useEffect(() => {
     let alive = true;
     Promise.all(
-      brought.map(async (version) => {
+      [...brought, ...deployed].map(async (version) => {
         const guide = await getUatGuide(slug, version);
         return (guide.sections ?? []).filter((s) => s.at_deploy).map((section) => ({ version, section }));
       }),
@@ -44,8 +48,15 @@ function Customer({ slug, row, verified }: { slug: string; row: DeployMatrixRow;
         const versions = [...new Set(all.map((f) => f.version))];
         const checks = await Promise.all(versions.map((v) => getUatChecks(row.customer_id, v)));
         if (!alive) return;
-        setFound(all);
-        setProgress(Object.fromEntries(versions.map((v, i) => [v, checks[i]!])));
+        const recorded = Object.fromEntries(versions.map((v, i) => [v, checks[i]!]));
+        // A change the deployment already brought stays offered only while its result is missing — as it was loaded,
+        // so the card just recorded stays on the screen with its result.
+        const open = all.filter(
+          ({ version, section }) =>
+            !deployed.includes(version) || !(recorded[version]?.checks ?? []).some((c) => c.item === section.title),
+        );
+        setFound(open);
+        setProgress(recorded);
       })
       .catch((e: unknown) => alive && setError(humanizeApiError(e, "Skúšky pri nasadení sa nepodarilo načítať")));
     return () => {
@@ -73,8 +84,9 @@ function Customer({ slug, row, verified }: { slug: string; row: DeployMatrixRow;
     <section aria-label={`Skúšky pri nasadení na PROD — ${row.customer_name}`} className="space-y-3">
       <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">Skúšky pri nasadení — {row.customer_name}</h3>
       <p className="text-xs text-[var(--color-text-secondary)]">
-        Tieto zmeny sa dajú vyskúšať len pri nasadení: čo návod chce „pred nasadením“, urob skôr, než stlačíš „Nasadiť“,
-        a výsledok over hneď po nasadení.
+        {brought.length > 0
+          ? "Tieto zmeny sa dajú vyskúšať len pri nasadení: čo návod chce „pred nasadením“, urob skôr, než stlačíš „Nasadiť“, a výsledok over hneď po nasadení."
+          : "Nasadenie na PROD prebehlo — over výsledok týchto zmien a zapíš ho."}
       </p>
       <ErrorNote error={error} />
       {found.map(({ version, section }) => {
@@ -117,10 +129,10 @@ function Customer({ slug, row, verified }: { slug: string; row: DeployMatrixRow;
 
 /** The PROD page's panel: for every customer a deployment to PROD would bring versions to, their changes tried at it. */
 export default function DeployTimeChecks({ slug, rows, verified }: Props) {
-  const waiting = rows.filter((r) => versionsBrought(r, verified).length > 0);
+  const waiting = rows.filter((r) => versionsBrought(r, verified).length > 0 || versionsJustDeployed(r, verified).length > 0);
   if (waiting.length === 0) return null;
   return (
-    <div role="region" aria-label="Skúšky pri nasadení na PROD" className="mt-6 space-y-5">
+    <div role="region" aria-label="Skúšky pri nasadení na PROD" className="mt-6 space-y-5 empty:hidden">
       {waiting.map((row) => (
         <Customer key={row.customer_id} slug={slug} row={row} verified={verified} />
       ))}

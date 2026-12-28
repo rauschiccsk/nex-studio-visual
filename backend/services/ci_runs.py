@@ -147,6 +147,8 @@ class Run:
     updated_at: Optional[datetime]
     url: str
     failed_step: Optional[str] = None
+    #: DEV-942: the workflow's file (``ci.yml``) — what a start of the workflow on another branch names.
+    workflow_file: str = ""
 
     @property
     def event_label(self) -> str:
@@ -202,6 +204,7 @@ def run_from_github(row: dict) -> Run:
         started_at=_when(row.get("run_started_at")) or _when(row.get("created_at")),
         updated_at=_when(row.get("updated_at")),
         url=str(row.get("html_url") or ""),
+        workflow_file=Path(str(row.get("path") or "")).name,
     )
 
 

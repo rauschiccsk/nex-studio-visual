@@ -789,8 +789,9 @@ def put_uat_check(
     # DEV-727: a change tried at the deployment is recorded at the deployment to PROD — of a version already accepted.
     # DEV-727: only a change tried at the deployment is recorded for an accepted version off UAT — not one waiting for
     # its day or replaced by a newer version (DEV-749, DEV-750).
-    at_prod = at_deploy.get(payload.item) == uat_checks.AT_DEPLOY_WAITS and payload.version_number in (
-        deploy_service.accepted_versions(db, customer_id)
+    # DEV-941: of a version the newest acceptance or PROD carries — also after the deployment, when it is compared.
+    at_prod = at_deploy.get(payload.item) == uat_checks.AT_DEPLOY_WAITS and deploy_service.covered_by_acceptance(
+        db, customer_id, payload.version_number
     )
     if refused is not None and not at_prod:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused)

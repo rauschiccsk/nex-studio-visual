@@ -141,9 +141,11 @@ def verdikt(rows: list[dict]) -> tuple[str, str]:
     ``red`` má prednosť pred všetkým ostatným: beh, ktorý UŽ padol, je odpoveď a čakanie na jeho
     súrodencov by červenú mohlo nechať rozpadnúť sa na ``unknown``, ktoré neblokuje.
     """
-    zlyhal = prvy_zlyhany(rows)
-    if zlyhal is not None:
-        return "red", f"CI zlyhalo ({pomenuj_beh(zlyhal)}, {zlyhal.get('conclusion')})"
+    # DEV-940: every failed workflow is named — 26.12.2026 Shopping Assistant's CI and Release acceptance both failed on
+    # one commit, the sentence named only CI, and the Staviteľ heard of the second failure one round later.
+    zlyhane = zlyhane_behy(rows)
+    if zlyhane:
+        return "red", "CI zlyhalo (" + "; ".join(f"{pomenuj_beh(r)}, {r.get('conclusion')}" for r in zlyhane) + ")"
 
     bezia = bezi(rows)
     if bezia:

@@ -105,6 +105,7 @@ from backend.services import (
     project_surfaces,
     proof_dispatch,
     public_route,
+    red_fix_check,
     red_main_branch,
     release_note_writer,
     smoke_scratch,
@@ -6719,6 +6720,69 @@ def _dispatchable_workflows(project_root: Path) -> list[str]:
     return found
 
 
+async def _prove_red_fix(
+    db: Session,
+    version_id: uuid.UUID,
+    task: Task,
+    slug: str,
+    version_number: str,
+    reds: list[ci_runs.Run],
+    *,
+    on_message: Optional[MessageCallback] = None,
+) -> Optional[str]:
+    """DEV-942 — check the fix of the red main branch on GitHub before its task ends: ``None`` when the red checks pass
+    (or cannot be run — then the Manažér hears why and the run of the main branch decides, as before), else the
+    sentence the Staviteľ's next attempt starts from (:mod:`backend.services.red_fix_check`)."""
+    project_root = claude_agent.PROJECTS_ROOT / slug
+    label = _task_full_number(db, task)
+    names = ", ".join(f"„{run.workflow}“" for run in reds)
+
+    async def _tell(content: str, key: str) -> None:
+        msg = _record_message(
+            db,
+            version_id=version_id,
+            stage="programovanie",
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=content,
+            payload={"phase": "programovanie", "red_fix_check": key, "task_id": str(task.id)},
+        )
+        db.flush()
+        if on_message is not None:
+            await on_message(msg)
+
+    sha = _repo_head(project_root)
+    repo_url = db.execute(select(Project.repo_url).where(Project.slug == slug)).scalar_one_or_none()
+    if not sha:
+        outcome = red_fix_check.Outcome(unknown="commit Staviteľa sa nedá prečítať")
+    else:
+        await _tell(
+            f"Opravu úlohy #{label} overuje NEX Studio Visual na GitHube kontrolou {names} skôr, než ju uzná — "
+            "výsledok dostane Staviteľ hneď v tej istej úlohe.",
+            "started",
+        )
+        outcome = await red_fix_check.prove(
+            project_root,
+            ci_runs.repo_of(repo_url),
+            sha,
+            reds,
+            red_fix_check.branch_for(version_number, label, sha),
+            start=_start_ci,
+        )
+    if outcome.passed:
+        await _tell(f"Oprava úlohy #{label} prešla na GitHube kontrolou {names}.", "passed")
+        return None
+    if outcome.failure:
+        return outcome.failure
+    await _tell(
+        f"Opravu úlohy #{label} sa nepodarilo overiť na GitHube ešte v úlohe ({outcome.unknown}) — o nej rozhodne beh "
+        "na hlavnej vetve.",
+        "unknown",
+    )
+    return None
+
+
 def _start_ci(project_root: Path, workflow: str, branch: str) -> Optional[str]:
     """``gh workflow run`` of the project's *workflow* on *branch* — ``None``, or why it did not start."""
     rc, url, _ = _git_publish(project_root, ["remote", "get-url", "origin"])
@@ -8607,9 +8671,10 @@ PROGRAMOVANIE_CI_PENDING_NEXT_ACTION = (
     f"ponúkne sa {_press('opravit_podla_ci')}. NEX Studio Visual to dorieši samo."
 )
 #: DEV-570 — with the agreement the cockpit takes the step to Verifikácia itself once CI is green.
+#: DEV-939: a red CI goes back to the Staviteľ by itself too (:func:`agreement.fix_red_ci`), at most its rounds.
 PROGRAMOVANIE_CI_PENDING_BY_AGREEMENT = (
     "Programovanie je hotové. Keď kontroly na GitHube prejdú, NEX Studio Visual spustí overenie samo; keď zlyhajú, "
-    f"ponúkne sa {_press('opravit_podla_ci')}. Staviteľ a Poradca pracujú v dohode."
+    "vráti prácu Staviteľovi na opravu samo. Staviteľ a Poradca pracujú v dohode."
 )
 PROGRAMOVANIE_CI_RED_NEXT_ACTION = (
     f"Kontroly na GitHube po Programovaní zlyhali — vráť prácu na opravu tlačidlom {_press('opravit_podla_ci')}."
@@ -17872,6 +17937,8 @@ async def _run_build_round(
         # DEV-260 — a main branch this version's tasks left red is fixed before the plan goes on: the rule in the
         # brief is held by GitHub's runs, not by trust.
         red_first: Optional[str] = None
+        # DEV-942: the red runs this task fixes first — its fix is checked on GitHub before the task ends.
+        reds_to_prove: list[ci_runs.Run] = []
         if _project_has_ci(project_root):
             branch_state = await red_main_branch.reds_of_version(
                 db, version_id, project_root, timeout=RED_BRANCH_TIMEOUT
@@ -17897,6 +17964,7 @@ async def _run_build_round(
                     await on_message(unknown_msg)
             if reds:
                 red_first = red_main_branch.fix_first_brief(reds)
+                reds_to_prove = [run for run, _link in reds]
                 red_msg = _record_message(
                     db,
                     version_id=version_id,
@@ -18079,6 +18147,11 @@ async def _run_build_round(
                     # DEV-183: Slovak text the task added goes back to the agent in the same task. Never on the last
                     # attempt — a task does not fail for its language; what is left, Verifikácia finds as before.
                     mech = await _task_source_language(slug, task.baseline_sha, version_number)
+                if mech is None and reds_to_prove:
+                    # DEV-942: the fix of the red main branch ends only when the red checks pass on its commit.
+                    mech = await _prove_red_fix(
+                        db, version_id, task, slug, version_number, reds_to_prove, on_message=on_message
+                    )
                 if mech is None:
                     db.execute(update(Task).where(Task.id == task.id).values(status="done"))
                     db.flush()
@@ -18940,6 +19013,7 @@ async def apply_action(
             _begin_dispatch(db, state)
         return state
 
+    ci_red_fix = False
     if action == "opravit_podla_ci":
         # DEV-261: „Vrátiť agentovi na opravu“ — the CI after Programovanie is red. It is the Manažér's „Uprav“ with the
         # brief the cockpit writes from what failed, so the fix runs exactly as his own correction would.
@@ -18950,7 +19024,10 @@ async def apply_action(
         )
         if detail is None:
             raise OrchestratorError(CI_RED_FIX_NOT_OFFERED)
-        action, payload = "uprav", {"comment": CI_RED_FIX_BRIEF.format(detail=detail)}
+        # DEV-939: the agreement presses it itself (``via``/``by`` say whose the return is — :func:`_speaker`), and the
+        # return is marked, so the agreement counts its fixes in a row (:func:`agreement.ci_fixes_in_a_row`).
+        kept = {key: payload[key] for key in ("via", "by") if key in payload}
+        action, payload, ci_red_fix = "uprav", {**kept, "comment": CI_RED_FIX_BRIEF.format(detail=detail)}, True
 
     if action == "uprav":
         # "Uprav" — the Manažér's correction back to the AI Agent at a schvaľovací bod (re-work the current
@@ -18988,6 +19065,8 @@ async def apply_action(
         # A paused Programovanie loop steered by ``uprav`` resumes from the pause (re-dispatch the loop).
         recipient = state.current_actor
         record: dict[str, Any] = {"phase": state.current_stage}
+        if ci_red_fix:
+            record["ci_red_fix"] = True
         # DEV-221: pressed at the Decision Cards → the record names the decided cards; the directive takes them.
         carried = _decided_on_open_cards(db, state)
         if carried is not None:

@@ -116,6 +116,13 @@ STEP_AFTER_FIX = (
     "Auditora neodstráni ani {rounds}. oprava, rozhodneš ty."
 )
 STEP_REFUSED = "Overenie sa nedalo spustiť samo ({why}) — stlač {button}."
+#: DEV-939 — a red CI after Programovanie goes back to the Staviteľ by itself, as the Auditor's finding does.
+CI_FIX = (
+    "Kontroly na GitHube po Programovaní zlyhali — NEX Studio Visual vrátilo prácu Staviteľovi na opravu samo "
+    "({fix}. oprava z {rounds}). Na teba sa obráti, až keď kontroly neprejdú ani po {rounds}. oprave."
+)
+CI_FIX_EXHAUSTED = "Kontroly na GitHube neprešli ani po {rounds}. oprave v dohode — rozhodni ty: {button}."
+CI_FIX_REFUSED = "Prácu sa nepodarilo vrátiť Staviteľovi samo ({why}) — stlač {button}."
 MANAZER_ONLY = "Toto rozhoduje len Manažér: {why}"
 CARDS_FOR_MANAZER = "Karty, ktoré rozhoduje Manažér: {list}. Ostatné rozhodol Poradca v dohode so Staviteľom."
 NOT_ASSESSED = "Poradca kartu neposúdil"
@@ -1059,6 +1066,92 @@ async def step_to_verification(db: Session, version_id: uuid.UUID) -> bool:
         db.commit()
         await pipeline_publish.announce(db, version_id, before)
         return False
+    return True
+
+
+def ci_fixes_in_a_row(db: Session, version_id: uuid.UUID) -> int:
+    """DEV-939 — how many returns after a red CI the agreement made in a row since the last green CI after
+    Programovanie, counted back from the latest; a return the Manažér pressed himself ends the row — his press starts
+    the count anew."""
+    green = db.execute(
+        select(PipelineMessage.seq)
+        .where(
+            PipelineMessage.version_id == version_id,
+            PipelineMessage.stage == "programovanie",
+            PipelineMessage.payload["ci_gate"].astext == "green",
+        )
+        .order_by(PipelineMessage.seq.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    returns = db.execute(
+        select(PipelineMessage.author)
+        .where(
+            PipelineMessage.version_id == version_id,
+            PipelineMessage.kind == "return",
+            PipelineMessage.payload["ci_red_fix"].astext == "true",
+            PipelineMessage.seq > (green if green is not None else -1),
+        )
+        .order_by(PipelineMessage.seq.desc())
+    ).scalars()
+    count = 0
+    for author in returns:
+        if author != "system":
+            break
+        count += 1
+    return count
+
+
+async def fix_red_ci(db: Session, version_id: uuid.UUID) -> bool:
+    """DEV-939 — for an account with the agreement, take the step the Manažér would take by „Vrátiť Staviteľovi na
+    opravu“ once Programovanie ended and its CI is red; ``True`` when it was taken.
+
+    26.12.2026 Shopping Assistant 0.1.0: the green CI went to Verifikácia by itself (DEV-570), the red one waited for
+    the Manažér's press — a press that carries no decision, the Staviteľ always gets the same brief — and he read it
+    as „vraciam a nepomáha to“. As the fixes after Verifikácia, at most :func:`max_rounds` in a row; then the Manažér
+    decides. The CI watcher calls it after it settled the wait (``pipeline_runner.settle_ci_waits``). Never raises."""
+    from backend.services import action_labels, orchestrator, pipeline_publish
+
+    state = db.execute(select(PipelineState).where(PipelineState.version_id == version_id)).scalar_one_or_none()
+    if (
+        state is None
+        or not wanted(db, version_id)
+        or state.mode == "conversation"
+        or state.current_stage != "programovanie"
+        or state.status != "awaiting_manazer"
+        or state.ci_pending_since is not None
+        # the condition the board offers the button on and its handler takes it on — a red CI of the repo's HEAD
+        or orchestrator.programovanie_ci_red(db, version_id) is None
+    ):
+        return False
+    rounds, done = max_rounds(db), ci_fixes_in_a_row(db, version_id)
+    button = action_labels.press("opravit_podla_ci")
+
+    async def _tell(content: str) -> None:
+        before = pipeline_publish.message_ids(db, version_id)
+        orchestrator._record_message(
+            db,
+            version_id=version_id,
+            stage="programovanie",
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=content,
+            payload={"phase": "programovanie", "ci_red_fix_by": BY_COCKPIT},
+        )
+        db.commit()
+        await pipeline_publish.announce(db, version_id, before)
+
+    if done >= rounds:
+        await _tell(CI_FIX_EXHAUSTED.format(rounds=rounds, button=button))
+        return False
+    try:
+        await pipeline_publish.apply_and_publish(db, version_id, "opravit_podla_ci", {"via": VIA, "by": BY_COCKPIT})
+    except Exception as exc:  # the return stays the Manažér's, said why (RunnerBusy, a refused action, …)
+        logger.exception("version %s: the cockpit could not return the red CI to the Staviteľ", version_id)
+        db.rollback()
+        await _tell(CI_FIX_REFUSED.format(why=str(exc)[:160] or type(exc).__name__, button=button))
+        return False
+    await _tell(CI_FIX.format(fix=done + 1, rounds=rounds))
     return True
 
 
