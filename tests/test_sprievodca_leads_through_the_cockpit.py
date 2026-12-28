@@ -109,8 +109,8 @@ def test_the_sentence_says_what_to_do_in_the_persons_words():
         "Audítor overuje verziu. Nemusíš nič robiť — ozvem sa, keď budeš na rade."
     )
     assert derive(replace(FOUNDED, version_status="done", uat_deployed=True)).sentence == (
-        "Na záložke UAT klikni „Skúšať so Sprievodcom“ — prevedie ťa zmenami po jednej; "
-        "keď všetko funguje, verziu akceptuj."
+        "Na záložke UAT spusti Skúšača UAT — vyskúša karty verzie sám; karty „Pre človeka“ vyskúšaj podľa ich "
+        "popisu a keď všetko funguje, verziu akceptuj."
     )
 
 

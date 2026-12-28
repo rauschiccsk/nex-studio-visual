@@ -1,6 +1,6 @@
 /**
- * DEV-690 — Sprievodca goes on past a change that cannot be tried now: one waiting for another app in the customer's
- * UAT, or one the Manažér postpones with why; the list says why, and the acceptance names both.
+ * DEV-690 — a change that cannot be tried now: one waiting for another app in the customer's UAT, or one the Manažér
+ * postpones with why; its card says why, and the acceptance names both. DEV-982 — on the cards that replaced Sprievodca.
  * DEV-691 — the guide's `**…**` reads bold, not as stars.
  *
  * 09.12.2026 NEX Finance 0.2.0 on UAT MÁGERSTAV: Sprievodca stopped on its first change, which needs NEX DualBook 0.5.0
@@ -8,29 +8,16 @@
  * Director: „Súhlasím, založ tikety a implementuj celý balík.“
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { useState } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
-const { deploy, poradca } = vi.hoisted(() => ({
+const { deploy } = vi.hoisted(() => ({
   deploy: { getUatGuide: vi.fn(), getUatChecks: vi.fn(), setUatCheck: vi.fn() },
-  poradca: { askPoradcaApi: vi.fn(), createPoradcaConversationApi: vi.fn(), getPoradcaStatusApi: vi.fn() },
 }));
 vi.mock("@/services/api/deploy", () => deploy);
-vi.mock("@/services/api/poradca", () => poradca);
 vi.mock("@/services/api/planeTickets", () => ({ filePreparedTicketApi: vi.fn() }));
-vi.mock("@/hooks/usePoradcaConversation", () => ({
-  usePoradcaConversation: () => {
-    const [detail, setDetail] = useState<unknown>(null);
-    return { detail, setDetail, error: null, reload: vi.fn() };
-  },
-}));
-vi.mock("@/components/poradca/PoradcaAnswer", () => ({ default: () => null }));
-vi.mock("@/components/poradca/PoradcaComposer", () => ({ default: () => <div>pole Poradcu</div> }));
 
-import UatWalkthrough from "@/components/deploy/UatWalkthrough";
-import UatGuidePanel from "@/components/deploy/UatGuidePanel";
+import UatCards from "@/components/deploy/UatCards";
 import { acceptanceTesting, combineProgress } from "@/lib/uatTesting";
 import type { DeployMatrixRow, UatProgress } from "@/types/deploy";
 
@@ -47,7 +34,13 @@ const SECTIONS = [
     expected: ["Začiatok je **podľa NEX DualBook**."],
     requires: "NEX DualBook 0.5.0",
   },
-  { title: MAIL, screen: "Nastavenia", data: null, steps: ["Kliknite **Poslať skúšobný e-mail**."], expected: ["E-mail príde."] },
+  {
+    title: MAIL,
+    screen: "Nastavenia",
+    data: null,
+    steps: ["Kliknite **Poslať skúšobný e-mail**."],
+    expected: ["E-mail príde."],
+  },
 ];
 const URL = "https://uat-mager-finance.icc.sk";
 const ROW = {
@@ -73,7 +66,7 @@ function progress(over: Partial<UatProgress> = {}): UatProgress {
 }
 
 beforeEach(() => {
-  for (const fn of [...Object.values(deploy), ...Object.values(poradca)]) fn.mockReset();
+  for (const fn of Object.values(deploy)) fn.mockReset();
   window.sessionStorage.clear();
   deploy.getUatGuide.mockResolvedValue({
     version_number: "0.2.0",
@@ -83,91 +76,100 @@ beforeEach(() => {
     logins: [],
     changes: [],
   });
-  poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
 });
 
-const walkthrough = (onAccept = vi.fn()) =>
-  render(<UatWalkthrough appName="NEX Inbox" byTicket={false} slug="nex-finance" row={ROW} version="0.2.0" onAccept={onAccept} />);
+const cards = () =>
+  render(
+    <UatCards
+      appName="NEX Inbox"
+      byTicket={false}
+      slug="nex-finance"
+      rows={[ROW]}
+      onAccept={vi.fn()}
+      onProd={vi.fn()}
+    />,
+  );
 
-describe("Sprievodca goes on past a change that cannot be tried now (DEV-690)", () => {
-  it("a change waiting for another app is skipped, and its chip says why", async () => {
+/** The card of a change, opened. */
+async function opened(title: string): Promise<HTMLElement> {
+  const button = await screen.findByRole("button", { name: new RegExp(title) });
+  if (button.getAttribute("aria-expanded") === "false") fireEvent.click(button);
+  return button.closest("li") as HTMLElement;
+}
+
+describe("a card that cannot be tried now says why (DEV-690)", () => {
+  it("a change waiting for another app says so on the card and why inside", async () => {
     deploy.getUatChecks.mockResolvedValue(progress());
-    walkthrough();
+    cards();
 
-    expect(await screen.findByText("Zmena 2 z 2")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: MAIL })).toBeInTheDocument();
-    const chip = within(screen.getByRole("list", { name: "Zmeny na vyskúšanie" })).getByText(/1\. Začiatok evidencie/);
-    expect(chip).toHaveTextContent(`1. ${START} · neskôr`);
-    expect(chip).toHaveAttribute("title", `Teraz sa nedá vyskúšať — ${WAITS}`);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: new RegExp(START) })).toHaveTextContent("Teraz sa nedá"),
+    );
+    expect(screen.getByRole("button", { name: new RegExp(MAIL) })).toHaveTextContent("Čaká");
+    expect(within(await opened(START)).getByText(`Teraz sa nedá vyskúšať — ${WAITS}.`)).toBeInTheDocument();
   });
 
-  it("„Teraz sa nedá vyskúšať“ postpones the change with why and goes on", async () => {
+  it("„Teraz sa nedá vyskúšať“ postpones the change with why", async () => {
     deploy.getUatChecks.mockResolvedValue(progress({ waiting: {}, untested: [START, MAIL] }));
     deploy.setUatCheck.mockResolvedValue(
-      progress({ waiting: {}, untested: [MAIL], postponed: [START], checks: [{ item: START, status: "postponed", note: WHY, updated_at: "" }] }),
+      progress({
+        waiting: {},
+        untested: [MAIL],
+        postponed: [START],
+        checks: [{ item: START, status: "postponed", note: WHY, updated_at: "" }],
+      }),
     );
-    walkthrough();
+    cards();
+    const card = within(await opened(START));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Teraz sa nedá vyskúšať" }));
-    const go = screen.getByRole("button", { name: "Odložiť a pokračovať" });
+    fireEvent.click(await card.findByRole("button", { name: "Teraz sa nedá vyskúšať" }));
+    const go = card.getByRole("button", { name: "Odložiť" });
     expect(go).toBeDisabled();
-    fireEvent.change(screen.getByRole("textbox", { name: "Prečo sa to teraz nedá vyskúšať" }), { target: { value: `  ${WHY} ` } });
+    fireEvent.change(card.getByRole("textbox", { name: "Prečo sa to teraz nedá vyskúšať" }), {
+      target: { value: `  ${WHY} ` },
+    });
     fireEvent.click(go);
 
-    expect(await screen.findByText("Zmena 2 z 2")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: new RegExp(START) })).toHaveTextContent("Odložené"));
     expect(deploy.setUatCheck).toHaveBeenCalledWith("c1", {
       version_number: "0.2.0",
       item: START,
       status: "postponed",
       note: WHY,
-      clear: null,
     });
-    expect(poradca.createPoradcaConversationApi).not.toHaveBeenCalled();
+    expect(card.getByText(`Odložené — ${WHY.replace(/\.$/, "")}.`)).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Zrušiť záznam" })).toBeInTheDocument();
   });
 
   it("a note written for one box does not travel to the other", async () => {
     deploy.getUatChecks.mockResolvedValue(progress({ waiting: {}, untested: [START, MAIL] }));
-    walkthrough();
+    cards();
+    const card = within(await opened(START));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Teraz sa nedá vyskúšať" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Prečo sa to teraz nedá vyskúšať" }), { target: { value: WHY } });
-    fireEvent.click(screen.getByRole("button", { name: "Nefunguje" }));
+    fireEvent.click(await card.findByRole("button", { name: "Teraz sa nedá vyskúšať" }));
+    fireEvent.change(card.getByRole("textbox", { name: "Prečo sa to teraz nedá vyskúšať" }), {
+      target: { value: WHY },
+    });
+    fireEvent.click(card.getByRole("button", { name: "Nefunguje" }));
 
-    expect(screen.getByRole("textbox", { name: "Čo sa stalo" })).toHaveValue("");
-    fireEvent.change(screen.getByRole("textbox", { name: "Čo sa stalo" }), { target: { value: "Tlačidlo chýba." } });
-    fireEvent.click(screen.getByRole("button", { name: "Teraz sa nedá vyskúšať" }));
-    expect(screen.getByRole("textbox", { name: "Prečo sa to teraz nedá vyskúšať" })).toHaveValue("");
+    expect(card.getByRole("textbox", { name: "Čo sa stalo?" })).toHaveValue("");
+    fireEvent.change(card.getByRole("textbox", { name: "Čo sa stalo?" }), { target: { value: "Tlačidlo chýba." } });
+    fireEvent.click(card.getByRole("button", { name: "Teraz sa nedá vyskúšať" }));
+    expect(card.getByRole("textbox", { name: "Prečo sa to teraz nedá vyskúšať" })).toHaveValue("");
   });
 
-  it("the summary names what is left for later and offers „Akceptovať“, not „Všetko funguje“", async () => {
-    const onAccept = vi.fn();
+  it("waiting and postponed, each with why, and a postponed change can still be found working", async () => {
     deploy.getUatChecks.mockResolvedValue(
-      progress({ untested: [], tested: 1, checks: [{ item: MAIL, status: "tested", clear: true, updated_at: "" }] }),
+      progress({
+        untested: [],
+        postponed: [MAIL],
+        checks: [{ item: MAIL, status: "postponed", note: WHY, updated_at: "" }],
+      }),
     );
-    walkthrough(onAccept);
+    cards();
 
-    expect(await screen.findByText("Súhrn skúšky")).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`Teraz sa nedá vyskúšať: ${START} \\(${WAITS}\\)`))).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Všetko funguje — Akceptovať" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Akceptovať" }));
-    expect(onAccept).toHaveBeenCalledWith(ROW);
-  });
-});
-
-describe("the list says why a change cannot be tried now (DEV-690)", () => {
-  it("waiting and postponed, each with why", async () => {
-    deploy.getUatChecks.mockResolvedValue(
-      progress({ untested: [], postponed: [MAIL], checks: [{ item: MAIL, status: "postponed", note: WHY, updated_at: "" }] }),
-    );
-    render(
-      <MemoryRouter>
-        <UatGuidePanel appName="NEX Inbox" byTicket={false} slug="nex-finance" versions={["0.2.0"]} rows={[ROW]} />
-      </MemoryRouter>,
-    );
-
-    const start = (await screen.findByRole("heading", { name: START })).closest("li") as HTMLElement;
-    expect(within(start).getByText(`Teraz sa nedá vyskúšať — ${WAITS}.`)).toBeInTheDocument();
-    const mail = screen.getByRole("heading", { name: MAIL }).closest("li") as HTMLElement;
+    expect(within(await opened(START)).getByText(`Teraz sa nedá vyskúšať — ${WAITS}.`)).toBeInTheDocument();
+    const mail = await opened(MAIL);
     expect(within(mail).getByText("Odložené — Poštový server ešte nie je nastavený.")).toBeInTheDocument();
     expect(within(mail).getByRole("checkbox", { name: "Vyskúšané" })).not.toBeChecked();
   });
@@ -194,9 +196,11 @@ describe("the acceptance names what waits and what was postponed (DEV-690)", () 
 });
 
 describe("the guide's **…** reads bold (DEV-691)", () => {
-  it("in the steps, the outcome and the screen of Sprievodca — and the address in the same step stays a link", async () => {
+  it("in the steps, the outcome and the screen of the card — and the address in the same step stays a link", async () => {
     deploy.getUatChecks.mockResolvedValue(progress({ waiting: {}, untested: [START, MAIL] }));
-    walkthrough();
+    cards();
+    await opened(START);
+    await opened(MAIL);
 
     const step = (await screen.findByText(/a kliknite/)).closest("li") as HTMLElement;
     expect(within(step).getByText("Načítať teraz").tagName).toBe("STRONG");
@@ -212,14 +216,21 @@ describe("the guide's **…** reads bold (DEV-691)", () => {
       version_number: "0.2.0",
       source: "guide",
       sections: [
-        { title: MAIL, screen: null, data: null, steps: ["Otvorte **https://<adresa-inštalácie>/sync** a pozrite stav."], expected: ["Stav je v poriadku."] },
+        {
+          title: MAIL,
+          screen: null,
+          data: null,
+          steps: ["Otvorte **https://<adresa-inštalácie>/sync** a pozrite stav."],
+          expected: ["Stav je v poriadku."],
+        },
       ],
       addresses: [{ customer_id: "c1", placeholder: "<adresa-inštalácie>", url: URL }],
       logins: [],
       changes: [],
     });
     deploy.getUatChecks.mockResolvedValue(progress({ items: [MAIL], waiting: {}, untested: [MAIL], total: 1 }));
-    walkthrough();
+    cards();
+    await opened(MAIL);
 
     const link = await screen.findByRole("link", { name: `${URL}/sync` });
     expect(link.closest("strong")).not.toBeNull();
@@ -230,13 +241,22 @@ describe("the guide's **…** reads bold (DEV-691)", () => {
     deploy.getUatGuide.mockResolvedValue({
       version_number: "0.2.0",
       source: "guide",
-      sections: [{ title: MAIL, screen: null, data: null, steps: ["Zadajte heslo **** a potvrďte."], expected: ["E-mail **príde."] }],
+      sections: [
+        {
+          title: MAIL,
+          screen: null,
+          data: null,
+          steps: ["Zadajte heslo **** a potvrďte."],
+          expected: ["E-mail **príde."],
+        },
+      ],
       addresses: [],
       logins: [],
       changes: [],
     });
     deploy.getUatChecks.mockResolvedValue(progress({ items: [MAIL], waiting: {}, untested: [MAIL], total: 1 }));
-    walkthrough();
+    cards();
+    await opened(MAIL);
 
     expect(await screen.findByText("Zadajte heslo **** a potvrďte.")).toBeInTheDocument();
     expect(screen.getByText(/E-mail \*\*príde\./)).toBeInTheDocument();

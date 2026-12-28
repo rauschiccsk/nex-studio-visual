@@ -5,14 +5,14 @@
  *
  * Director 01.12.2026, on NEX DualBook 0.2.2 at ICC s.r.o.: „Spustil som Skúška so Sprievodcom potom spustiť v UAT,
  * avšak neotvorí - predpokladám, kvoli tomu že aplikácie ja tokenová, prekontroluj.“ — on the fix: „Súhlasím“.
+ * DEV-982 — on the cards of the UAT test, which replaced Sprievodca and the list „Čo otestovať“.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import "@testing-library/jest-dom/vitest";
 
-const { deploy, poradca } = vi.hoisted(() => ({
+const { deploy } = vi.hoisted(() => ({
   deploy: {
     getInstallationDrift: vi.fn(() => new Promise(() => {})),
     getDeployMatrix: vi.fn(),
@@ -24,23 +24,13 @@ const { deploy, poradca } = vi.hoisted(() => ({
     getUatChecks: vi.fn(),
     setUatCheck: vi.fn(),
   },
-  poradca: { askPoradcaApi: vi.fn(), createPoradcaConversationApi: vi.fn(), getPoradcaStatusApi: vi.fn() },
 }));
 vi.mock("@/services/api/deploy", () => deploy);
-vi.mock("@/services/api/poradca", () => poradca);
 vi.mock("@/services/api/customers", () => ({ listCustomers: vi.fn(() => Promise.resolve([])), updateCustomer: vi.fn() }));
 vi.mock("@/services/api/versions", () => ({
   getTaskPlan: vi.fn(() => Promise.resolve({ plan: [], epic_count: 0, feat_count: 0, task_count: 0 })),
 }));
 vi.mock("@/services/api/pipeline", () => ({ postPipelineActionApi: vi.fn() }));
-vi.mock("@/hooks/usePoradcaConversation", () => ({
-  usePoradcaConversation: () => {
-    const [detail, setDetail] = useState<unknown>(null);
-    return { detail, setDetail, error: null, reload: vi.fn() };
-  },
-}));
-vi.mock("@/components/poradca/PoradcaAnswer", () => ({ default: () => null }));
-vi.mock("@/components/poradca/PoradcaComposer", () => ({ default: () => <div>pole Poradcu</div> }));
 const context = vi.hoisted(() => ({
   selectedProject: { slug: "nex-dualbook", name: "NEX DualBook" },
   setSelectedProject: vi.fn(),
@@ -111,17 +101,14 @@ function matrix(authMode: "token" | "password"): DeployMatrix {
   } as unknown as DeployMatrix;
 }
 
-/** The UAT page with Skúška so Sprievodcom open and „Čo otestovať“ loaded — every place that can open the app. */
+/** The UAT page with the card of the change opened — every place that can open the app. */
 async function openTheWholePage(authMode: "token" | "password") {
   deploy.getDeployMatrix.mockResolvedValue(matrix(authMode));
   render(<DeployMatrixPage environment="uat" />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Skúšať so Sprievodcom/ }));
-  const walkthrough = await screen.findByRole("region", { name: "Skúška so Sprievodcom" });
-  await within(walkthrough).findByText("Zmena 1 z 1");
-  // „Čo otestovať“ has the change too — its steps are on the page as well.
-  const panel = screen.getByRole("region", { name: "Čo otestovať vo verzii" });
-  await within(panel).findByText("Kľúč pre NEX Finance sa nezadáva");
-  return walkthrough;
+  const cards = await screen.findByRole("region", { name: "Skúšky verzie 0.2.2" });
+  fireEvent.click(await within(cards).findByRole("button", { name: /Kľúč pre NEX Finance sa nezadáva/ }));
+  await within(cards).findByText(/Stránka/);
+  return cards;
 }
 
 /** Plain links into the app itself — everything at its address except its interface under /api/. */
@@ -134,7 +121,7 @@ function plainLinksIntoTheApp(): string[] {
 const opened = vi.fn();
 
 beforeEach(() => {
-  for (const fn of [...Object.values(deploy), ...Object.values(poradca)]) fn.mockClear();
+  for (const fn of Object.values(deploy)) fn.mockClear();
   deploy.getUatGuide.mockReset().mockResolvedValue({
     source: "guide",
     sections: SECTIONS,
@@ -143,7 +130,6 @@ beforeEach(() => {
   });
   deploy.getUatChecks.mockReset().mockResolvedValue({ checks: [], total: 1, tested: 0, untested: [], broken: [] });
   deploy.uatLaunch.mockReset().mockResolvedValue({ launch_url: LAUNCH });
-  poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
   opened.mockReset();
   vi.spyOn(window, "open").mockImplementation((...args) => {
     opened(...args);
@@ -158,30 +144,29 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
     await openTheWholePage("token");
 
     expect(plainLinksIntoTheApp()).toEqual([]);
-    // Not an empty page: the interface address is on it as a plain link, in the walkthrough and in „Čo otestovať“.
+    // Not an empty page: the interface address is on it as a plain link, in the card's step.
     const api = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).filter(
       (a) => a.getAttribute("href") === `${APP}/api/v1/health`,
     );
-    expect(api).toHaveLength(2);
+    expect(api).toHaveLength(1);
   });
 
   it("„Otvoriť v UAT“ opens the app with a ticket in the name of who clicked", async () => {
-    const walkthrough = await openTheWholePage("token");
+    const cards = await openTheWholePage("token");
 
-    fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
+    fireEvent.click(within(cards).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
 
     await waitFor(() => expect(opened).toHaveBeenCalledWith(LAUNCH, appTabName(LAUNCH)));
     expect(deploy.uatLaunch).toHaveBeenCalledWith("cust-icc", "nex-dualbook");
   });
 
-  it("every other way into the app on the page opens it with a ticket too — the steps and the customer's link", async () => {
-    await openTheWholePage("token");
-    // the step's address and the expected page, each in the walkthrough and in „Čo otestovať“
-    const steps = screen.getAllByRole("button", { name: APP });
-    const pages = screen.getAllByRole("button", { name: `${APP}/settings` });
-    expect([steps.length, pages.length]).toEqual([2, 2]);
-    const panel = screen.getByRole("region", { name: "Čo otestovať vo verzii" });
-    const ways = [...steps, ...pages, within(panel).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" })];
+  it("every other way into the app on the page opens it with a ticket too — the step and the expected page", async () => {
+    const cards = await openTheWholePage("token");
+    // the step's address and the expected page on the opened card
+    const steps = within(cards).getAllByRole("button", { name: APP });
+    const pages = within(cards).getAllByRole("button", { name: `${APP}/settings` });
+    expect([steps.length, pages.length]).toEqual([1, 1]);
+    const ways = [...steps, ...pages];
 
     for (const way of ways) {
       deploy.uatLaunch.mockClear();
@@ -192,36 +177,35 @@ describe("an app that signs in by a ticket from NEX Manager", () => {
     }
   });
 
-  it("when the app cannot be opened, the walkthrough says why, next to the button", async () => {
+  it("when the app cannot be opened, the cards say why, next to the button", async () => {
     const why =
       "NEX Manager tejto aplikácie nepozná meno „zoltan“. Priraď si v ňom prístup (Používatelia), alebo aplikáciu " +
       "otvor z NEX Managera pod menom, ktoré tam máš.";
     deploy.uatLaunch.mockRejectedValue(new ApiError(400, why));
-    const walkthrough = await openTheWholePage("token");
+    const cards = await openTheWholePage("token");
 
-    fireEvent.click(within(walkthrough).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
+    fireEvent.click(within(cards).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
 
-    expect(await within(walkthrough).findByText(why)).toBeInTheDocument();
+    expect(await within(cards).findByText(why)).toBeInTheDocument();
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it("when the customer's link cannot open the app, „Čo otestovať“ says why", async () => {
+  it("when a step's address cannot open the app, the cards say why", async () => {
     const why = "Launch kľúč pre UAT nie je nastavený (chýba spárovaný NEX Manager).";
     deploy.uatLaunch.mockRejectedValue(new ApiError(400, why));
-    await openTheWholePage("token");
+    const cards = await openTheWholePage("token");
 
-    const panel = screen.getByRole("region", { name: "Čo otestovať vo verzii" });
-    fireEvent.click(within(panel).getByRole("button", { name: "Otvoriť NEX DualBook v UAT" }));
+    fireEvent.click(within(cards).getByRole("button", { name: APP }));
 
-    expect(await within(panel).findByText(why)).toBeInTheDocument();
+    expect(await within(cards).findByText(why)).toBeInTheDocument();
   });
 });
 
 describe("an app that signs in by a password", () => {
   it("keeps plain links — it has its own sign-in page", async () => {
-    const walkthrough = await openTheWholePage("password");
+    const cards = await openTheWholePage("password");
 
-    expect(within(walkthrough).getByRole("link", { name: /Otvoriť NEX DualBook v UAT/ })).toHaveAttribute("href", APP);
+    expect(within(cards).getByRole("link", { name: /Otvoriť NEX DualBook v UAT/ })).toHaveAttribute("href", APP);
     expect(plainLinksIntoTheApp()).toContain(`${APP}/settings`);
     expect(deploy.uatLaunch).not.toHaveBeenCalled();
   });

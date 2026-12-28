@@ -1,0 +1,90 @@
+/**
+ * DEV-982 — where a card of the UAT test stands, before it is opened: a record counts first, then the card Skúšač UAT
+ * tries right now, a card that waits for another app, and what Skúšač left without a record — only from its run of the
+ * very version of the card.
+ */
+import { describe, expect, it } from "vitest";
+
+import { cardState, stateCounts } from "@/lib/uatCards";
+import type { SkusacRun, UatProgress } from "@/types/deploy";
+
+type Check = NonNullable<UatProgress["checks"]>[number];
+
+const CARD = "Prílohy e-mailu";
+
+function run(over: Partial<SkusacRun> = {}): SkusacRun {
+  return {
+    id: "r",
+    customer_id: "c",
+    version_number: "2.5.1",
+    status: "done",
+    cards: [CARD],
+    current: null,
+    started_by: null,
+    error: null,
+    created_at: "2026-12-28T21:00:00Z",
+    started_at: null,
+    finished_at: null,
+    steps: [],
+    results: [],
+    ...over,
+  };
+}
+
+const result = (outcome: "human" | "unfinished" | "tested") => ({
+  id: "x",
+  item: CARD,
+  outcome,
+  said: "…",
+  quote: null,
+  url: null,
+  has_screenshot: false,
+  steps: 1,
+  seconds: 1,
+  ticket: null,
+  ticket_error: null,
+  created_at: "2026-12-28T21:01:00Z",
+});
+
+const check = (status: string) => ({ item: CARD, status, updated_at: "" }) as unknown as Check;
+
+describe("cardState", () => {
+  it("a record counts first — over the card Skúšač tries now and over what it left", () => {
+    const trying = run({ status: "running", current: CARD, results: [result("human")] });
+    expect(cardState(check("tested"), undefined, trying, "2.5.1", CARD)).toBe("tested");
+    expect(cardState(check("broken"), "čaká na NEX DualBook", null, "2.5.1", CARD)).toBe("broken");
+    expect(cardState(check("postponed"), undefined, null, "2.5.1", CARD)).toBe("postponed");
+  });
+
+  it("the card a live run tries now — not when the run has ended or tries another card or version", () => {
+    expect(cardState(undefined, undefined, run({ status: "running", current: CARD }), "2.5.1", CARD)).toBe("trying");
+    expect(cardState(undefined, undefined, run({ status: "queued", current: CARD }), "2.5.1", CARD)).toBe("trying");
+    expect(cardState(undefined, undefined, run({ status: "stopped", current: CARD }), "2.5.1", CARD)).toBe("open");
+    expect(cardState(undefined, undefined, run({ status: "running", current: "Iná" }), "2.5.1", CARD)).toBe("open");
+    expect(cardState(undefined, undefined, run({ status: "running", current: CARD }), "2.5.0", CARD)).toBe("open");
+  });
+
+  it("a card waiting for another app, over what Skúšač left", () => {
+    expect(cardState(undefined, "čaká na NEX DualBook", run({ results: [result("human")] }), "2.5.1", CARD)).toBe(
+      "waiting",
+    );
+  });
+
+  it("what Skúšač left without a record — only from its run of the card's version", () => {
+    expect(cardState(undefined, undefined, run({ results: [result("human")] }), "2.5.1", CARD)).toBe("human");
+    expect(cardState(undefined, undefined, run({ results: [result("unfinished")] }), "2.5.1", CARD)).toBe("unfinished");
+    expect(cardState(undefined, undefined, run({ results: [result("human")] }), "2.5.0", CARD)).toBe("open");
+    // a result Skúšač recorded is in the record — without the record it is still to try
+    expect(cardState(undefined, undefined, run({ results: [result("tested")] }), "2.5.1", CARD)).toBe("open");
+    expect(cardState(undefined, undefined, null, "2.5.1", CARD)).toBe("open");
+  });
+});
+
+describe("stateCounts", () => {
+  it("names each state the cards are in, in one order, and no state they are not in", () => {
+    expect(stateCounts(["open", "tested", "open", "human", "broken"])).toBe(
+      "Vyskúšané 1 · Nefunguje 1 · Pre človeka 1 · Čaká 2",
+    );
+    expect(stateCounts([])).toBe("");
+  });
+});

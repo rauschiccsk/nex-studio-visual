@@ -1,0 +1,615 @@
+// DEV-982 — the UAT test of a version at a customer, under the UAT table: one card per change of the version's test
+// guide, each saying where it stands, opened by a click to the whole description and the result — who recorded it and
+// when, Skúšač's evidence and ticket — and recorded right there by a person. 28.12.2026 the Director: „UAT stránka je
+// absolútne neprehľadná … Treba jednotlivé karty testovania spraviť prehľadnejšie, Tie karty majú byť rozklikateľné a v
+// nich má byť kompletný zrozumiteľný popis testu a výsledok, Dole jednotlivé vymenované testy s postupom už sú
+// bezpredmetné, Taktiež na pravej strane Poradca tiež.“ The cards replace the list „Čo otestovať vo verzii“ (DEV-90) and
+// the walkthrough „Skúška so Sprievodcom“ with Poradca (DEV-539); Skúšač UAT (DEV-980) is run from the top of them.
+//
+// What the replaced parts held stays: every version the customer's UAT carries and has not accepted, each under its
+// number (DEV-247, DEV-693); the customer's address in the guide's sentences (DEV-340), opened as the app is entered
+// (DEV-588); a change the same for all recorded at another customer (DEV-634); a change that waits for another app or
+// that the Manažér postponed (DEV-690); what to prepare (DEV-749, DEV-751); where the customer's UAT stands with its next
+// step (DEV-633); the customer the strip „Rozpracované“ leads back to (DEV-694); what a UAT tester may do (DEV-769); a
+// broken change found working again (DEV-839); and the ticket „Nefunguje v UAT“ (DEV-492), not twice (DEV-981).
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ChevronRight, ExternalLink, ListChecks } from "lucide-react";
+import { onServerChange } from "nex-shared";
+
+import ErrorNote from "@/components/common/ErrorNote";
+import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
+import SkusacBar from "@/components/deploy/SkusacBar";
+import SkusacEvidence, { SkusacScreenshot } from "@/components/deploy/SkusacEvidence";
+import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
+import { Linked } from "@/components/deploy/UatLinked";
+import { AsAnotherPerson, UatOpenButtons } from "@/components/deploy/UatOpenLinks";
+import { CardPreparation, PreparationOverview } from "@/components/deploy/UatPreparation";
+import { CARD_LABELS, CARD_TONES, cardState, skusacResultOf, stateCounts, type CardState } from "@/lib/uatCards";
+import { rememberUatCustomer, rememberedUatCustomer } from "@/lib/uatCustomerMemory";
+import { uatTicket } from "@/lib/preparedTicket";
+import { addressesOf } from "@/lib/uatAddresses";
+import { changesOf, combineProgress, uatStanding, versionsToTry, type Change } from "@/lib/uatTesting";
+import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
+import { humanizeApiError, type HumanError } from "@/services/apiError";
+import { useAuthStore } from "@/store/authStore";
+import { useSkusacRun } from "@/hooks/useSkusacRun";
+import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
+import { formatDateTime } from "@/utils/format";
+
+interface Props {
+  slug: string;
+  rows: DeployMatrixRow[];
+  /** DEV-588: the app signs in by a ticket from NEX Manager — its addresses open through the launch. */
+  byTicket: boolean;
+  /** DEV-728: the app's name — its buttons say what they open. */
+  appName: string;
+  /** DEV-769: a UAT tester records what it found under its own name; Skúšač, the postponement and the acceptance are the
+   *  Manažér's. */
+  tester?: boolean;
+  /** DEV-633: the next step of a version tried through — the page asks for the acceptance. */
+  onAccept: (row: DeployMatrixRow) => void;
+  /** DEV-633: the next step of an accepted version — the page opens PROD. */
+  onProd: () => void;
+}
+
+/** DEV-769 — what a tester reads on a change the Manažér postponed, instead of the buttons it may not use there.
+ *  @internal — exported for its test. */
+export const TESTER_LEAVES_POSTPONED = "Odložil Manažér — skúša sa, až keď ho uvoľní.";
+
+type Check = NonNullable<UatProgress["checks"]>[number];
+type Outcome = "tested" | "broken" | "postponed" | null;
+
+/** A card belongs to one change of one version — a title may repeat across versions. */
+const cardKey = (version: string, title: string) => `${version}\u0000${title}`;
+
+const isAccepted = (row: DeployMatrixRow) =>
+  !!row.uat_version && (row.accepted_versions ?? []).includes(row.uat_version);
+
+/** DEV-595 — only a version the customer's UAT carries and has not accepted is recorded; an accepted one is read. */
+const triedOnUat = (row: DeployMatrixRow, version: string) => (row.uat_versions_to_test ?? []).includes(version);
+
+const withoutStop = (text: string) => text.replace(/\.+$/, "");
+
+const QUIET =
+  "rounded border border-[var(--color-border-default)] px-2 py-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50";
+const PRIMARY = "rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-500";
+const NOTE_BOX =
+  "mt-1 w-full rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text-primary)]";
+
+export default function UatCards({ slug, rows, byTicket, appName, tester = false, onAccept, onProd }: Props) {
+  // DEV-839: its own record is known by the account — ``checked_by`` is the person's name, not the user name.
+  const me = useAuthStore((s) => s.user?.id);
+  const mine = (check?: Check) => me != null && check?.checked_by_id === me;
+  const onUat = rows.filter((r) => r.uat_version);
+  const [customerId, setCustomerId] = useState<string>(() => rememberedUatCustomer(slug) ?? "");
+  const row = onUat.find((r) => r.customer_id === customerId) ?? onUat.find((r) => !isAccepted(r)) ?? onUat[0];
+  const version = row?.uat_version ?? "";
+  const toTry = row ? versionsToTry(row, version) : [];
+  const toTryKey = toTry.join(" ");
+  const loadKey = `${row?.customer_id ?? ""} ${toTryKey}`;
+
+  const [guides, setGuides] = useState<{ key: string; all: Record<string, UatGuide> } | null>(null);
+  const [known, setKnown] = useState<{ key: string; all: Record<string, UatProgress> } | null>(null);
+  const [round, setRound] = useState(0);
+  const [error, setError] = useState<HumanError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const [noting, setNoting] = useState<string | null>(null);
+  const [postponing, setPostponing] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [filing, setFiling] = useState<PreparedText | null>(null);
+  // DEV-588: what the launch said when it could not open the app.
+  const [launchSaid, setLaunchSaid] = useState<string | null>(null);
+  const skusac = useSkusacRun(tester ? null : (row?.customer_id ?? null), tester ? null : version || null);
+  const run = skusac.run;
+
+  const guideKey = `${slug} ${toTryKey}`;
+  useEffect(() => {
+    if (!toTryKey) return;
+    let live = true;
+    const versions = toTryKey.split(" ");
+    Promise.all(versions.map((v) => getUatGuide(slug, v)))
+      .then(
+        (all) => live && setGuides({ key: guideKey, all: Object.fromEntries(versions.map((v, i) => [v, all[i]!])) }),
+      )
+      .catch((e: unknown) => live && setError(humanizeApiError(e, "Návod na skúšku sa nepodarilo načítať")));
+    return () => {
+      live = false;
+    };
+  }, [slug, toTryKey, guideKey]);
+
+  // What was tried — read again when a record of the customer is written anywhere on the screen (DEV-633) and when
+  // Skúšač records a card or ends (DEV-981 writes its result where a person's is).
+  const customer = row?.customer_id ?? "";
+  useEffect(() => {
+    if (!customer) return;
+    return onServerChange(({ path }) => {
+      if (path.startsWith(`/customers/${customer}/uat-checks`)) setRound((n) => n + 1);
+    });
+  }, [customer]);
+  const runMark = run ? `${run.id} ${run.status} ${run.results.length}` : "";
+  useEffect(() => {
+    if (!customer || !toTryKey) return;
+    let live = true;
+    const versions = toTryKey.split(" ");
+    Promise.all(versions.map((v) => getUatChecks(customer, v)))
+      .then((all) => live && setKnown({ key: loadKey, all: Object.fromEntries(versions.map((v, i) => [v, all[i]!])) }))
+      .catch((e: unknown) => live && setError(humanizeApiError(e, "Čo už je vyskúšané, sa nepodarilo načítať")));
+    return () => {
+      live = false;
+    };
+  }, [customer, toTryKey, loadKey, round, runMark]);
+
+  const guideOf = guides?.key === guideKey ? guides.all : null;
+  const progresses = useMemo(() => (known?.key === loadKey ? known.all : {}), [known, loadKey]);
+  const cards = useMemo(
+    () => toTry.flatMap((v) => changesOf(guideOf?.[v]).map((change) => ({ ...change, version: v }))),
+    // toTryKey stands for toTry, which is built anew on every draw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [guideOf, toTryKey],
+  );
+
+  if (!row) return null;
+  const loaded = toTry.map((v) => progresses[v]).filter((p): p is UatProgress => p != null);
+  const progress = loaded.length === toTry.length && loaded.length > 0 ? combineProgress(loaded) : null;
+  const standing = uatStanding(row, progress);
+  const checkOf = (v: string, title: string) => progresses[v]?.checks?.find((c) => c.item === title);
+  const waitingOf = (v: string, title: string) => progresses[v]?.waiting?.[title];
+  const stateOf = (v: string, title: string) => cardState(checkOf(v, title), waitingOf(v, title), run, v, title);
+  const counts = progress ? stateCounts(cards.map((c) => stateOf(c.version, c.title))) : "";
+  const earlier = toTry.slice(0, -1);
+  const login = guideOf?.[version]?.logins?.find((l) => l.customer_id === row.customer_id)?.login;
+  const opening: UatOpening = { slug, customerId: row.customer_id, byTicket, onSaid: setLaunchSaid };
+  const who = <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>;
+
+  async function record(v: string, item: string, status: Outcome, text?: string): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await setUatCheck(row!.customer_id, { version_number: v, item, status, note: text ?? null });
+      setKnown((k) => (k && k.key === loadKey ? { ...k, all: { ...k.all, [v]: saved } } : k));
+      return true;
+    } catch (e) {
+      setError(humanizeApiError(e, "Záznam zo skúšky sa nepodarilo uložiť"));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function prepareFix(v: string, change: Change, text: string) {
+    if (!(await record(v, change.title, "broken", text))) return;
+    setFiling(
+      uatTicket({
+        version: v,
+        customerId: row!.customer_id,
+        customer: row!.customer_name,
+        title: change.title,
+        steps: change.steps,
+        expected: change.expected,
+        note: text,
+      }),
+    );
+    setNoting(null);
+    setNote("");
+  }
+
+  async function postpone(v: string, title: string) {
+    if (!(await record(v, title, "postponed", note.trim()))) return;
+    setPostponing(null);
+    setNote("");
+  }
+
+  const toggle = (k: string) =>
+    setOpened((all) => {
+      const next = new Set(all);
+      if (!next.delete(k)) next.add(k);
+      return next;
+    });
+
+  /** The result of a card: the record and who made it, Skúšač's evidence, or what Skúšač left without a record. */
+  function result(v: string, change: Change, state: CardState, check: Check | undefined) {
+    const result = skusacResultOf(run, v, change.title);
+    const waiting = waitingOf(v, change.title);
+    const by = check && !check.skusac_result_id && check.checked_by;
+    return (
+      <div className="mt-3 space-y-1 border-t border-[var(--color-border-default)] pt-2 text-xs">
+        {check?.from_customer ? (
+          <p
+            className={
+              check.status === "broken"
+                ? "text-[var(--color-state-warning-fg)]"
+                : "text-[var(--color-state-success-fg)]"
+            }
+          >
+            {check.status === "broken"
+              ? `Nefunguje — zistené u ${check.from_customer}${check.note ? `: ${withoutStop(check.note)}` : ""}. Rovnaké pre všetkých zákazníkov.`
+              : `✓ Overené u ${check.from_customer} — rovnaké pre všetkých zákazníkov.`}
+          </p>
+        ) : (
+          <>
+            {check?.status === "tested" && <p className="text-[var(--color-state-success-fg)]">✓ Vyskúšané</p>}
+            {check?.status === "broken" && (
+              <p className="inline-flex items-center gap-1 text-[var(--color-state-warning-fg)]">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Nefunguje{check.note ? `: ${check.note}` : ""}
+              </p>
+            )}
+            {check?.status === "postponed" && (
+              <p className="text-[var(--color-state-warning-fg)]">
+                Odložené{check.note ? ` — ${withoutStop(check.note)}` : ""}.
+              </p>
+            )}
+            {by && (
+              <p className="text-[var(--color-text-muted)]">
+                Zapísal {by}
+                {check.updated_at ? ` ${formatDateTime(check.updated_at)}` : ""}.
+              </p>
+            )}
+            {check && <SkusacEvidence check={check} tester={tester} />}
+          </>
+        )}
+        {waiting && !check?.status && (
+          <p className="text-[var(--color-state-warning-fg)]">Teraz sa nedá vyskúšať — {waiting}.</p>
+        )}
+        {state === "trying" && <p className="text-[var(--color-text-secondary)]">Skúšač UAT túto kartu práve skúša.</p>}
+        {(state === "human" || state === "unfinished") && result && (
+          <>
+            <p className="text-[var(--color-state-warning-fg)]">
+              {state === "human" ? "Skúšač UAT ju vyskúšať nevie" : "Skúšač UAT ju nedokončil"}: {result.said}
+            </p>
+            {result.quote && <p className="italic text-[var(--color-text-muted)]">Na obrazovke: „{result.quote}“</p>}
+            {result.has_screenshot && <SkusacScreenshot resultId={result.id} />}
+          </>
+        )}
+        {state === "open" && <p className="text-[var(--color-text-muted)]">Ešte nikto nevyskúšal.</p>}
+      </div>
+    );
+  }
+
+  /** What a person does on the card: Vyskúšané, Nefunguje with what happened, and for the Manažér the postponement. */
+  function controls(v: string, change: Change, check: Check | undefined) {
+    const k = cardKey(v, change.title);
+    const broken = check?.status === "broken";
+    const postponed = check?.status === "postponed";
+    if (check?.from_customer || !progresses[v] || !triedOnUat(row!, v)) return null;
+    if (tester && postponed)
+      return <p className="mt-2 text-xs text-[var(--color-text-muted)]">{TESTER_LEAVES_POSTPONED}</p>;
+    return (
+      <>
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--color-text-secondary)] pointer-coarse:min-h-11">
+            <input
+              type="checkbox"
+              checked={check?.status === "tested"}
+              // DEV-769: a tester takes back only what it recorded itself; DEV-839: a broken change found working again.
+              disabled={busy || (tester && check?.status === "tested" && !mine(check))}
+              onChange={(e) => void record(v, change.title, e.target.checked ? "tested" : null)}
+            />
+            Vyskúšané
+          </label>
+          {broken ? (
+            // DEV-981: a change Skúšač UAT found broken has the ticket it filed — not a second one.
+            !check?.ticket && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void prepareFix(v, change, check?.note ?? "")}
+                className={QUIET}
+              >
+                Pripraviť tiket
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              aria-expanded={noting === k}
+              disabled={busy}
+              onClick={() => {
+                setPostponing(null);
+                setNoting(noting === k ? null : k);
+                setNote("");
+              }}
+              className={QUIET}
+            >
+              Nefunguje
+            </button>
+          )}
+          {!tester && !broken && !postponed && (
+            <button
+              type="button"
+              aria-expanded={postponing === k}
+              disabled={busy}
+              onClick={() => {
+                setNoting(null);
+                setPostponing(postponing === k ? null : k);
+                setNote("");
+              }}
+              className={QUIET}
+            >
+              Teraz sa nedá vyskúšať
+            </button>
+          )}
+          {(broken || postponed) && (!tester || mine(check)) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void record(v, change.title, null)}
+              className="rounded px-2 py-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
+            >
+              Zrušiť záznam
+            </button>
+          )}
+        </div>
+        {noting === k && !broken && (
+          <div className="mt-2 space-y-2">
+            <label className="block text-xs text-[var(--color-text-secondary)]">
+              Čo sa stalo?
+              <textarea
+                data-no-draft="krátka poznámka ku skúške — hneď sa z nej stane text tiketu, ktorý sa už pamätá"
+                lang="sk"
+                spellCheck={true}
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className={NOTE_BOX}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy || !note.trim()}
+              onClick={() => void prepareFix(v, change, note)}
+              className="rounded bg-primary-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-500 disabled:opacity-50"
+            >
+              Pripraviť tiket
+            </button>
+          </div>
+        )}
+        {postponing === k && (
+          <div className="mt-2 space-y-2">
+            <label className="block text-xs text-[var(--color-text-secondary)]">
+              Prečo sa to teraz nedá vyskúšať
+              <textarea
+                data-no-draft="krátky dôvod odloženia — odíde hneď so záznamom zo skúšky"
+                lang="sk"
+                spellCheck={true}
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className={NOTE_BOX}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy || !note.trim()}
+              onClick={() => void postpone(v, change.title)}
+              className="rounded bg-primary-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-500 disabled:opacity-50"
+            >
+              Odložiť
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  function card(v: string, change: Change, number: number) {
+    const k = cardKey(v, change.title);
+    const open = opened.has(k);
+    const check = checkOf(v, change.title);
+    const state = stateOf(v, change.title);
+    const addresses = addressesOf(guideOf?.[v], row!.customer_id, Boolean(row!.uat_url));
+    return (
+      <li key={k} className="rounded-lg border border-[var(--color-border-default)]">
+        <h3 className="text-sm">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => toggle(k)}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--color-surface-hover)]"
+          >
+            <ChevronRight
+              className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${open ? "rotate-90" : ""}`}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 font-semibold text-[var(--color-text-primary)]">
+              {number}. {change.title}
+            </span>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CARD_TONES[state]}`}>
+              {CARD_LABELS[state]}
+            </span>
+          </button>
+        </h3>
+        {open && (
+          <div className="px-3 pb-3 pl-9">
+            {change.same_for_all === true && (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Rovnaké pre všetkých zákazníkov — stačí vyskúšať u jedného.
+              </p>
+            )}
+            {change.same_for_all === false && (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Závisí od zákazníka{change.customer_reason ? `: ${change.customer_reason}` : ""} — skúša sa u každého.
+              </p>
+            )}
+            {(change.screen || change.data) && (
+              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                {change.screen && (
+                  <>
+                    Obrazovka: <Linked text={change.screen} addresses={addresses} opening={opening} />
+                  </>
+                )}
+                {change.screen && change.data && " · "}
+                {change.data && (
+                  <>
+                    Testovacie údaje: <Linked text={change.data} addresses={addresses} opening={opening} />
+                  </>
+                )}
+              </p>
+            )}
+            <CardPreparation change={change} slug={slug} version={v} className="mt-2" />
+            {change.steps.length > 0 && (
+              <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm text-[var(--color-text-primary)]">
+                {change.steps.map((step, j) => (
+                  <li key={j}>
+                    <Linked text={step} addresses={addresses} opening={opening} />
+                  </li>
+                ))}
+              </ol>
+            )}
+            {change.expected.map((e, j) => (
+              <p key={j} className="mt-2 text-sm text-[var(--color-state-success-fg)]">
+                Očakávané: <Linked text={e} addresses={addresses} opening={opening} />
+              </p>
+            ))}
+            {result(v, change, state, check)}
+            {controls(v, change, check)}
+          </div>
+        )}
+      </li>
+    );
+  }
+
+  let number = 0;
+  return (
+    <section
+      aria-labelledby="uat-cards-heading"
+      className="mt-6 space-y-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <ListChecks className="h-4 w-4 text-[var(--color-text-secondary)]" aria-hidden />
+        <h2 id="uat-cards-heading" className="text-sm font-semibold text-[var(--color-text-primary)]">
+          Skúšky verzie {version}
+        </h2>
+        {onUat.length > 1 ? (
+          <select
+            aria-label="Zákazník, u ktorého skúšaš"
+            value={row.customer_id}
+            onChange={(e) => {
+              setCustomerId(e.target.value);
+              rememberUatCustomer(slug, e.target.value);
+            }}
+            className="max-w-full min-w-0 rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-role-name,var(--color-text-primary))]"
+          >
+            {onUat.map((r) => (
+              <option key={r.customer_id} value={r.customer_id}>
+                {r.customer_name} — {r.uat_version}
+                {isAccepted(r) ? " ✓ akceptované" : ""}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="text-sm text-[var(--color-text-secondary)]">u {who}</span>
+        )}
+        {counts && <span className="text-xs text-[var(--color-text-secondary)]">{counts}</span>}
+      </div>
+
+      {standing === "accepted" && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-sm text-[var(--color-state-success-fg)]">
+            ✓ Verzia {version} u {who} je akceptovaná
+            {progress && progress.total > 0 ? ` — otestované ${progress.tested} z ${progress.total}` : ""}.
+          </p>
+          {!tester && (
+            <button type="button" onClick={onProd} className={PRIMARY}>
+              Ďalší krok: nasadiť do PROD
+            </button>
+          )}
+        </div>
+      )}
+      {standing === "ready" && progress && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-sm text-[var(--color-state-success-fg)]">
+            ✓ Vo verzii {version} u {who} je otestované všetko ({progress.tested} z {progress.total}) a nič nehlási
+            chybu.
+          </p>
+          {!tester && (
+            <button type="button" onClick={() => onAccept(row)} className={PRIMARY}>
+              Akceptovať — {version} u {who}
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-secondary)]">
+        {(row.uat_urls ?? []).length === 0 ? (
+          <UatOpenButtons
+            appName={appName}
+            row={row}
+            opening={opening}
+            className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          />
+        ) : (
+          // DEV-164: a Web project — the administration and the web each have their address.
+          (row.uat_urls ?? []).map((link) => (
+            <UatAppLink
+              key={link.url}
+              url={link.url}
+              opening={opening}
+              className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            >
+              <ExternalLink className="h-3 w-3" aria-hidden /> {link.label}
+            </UatAppLink>
+          ))
+        )}
+        {login && <span>prihlásenie: {login}</span>}
+      </div>
+      <AsAnotherPerson appName={appName} row={row} byTicket={byTicket} />
+      {launchSaid && (
+        <p role="alert" className="text-xs text-[var(--color-state-error-fg)]">
+          {launchSaid}
+        </p>
+      )}
+      <ErrorNote error={error} />
+      {earlier.length > 0 && (
+        <p className="text-sm text-[var(--color-role-name,var(--color-text-secondary))]">
+          {`Na UAT je verzia ${version} a nesie aj ${earlier.length === 1 ? "verziu" : "verzie"} ${earlier.join(", ")}, ${
+            earlier.length === 1 ? "ktorú" : "ktoré"
+          } ${row.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
+        </p>
+      )}
+      {!tester && <SkusacBar control={skusac} />}
+      <PreparationOverview changes={cards} slug={slug} />
+
+      {!guideOf && !error && <p className="text-xs text-[var(--color-text-muted)]">Načítavam návod…</p>}
+      {toTry.map((v) => {
+        const g = guideOf?.[v];
+        const changes = changesOf(g);
+        return (
+          <div key={v}>
+            {toTry.length > 1 && (
+              <h3 className="mb-2 border-b border-[var(--color-border-default)] pb-1 text-sm font-semibold text-[var(--color-text-primary)]">
+                Verzia {v}
+              </h3>
+            )}
+            {g?.source === "guide" && g.nothing_to_test && changes.length === 0 && (
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                Nie je čo skúšať:{" "}
+                <Linked
+                  text={g.nothing_to_test}
+                  addresses={addressesOf(g, row.customer_id, Boolean(row.uat_url))}
+                  opening={opening}
+                />
+              </p>
+            )}
+            {g?.source === "release_notes" && (
+              <p className="mb-2 text-xs text-[var(--color-text-muted)]">
+                Návod na skúšku pre túto verziu nevznikol — toto sú zmeny z jej poznámok k vydaniu:
+              </p>
+            )}
+            {g?.source === "none" && (
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                Pre túto verziu nie je čo ukázať — nemá návod na skúšku ani poznámky k vydaniu.
+              </p>
+            )}
+            {changes.length > 0 && (
+              <ol aria-label={`Karty skúšky verzie ${v}`} className="space-y-2">
+                {changes.map((change) => card(v, change, ++number))}
+              </ol>
+            )}
+          </div>
+        );
+      })}
+      {filing && <PreparedTicketDialog slug={slug} prepared={filing} onClose={() => setFiling(null)} />}
+    </section>
+  );
+}

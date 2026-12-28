@@ -1,5 +1,6 @@
 /**
- * DEV-247 — the UAT guide shows every version the customer's UAT carries that the customer has not accepted.
+ * DEV-247 — the UAT cards are of every version the customer's UAT carries that the customer has not accepted (DEV-982:
+ * the cards replaced the guide's list, under each version's number still).
  *
  * 28.10.2026 NEX Manager for MÁGERSTAV: PROD on 1.2.2, UAT on 1.4.1 — a fast fix carrying the never-accepted 1.3.0 and
  * 1.4.0 (groups). The guide showed 1.4.1 alone: „Nie je čo skúšať“. Director: „Áno, súhlasím, založ tiket a oprav to“.
@@ -10,7 +11,7 @@ import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testin
 import { MemoryRouter } from "react-router-dom";
 import "@testing-library/jest-dom/vitest";
 
-import UatGuidePanel from "@/components/deploy/UatGuidePanel";
+import UatCards from "@/components/deploy/UatCards";
 import { combineProgress } from "@/lib/uatTesting";
 import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
@@ -61,10 +62,10 @@ const PROGRESS: Record<string, UatProgress> = {
   "1.4.1": progress("1.4.1", []),
 };
 
-function render(rows: DeployMatrixRow[] = ROWS, versions = ["1.4.1", "1.2.2"]) {
+function render(rows: DeployMatrixRow[] = ROWS) {
   return rtlRender(
     <MemoryRouter>
-      <UatGuidePanel appName="NEX Inbox" byTicket={false} slug="nex-manager" versions={versions} rows={rows} />
+      <UatCards appName="NEX Inbox" byTicket={false} slug="nex-manager" rows={rows} onAccept={vi.fn()} onProd={vi.fn()} />
     </MemoryRouter>,
   );
 }
@@ -76,16 +77,20 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation((_c, body) => Promise.resolve(PROGRESS[body.version_number] as UatProgress));
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
-describe("UatGuidePanel — every version not accepted (DEV-247)", () => {
-  it("shows the walkthrough of each version under its number, oldest first", async () => {
+describe("UatCards — every version not accepted (DEV-247)", () => {
+  it("shows the cards of each version under its number, oldest first, numbered through", async () => {
     render();
 
     const headings = await screen.findAllByRole("heading", { level: 3, name: /^Verzia / });
     expect(headings.map((h) => h.textContent)).toEqual(["Verzia 1.3.0", "Verzia 1.4.0", "Verzia 1.4.1"]);
-    expect(await screen.findByText("Založenie skupiny s vlastníkom")).toBeInTheDocument();
-    expect(screen.getByText("Ikona aplikácie")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { expanded: false }).map((b) => b.textContent)).toEqual([
+      "1. Ikona aplikácieVyskúšané",
+      "2. Založenie skupiny s vlastníkomČaká",
+      "3. Pridelenie aplikácie skupineČaká",
+    ]);
     expect(screen.getByText(/Nie je čo skúšať: na obrazovkách NEX Managera sa nič nemení/)).toBeInTheDocument();
   });
 
@@ -113,14 +118,15 @@ describe("UatGuidePanel — every version not accepted (DEV-247)", () => {
   it("counts what was tried across all of them", async () => {
     render();
 
-    expect(await screen.findByText("Otestované 1 z 3")).toBeInTheDocument();
+    expect(await screen.findByText("Vyskúšané 1 · Čaká 2")).toBeInTheDocument();
   });
 
   it("records a try with the version the change belongs to", async () => {
     render();
 
-    const block = (await screen.findByText("Pridelenie aplikácie skupine")).closest("li") as HTMLElement;
-    fireEvent.click(within(block).getByRole("checkbox"));
+    const button = await screen.findByRole("button", { name: /Pridelenie aplikácie skupine/ });
+    fireEvent.click(button);
+    fireEvent.click(await within(button.closest("li") as HTMLElement).findByRole("checkbox"));
 
     await waitFor(() =>
       expect(setUatCheck).toHaveBeenCalledWith("mager", {
@@ -135,12 +141,12 @@ describe("UatGuidePanel — every version not accepted (DEV-247)", () => {
   it("asks the server about each of the versions", async () => {
     render();
 
-    await screen.findByText("Založenie skupiny s vlastníkom");
+    await screen.findByRole("button", { name: /Založenie skupiny s vlastníkom/ });
     expect(vi.mocked(getUatGuide).mock.calls.map((c) => c[1]).sort()).toEqual(["1.3.0", "1.4.0", "1.4.1"]);
     expect(vi.mocked(getUatChecks).mock.calls.map((c) => c[1]).sort()).toEqual(["1.3.0", "1.4.0", "1.4.1"]);
   });
 
-  it("a version picked by hand, or one customer's own version, looks as it always did", async () => {
+  it("a UAT that carries its own version alone looks as it always did", async () => {
     const one = [{ ...ROWS[0], uat_versions_to_test: ["1.4.1"] }] as unknown as DeployMatrixRow[];
     render(one);
 

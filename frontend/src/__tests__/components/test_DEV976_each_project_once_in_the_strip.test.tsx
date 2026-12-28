@@ -154,16 +154,16 @@ describe("each project once, at its one step (DEV-976)", () => {
 
     expect(await screen.findByText("stránka UAT")).toBeInTheDocument();
     expect(useActiveContextStore.getState().selectedProject).toMatchObject({ slug: "nex-manager", name: "NEX Manager" });
-    expect(window.sessionStorage.getItem("nex-uat-walk:nex-manager")).toBeNull();
+    expect(window.sessionStorage.getItem("nex-uat-customer:nex-manager")).toBeNull();
   });
 
-  it("one customer's test leads to its walkthrough; an accepted version leads to the PROD page", async () => {
+  it("one customer's test leads to that customer's cards (DEV-982); an accepted version leads to the PROD page", async () => {
     getStanding.mockResolvedValue({ projects: [], strip: [FINANCE, WEBSITES] });
     shown();
 
     fireEvent.click(await screen.findByRole("button", { name: /NEX Finance 0\.7\.0/ }));
     expect(await screen.findByText("stránka UAT")).toBeInTheDocument();
-    expect(window.sessionStorage.getItem("nex-uat-walk:nex-finance")).toBe("c-mager");
+    expect(window.sessionStorage.getItem("nex-uat-customer:nex-finance")).toBe("c-mager");
 
     fireEvent.click(screen.getByRole("button", { name: /NEX Websites 1\.3\.0/ }));
     expect(await screen.findByText("stránka PROD")).toBeInTheDocument();

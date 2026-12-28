@@ -6,12 +6,12 @@
  * 28.12.2026 the Director on the plan of Skúšač UAT, step 4 among them: „schvaľujem“.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render as rtlRender, screen, within } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { ReactElement } from "react";
 import "@testing-library/jest-dom/vitest";
 
-import UatGuidePanel from "@/components/deploy/UatGuidePanel";
+import UatCards from "@/components/deploy/UatCards";
 import { getUatChecks, getUatGuide } from "@/services/api/deploy";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 
@@ -73,16 +73,20 @@ const BY_SKUSAC = {
 
 async function card(tester = false) {
   render(
-    <UatGuidePanel
+    <UatCards
       appName="NEX Inbox"
       byTicket={false}
       slug="nex-inbox"
-      versions={["1.8.0"]}
       rows={ROWS}
       tester={tester}
+      onAccept={vi.fn()}
+      onProd={vi.fn()}
     />,
   );
-  return within((await screen.findByRole("heading", { name: CARD })).closest("li") as HTMLElement);
+  // DEV-982: the card opens by a click to its result.
+  const button = await screen.findByRole("button", { name: new RegExp(CARD) });
+  fireEvent.click(button);
+  return within(button.closest("li") as HTMLElement);
 }
 
 beforeEach(() => {
@@ -96,6 +100,8 @@ describe("a card Skúšač UAT tried", () => {
     const shown = await card();
 
     expect(await shown.findByText("Zapísal Skúšač UAT — Manažér výsledok môže zmeniť.")).toBeInTheDocument();
+    // DEV-982: Skúšač's record says who once — not also as a person's „Zapísal … <kedy>“.
+    expect(shown.queryByText(/^Zapísal Skúšač UAT \d/)).not.toBeInTheDocument();
     expect(shown.getByText("Na obrazovke: „Náhľad dokumentu sa nepodarilo načítať.“")).toBeInTheDocument();
     expect(shown.getByRole("button", { name: "Ukázať snímku" })).toBeInTheDocument();
     expect(shown.getByText("Tiket DEV-12 je v Plane tiketoch projektu.")).toBeInTheDocument();

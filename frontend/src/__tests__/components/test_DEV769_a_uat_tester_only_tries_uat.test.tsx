@@ -4,16 +4,15 @@
  * Director 16.12.2026: „Chcel by som však aby sme opravili kokpit tak, aby si mohol plnohodnotne otestovať celý UAT.“ —
  * „Súhlasím, založ tikety a začni rolou UAT tester.“ The backend refuses a tester everything but the UAT tests
  * (tests/test_DEV769_a_uat_tester_only_tries_uat.py); these hold that its window offers nothing else either: its own
- * window, the projects running in UAT, no deploy, adoption, postponement, Poradca or acceptance — and „Nefunguje“ goes
- * straight to the ticket „Nefunguje v UAT“.
+ * window, the projects running in UAT, no adoption, postponement, Skúšač UAT or acceptance — and „Nefunguje“ goes
+ * straight to the ticket „Nefunguje v UAT“. DEV-982 — on the cards that replaced Sprievodca and the list of the guide.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { useState } from "react";
 import "@testing-library/jest-dom/vitest";
 
-const { customers, deploy, poradca, projects, users } = vi.hoisted(() => ({
+const { customers, deploy, projects, users } = vi.hoisted(() => ({
   customers: { getCustomerSettingsContract: vi.fn(), listCustomers: vi.fn(), updateCustomer: vi.fn() },
   deploy: {
     getInstallationDrift: vi.fn(() => new Promise(() => {})),
@@ -26,27 +25,13 @@ const { customers, deploy, poradca, projects, users } = vi.hoisted(() => ({
     getUatChecks: vi.fn(),
     setUatCheck: vi.fn(),
   },
-  poradca: {
-    askPoradcaApi: vi.fn(),
-    createPoradcaConversationApi: vi.fn(),
-    getPoradcaStatusApi: vi.fn(),
-    continueWithDedoApi: vi.fn(),
-  },
   projects: { listProjectsApi: vi.fn() },
   users: { listUatTestersApi: vi.fn(), setUatTesterApi: vi.fn() },
 }));
 vi.mock("@/services/api/customers", () => customers);
 vi.mock("@/services/api/deploy", () => deploy);
-vi.mock("@/services/api/poradca", () => poradca);
 vi.mock("@/services/api/projects", () => projects);
 vi.mock("@/services/api/users", () => users);
-vi.mock("@/hooks/usePoradcaConversation", () => ({
-  usePoradcaConversation: () => {
-    const [detail, setDetail] = useState<unknown>(null);
-    return { detail, setDetail, error: null, reload: vi.fn() };
-  },
-}));
-vi.mock("@/components/poradca/PoradcaComposer", () => ({ default: () => <div>pole Poradcu</div> }));
 vi.mock("@/components/planeTickets/PreparedTicketDialog", () => ({
   default: ({ prepared }: { prepared: { title: string; source: string; uatCheck?: { item: string } } }) => (
     <div role="dialog" aria-label="Pripravený tiket">
@@ -57,8 +42,7 @@ vi.mock("@/components/planeTickets/PreparedTicketDialog", () => ({
 
 import { useAuthStore } from "@/store/authStore";
 import DeployMatrixPage, { TESTER_INTRO, TESTER_MISSING, UAT_SETTINGS_SAVED } from "@/components/deploy/DeployMatrixPage";
-import UatWalkthrough, { TESTER_DONE, UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
-import UatGuidePanel, { TESTER_LEAVES_POSTPONED } from "@/components/deploy/UatGuidePanel";
+import UatCards, { TESTER_LEAVES_POSTPONED } from "@/components/deploy/UatCards";
 import UatTesterPanel from "@/components/settings/UatTesterPanel";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import type { DeployMatrix, DeployMatrixRow, DeployMissing, UatProgress } from "@/types/deploy";
@@ -101,13 +85,12 @@ function progress(
 }
 
 beforeEach(() => {
-  for (const group of [customers, deploy, poradca, projects, users]) for (const fn of Object.values(group)) fn.mockReset();
+  for (const group of [customers, deploy, projects, users]) for (const fn of Object.values(group)) fn.mockReset();
   window.sessionStorage.clear();
   deploy.getUatGuide.mockResolvedValue({ source: "guide", sections: SECTIONS, addresses: [], logins: [] });
   deploy.getDeployProgress.mockResolvedValue({ bezi: false, krok: null, trva_sekund: 0, krok_trva_sekund: 0 });
   // DEV-955: the Manažér's card compares the installation with its version; never answering keeps it out of here.
   deploy.getInstallationDrift.mockReturnValue(new Promise(() => {}));
-  poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
   signIn(TESTER);
 });
 
@@ -234,43 +217,57 @@ describe("the UAT tab of a tester", () => {
   });
 });
 
-// ── the walkthrough ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the cards ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function walk(tester: boolean) {
-  return render(
-    <UatWalkthrough
-      appName="NEX Knowledge"
-      byTicket={false}
-      slug="nex-knowledge"
-      row={ROW}
-      version="1.3.0"
-      onAccept={vi.fn()}
-      tester={tester}
-    />,
+function cards(tester: boolean, onAccept = vi.fn()) {
+  return (
+    <MemoryRouter>
+      <UatCards
+        appName="NEX Knowledge"
+        byTicket={false}
+        slug="nex-knowledge"
+        rows={[ROW]}
+        onAccept={onAccept}
+        onProd={vi.fn()}
+        tester={tester}
+      />
+    </MemoryRouter>
   );
 }
 
-describe("the walkthrough of a tester", () => {
-  it("has no Poradca and no postponement — asks nothing of Poradca at all", async () => {
-    deploy.getUatChecks.mockResolvedValue(progress([]));
-    walk(true);
+/** Opens every card — before anything else has aria-expanded. */
+async function openAll() {
+  for (const button of await screen.findAllByRole("button", { expanded: false })) fireEvent.click(button);
+}
 
-    expect(await screen.findByText("Zmena 1 z 2")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Funguje" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Nefunguje" })).toBeInTheDocument();
+/** The card of a change by its title. */
+function card(title: string): HTMLElement {
+  return screen.getByRole("button", { name: new RegExp(`^\\d+\\. ${title}`) }).closest("li") as HTMLElement;
+}
+
+describe("the cards of a tester", () => {
+  it("offer what it found — no postponement and no Skúšač", async () => {
+    deploy.getUatChecks.mockResolvedValue(progress([]));
+    render(cards(true));
+    await openAll();
+
+    const first = within(card("Nová oblasť"));
+    expect(await first.findByRole("checkbox", { name: "Vyskúšané" })).toBeInTheDocument();
+    expect(first.getByRole("button", { name: "Nefunguje" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Teraz sa nedá vyskúšať" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Poradca pri skúške" })).toBeNull();
-    expect(poradca.getPoradcaStatusApi).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Skúšač UAT" })).toBeNull();
   });
 
   it("„Nefunguje“ records what happened and prepares the ticket „Nefunguje v UAT“ of that change", async () => {
     deploy.getUatChecks.mockResolvedValue(progress([]));
     deploy.setUatCheck.mockResolvedValue(progress([{ item: "Nová oblasť", status: "broken", note: "Oblasť chýba." }]));
-    walk(true);
+    render(cards(true));
+    await openAll();
+    const first = within(card("Nová oblasť"));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Nefunguje" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Čo sa stalo" }), { target: { value: "Oblasť chýba." } });
-    fireEvent.click(screen.getByRole("button", { name: "Zapísať a pripraviť tiket" }));
+    fireEvent.click(await first.findByRole("button", { name: "Nefunguje" }));
+    fireEvent.change(first.getByRole("textbox", { name: "Čo sa stalo?" }), { target: { value: "Oblasť chýba." } });
+    fireEvent.click(first.getByRole("button", { name: "Pripraviť tiket" }));
 
     const ticket = await screen.findByRole("dialog", { name: "Pripravený tiket" });
     expect(ticket).toHaveTextContent("Nefunguje v UAT: Nová oblasť · uat · Nová oblasť");
@@ -279,92 +276,56 @@ describe("the walkthrough of a tester", () => {
       item: "Nová oblasť",
       status: "broken",
       note: "Oblasť chýba.",
-      clear: null,
     });
-    expect(poradca.createPoradcaConversationApi).not.toHaveBeenCalled();
-    expect(poradca.askPoradcaApi).not.toHaveBeenCalled();
   });
 
-  it("„Nie celkom“ records what was unclear, without Poradca", async () => {
-    deploy.getUatChecks.mockResolvedValue(progress([]));
-    deploy.setUatCheck.mockResolvedValue(progress([{ item: "Nová oblasť", status: "tested", note: "Kde je Uložiť?" }]));
-    walk(true);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Funguje" }));
-    fireEvent.click(screen.getByRole("button", { name: "Nie celkom" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Čo nebolo jasné" }), { target: { value: "Kde je Uložiť?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Zapísať" }));
-
-    await waitFor(() => expect(screen.queryByRole("group", { name: "Bolo to pre teba jasné?" })).toBeNull());
-    expect(deploy.setUatCheck).toHaveBeenCalledWith("c1", {
-      version_number: "1.3.0",
-      item: "Nová oblasť",
-      status: "tested",
-      note: "Kde je Uložiť?",
-      clear: false,
-    });
-    expect(poradca.createPoradcaConversationApi).not.toHaveBeenCalled();
-  });
-
-  it("ends by saying the acceptance is the Manažér's — no „Akceptovať“", async () => {
+  it("a version tried through says so — the acceptance and PROD are the Manažér's", async () => {
     deploy.getUatChecks.mockResolvedValue(
       progress([
         { item: "Nová oblasť", status: "tested" },
         { item: "Export do PDF", status: "tested" },
       ]),
     );
-    walk(true);
+    const onAccept = vi.fn();
+    const { rerender } = render(cards(false, onAccept));
+    fireEvent.click(await screen.findByRole("button", { name: /^Akceptovať — 1\.3\.0/ }));
+    expect(onAccept).toHaveBeenCalledWith(ROW);
 
-    expect(await screen.findByText(TESTER_DONE)).toBeInTheDocument();
+    rerender(cards(true));
+    expect(screen.getByRole("status")).toHaveTextContent("je otestované všetko (2 z 2) a nič nehlási chybu.");
     expect(screen.queryByRole("button", { name: /Akceptovať/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ďalší krok: nasadiť do PROD" })).toBeNull();
   });
 
-  it("the Manažér's walkthrough ends in „Akceptovať“ as it did", async () => {
-    signIn(MANAZER);
-    deploy.getUatChecks.mockResolvedValue(
-      progress([
-        { item: "Nová oblasť", status: "tested" },
-        { item: "Export do PDF", status: "tested" },
-      ]),
+  it("an accepted version says so — going on to PROD is the Manažér's", async () => {
+    deploy.getUatChecks.mockResolvedValue(progress([{ item: "Nová oblasť", status: "tested" }]));
+    const accepted = { ...ROW, accepted_versions: ["1.3.0"], uat_versions_to_test: [] } as unknown as DeployMatrixRow;
+    const shown = (tester: boolean) => (
+      <MemoryRouter>
+        <UatCards
+          appName="NEX Knowledge"
+          byTicket={false}
+          slug="nex-knowledge"
+          rows={[accepted]}
+          onAccept={vi.fn()}
+          onProd={vi.fn()}
+          tester={tester}
+        />
+      </MemoryRouter>
     );
-    walk(false);
+    const { rerender } = render(shown(false));
+    expect(await screen.findByRole("button", { name: "Ďalší krok: nasadiť do PROD" })).toBeInTheDocument();
 
-    expect(await screen.findByRole("button", { name: "Všetko funguje — Akceptovať" })).toBeInTheDocument();
-    expect(screen.queryByText(TESTER_DONE)).toBeNull();
-  });
-
-  it("a version tried through offers a tester to try again, not to accept it or go on to PROD", async () => {
-    const done = progress([
-      { item: "Nová oblasť", status: "tested" },
-      { item: "Export do PDF", status: "tested" },
-    ]);
-    deploy.getUatChecks.mockResolvedValue(done);
-    const section = (tester: boolean) => (
-      <UatWalkthroughSection
-        slug="nex-knowledge"
-        rows={[ROW]}
-        onAccept={vi.fn()}
-        onProd={vi.fn()}
-        byTicket={false}
-        appName="NEX Knowledge"
-        tester={tester}
-      />
-    );
-    const { rerender } = render(section(false));
-    expect(await screen.findByRole("button", { name: /^Akceptovať — 1\.3\.0/ })).toBeInTheDocument();
-
-    rerender(section(true));
-    expect(screen.getByRole("button", { name: "Skúšať znova" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Akceptovať/ })).toBeNull();
+    rerender(shown(true));
+    expect(screen.getByRole("status")).toHaveTextContent("✓ Verzia 1.3.0 u ICC je akceptovaná");
+    expect(screen.queryByRole("button", { name: "Ďalší krok: nasadiť do PROD" })).toBeNull();
   });
 });
 
-// ── the guide panel ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-describe("the test guide of a tester", () => {
+describe("the records of a tester on the cards", () => {
   const CARDS = ["Odložená", "Cudzia chyba", "Moja chyba", "Cudzie vyskúšané", "Moje vyskúšané"];
 
-  function renderPanel(tester: boolean) {
+  async function renderCards(tester: boolean) {
     deploy.getUatGuide.mockResolvedValue({
       version_number: "1.3.0",
       source: "guide",
@@ -384,24 +345,18 @@ describe("the test guide of a tester", () => {
       items: CARDS,
       total: CARDS.length,
     });
-    return render(
-      <MemoryRouter>
-        <UatGuidePanel appName="NEX Knowledge" byTicket={false} slug="nex-knowledge" versions={["1.3.0"]} rows={[ROW]} tester={tester} />
-      </MemoryRouter>,
-    );
-  }
-
-  function card(title: string) {
-    return screen.getByRole("heading", { name: title }).closest("li") as HTMLElement;
+    render(cards(tester));
+    await openAll();
+    await within(card("Moje vyskúšané")).findByRole("checkbox", { name: "Vyskúšané" });
   }
 
   it("leaves the Manažér's postponement and his records alone — takes back only its own", async () => {
-    renderPanel(true);
+    await renderCards(true);
 
-    expect(await screen.findByRole("heading", { name: "Odložená" })).toBeInTheDocument();
     expect(within(card("Odložená")).getByText(TESTER_LEAVES_POSTPONED)).toBeInTheDocument();
     expect(within(card("Odložená")).queryByRole("checkbox")).toBeNull();
     expect(within(card("Odložená")).queryByRole("button", { name: "Nefunguje" })).toBeNull();
+    expect(within(card("Odložená")).queryByRole("button", { name: "Zrušiť záznam" })).toBeNull();
     expect(within(card("Cudzia chyba")).queryByRole("button", { name: "Zrušiť záznam" })).toBeNull();
     expect(within(card("Moja chyba")).getByRole("button", { name: "Zrušiť záznam" })).toBeInTheDocument();
     expect(within(card("Cudzie vyskúšané")).getByRole("checkbox", { name: "Vyskúšané" })).toBeDisabled();
@@ -412,9 +367,8 @@ describe("the test guide of a tester", () => {
   // own record and over the Manažér's, so the card offers it.
   it("finds a fixed change working over a record that does not work — its own and the Manažér's", async () => {
     deploy.setUatCheck.mockResolvedValue(progress([{ item: "Cudzia chyba", status: "tested" }]));
-    renderPanel(true);
+    await renderCards(true);
 
-    expect(await screen.findByRole("heading", { name: "Moja chyba" })).toBeInTheDocument();
     for (const title of ["Moja chyba", "Cudzia chyba"]) {
       const box = within(card(title)).getByRole("checkbox", { name: "Vyskúšané" });
       expect(box).not.toBeChecked();
@@ -433,13 +387,13 @@ describe("the test guide of a tester", () => {
     );
   });
 
-  it("the Manažér's guide is as it was", async () => {
+  it("the Manažér's cards are as they were, with the postponement his to take back", async () => {
     signIn(MANAZER);
-    renderPanel(false);
+    await renderCards(false);
 
-    expect(await screen.findByRole("heading", { name: "Odložená" })).toBeInTheDocument();
     expect(screen.queryByText(TESTER_LEAVES_POSTPONED)).toBeNull();
     expect(within(card("Odložená")).getByRole("checkbox", { name: "Vyskúšané" })).toBeEnabled();
+    expect(within(card("Odložená")).getByRole("button", { name: "Zrušiť záznam" })).toBeInTheDocument();
     expect(within(card("Cudzia chyba")).getByRole("button", { name: "Zrušiť záznam" })).toBeInTheDocument();
     expect(within(card("Cudzie vyskúšané")).getByRole("checkbox", { name: "Vyskúšané" })).toBeEnabled();
   });

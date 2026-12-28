@@ -20,7 +20,7 @@ import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
 import { listJourneysApi, type Journey } from "@/services/api/journeys";
 import { getStandingApi, type StripTab } from "@/services/api/standing";
 import { tabDot, tabLine, tabWaitsOnPerson } from "@/lib/stripTab";
-import { rememberWalkthrough } from "@/lib/uatWalkthroughMemory";
+import { rememberUatCustomer } from "@/lib/uatCustomerMemory";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
 
@@ -81,8 +81,8 @@ export default function OpenVersionsStrip() {
       return;
     }
     setSelectedProject(project);
-    // DEV-694: one customer's test — the UAT page opens Sprievodca at that customer.
-    if (tab.customer_id) rememberWalkthrough(tab.project_slug, tab.customer_id);
+    // DEV-694: one customer's test — the UAT page shows that customer's cards (DEV-982).
+    if (tab.customer_id) rememberUatCustomer(tab.project_slug, tab.customer_id);
     navigate(tab.step === "prod_deploy" ? "/prod" : "/uat");
   };
 

@@ -1,6 +1,7 @@
 /**
  * DEV-694 — a UAT test begun and not finished stands in the strip „Rozpracované“; one click leads back to the UAT page
- * with Sprievodca open at that customer, and an open walkthrough stays open on the way back until it is closed.
+ * at that customer's cards, and the customer picked on the UAT page stays on the way back (DEV-982: the cards replaced
+ * Sprievodca, so the customer is all there is to remember).
  *
  * 09.12.2026 the Director: „…v lište rozpracované bol zobrazený aj projekt kde beží sprievodca, aby som sa mohol vrátiť
  * do neho na tom mieste, kde sme skončili.“
@@ -9,30 +10,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { useState } from "react";
 import "@testing-library/jest-dom/vitest";
 
-const { getStanding, deploy, poradca } = vi.hoisted(() => ({
+const { getStanding, deploy } = vi.hoisted(() => ({
   getStanding: vi.fn(),
   deploy: { getUatGuide: vi.fn(), getUatChecks: vi.fn(), setUatCheck: vi.fn() },
-  poradca: { askPoradcaApi: vi.fn(), createPoradcaConversationApi: vi.fn(), getPoradcaStatusApi: vi.fn() },
 }));
 vi.mock("@/services/api/standing", () => ({ getStandingApi: getStanding }));
 vi.mock("@/services/api/journeys", () => ({ listJourneysApi: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/hooks/useOpenVersionCockpit", () => ({ useOpenVersionCockpit: () => vi.fn() }));
 vi.mock("@/services/api/deploy", () => deploy);
-vi.mock("@/services/api/poradca", () => poradca);
-vi.mock("@/hooks/usePoradcaConversation", () => ({
-  usePoradcaConversation: () => {
-    const [detail, setDetail] = useState<unknown>(null);
-    return { detail, setDetail, error: null, reload: vi.fn() };
-  },
-}));
-vi.mock("@/components/poradca/PoradcaAnswer", () => ({ default: () => null }));
-vi.mock("@/components/poradca/PoradcaComposer", () => ({ default: () => <div>pole Poradcu</div> }));
 
 import OpenVersionsStrip from "@/components/layout/OpenVersionsStrip";
-import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
+import UatCards from "@/components/deploy/UatCards";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import type { DeployMatrixRow } from "@/types/deploy";
 
@@ -58,14 +48,34 @@ const ROW = {
   accepted_versions: [],
   uat_versions_to_test: ["0.2.0"],
 } as unknown as DeployMatrixRow;
+const SKIT = { ...ROW, customer_id: "c-skit", customer_name: "SKIT o.z." } as DeployMatrixRow;
+
+const cards = () =>
+  render(
+    <UatCards
+      appName="NEX Finance"
+      byTicket={false}
+      slug="nex-finance"
+      rows={[SKIT, ROW]}
+      onAccept={vi.fn()}
+      onProd={vi.fn()}
+    />,
+  );
 
 beforeEach(() => {
-  for (const fn of [getStanding, ...Object.values(deploy), ...Object.values(poradca)]) fn.mockReset();
+  for (const fn of [getStanding, ...Object.values(deploy)]) fn.mockReset();
   window.sessionStorage.clear();
   useActiveContextStore.setState({ selectedProject: null, selectedVersion: null });
   deploy.getUatGuide.mockResolvedValue({ source: "guide", sections: [], addresses: [], logins: [] });
-  deploy.getUatChecks.mockResolvedValue({ version_number: "0.2.0", items: [], checks: [], tested: 0, total: 0, untested: [], broken: [] });
-  poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
+  deploy.getUatChecks.mockResolvedValue({
+    version_number: "0.2.0",
+    items: [],
+    checks: [],
+    tested: 0,
+    total: 0,
+    untested: [],
+    broken: [],
+  });
 });
 
 describe("a UAT test in progress in the strip (DEV-694)", () => {
@@ -88,25 +98,29 @@ describe("a UAT test in progress in the strip (DEV-694)", () => {
     fireEvent.click(chip);
 
     expect(await screen.findByText("stránka UAT")).toBeInTheDocument();
-    expect(useActiveContextStore.getState().selectedProject).toMatchObject({ slug: "nex-finance", name: "NEX Finance" });
-    expect(window.sessionStorage.getItem("nex-uat-walk:nex-finance")).toBe("c-mager");
+    expect(useActiveContextStore.getState().selectedProject).toMatchObject({
+      slug: "nex-finance",
+      name: "NEX Finance",
+    });
+    expect(window.sessionStorage.getItem("nex-uat-customer:nex-finance")).toBe("c-mager");
   });
 
-  it("the UAT page opens Sprievodca at the customer the strip led to", async () => {
-    window.sessionStorage.setItem("nex-uat-walk:nex-finance", "c-mager");
-    render(<UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-finance" rows={[ROW]} onAccept={vi.fn()} onProd={vi.fn()} />);
+  it("the UAT page shows the cards of the customer the strip led to", async () => {
+    window.sessionStorage.setItem("nex-uat-customer:nex-finance", "c-mager");
+    cards();
 
-    expect(await screen.findByRole("region", { name: "Skúška so Sprievodcom" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Zákazník, u ktorého skúšaš")).toHaveValue("c-mager");
+    await vi.waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("c-mager", "0.2.0"));
+    expect(deploy.getUatChecks).not.toHaveBeenCalledWith("c-skit", "0.2.0");
   });
 
-  it("an open walkthrough is remembered until „Zavrieť skúšku“", async () => {
-    render(<UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-finance" rows={[ROW]} onAccept={vi.fn()} onProd={vi.fn()} />);
+  it("the customer picked on the UAT page is remembered", async () => {
+    cards();
+    expect(screen.getByLabelText("Zákazník, u ktorého skúšaš")).toHaveValue("c-skit");
 
-    fireEvent.click(screen.getByRole("button", { name: /Skúšať so Sprievodcom/ }));
-    expect(window.sessionStorage.getItem("nex-uat-walk:nex-finance")).toBe("c-mager");
-    fireEvent.click(await screen.findByRole("button", { name: "Zavrieť skúšku" }));
+    fireEvent.change(screen.getByLabelText("Zákazník, u ktorého skúšaš"), { target: { value: "c-mager" } });
 
-    expect(window.sessionStorage.getItem("nex-uat-walk:nex-finance")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Skúška so Sprievodcom" })).toBeNull();
+    expect(window.sessionStorage.getItem("nex-uat-customer:nex-finance")).toBe("c-mager");
+    await vi.waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("c-mager", "0.2.0"));
   });
 });

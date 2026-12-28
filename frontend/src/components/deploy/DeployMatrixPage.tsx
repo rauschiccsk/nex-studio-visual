@@ -19,10 +19,8 @@ import {
   getUatChecks,
   type DeployProgress,
 } from "@/services/api/deploy";
-import SkusacPanel from "@/components/deploy/SkusacPanel";
-import UatGuidePanel from "@/components/deploy/UatGuidePanel";
+import UatCards from "@/components/deploy/UatCards";
 import DeployTimeChecks from "@/components/deploy/DeployTimeChecks";
-import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
 import { openUatApp } from "@/lib/uatLaunch";
 import { ApiError } from "@/services/api";
 import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
@@ -1029,11 +1027,10 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         </div>
       )}
 
-      {/* DEV-980: Skúšač UAT tries the cards of the version in each customer's UAT by itself, with evidence. */}
-      {environment === "uat" && slug && <SkusacPanel rows={rows} tester={tester} />}
-      {/* DEV-539: the guide one change at a time with Sprievodca and Poradca — interactive, then Akceptovať or the fix. */}
+      {/* DEV-982: the cards of the version's UAT test under the table — where each stands, opened to its description and
+          result, recorded right there; Skúšač UAT (DEV-980) is run from the top of them. */}
       {environment === "uat" && slug && (
-        <UatWalkthroughSection
+        <UatCards
           slug={slug}
           rows={rows}
           onAccept={(row) => void handleAccept(row)}
@@ -1045,17 +1042,6 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
       )}
       {/* DEV-727: on PROD, the changes tried at the deployment of the versions it brings each customer. */}
       {environment === "prod" && slug && <DeployTimeChecks slug={slug} rows={rows} verified={verified} />}
-      {/* DEV-90: what to try in UAT — the agent's test guide of the version, under the table. */}
-      {environment === "uat" && slug && (
-        <UatGuidePanel
-          slug={slug}
-          versions={verified}
-          rows={rows}
-          byTicket={matrix?.auth_mode === "token"}
-          appName={selectedProject.name}
-          tester={tester}
-        />
-      )}
 
       {/* DEV-929: a tester changes what the customer's UAT installation gets of the settings. */}
       {uatSettingsOf && slug && (

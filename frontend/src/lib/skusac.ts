@@ -5,7 +5,7 @@ import { formatDateTime } from "@/utils/format";
 /** How often a running run is read again. */
 export const SKUSAC_POLL_MS = 5000;
 
-export const OUTCOME_LABELS: Record<SkusacResult["outcome"], string> = {
+const OUTCOME_LABELS: Record<SkusacResult["outcome"], string> = {
   tested: "Vyskúšané",
   broken: "Nefunguje",
   human: "Pre človeka",

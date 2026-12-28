@@ -1,6 +1,6 @@
 /**
  * DEV-633 — the UAT screen says what is done for each customer and offers the next step, never the test or the
- * acceptance again.
+ * acceptance again. DEV-982 — at the top of the cards that replaced Sprievodca.
  *
  * 05.12.2026 NEX Manager 1.8.0: SKIT o.z. was tested (8 of 8) with Sprievodca and accepted; the screen still offered
  * „Skúšať so Sprievodcom — 1.8.0 u SKIT o.z.“ as its main button and „Akceptovať“ in SKIT's row. The Director: „Po
@@ -9,16 +9,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
 import "@testing-library/jest-dom/vitest";
 
-const { deploy, poradca, changes } = vi.hoisted(() => ({
+const { deploy, changes } = vi.hoisted(() => ({
   deploy: { getUatGuide: vi.fn(), getUatChecks: vi.fn(), setUatCheck: vi.fn() },
-  poradca: { askPoradcaApi: vi.fn(), createPoradcaConversationApi: vi.fn(), getPoradcaStatusApi: vi.fn() },
   changes: [] as ((change: { method: string; path: string }) => void)[],
 }));
 vi.mock("@/services/api/deploy", () => deploy);
-vi.mock("@/services/api/poradca", () => poradca);
 vi.mock("nex-shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("nex-shared")>()),
   onServerChange: (listener: (change: { method: string; path: string }) => void) => {
@@ -26,16 +23,8 @@ vi.mock("nex-shared", async (importOriginal) => ({
     return () => changes.splice(changes.indexOf(listener), 1);
   },
 }));
-vi.mock("@/hooks/usePoradcaConversation", () => ({
-  usePoradcaConversation: () => {
-    const [detail, setDetail] = useState<unknown>(null);
-    return { detail, setDetail, error: null, reload: vi.fn() };
-  },
-}));
-vi.mock("@/components/poradca/PoradcaAnswer", () => ({ default: () => null }));
-vi.mock("@/components/poradca/PoradcaComposer", () => ({ default: () => <div>pole Poradcu</div> }));
 
-import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
+import UatCards from "@/components/deploy/UatCards";
 import { uatStanding } from "@/lib/uatTesting";
 import type { DeployMatrixRow, UatProgress } from "@/types/deploy";
 
@@ -55,25 +44,39 @@ const ICC = customer("icc", "ICC s.r.o.", ["1.7.0"]);
 const MAGER = customer("mager", "MÁGERSTAV s.r.o.", ["1.7.0"]);
 
 function progress(tested: number, total = 8, broken: string[] = []): UatProgress {
-  return { version_number: "1.8.0", items: [], checks: [], tested, total, untested: [], broken } as unknown as UatProgress;
+  return {
+    version_number: "1.8.0",
+    items: [],
+    checks: [],
+    tested,
+    total,
+    untested: [],
+    broken,
+  } as unknown as UatProgress;
 }
 
 function section(rows: DeployMatrixRow[], onAccept = vi.fn(), onProd = vi.fn()) {
   const drawn = render(
-    <UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-manager" rows={rows} onAccept={onAccept} onProd={onProd} />,
+    <UatCards
+      appName="NEX Inbox"
+      byTicket={false}
+      slug="nex-manager"
+      rows={rows}
+      onAccept={onAccept}
+      onProd={onProd}
+    />,
   );
   return { onAccept, onProd, drawn };
 }
 
-const offer = () => screen.getByRole("region", { name: "Skúšať so Sprievodcom" });
+const offer = () => screen.getByRole("region", { name: /^Skúšky verzie/ });
 
 beforeEach(() => {
-  for (const fn of [...Object.values(deploy), ...Object.values(poradca)]) fn.mockReset();
+  for (const fn of Object.values(deploy)) fn.mockReset();
   changes.length = 0;
-  // DEV-694: an open walkthrough is remembered for the window — each test starts with none open.
+  // DEV-694: the customer picked is remembered for the window — each test starts with none.
   window.sessionStorage.clear();
   deploy.getUatGuide.mockResolvedValue({ source: "guide", sections: [], addresses: [], logins: [] });
-  poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
 });
 
 describe("uatStanding", () => {
@@ -89,13 +92,16 @@ describe("uatStanding", () => {
   });
 });
 
-describe("the offer of the guided test", () => {
+describe("the top of the cards", () => {
   it("picks first a customer not accepted yet, and names who is accepted in the list", async () => {
     deploy.getUatChecks.mockResolvedValue(progress(0));
     section([SKIT, ICC, MAGER]);
 
-    expect(await within(offer()).findByRole("button", { name: "Skúšať so Sprievodcom — 1.8.0 u ICC s.r.o." })).toBeInTheDocument();
-    const options = within(offer()).getAllByRole("option").map((o) => o.textContent);
+    expect(within(offer()).getByRole("combobox")).toHaveValue("icc");
+    await waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("icc", "1.8.0"));
+    const options = within(offer())
+      .getAllByRole("option")
+      .map((o) => o.textContent);
     expect(options).toEqual(["SKIT o.z. — 1.8.0 ✓ akceptované", "ICC s.r.o. — 1.8.0", "MÁGERSTAV s.r.o. — 1.8.0"]);
   });
 
@@ -103,13 +109,20 @@ describe("the offer of the guided test", () => {
     deploy.getUatChecks.mockResolvedValue(progress(0));
     const { onAccept, onProd, drawn } = section([]);
     drawn.rerender(
-      <UatWalkthroughSection appName="NEX Inbox" byTicket={false} slug="nex-manager" rows={[SKIT, ICC]} onAccept={onAccept} onProd={onProd} />,
+      <UatCards
+        appName="NEX Inbox"
+        byTicket={false}
+        slug="nex-manager"
+        rows={[SKIT, ICC]}
+        onAccept={onAccept}
+        onProd={onProd}
+      />,
     );
 
-    expect(await within(offer()).findByRole("button", { name: "Skúšať so Sprievodcom — 1.8.0 u ICC s.r.o." })).toBeInTheDocument();
+    expect(within(offer()).getByRole("combobox")).toHaveValue("icc");
   });
 
-  it("an accepted customer: done, the next step is PROD, the test again only quietly", async () => {
+  it("an accepted customer: done, the next step is PROD, never the acceptance again", async () => {
     deploy.getUatChecks.mockResolvedValue(progress(8));
     const { onProd } = section([SKIT, ICC]);
     fireEvent.change(within(offer()).getByRole("combobox"), { target: { value: "skit" } });
@@ -122,11 +135,7 @@ describe("the offer of the guided test", () => {
     );
     fireEvent.click(within(offer()).getByRole("button", { name: "Ďalší krok: nasadiť do PROD" }));
     expect(onProd).toHaveBeenCalledTimes(1);
-    expect(within(offer()).queryByRole("button", { name: /^Skúšať so Sprievodcom/ })).not.toBeInTheDocument();
     expect(within(offer()).queryByRole("button", { name: /^Akceptovať/ })).not.toBeInTheDocument();
-
-    fireEvent.click(within(offer()).getByRole("button", { name: "Skúšať znova" }));
-    await waitFor(() => expect(deploy.getUatGuide).toHaveBeenCalledWith("nex-manager", "1.8.0"));
   });
 
   it("everything tried and working, not accepted yet: the main step is to accept", async () => {
@@ -140,8 +149,7 @@ describe("the offer of the guided test", () => {
     );
     fireEvent.click(within(offer()).getByRole("button", { name: "Akceptovať — 1.8.0 u ICC s.r.o." }));
     expect(onAccept).toHaveBeenCalledWith(ICC);
-    expect(within(offer()).getByRole("button", { name: "Skúšať znova" })).toBeInTheDocument();
-    expect(within(offer()).queryByRole("button", { name: /^Skúšať so Sprievodcom/ })).not.toBeInTheDocument();
+    expect(within(offer()).queryByRole("button", { name: "Ďalší krok: nasadiť do PROD" })).not.toBeInTheDocument();
   });
 
   it("a change that does not work keeps the test, not the acceptance", async () => {
@@ -149,14 +157,15 @@ describe("the offer of the guided test", () => {
     section([ICC]);
 
     await waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("icc", "1.8.0"));
-    expect(within(offer()).getByRole("button", { name: "Skúšať so Sprievodcom — 1.8.0 u ICC s.r.o." })).toBeInTheDocument();
+    expect(within(offer()).queryByRole("status")).not.toBeInTheDocument();
     expect(within(offer()).queryByRole("button", { name: /^Akceptovať/ })).not.toBeInTheDocument();
   });
 
-  it("what is tried below („Vyskúšané“) changes the offer without reloading the page", async () => {
+  it("what is recorded anywhere on the screen changes the next step without reloading the page", async () => {
     deploy.getUatChecks.mockResolvedValue(progress(7));
     section([ICC]);
-    expect(await within(offer()).findByRole("button", { name: "Skúšať so Sprievodcom — 1.8.0 u ICC s.r.o." })).toBeInTheDocument();
+    await waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledTimes(1));
+    expect(within(offer()).queryByRole("button", { name: /^Akceptovať/ })).not.toBeInTheDocument();
 
     deploy.getUatChecks.mockResolvedValue(progress(8));
     act(() => {
@@ -178,7 +187,7 @@ describe("the offer of the guided test", () => {
     expect(deploy.getUatChecks).toHaveBeenCalledTimes(1);
   });
 
-  it("every version the UAT carries counts, as in „Čo otestovať“ (DEV-247)", async () => {
+  it("every version the UAT carries counts (DEV-247)", async () => {
     const carries = { ...ICC, uat_versions_to_test: ["1.7.1", "1.8.0"] } as DeployMatrixRow;
     deploy.getUatChecks.mockImplementation((_c: string, v: string) =>
       Promise.resolve(v === "1.7.1" ? { ...progress(1, 2), version_number: "1.7.1" } : progress(8)),
@@ -186,6 +195,7 @@ describe("the offer of the guided test", () => {
     section([carries]);
 
     await waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("icc", "1.7.1"));
-    expect(within(offer()).getByRole("button", { name: "Skúšať so Sprievodcom — 1.8.0 u ICC s.r.o." })).toBeInTheDocument();
+    await waitFor(() => expect(deploy.getUatChecks).toHaveBeenCalledWith("icc", "1.8.0"));
+    expect(within(offer()).queryByRole("button", { name: /^Akceptovať/ })).not.toBeInTheDocument();
   });
 });
