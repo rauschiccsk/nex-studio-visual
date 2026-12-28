@@ -55,6 +55,8 @@ def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
             SkusacResult.screenshot.isnot(None).label("has_screenshot"),
             SkusacResult.steps,
             SkusacResult.seconds,
+            SkusacResult.ticket,
+            SkusacResult.ticket_error,
             SkusacResult.created_at,
         )
         .where(SkusacResult.run_id == run.id)

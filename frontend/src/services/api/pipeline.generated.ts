@@ -9574,6 +9574,10 @@ export interface components {
             seconds?: number | null;
             /** Steps */
             steps: number;
+            /** Ticket */
+            ticket?: string | null;
+            /** Ticket Error */
+            ticket_error?: string | null;
             /** Url */
             url?: string | null;
         };
@@ -10039,15 +10043,25 @@ export interface components {
             clear?: boolean | null;
             /** From Customer */
             from_customer?: string | null;
+            /** Has Screenshot */
+            has_screenshot?: boolean | null;
             /** Item */
             item: string;
             /** Note */
             note?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /** Skusac Result Id */
+            skusac_result_id?: string | null;
             /**
              * Status
              * @enum {string}
              */
             status: "tested" | "broken" | "postponed";
+            /** Ticket */
+            ticket?: string | null;
+            /** Ticket Error */
+            ticket_error?: string | null;
             /**
              * Updated At
              * Format: date-time

@@ -882,6 +882,11 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
                 updated_at=c.updated_at,
                 clear=c.clear,
                 from_customer=c.from_customer,
+                skusac_result_id=c.skusac_result_id,
+                quote=c.quote,
+                has_screenshot=c.has_screenshot,
+                ticket=c.ticket,
+                ticket_error=c.ticket_error,
             )
             for c in found.checks.values()
         ],

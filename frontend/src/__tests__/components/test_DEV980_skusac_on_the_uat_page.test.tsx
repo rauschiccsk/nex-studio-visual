@@ -72,6 +72,8 @@ const RESULT = {
   has_screenshot: true,
   steps: 12,
   seconds: 80,
+  ticket: "DEV-12",
+  ticket_error: null,
   created_at: "2026-12-28T21:02:00Z",
 };
 
@@ -138,6 +140,7 @@ describe("Skúšač UAT on the UAT page", () => {
       }),
     ).toHaveAttribute("src", "blob:skusac");
     expect(api.fetchBlob).toHaveBeenCalledWith("/skusac/results/res-1/screenshot");
+    expect(screen.getByText("Tiket DEV-12 je v Plane tiketoch projektu.")).toBeInTheDocument();
   });
 
   it("is not shown to a UAT tester", () => {

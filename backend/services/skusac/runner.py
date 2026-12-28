@@ -49,12 +49,16 @@ from backend.services import (
     build_sandbox,
     claude_agent,
     delivery_statement,
+    plane_tickets,
+    prepared_tickets,
     subscription_usage,
     uat_checks,
     uat_guide,
+    uat_tickets,
 )
 from backend.services.claude_agent import UsageMetadata, merge_usage
 from backend.services.people import person_name
+from backend.services.plane_gateway import PlaneError
 from backend.services.poradca.context import known_secret_values
 from backend.services.poradca.mcp_server import McpServer
 from backend.services.poradca.secrets_filter import SecretFilter
@@ -80,6 +84,12 @@ CARD_OUT_OF_TIME = "Karta prekročila strop {minutes} minút — Skúšač ju ne
 NO_RESULT = "Skúšač skončil bez výsledku karty."
 STOPPED_CARD = "Beh zastavil Manažér počas tejto karty."
 GONE_CARD = "Karta už v návode overeného commitu nie je."
+#: DEV-981 — why a broken card has no ticket.
+NO_MANAZER = "Tiket nie je — beh už nemá Manažéra, v mene ktorého by sa založil."
+TICKET_FAILED = "Tiket sa nepodarilo založiť — založ ho z karty na stránke UAT."
+#: A card that does not do what its version's guide says is a fault of the delivered code: the Director 10.10.2026 —
+#: a fix of what the approved specification says is never billed („Áno, súhlasím s pravidlom pre opravy chýb“).
+TICKET_WORK_KIND = "fix"
 
 _RESULT_WORDS = {TESTED: "Vyskúšané", BROKEN: "Nefunguje", POSTPONED: "Odložené"}
 _OUTCOME_WORDS = {
@@ -141,7 +151,14 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
         raise SkusacRefused(NO_GUIDE.format(version=version.version_number))
     _items, _same, requires, waits = uat_checks.scope_for(db, version, repo)
     waiting = {**waits, **uat_checks.waiting_for(db, customer.id, requires)}
-    return Cards([s for s in found.guide.sections if s.title not in waiting], sha, repo)
+    postponed = set(
+        db.execute(
+            select(UatCheck.item).where(
+                UatCheck.customer_id == customer.id, UatCheck.version_id == version.id, UatCheck.status == POSTPONED
+            )
+        ).scalars()
+    )
+    return Cards([s for s in found.guide.sections if s.title not in waiting and s.title not in postponed], sha, repo)
 
 
 def not_on_uat(db: Session, customer: Customer, version: Version) -> Optional[str]:
@@ -227,6 +244,23 @@ def _placed(text: Optional[str], addresses: dict[str, str]) -> str:
         host = url.split("://", 1)[-1].rstrip("/")
         text = text.replace(f"https://{placeholder}", url.rstrip("/")).replace(placeholder, host)
     return text
+
+
+def ticket_text(customer: str, version: str, section: uat_guide.Section, result: SkusacResult) -> tuple[str, str]:
+    """DEV-981 — the name and text of the ticket „Nefunguje v UAT“ of a card Skúšač found broken: the shape of a
+    person's (``frontend/src/lib/preparedTicket.ts``), with what Skúšač saw and where its screenshot is."""
+    lines = [f"V UAT u zákazníka {customer} vo verzii {version} nefunguje: {section.title}."]
+    if section.steps:
+        lines += ["Kroky:", *(f"{i}. {step}" for i, step in enumerate(section.steps, 1))]
+    lines += [f"Očakávané: {e}" for e in section.expected]
+    lines.append(f"Čo sa stalo: {result.said}")
+    if result.quote:
+        lines.append(f"Na obrazovke: „{result.quote}“")
+    if result.url:
+        lines.append(f"Adresa: {result.url}")
+    lines.append("Zistil Skúšač UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.")
+    lines.append("Oprav to tak, aby sa stalo očakávané.")
+    return f"Nefunguje v UAT: {section.title}"[:255], "\n".join(lines)
 
 
 def card_text(section: uat_guide.Section, addresses: dict[str, str]) -> str:
@@ -408,6 +442,7 @@ def _save(
     seconds: float,
     usage: Optional[UsageMetadata],
     secret_filter: SecretFilter,
+    section: Optional[uat_guide.Section] = None,
 ) -> None:
     with SessionLocal() as db:
         if result is None:
@@ -427,6 +462,67 @@ def _save(
         row.usage = _usage_payload(usage)
         db.add(row)
         db.commit()
+        if section is None:
+            return
+        try:
+            _into_uat(db, run_id, row, section)
+        except Exception:  # noqa: BLE001 — the result is kept; what failed after it is said beside it
+            logger.exception("skusac: the result of %r could not be recorded in the UAT checks", item)
+            db.rollback()
+            row.ticket_error = TICKET_FAILED
+        db.commit()
+
+
+def _into_uat(db: Session, run_id: UUID, row: SkusacResult, section: uat_guide.Section) -> None:
+    """DEV-981 — the card's result where a person's goes (:func:`uat_checks.record_skusac`); a broken card files the
+    ticket „Nefunguje v UAT“ in the name of the Manažér who started the run — unless the card has one open — and the
+    ticket is followed like a person's: once the card works, it is closed (DEV-624)."""
+    run = db.get(SkusacRun, run_id)
+    version = db.get(Version, run.version_id)
+    if not uat_checks.record_skusac(db, run.customer_id, version, row) or row.outcome != BROKEN:
+        return
+    open_ticket = db.execute(
+        select(UatTicket.plane_identifier).where(
+            UatTicket.customer_id == run.customer_id,
+            UatTicket.version_id == run.version_id,
+            UatTicket.item == row.item,
+            UatTicket.followed_at.is_(None),
+        )
+    ).scalar()
+    if open_ticket is not None:
+        row.ticket = open_ticket
+        return
+    user = db.get(User, run.started_by) if run.started_by is not None else None
+    if user is None:
+        row.ticket_error = NO_MANAZER
+        return
+    customer = db.get(Customer, run.customer_id)
+    project = db.get(Project, customer.project_id)
+    title, text = ticket_text(customer.name, version.version_number, section, row)
+    try:
+        ref = prepared_tickets.file(
+            db,
+            plane_tickets.gateway(),
+            user,
+            project,
+            title=title,
+            description=text,
+            work_kind=TICKET_WORK_KIND,
+            source="uat",
+        )
+    except PlaneError as exc:
+        row.ticket_error = f"Tiket sa nepodarilo založiť: {exc}"
+        return
+    uat_tickets.link(
+        db,
+        project=project,
+        ticket=ref,
+        customer_id=customer.id,
+        version_number=version.version_number,
+        item=row.item,
+        user=user,
+    )
+    row.ticket = ref.identifier
 
 
 def _finish(run_id: UUID, status: str, error: Optional[str], usage: Optional[UsageMetadata]) -> None:
@@ -563,6 +659,7 @@ async def _card(
                 time.monotonic() - started,
                 usage,
                 ctx.secret_filter,
+                section,
             )
         )
     return usage

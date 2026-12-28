@@ -74,6 +74,9 @@ FAKE_AGENT = textwrap.dedent(
         print(json.dumps({"type": "progress", "shot": shot["content"][0]["text"]}), flush=True)
         call("record_result", {"result": "nefunguje", "said": "PDF sa neotvorilo, kód " + "CUSTOMERS_VALUE",
                                "quote": "Chyba 500", "screenshot": 1})
+    if mode == "works":
+        call("open", {"url": "https://uat-magerstav-supis.icc.sk/faktury"})
+        call("record_result", {"result": "vyskusane", "said": "Detail sa otvoril aj s PDF.", "quote": "Faktúra 2026"})
     usage = {"input_tokens": 10, "output_tokens": 5}
     print(json.dumps({"type": "result", "result": "hotovo", "is_error": False, "usage": usage,
                       "modelUsage": {"claude-sonnet-test": {"inputTokens": 10, "outputTokens": 5}}}), flush=True)

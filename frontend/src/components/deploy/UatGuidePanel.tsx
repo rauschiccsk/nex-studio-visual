@@ -28,6 +28,7 @@ import { uatTicket } from "@/lib/preparedTicket";
 import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
 import { changesOf, combineProgress, versionsToTry, type Change } from "@/lib/uatTesting";
 import { CardPreparation } from "@/components/deploy/UatPreparation";
+import SkusacEvidence from "@/components/deploy/SkusacEvidence";
 import { addressesOf, withAddresses } from "@/lib/uatAddresses";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { UatOpenButtons } from "@/components/deploy/UatOpenLinks";
@@ -361,14 +362,17 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName,
                               />
                               Vyskúšané
                             </label>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void prepareFix(v, change, check?.note ?? "")}
-                              className="rounded border border-[var(--color-border-default)] px-2 py-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
-                            >
-                              Pripraviť tiket
-                            </button>
+                            {/* DEV-981: a change Skúšač UAT found broken has the ticket it filed — not a second one. */}
+                            {!check?.ticket && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void prepareFix(v, change, check?.note ?? "")}
+                                className="rounded border border-[var(--color-border-default)] px-2 py-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
+                              >
+                                Pripraviť tiket
+                              </button>
+                            )}
                             {(!tester || mine(check)) && (
                               <button
                                 type="button"
@@ -408,6 +412,7 @@ export default function UatGuidePanel({ slug, versions, rows, byTicket, appName,
                         )}
                       </div>
                     )}
+                    {check && <SkusacEvidence check={check} tester={tester} />}
                     {noting === key(v, change.title) && !broken && (
                       <div className="mt-2 space-y-2">
                         <label className="block text-xs text-[var(--color-text-secondary)]">

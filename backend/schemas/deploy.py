@@ -500,6 +500,14 @@ class UatCheckRead(BaseModel):
     clear: Optional[bool] = None
     #: DEV-634 — a change the same at every customer, recorded at this customer (its name); ``None`` = recorded here.
     from_customer: Optional[str] = None
+    #: DEV-981 — recorded by Skúšač UAT (``checked_by`` is then „Skúšač UAT“): its result with the evidence — the words
+    #: on the screen and whether a screenshot is kept (``GET /skusac/results/{id}/screenshot``).
+    skusac_result_id: Optional[UUID] = None
+    quote: Optional[str] = None
+    has_screenshot: Optional[bool] = None
+    #: The ticket „Nefunguje v UAT“ Skúšač filed (its identifier), or why it could not — then the Manažér files it.
+    ticket: Optional[str] = None
+    ticket_error: Optional[str] = None
 
 
 class UatProgressRead(BaseModel):

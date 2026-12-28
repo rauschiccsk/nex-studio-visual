@@ -4,9 +4,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 import ErrorNote from "@/components/common/ErrorNote";
-import { fetchBlob } from "@/services/api";
+import { SkusacScreenshot, SkusacTicket } from "@/components/deploy/SkusacEvidence";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
-import { getSkusacRun, skusacScreenshotPath, startSkusac, stopSkusac } from "@/services/api/skusac";
+import { getSkusacRun, startSkusac, stopSkusac } from "@/services/api/skusac";
 import { live, OUTCOME_LABELS, runSummary, SKUSAC_POLL_MS } from "@/lib/skusac";
 import type { DeployMatrixRow, SkusacResult, SkusacRun } from "@/types/deploy";
 
@@ -20,34 +20,11 @@ const BUTTON =
   "rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50 border-[var(--color-border-default)] hover:bg-[var(--color-surface-hover)]";
 
 const OUTCOME_TONE: Record<SkusacResult["outcome"], string> = {
-  tested: "text-[var(--color-success-text,#15803d)]",
-  broken: "text-[var(--color-danger-text,#b91c1c)]",
-  human: "text-[var(--color-warning-text,#b45309)]",
+  tested: "text-[var(--color-state-success-fg)]",
+  broken: "text-[var(--color-state-error-fg)]",
+  human: "text-[var(--color-state-warning-fg)]",
   unfinished: "text-[var(--color-text-muted)]",
 };
-
-function Screenshot({ resultId }: { resultId: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
-  if (url) return <img src={url} alt="Snímka obrazovky — dôkaz výsledku" className="mt-2 max-w-full rounded border" />;
-  return (
-    <>
-      <button
-        type="button"
-        className="text-xs underline text-[var(--color-text-secondary)]"
-        onClick={() =>
-          fetchBlob(skusacScreenshotPath(resultId))
-            .then((blob) => setUrl(URL.createObjectURL(blob)))
-            .catch((e: Error) => setError(e.message))
-        }
-      >
-        Ukázať snímku
-      </button>
-      {error && <span className="ml-2 text-xs text-[var(--color-text-muted)]">{error}</span>}
-    </>
-  );
-}
 
 function Result({ result }: { result: SkusacResult }) {
   return (
@@ -62,7 +39,8 @@ function Result({ result }: { result: SkusacResult }) {
       {result.quote && (
         <p className="mt-1 text-xs italic text-[var(--color-text-muted)]">Na obrazovke: „{result.quote}“</p>
       )}
-      {result.has_screenshot && <Screenshot resultId={result.id} />}
+      {result.has_screenshot && <SkusacScreenshot resultId={result.id} />}
+      <SkusacTicket ticket={result.ticket} ticketError={result.ticket_error} />
     </li>
   );
 }

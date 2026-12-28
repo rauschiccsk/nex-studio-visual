@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
+from backend.db.models.skusac import SkusacResult
 from backend.db.models.uat_check import BROKEN, POSTPONED, TESTED, UatCheck
 from backend.db.models.versions import Version
 from backend.services import delivery_statement, uat_guide
@@ -29,6 +30,8 @@ from backend.services.people import person_name
 STATUSES = (TESTED, BROKEN, POSTPONED)
 
 UNKNOWN_ITEM = "Takú zmenu návod tejto verzie nemá — obnov stránku."
+#: DEV-981 — who recorded a change Skúšač UAT tried: the record names it as a person's names the person.
+SKUSAC = "Skúšač UAT"
 #: DEV-690 — a change is postponed only with why: the acceptance names it, and whoever tries it later reads the reason.
 POSTPONED_WITHOUT_WHY = "Napíš, prečo sa zmena teraz vyskúšať nedá."
 #: DEV-690 — why a change waits: the app its card needs (``Predpoklad:``) does not run that version in the customer's
@@ -72,6 +75,14 @@ class Check:
     from_customer: Optional[str] = None
     #: DEV-839 — the account that recorded it; ``checked_by`` is the person's name, which is not the user name.
     checked_by_id: Optional[uuid.UUID] = None
+    #: DEV-981 — recorded by Skúšač UAT: its result, the words on the screen that show it, and whether a screenshot is
+    #: kept (``GET /skusac/results/{id}/screenshot``).
+    skusac_result_id: Optional[uuid.UUID] = None
+    quote: Optional[str] = None
+    has_screenshot: bool = False
+    #: The ticket „Nefunguje v UAT“ Skúšač filed for the change, or why it could not.
+    ticket: Optional[str] = None
+    ticket_error: Optional[str] = None
 
 
 @dataclass
@@ -223,6 +234,42 @@ def _person(user: Optional[User]) -> Optional[str]:
     return person_name(user)
 
 
+#: The evidence of a record by Skúšač UAT, without the screenshot's bytes — only whether there is one.
+_EVIDENCE = (
+    SkusacResult.quote,
+    SkusacResult.screenshot.isnot(None).label("has_screenshot"),
+    SkusacResult.ticket,
+    SkusacResult.ticket_error,
+)
+
+
+def _check(
+    row: UatCheck,
+    user: Optional[User],
+    quote: Optional[str],
+    shot: Optional[bool],
+    ticket: Optional[str],
+    ticket_error: Optional[str],
+    **more,
+) -> Check:
+    """The evidence comes from the result the record points at (:data:`_EVIDENCE`) — none for a person's record."""
+    return Check(
+        item=row.item,
+        status=row.status,
+        note=row.note,
+        checked_by=SKUSAC if row.skusac_result_id is not None else _person(user),
+        checked_by_id=row.checked_by,
+        updated_at=row.updated_at,
+        clear=row.clear,
+        skusac_result_id=row.skusac_result_id,
+        quote=quote,
+        has_screenshot=bool(shot),
+        ticket=ticket,
+        ticket_error=ticket_error,
+        **more,
+    )
+
+
 def progress(
     db: Session,
     customer_id: uuid.UUID,
@@ -236,22 +283,12 @@ def progress(
     another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest. DEV-690 — a change
     without a record whose card needs an app the customer's UAT does not run yet waits (:func:`waiting_for`)."""
     rows = db.execute(
-        select(UatCheck, User)
+        select(UatCheck, User, *_EVIDENCE)
         .outerjoin(User, User.id == UatCheck.checked_by)
+        .outerjoin(SkusacResult, SkusacResult.id == UatCheck.skusac_result_id)
         .where(UatCheck.customer_id == customer_id, UatCheck.version_id == version.id)
     ).all()
-    checks = {
-        row.item: Check(
-            item=row.item,
-            status=row.status,
-            note=row.note,
-            checked_by=_person(user),
-            checked_by_id=row.checked_by,
-            updated_at=row.updated_at,
-            clear=row.clear,
-        )
-        for row, user in rows
-    }
+    checks = {row.item: _check(row, user, *evidence) for row, user, *evidence in rows}
     own = {k: v for k, v in checks.items() if k in changes}
     # DEV-690: a change postponed here was not tried — a record of it at another customer counts, as for one not here.
     firm = {k: v for k, v in own.items() if v.status != POSTPONED}
@@ -281,9 +318,10 @@ def _elsewhere(
     if not wanted:
         return {}
     rows = db.execute(
-        select(UatCheck, User, Customer.name)
+        select(UatCheck, User, Customer.name, *_EVIDENCE)
         .join(Customer, Customer.id == UatCheck.customer_id)
         .outerjoin(User, User.id == UatCheck.checked_by)
+        .outerjoin(SkusacResult, SkusacResult.id == UatCheck.skusac_result_id)
         .where(
             UatCheck.version_id == version.id,
             UatCheck.customer_id != customer_id,
@@ -294,20 +332,11 @@ def _elsewhere(
         .order_by(UatCheck.updated_at)
     ).all()
     found: dict[str, Check] = {}
-    for row, user, name in rows:
+    for row, user, name, *evidence in rows:
         before = found.get(row.item)
         if before is not None and before.status == BROKEN and row.status != BROKEN:
             continue
-        found[row.item] = Check(
-            item=row.item,
-            status=row.status,
-            note=row.note,
-            checked_by=_person(user),
-            checked_by_id=row.checked_by,
-            updated_at=row.updated_at,
-            clear=row.clear,
-            from_customer=name,
-        )
+        found[row.item] = _check(row, user, *evidence, from_customer=name)
     return found
 
 
@@ -384,7 +413,30 @@ def record(
         )
     else:
         row.status, row.note, row.checked_by, row.clear = status, text, user_id, clear
+        row.skusac_result_id = None
     db.flush()
+
+
+def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result: SkusacResult) -> bool:
+    """DEV-981 — record what Skúšač UAT found for a card where a person's record goes, with its result as the evidence;
+    ``False`` when it may not: only „Vyskúšané“ and „Nefunguje“ are records, and a change the Manažér postponed stays
+    postponed — Skúšač, like a tester, does not overwrite his decision."""
+    if result.outcome not in (TESTED, BROKEN):
+        return False
+    row = db.execute(
+        select(UatCheck).where(
+            UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == result.item
+        )
+    ).scalar_one_or_none()
+    if row is not None and row.status == POSTPONED:
+        return False
+    if row is None:
+        row = UatCheck(customer_id=customer_id, version_id=version.id, item=result.item)
+        db.add(row)
+    row.status, row.note, row.checked_by, row.clear = result.outcome, result.said, None, None
+    row.skusac_result_id = result.id
+    db.flush()
+    return True
 
 
 def combine(per_version: list[tuple[str, Progress]]) -> Progress:

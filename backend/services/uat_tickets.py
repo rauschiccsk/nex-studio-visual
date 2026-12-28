@@ -26,7 +26,7 @@ from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.uat_check import TESTED, UatCheck, UatTicket
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, version_tickets
+from backend.services import plane_tickets, uat_checks, version_tickets
 from backend.services.plane_gateway import PlaneError, PlaneNotFound, TicketRef
 
 #: Where the ticket goes once its change works, and what its comment says.
@@ -117,7 +117,8 @@ def due(db: Session) -> tuple[list[Working], list[object]]:
                 customer=customer,
                 version=number,
                 item=ticket.item,
-                who=plane_tickets.person(user),
+                # DEV-981: a change Skúšač UAT found working again is closed in its name.
+                who=uat_checks.SKUSAC if check.skusac_result_id is not None else plane_tickets.person(user),
                 when=local_time(check.updated_at).strftime("%d.%m.%Y o %H:%M"),
             )
         )

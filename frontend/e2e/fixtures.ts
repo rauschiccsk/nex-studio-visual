@@ -1914,7 +1914,8 @@ export function registerFixtures(): void {
       login: "operator@priklad.sk",
     })),
   });
-  // DEV-91: what was tried — one change ticked off, so the guard measures the guide with its controls.
+  // DEV-91: what was tried — one change ticked off, so the guard measures the guide with its controls; DEV-981: the
+  // other found broken by Skúšač UAT, so it measures a card with Skúšač's quote, screenshot and ticket too.
   answer("get", "/api/v1/customers/{customer_id}/uat-checks", {
     version_number: "1.7.1",
     items: [
@@ -1929,11 +1930,22 @@ export function registerFixtures(): void {
         checked_by: "Mária Manažérová",
         updated_at: T2,
       },
+      {
+        item: "Objednávkový kód z ISDOC",
+        status: "broken",
+        note: "Pri položke S093276315 objednávkový kód chýba, stĺpec je prázdny.",
+        checked_by: "Skúšač UAT",
+        updated_at: T2,
+        skusac_result_id: "98098098-0980-4980-8980-980980980983",
+        quote: "Položky (12) · Kód · Názov · Objednávkový kód — · Množstvo 4 ks · Cena 12,40 €",
+        has_screenshot: true,
+        ticket: "DEV-1234",
+      },
     ],
     tested: 1,
     total: 2,
-    untested: ["Objednávkový kód z ISDOC"],
-    broken: [],
+    untested: [],
+    broken: ["Objednávkový kód z ISDOC"],
   });
   // DEV-980: Skúšač UAT's latest run — finished, with a broken card that has a screenshot and a long quote, and a card
   // for a person, so the guard measures the panel with its results.
@@ -1959,6 +1971,7 @@ export function registerFixtures(): void {
         quote: "Náhľad dokumentu sa nepodarilo načítať. Skúste to znova neskôr alebo kontaktujte správcu inštalácie.",
         url: "https://uat-novak-inbox.icc.sk/invoices/9084643319",
         has_screenshot: true,
+        ticket: "DEV-1234",
         steps: 14,
         seconds: 88.4,
         created_at: T2,

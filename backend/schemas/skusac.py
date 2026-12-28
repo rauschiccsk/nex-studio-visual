@@ -30,6 +30,9 @@ class SkusacResultRead(BaseModel):
     has_screenshot: bool
     steps: int
     seconds: Optional[float] = None
+    #: DEV-981 — the ticket „Nefunguje v UAT“ of a broken card (its identifier in Plane), or why there is none.
+    ticket: Optional[str] = None
+    ticket_error: Optional[str] = None
     created_at: datetime
 
 

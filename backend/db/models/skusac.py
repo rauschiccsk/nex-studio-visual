@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
+from backend.db.models.uat_check import BROKEN, TESTED
 
 #: The run waits for a free place (``settings.skusac_max_runs``).
 QUEUED = "queued"
@@ -33,10 +34,8 @@ STOPPED = "stopped"
 RUN_STATUSES = (QUEUED, RUNNING, DONE, FAILED, STOPPED)
 LIVE = (QUEUED, RUNNING)
 
-#: The card works as it says — the words of :mod:`backend.db.models.uat_check`, so a result reads the same.
-TESTED = "tested"
-#: The card does not work — ``said`` tells what happened, ``quote`` what the screen showed.
-BROKEN = "broken"
+# The card works as it says (TESTED) or does not — ``said`` tells what happened, ``quote`` what the screen showed
+# (BROKEN): the words of a person's record (:mod:`backend.db.models.uat_check`), so a result is recorded as one.
 #: A machine cannot try the card (a day still ahead, a telephone, the customer's live system) — ``said`` says why.
 HUMAN = "human"
 #: Skúšač did not finish the card — out of its time or steps, or the agent failed; ``said`` says which.
@@ -87,6 +86,9 @@ class SkusacResult(Base, UUIDMixin, TimestampMixin):
     steps = Column(Integer, nullable=False, default=0)
     seconds = Column(Float, nullable=True)
     usage = Column(JSONB, nullable=True)
+    #: DEV-981 — the ticket „Nefunguje v UAT“ a broken card filed (its identifier in Plane), or why it was not filed.
+    ticket = Column(String(32), nullable=True)
+    ticket_error = Column(Text, nullable=True)
 
     __table_args__ = (
         CheckConstraint("outcome IN ('tested', 'broken', 'human', 'unfinished')", name="ck_skusac_results_outcome"),
