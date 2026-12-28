@@ -322,6 +322,13 @@ def _guard_prod_db_isolation(test_engine):
     #    cockpit's directory on this host — a test process has no business emptying it.
     _orig_sweep_poradca_trash = _main_module._sweep_poradca_trash
     _main_module._sweep_poradca_trash = lambda: 0
+    #    DEV-978: and the sweep of Skúšač's browsers — it would remove the containers of a run of the live cockpit.
+    _orig_sweep_skusac_browsers = _main_module._sweep_skusac_browsers
+
+    async def _no_skusac_sweep() -> int:
+        return 0
+
+    _main_module._sweep_skusac_browsers = _no_skusac_sweep
 
     # 6. ICCINT-168: Costs fetch the ECB rate when a price list appears — a test never reaches the
     #    internet. A test that cares about the rate passes its own ``fetch_rate``.
@@ -356,6 +363,7 @@ def _guard_prod_db_isolation(test_engine):
     _main_module._detach_turns = _orig_detach_turns
     _main_module._ask_poradca_again = _orig_ask_poradca_again
     _main_module._sweep_poradca_trash = _orig_sweep_poradca_trash
+    _main_module._sweep_skusac_browsers = _orig_sweep_skusac_browsers
     _model_pricing.ecb_rate = _orig_ecb_rate
     shutil.rmtree(_build_sandbox._CLAUDE_HOME_DIR, ignore_errors=True)
     _build_sandbox._CLAUDE_HOME_DIR = _orig_claude_home

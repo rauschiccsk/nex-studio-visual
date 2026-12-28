@@ -32,6 +32,9 @@ PROJECT="nex-studio-visual-prod"
 CI_REPO="rauschiccsk/nex-studio-visual"
 BACKEND_IMAGE="nex-studio-visual-backend"
 FRONTEND_IMAGE="nex-studio-visual-frontend"
+# DEV-978 — the fenced browser of Skúšač UAT (backend/services/skusac/browser.py: BROWSER_IMAGE_REPO), built beside the
+# backend and tagged with the same version, so the backend of a version always finds its browser.
+SKUSAC_IMAGE="nex-studio-visual-skusac-browser"
 
 DRY_RUN=0
 VERSION=""
@@ -220,6 +223,7 @@ cd "$REPO_ROOT"
 # ── Build ───────────────────────────────────────────────────────────────────────────────────────────
 if [[ "$TARGET" == "all" || "$TARGET" == "backend" ]]; then
   docker build -f Dockerfile -t "${BACKEND_IMAGE}:v${VERSION}" .
+  docker build -t "${SKUSAC_IMAGE}:v${VERSION}" docker/skusac-browser
 fi
 if [[ "$TARGET" == "all" || "$TARGET" == "frontend" ]]; then
   # The version is baked into the bundle so the sidebar shows what is actually deployed. Never hardcode

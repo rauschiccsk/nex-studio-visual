@@ -1,0 +1,308 @@
+"""DEV-978 — the browser of Skúšač UAT, run INSIDE its fenced container (the official Playwright image).
+
+The backend starts it as ``python3 -c <this source> <configuration as JSON>``, so the container needs no mount at all.
+One JSON object per line on stdin is one step; one JSON object per line on stdout is its answer, and nothing else is
+printed on stdout. Standard library and Playwright only — the image has nothing else, and this file is never imported
+by the backend (:mod:`.browser` reads it as text).
+
+A step names an operation (``{"op": "click", "selector": "role=button[name='Uložiť']"}``); the answer says ``ok`` and
+what the page looks like after it: address, title, the tabs, and what went wrong on the way — requests the fence or the
+app refused, errors in the console, dialogs, downloads. Selectors are Playwright's (``text=…``, ``role=…[name=…]``,
+CSS), and two of a person's words more: ``label=…`` — the field with that label — and ``placeholder=…``. A selector that
+matches several elements is refused with the candidates rather than clicked at random.
+"""
+
+import base64
+import json
+import os
+import sys
+from urllib.parse import urlsplit
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
+
+#: How many failed requests, console errors, dialogs, downloads and new tabs one answer reports at most.
+EVENTS_LIMIT = 30
+#: The longest a step may wait on purpose (``wait``) — a longer wait is a test that waits for nothing.
+WAIT_LIMIT_MS = 10000
+#: How long a step waits for the network to calm down after it; an app that polls never calms, so it is not an error.
+SETTLE_MS = 5000
+#: The window sizes a step may ask for — from the smallest phone to a large monitor.
+WIDTH_RANGE = (320, 3840)
+HEIGHT_RANGE = (480, 2400)
+#: Operations after which the answer carries the page's accessibility tree — the ones that change what is on it.
+TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "read"}
+
+
+class Refused(Exception):
+    """A step the browser will not do — said to the agent as it is."""
+
+
+def say(answer):
+    sys.stdout.write(json.dumps(answer, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def clip(text, limit):
+    text = text or ""
+    return text if len(text) <= limit else text[:limit] + f"\n… (skrátené, spolu {len(text)} znakov)"
+
+
+class Worker:
+    def __init__(self, context, config):
+        self.context = context
+        self.allowed = set(config["allowed"])
+        self.text_limit = int(config["text_limit"])
+        self.accept_next_dialog = False
+        self.events = {"failed_requests": [], "console_errors": [], "dialogs": [], "downloads": [], "new_tabs": []}
+        self.page = context.new_page()
+        self._watch(self.page)
+        # After the first page on purpose: the event fires for every page, the first one included.
+        context.on("page", self._new_page)
+
+    # -- what happens on the page between steps ------------------------------------------------------------------
+    def _note(self, kind, value):
+        if len(self.events[kind]) < EVENTS_LIMIT:
+            self.events[kind].append(value)
+
+    def _watch(self, page):
+        page.on("requestfailed", lambda r: self._note("failed_requests", f"{r.method} {r.url[:200]} — {r.failure}"))
+        page.on("console", lambda m: self._note("console_errors", m.text[:500]) if m.type == "error" else None)
+        page.on("pageerror", lambda e: self._note("console_errors", str(e)[:500]))
+        page.on("dialog", self._dialog)
+        page.on("download", lambda d: self._note("downloads", d))
+
+    def _new_page(self, page):
+        self._watch(page)
+        self.page = page
+        self._note("new_tabs", page.url[:200])
+
+    def _dialog(self, dialog):
+        self._note("dialogs", f"{dialog.type}: {dialog.message[:300]}")
+        if self.accept_next_dialog:
+            self.accept_next_dialog = False
+            dialog.accept()
+        else:
+            dialog.dismiss()
+
+    def _drain(self):
+        found = {}
+        for kind, items in self.events.items():
+            if not items:
+                continue
+            if kind == "downloads":
+                items = [self._download(d) for d in items]
+            found[kind] = items
+        self.events = {kind: [] for kind in self.events}
+        return found
+
+    @staticmethod
+    def _download(download):
+        try:
+            size = os.path.getsize(download.path())
+        except (PlaywrightError, OSError, TypeError):
+            size = None
+        return {"file": download.suggested_filename, "bytes": size, "url": download.url[:200]}
+
+    def _settle(self):
+        try:
+            self.page.wait_for_load_state("networkidle", timeout=SETTLE_MS)
+        except PlaywrightError:
+            pass
+
+    def state(self, with_tree):
+        page = self.page
+        pages = self.context.pages
+        answer = {"url": page.url, "tabs": [p.url[:200] for p in pages]}
+        answer["tab"] = pages.index(page) if page in pages else 0
+        try:
+            answer["title"] = page.title()
+            if with_tree:
+                answer["tree"] = clip(page.locator("body").aria_snapshot(timeout=SETTLE_MS), self.text_limit)
+        except PlaywrightError as exc:
+            answer["tree_error"] = str(exc)[:300]
+        answer.update(self._drain())
+        return answer
+
+    def _locator(self, selector):
+        if not isinstance(selector, str) or not selector.strip():
+            raise Refused("Krok potrebuje selektor — napríklad role=button[name='Uložiť'] alebo label=Heslo.")
+        # Playwright's locator() has no engine for a field's label or placeholder — its own words for them are methods.
+        for prefix, find in (("label=", self.page.get_by_label), ("placeholder=", self.page.get_by_placeholder)):
+            if selector.startswith(prefix):
+                return find(selector[len(prefix) :].strip().strip("'\""))
+        return self.page.locator(selector)
+
+    # -- the steps ---------------------------------------------------------------------------------------------
+    def op_open(self, url):
+        parts = urlsplit(str(url))
+        if parts.scheme not in ("https", "http") or parts.hostname not in self.allowed:
+            raise Refused(f"Adresu {url} prehliadač Skúšača neotvorí; smie len {', '.join(sorted(self.allowed))}.")
+        self.page.goto(str(url), wait_until="load")
+        self._settle()
+
+    def op_click(self, selector=None):
+        self._locator(selector).click()
+        self._settle()
+
+    def op_fill(self, selector=None, value=""):
+        self._locator(selector).fill(str(value))
+
+    def op_press(self, key, selector=None):
+        if selector:
+            self._locator(selector).press(str(key))
+        else:
+            self.page.keyboard.press(str(key))
+        self._settle()
+
+    def op_select(self, selector=None, value=""):
+        self._locator(selector).select_option(str(value))
+        self._settle()
+
+    def op_check(self, selector=None, checked=True):
+        self._locator(selector).set_checked(bool(checked))
+        self._settle()
+
+    def op_hover(self, selector=None):
+        self._locator(selector).hover()
+
+    def op_read(self, selector=None):
+        target = self._locator(selector) if selector else self.page.locator("body")
+        return {"text": clip(target.inner_text(), self.text_limit)}
+
+    def op_viewport(self, width, height=900):
+        width, height = int(width), int(height)
+        if not (WIDTH_RANGE[0] <= width <= WIDTH_RANGE[1] and HEIGHT_RANGE[0] <= height <= HEIGHT_RANGE[1]):
+            raise Refused(f"Okno {width}×{height} px nie je v rozsahu šírky {WIDTH_RANGE} a výšky {HEIGHT_RANGE}.")
+        self.page.set_viewport_size({"width": width, "height": height})
+        return {"viewport": {"width": width, "height": height}}
+
+    def op_theme(self, scheme):
+        """The system's light or dark preference (``prefers-color-scheme``). An app with its own switch — the NEX apps
+        keep the choice themselves; measured 28.12.2026 on NEX Inbox, which stayed dark — is switched by clicking it."""
+        if scheme not in ("light", "dark"):
+            raise Refused("Téma je light alebo dark.")
+        self.page.emulate_media(color_scheme=scheme)
+        return {"theme": scheme}
+
+    def op_screenshot(self, selector=None, full_page=False):
+        if selector:
+            png = self._locator(selector).screenshot(type="png")
+        else:
+            png = self.page.screenshot(type="png", full_page=bool(full_page))
+        return {"png": base64.b64encode(png).decode("ascii")}
+
+    def op_evaluate(self, expression):
+        result = self.page.evaluate(str(expression))
+        return {"result": clip(json.dumps(result, ensure_ascii=False, default=str), self.text_limit)}
+
+    def op_wait(self, ms=None, selector=None, state="visible"):
+        if selector:
+            self._locator(selector).wait_for(state=str(state))
+        else:
+            self.page.wait_for_timeout(min(max(int(ms or 0), 0), WAIT_LIMIT_MS))
+
+    def op_back(self):
+        self.page.go_back(wait_until="load")
+        self._settle()
+
+    def op_reload(self):
+        self.page.reload(wait_until="load")
+        self._settle()
+
+    def op_tab(self, index):
+        pages = self.context.pages
+        index = int(index)
+        if not 0 <= index < len(pages):
+            raise Refused(f"Karta {index} neexistuje; otvorených je {len(pages)}.")
+        self.page = pages[index]
+        self.page.bring_to_front()
+
+    def op_dialog(self, accept=True):
+        self.accept_next_dialog = bool(accept)
+        return {"accept_next_dialog": self.accept_next_dialog}
+
+    def op_fence_check(self, urls):
+        """Which of *urls* this container reaches — the backend asks for addresses the fence must keep out."""
+        reached, blocked = [], []
+        for url in urls:
+            try:
+                response = self.context.request.get(str(url), timeout=4000, max_redirects=0)
+                reached.append({"url": url, "status": response.status})
+            except PlaywrightError:
+                blocked.append(url)
+        return {"reached": reached, "blocked": blocked}
+
+
+#: The steps the browser knows — the whole protocol, by the name a step carries.
+OPERATIONS = {
+    "open": Worker.op_open,
+    "click": Worker.op_click,
+    "fill": Worker.op_fill,
+    "press": Worker.op_press,
+    "select": Worker.op_select,
+    "check": Worker.op_check,
+    "hover": Worker.op_hover,
+    "read": Worker.op_read,
+    "viewport": Worker.op_viewport,
+    "theme": Worker.op_theme,
+    "screenshot": Worker.op_screenshot,
+    "evaluate": Worker.op_evaluate,
+    "wait": Worker.op_wait,
+    "back": Worker.op_back,
+    "reload": Worker.op_reload,
+    "tab": Worker.op_tab,
+    "dialog": Worker.op_dialog,
+    "fence_check": Worker.op_fence_check,
+}
+
+
+def main():
+    config = json.loads(sys.argv[1])
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=["--disable-dev-shm-usage"])
+        context = browser.new_context(
+            ignore_https_errors=True,
+            service_workers="block",
+            accept_downloads=True,
+            viewport={"width": int(config["width"]), "height": int(config["height"])},
+            locale="sk-SK",
+            timezone_id="Europe/Bratislava",
+        )
+        # An action waits for its element only so long — a button that stays disabled is an answer, not a reason to wait
+        # out the whole step; loading a page may take the whole step.
+        context.set_default_timeout(int(config["action_ms"]))
+        context.set_default_navigation_timeout(int(config["step_ms"]))
+        worker = Worker(context, config)
+        say({"ok": True, "ready": True, "browser": browser.version})
+        for line in sys.stdin:
+            if not line.strip():
+                continue
+            try:
+                step = json.loads(line)
+                op = str(step.pop("op", ""))
+            except (ValueError, AttributeError):
+                say({"ok": False, "error": "Krok nie je objekt JSON."})
+                continue
+            if op == "close":
+                say({"ok": True, "closed": True})
+                break
+            handler = OPERATIONS.get(op)
+            if handler is None:
+                say({"ok": False, "error": f"Krok {op!r} prehliadač nepozná."})
+                continue
+            try:
+                answer = {"ok": True, **(handler(worker, **step) or {})}
+            except Refused as exc:
+                answer = {"ok": False, "error": str(exc)}
+            except (PlaywrightError, TypeError, ValueError) as exc:
+                answer = {"ok": False, "error": clip(str(exc), 2000)}
+            if op not in ("screenshot", "fence_check", "evaluate"):
+                answer.update(worker.state(with_tree=op in TREE_AFTER and answer["ok"]))
+            say(answer)
+        context.close()
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

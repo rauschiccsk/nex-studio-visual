@@ -2,8 +2,8 @@
 #
 # Keep the cockpit's images of the newest versions — and every image a container uses — and remove the rest (DEV-758).
 #
-# Every deploy builds two images (nex-studio-visual-backend and -frontend, tagged with the version) and nothing removed
-# them: 14.12.2026 ANDROS held 1 130 of them from 578 versions and its disk reached 85 % (ICCINT-342). The newest
+# Every deploy builds its images (nex-studio-visual-backend and -frontend, from DEV-978 -skusac-browser too, tagged with
+# the version) and nothing removed them: 14.12.2026 ANDROS held 1 130 of them from 578 versions and its disk reached 85 % (ICCINT-342). The newest
 # KEEP versions stay, so going back to the previous version stays possible.
 #
 # scripts/deploy-prod.sh runs it after the new stack is up; it can be run by hand too.
@@ -18,6 +18,7 @@ set -uo pipefail
 
 BACKEND_IMAGE="nex-studio-visual-backend"
 FRONTEND_IMAGE="nex-studio-visual-frontend"
+SKUSAC_IMAGE="nex-studio-visual-skusac-browser"
 KEEP="${NSV_KEEP_VERSIONS:-5}"
 
 DRY_RUN=0
@@ -35,7 +36,7 @@ refuse() { echo "STARÉ OBRAZY OSTALI: $*" >&2; exit 1; }
 
 USED="$(docker ps -a --format '{{.Image}}')" || refuse "zoznam kontajnerov sa nedal prečítať — nemažem nič."
 IMAGES="$(docker images --format '{{.Repository}}:{{.Tag}}')" || refuse "zoznam obrazov sa nedal prečítať — nemažem nič."
-TAGGED="$(grep -E "^(${BACKEND_IMAGE}|${FRONTEND_IMAGE}):v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$IMAGES")"
+TAGGED="$(grep -E "^(${BACKEND_IMAGE}|${FRONTEND_IMAGE}|${SKUSAC_IMAGE}):v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$IMAGES")"
 [[ -n "$TAGGED" ]] || refuse "žiadny obraz kokpitu s číslom verzie — nemažem nič."
 
 # Numerically, so 1.0.10 is newer than 1.0.9.

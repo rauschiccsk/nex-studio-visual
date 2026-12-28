@@ -223,6 +223,25 @@ class Settings(BaseSettings):
     deploy_step_longer_factor: float = 1.5
     deploy_step_longer_margin_seconds: int = 120
     uat_traefik_port: int = 80
+    # DEV-978 — the fenced browser of Skúšač UAT. It runs alone on an internal docker network whose only other member is
+    # a proxy: the proxy lets through the names of ONE customer's UAT installations to the Traefik above, nothing else —
+    # no internet, no PROD, no NEX Studio Visual. EMPTY on purpose, like ``build_sandbox_image``: the browser image is
+    # then ``nex-studio-visual-skusac-browser:v<app_version>``, built by the deploy from
+    # docker/skusac-browser/Dockerfile (the official Playwright image and its Python package, one version). The proxy's
+    # image is pinned.
+    skusac_browser_image: str = ""
+    skusac_proxy_image: str = "nginx:1.27-alpine"
+    skusac_browser_memory: str = "2g"
+    skusac_browser_cpus: str = "2"
+    skusac_browser_pids: int = 512
+    skusac_browser_tmp_mb: int = 1024
+    #: How long the browser may take to start, one step of it (open, click, …) to answer, and an action to find its
+    #: element ready — a button that stays disabled answers after this, not after the whole step.
+    skusac_browser_start_seconds: int = 90
+    skusac_browser_step_seconds: int = 45
+    skusac_browser_action_seconds: int = 15
+    #: The most characters of a page's text and of its accessibility tree one answer carries.
+    skusac_text_limit: int = 20000
     # DEV-210: how long the measured history of builds behind the forecast of an agent's work is held — the task plan
     # asks for it at every new message of a build, and the history moves only when a build does.
     build_forecast_history_ttl_seconds: int = 600

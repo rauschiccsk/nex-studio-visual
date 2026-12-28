@@ -61,6 +61,7 @@ from backend.services import orchestrator as orchestrator_service
 from backend.services.poradca import readiness as poradca_readiness
 from backend.services.poradca import runner as poradca_runner
 from backend.services.poradca import sandbox as poradca_sandbox
+from backend.services.skusac import browser as skusac_browser
 
 # Route application loggers at INFO to stderr so ``docker logs`` surfaces
 # request-level diagnostics (SSE state, Claude subprocess events, spec
@@ -135,6 +136,12 @@ def _sweep_poradca_trash() -> int:
     would otherwise touch the trash of the live cockpit on the same machine.
     """
     return poradca_sandbox.sweep_trash()
+
+
+async def _sweep_skusac_browsers() -> int:
+    """DEV-978 — removes the fenced browsers of Skúšač UAT a restart cut off: a run is driven over the stdin of THIS
+    process, so after a restart nobody can drive it or close it. A hook like :func:`_sweep_poradca_trash`."""
+    return await skusac_browser.sweep()
 
 
 def _sweep_smoke_scratch() -> int:
@@ -461,6 +468,9 @@ async def lifespan(app: FastAPI):
         swept_smoke = _sweep_smoke_scratch()
         if swept_smoke:
             logger.info("Release check: removed %d scratch folder(s) left by interrupted runs", swept_smoke)
+        swept_skusac = await _sweep_skusac_browsers()
+        if swept_skusac:
+            logger.info("Skúšač UAT: removed %d docker object(s) of browsers cut off by the restart", swept_skusac)
     finally:
         db.close()
 
