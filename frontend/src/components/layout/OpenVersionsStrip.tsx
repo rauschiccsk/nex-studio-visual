@@ -1,42 +1,41 @@
 /**
- * Rozpracované (DEV-537) — every open version of the person's projects in one strip above every screen, with a light
- * for its state; one click switches this window to that build. The ones waiting on the person are counted whichever
- * build the window shows. 28.11.2026 the Director ran builds side by side under three accounts, because the cockpit
- * showed one build and lit the „čaká na teba“ dot for that one alone: „…kokpit bude schopný robiť vývoj paralelne.
- * Chcel by som aby prepínanie medzi vetvami bolo jednoduché prehľadné a intuitívne.“
+ * Rozpracované (DEV-537) — the person's projects in one strip above every screen, with a light for their state; one
+ * click leads to the project's next step. The ones waiting on the person are counted whichever build the window shows.
+ * 28.11.2026 the Director ran builds side by side under three accounts, because the cockpit showed one build and lit the
+ * „čaká na teba“ dot for that one alone: „…kokpit bude schopný robiť vývoj paralelne. Chcel by som aby prepínanie medzi
+ * vetvami bolo jednoduché prehľadné a intuitívne.“
+ *
+ * DEV-976 — each project once, at the one step its newest version stands at on its way to PROD; it leaves the strip
+ * once that version runs on PROD. The server decides the step (``StripTab``); a change Sprievodca prepares for the
+ * project before its version exists is the project's step while no build of it waits on the person. 28.12.2026 the
+ * Director, NEX Manager 1.12.1 twice in the strip: „projekt nemôže mať súčasne niekoľko stavov, treba to prerobiť tak
+ * aby bola absolútne jasné, že projekt v akom stave je, záložka projektu vždy bude zobrazený len raz a z horného
+ * pásiku zmizne po nasadení do PROD.“
  */
-import { lightOf, waitsOnPerson } from "@/lib/buildLight";
 import ProjectBadge from "@/components/project/ProjectBadge";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
 import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
 import { listJourneysApi, type Journey } from "@/services/api/journeys";
-import { getStandingApi, type OpenVersionStanding, type ProjectStanding, type UatTestStanding } from "@/services/api/standing";
+import { getStandingApi, type StripTab } from "@/services/api/standing";
+import { tabDot, tabLine, tabWaitsOnPerson } from "@/lib/stripTab";
 import { rememberWalkthrough } from "@/lib/uatWalkthroughMemory";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
 
-/** How often the strip asks where the builds stand — and at once when the window comes back to the front. */
+/** How often the strip asks where the projects stand — and at once when the window comes back to the front. */
 const STRIP_POLL_MS = 15000;
 
+const CHIP = "flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-left";
+const CHIP_ACTIVE = "border-primary-600 bg-primary-600/10";
+const CHIP_IDLE = "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]";
 
-
-interface Chip {
-  project: ProjectStanding;
-  version: OpenVersionStanding;
-}
-
-/** DEV-699: when the version was founded, as a number to sort by — unknown (an older server) sorts first. */
-function foundedAt(version: OpenVersionStanding): number {
-  return version.created_at ? Date.parse(version.created_at) : 0;
-}
+/** The journey's step as the strip says it. */
+const journeyStep = (journey: Journey): string => journey.steps.find((step) => step.state === "current")?.label ?? "";
 
 export default function OpenVersionsStrip() {
-  const [chips, setChips] = useState<Chip[]>([]);
-  // DEV-694: the UAT tests begun and not finished — the strip leads back to them.
-  const [tests, setTests] = useState<UatTestStanding[]>([]);
+  const [tabs, setTabs] = useState<StripTab[]>([]);
   // DEV-538: Sprievodca's journeys that are no version yet (an idea, a change before its new version).
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const selectedVersion = useActiveContextStore((s) => s.selectedVersion);
@@ -48,31 +47,13 @@ export default function OpenVersionsStrip() {
 
   const read = useCallback(() => {
     getStandingApi()
-      .then((standing) => {
-        setTests(standing.uat_tests ?? []);
-        setChips(
-          standing.projects
-            .flatMap((project) => project.open_versions.map((version) => ({ project, version })))
-            // DEV-699: in the order the versions were founded — a change of state moves nothing (a stable sort keeps the
-            // standing's order where the time is not known). Director: „…nech zostáva v takom poradí v akom boli vytvorené.“
-            .sort((a, b) => foundedAt(a.version) - foundedAt(b.version)),
-        );
-      })
+      // DEV-699: in the order the versions were founded — the server sorts, a change of state moves nothing.
+      .then((standing) => setTabs(standing.strip ?? []))
       .catch(() => undefined);
     listJourneysApi()
       .then(setJourneys)
       .catch(() => undefined);
   }, []);
-
-  const openJourney = (journey: Journey) => {
-    follow(journey);
-    const target = journey.target;
-    if (!target) return;
-    if (target.project_slug && target.project_name) setSelectedProject({ slug: target.project_slug, name: target.project_name });
-    navigate(target.path);
-  };
-  const ofVersion = (versionId: string) => journeys.find((journey) => journey.version_id === versionId);
-  const early = journeys.filter((journey) => !journey.version_id);
 
   useEffect(() => {
     read();
@@ -84,16 +65,62 @@ export default function OpenVersionsStrip() {
     };
   }, [read]);
 
-  const openTest = (test: UatTestStanding) => {
-    rememberWalkthrough(test.project_slug, test.customer_id);
-    setSelectedProject({ slug: test.project_slug, name: test.project_name });
-    navigate("/uat");
+  const openJourney = (journey: Journey) => {
+    follow(journey);
+    const target = journey.target;
+    if (!target) return;
+    if (target.project_slug && target.project_name) setSelectedProject({ slug: target.project_slug, name: target.project_name });
+    navigate(target.path);
+  };
+  const openTab = (tab: StripTab) => {
+    const project = { slug: tab.project_slug, name: tab.project_name };
+    if (tab.step === "build") {
+      const journey = journeys.find((j) => j.version_id === tab.version_id);
+      if (journey) follow(journey);
+      void openVersion(tab.version_id, project);
+      return;
+    }
+    setSelectedProject(project);
+    // DEV-694: one customer's test — the UAT page opens Sprievodca at that customer.
+    if (tab.customer_id) rememberWalkthrough(tab.project_slug, tab.customer_id);
+    navigate(tab.step === "prod_deploy" ? "/prod" : "/uat");
   };
 
-  if (chips.length === 0 && early.length === 0 && tests.length === 0) return null;
-  const waiting = chips.filter(
-    (chip) => waitsOnPerson(chip.version),
-  ).length;
+  const early = journeys.filter((journey) => !journey.version_id);
+  /** A change Sprievodca prepares for the project — its step, unless a build of it waits on the person. */
+  const preparing = (tab: StripTab) =>
+    tabWaitsOnPerson(tab) ? undefined : early.find((journey) => journey.project_id === tab.project_id);
+  const alone = early.filter((journey) => !journey.project_id || !tabs.some((tab) => tab.project_id === journey.project_id));
+
+  if (tabs.length === 0 && alone.length === 0) return null;
+  const waiting = tabs.filter(tabWaitsOnPerson).length;
+
+  const journeyChip = (journey: Journey, tab?: StripTab) => (
+    <button
+      key={tab ? tab.project_id : journey.id}
+      type="button"
+      aria-current={activeJourney === journey.id ? "true" : undefined}
+      onClick={() => openJourney(journey)}
+      className={`${CHIP} border-dashed ${activeJourney === journey.id ? CHIP_ACTIVE : CHIP_IDLE}`}
+    >
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-text-muted)]" aria-hidden="true" />
+      <span className="flex flex-col leading-tight">
+        <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
+          {tab ? (
+            <>
+              <ProjectBadge slug={tab.project_slug} name={tab.project_name} size="xs" className="mr-1 align-middle" />
+              <span className="text-[var(--color-role-name,currentColor)]">{tab.project_name}</span>
+            </>
+          ) : (
+            journey.title
+          )}
+        </span>
+        <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
+          {tab ? `Sprievodca · ${journeyStep(journey)}` : `${journeyStep(journey)} · rozpracovaný`}
+        </span>
+      </span>
+    </button>
+  );
 
   return (
     <nav
@@ -104,78 +131,31 @@ export default function OpenVersionsStrip() {
       <span className="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">
         Rozpracované
       </span>
-      {chips.map(({ project, version }) => {
-        const light = lightOf(version);
-        const active = selectedVersion?.versionId === version.version_id;
+      {tabs.map((tab) => {
+        const journey = preparing(tab);
+        if (journey) return journeyChip(journey, tab);
+        const active = selectedVersion?.versionId === tab.version_id;
         return (
           <button
-            key={version.version_id}
+            key={tab.project_id}
             type="button"
             aria-current={active ? "true" : undefined}
-            onClick={() => {
-              const journey = ofVersion(version.version_id);
-              if (journey) follow(journey);
-              void openVersion(version.version_id, { slug: project.slug, name: project.name });
-            }}
-            className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-left ${
-              active
-                ? "border-primary-600 bg-primary-600/10"
-                : "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]"
-            }`}
+            onClick={() => openTab(tab)}
+            className={`${CHIP} ${tab.step === "build" ? "" : "border-dashed "}${active ? CHIP_ACTIVE : CHIP_IDLE}`}
           >
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${light.dot}`} aria-hidden="true" />
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${tabDot(tab)}`} aria-hidden="true" />
             <span className="flex flex-col leading-tight">
               <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
-                <ProjectBadge slug={project.slug} name={project.name} size="xs" className="mr-1 align-middle" />
-                <span className="text-[var(--color-role-name,currentColor)]">{project.name}</span> <span className="text-[var(--color-role-version,currentColor)]">{version.version_number}</span>
+                <ProjectBadge slug={tab.project_slug} name={tab.project_name} size="xs" className="mr-1 align-middle" />
+                <span className="text-[var(--color-role-name,currentColor)]">{tab.project_name}</span>{" "}
+                <span className="text-[var(--color-role-version,currentColor)]">{tab.version_number}</span>
               </span>
-              <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
-                {PHASE_LABELS[version.stage as BuildPhase] ?? version.stage} · {light.label}
-              </span>
+              <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">{tabLine(tab)}</span>
             </span>
           </button>
         );
       })}
-      {early.map((journey) => (
-        <button
-          key={journey.id}
-          type="button"
-          aria-current={activeJourney === journey.id ? "true" : undefined}
-          onClick={() => openJourney(journey)}
-          className={`flex shrink-0 items-center gap-2 rounded-lg border border-dashed px-3 py-1.5 text-left ${
-            activeJourney === journey.id
-              ? "border-primary-600 bg-primary-600/10"
-              : "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]"
-          }`}
-        >
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-text-muted)]" aria-hidden="true" />
-          <span className="flex flex-col leading-tight">
-            <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">{journey.title}</span>
-            <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
-              {journey.steps.find((step) => step.state === "current")?.label ?? ""} · rozpracovaný
-            </span>
-          </span>
-        </button>
-      ))}
-      {tests.map((test) => (
-        <button
-          key={`${test.project_slug}:${test.customer_id}`}
-          type="button"
-          onClick={() => openTest(test)}
-          className="flex shrink-0 items-center gap-2 rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-canvas)] px-3 py-1.5 text-left hover:bg-[var(--color-surface-hover)]"
-        >
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-status-info)]" aria-hidden="true" />
-          <span className="flex flex-col leading-tight">
-            <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
-              <ProjectBadge slug={test.project_slug} name={test.project_name} size="xs" className="mr-1 align-middle" />
-              <span className="text-[var(--color-role-name,currentColor)]">{test.project_name}</span> <span className="text-[var(--color-role-version,currentColor)]">{test.version_number}</span>
-            </span>
-            <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
-              Skúška {test.customer_name} · otestované {test.tested} z {test.total}
-            </span>
-          </span>
-        </button>
-      ))}
+      {alone.map((journey) => journeyChip(journey))}
       <span className="flex-1" />
       {waiting > 0 && (
         <span

@@ -5,8 +5,8 @@ import type { components } from "./pipeline.generated";
 export type Standing = components["schemas"]["StandingRead"];
 export type ProjectStanding = components["schemas"]["ProjectStanding"];
 export type OpenVersionStanding = components["schemas"]["OpenVersionStanding"];
-/** DEV-694 — a UAT test begun and not finished. */
-export type UatTestStanding = components["schemas"]["UatTestStanding"];
+/** DEV-976 — one project in the strip „Rozpracované“, at the one step its newest version stands at. */
+export type StripTab = components["schemas"]["StripTab"];
 
 /** The projects the person works on — those waiting on a person first, the longest waiting at the top. */
 export function getStandingApi(): Promise<Standing> {

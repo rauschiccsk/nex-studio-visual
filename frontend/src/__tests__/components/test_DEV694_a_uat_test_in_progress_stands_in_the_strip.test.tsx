@@ -4,6 +4,7 @@
  *
  * 09.12.2026 the Director: „…v lište rozpracované bol zobrazený aj projekt kde beží sprievodca, aby som sa mohol vrátiť
  * do neho na tom mieste, kde sme skončili.“
+ * DEV-976 — since 28.12.2026 the test is the project's one tab while its newest version is on one customer's UAT.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -39,9 +40,13 @@ const TEST = {
   project_id: "p-fin",
   project_name: "NEX Finance",
   project_slug: "nex-finance",
+  version_id: "v-fin-020",
+  version_number: "0.2.0",
+  step: "uat_test",
+  customers_on_uat: 1,
+  customers_accepted: 0,
   customer_id: "c-mager",
   customer_name: "MÁGERSTAV s.r.o.",
-  version_number: "0.2.0",
   tested: 3,
   total: 25,
 };
@@ -65,7 +70,7 @@ beforeEach(() => {
 
 describe("a UAT test in progress in the strip (DEV-694)", () => {
   it("stands there with its project, version, customer and progress, and leads back to the UAT page", async () => {
-    getStanding.mockResolvedValue({ projects: [], uat_tests: [TEST] });
+    getStanding.mockResolvedValue({ projects: [], strip: [TEST] });
     render(
       <MemoryRouter initialEntries={["/projects/nex-inbox"]}>
         <Routes>
@@ -79,7 +84,7 @@ describe("a UAT test in progress in the strip (DEV-694)", () => {
 
     const strip = await screen.findByRole("navigation", { name: "Rozpracované verzie" });
     const chip = within(strip).getByRole("button", { name: /NEX Finance 0\.2\.0/ });
-    expect(chip).toHaveTextContent("NEX Finance 0.2.0Skúška MÁGERSTAV s.r.o. · otestované 3 z 25");
+    expect(chip).toHaveTextContent("NEX Finance 0.2.0Skúška v UAT MÁGERSTAV s.r.o. · otestované 3 z 25");
     fireEvent.click(chip);
 
     expect(await screen.findByText("stránka UAT")).toBeInTheDocument();

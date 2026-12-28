@@ -3521,7 +3521,8 @@ export interface paths {
         };
         /**
          * Where We Stand
-         * @description Where each project stands: its open versions with phase, state, waiting time and tasks; the version on PROD.
+         * @description Where each project stands: its open versions with phase, state, waiting time and tasks; the version on PROD —
+         *     and the strip „Rozpracované“, each project once (DEV-976).
          */
         get: operations["where_we_stand_api_v1_standing_get"];
         put?: never;
@@ -9487,8 +9488,8 @@ export interface components {
         StandingRead: {
             /** Projects */
             projects: components["schemas"]["ProjectStanding"][];
-            /** Uat Tests */
-            uat_tests?: components["schemas"]["UatTestStanding"][];
+            /** Strip */
+            strip?: components["schemas"]["StripTab"][];
         };
         /**
          * StatementLineRead
@@ -9693,6 +9694,54 @@ export interface components {
             title: string;
             /** Tokens */
             tokens: number;
+        };
+        /**
+         * StripTab
+         * @description DEV-976 — one project in the strip „Rozpracované“: its newest version and the one step it stands at.
+         */
+        StripTab: {
+            build?: components["schemas"]["OpenVersionStanding"] | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /**
+             * Customers Accepted
+             * @default 0
+             */
+            customers_accepted: number;
+            /**
+             * Customers On Uat
+             * @default 0
+             */
+            customers_on_uat: number;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /** Project Slug */
+            project_slug: string;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "build" | "uat_deploy" | "uat_test" | "prod_deploy";
+            /** Tested */
+            tested?: number | null;
+            /** Total */
+            total?: number | null;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: string;
         };
         /** SubscriptionUsageRead */
         SubscriptionUsageRead: {
@@ -9994,35 +10043,6 @@ export interface components {
             waiting?: {
                 [key: string]: string;
             };
-        };
-        /**
-         * UatTestStanding
-         * @description DEV-694 — a UAT test the Manažér has begun and not finished at one customer: what is tried of everything the
-         *     customer's UAT carries. The strip „Rozpracované“ leads back to it.
-         */
-        UatTestStanding: {
-            /**
-             * Customer Id
-             * Format: uuid
-             */
-            customer_id: string;
-            /** Customer Name */
-            customer_name: string;
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
-            /** Project Name */
-            project_name: string;
-            /** Project Slug */
-            project_slug: string;
-            /** Tested */
-            tested: number;
-            /** Total */
-            total: number;
-            /** Version Number */
-            version_number: string;
         };
         /** UatTesterAccount */
         UatTesterAccount: {

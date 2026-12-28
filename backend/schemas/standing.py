@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -56,9 +56,46 @@ class UatTestStanding(BaseModel):
     total: int
 
 
+#: DEV-976 — the step a project's newest version stands at on its way to PROD, one per project in the strip.
+#: The build runs (``build`` says its phase and state).
+STEP_BUILD = "build"
+#: Verified, on no customer's UAT yet.
+STEP_UAT_DEPLOY = "uat_deploy"
+#: On UAT, not accepted by every customer it is on.
+STEP_UAT_TEST = "uat_test"
+#: Accepted by every customer whose UAT runs it, on no customer's PROD yet.
+STEP_PROD_DEPLOY = "prod_deploy"
+StripStep = Literal["build", "uat_deploy", "uat_test", "prod_deploy"]
+
+
+class StripTab(BaseModel):
+    """DEV-976 — one project in the strip „Rozpracované“: its newest version and the one step it stands at."""
+
+    project_id: UUID
+    project_name: str
+    project_slug: str
+    version_id: UUID
+    version_number: str
+    #: When the version was founded — the strip keeps this order (DEV-699).
+    created_at: Optional[datetime] = None
+    #: :data:`STEP_BUILD`, :data:`STEP_UAT_DEPLOY`, :data:`STEP_UAT_TEST` or :data:`STEP_PROD_DEPLOY`.
+    step: StripStep
+    #: The build — only at :data:`STEP_BUILD`.
+    build: Optional[OpenVersionStanding] = None
+    #: The customers whose UAT runs the version, and those of them that accepted it.
+    customers_on_uat: int = 0
+    customers_accepted: int = 0
+    #: The customer, when the version runs on one customer's UAT — the strip leads to its test (DEV-694).
+    customer_id: Optional[UUID] = None
+    customer_name: Optional[str] = None
+    #: What is tried there — ``None`` while nobody has recorded anything.
+    tested: Optional[int] = None
+    total: Optional[int] = None
+
+
 class StandingRead(BaseModel):
     """The projects the person works on, those waiting on a person first, the longest waiting at the top."""
 
     projects: list[ProjectStanding]
-    #: DEV-694 — the UAT tests begun and not finished.
-    uat_tests: list[UatTestStanding] = Field(default_factory=list)
+    #: DEV-976 — the strip „Rozpracované“: each project once, until its newest version runs on PROD.
+    strip: list[StripTab] = Field(default_factory=list)

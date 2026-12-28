@@ -3,6 +3,8 @@
  * waiting on the person counted, one click switches the window), and the pin kept per window — a new window starts on
  * the person's last build. 28.11.2026 the Director ran builds side by side under three accounts: „…kokpit bude schopný
  * robiť vývoj paralelne. Chcel by som aby prepínanie medzi vetvami bolo jednoduché prehľadné a intuitívne.“
+ * DEV-976 — since 28.12.2026 each project once: the server picks the project's one build (its newest, or the one that
+ * waits on the person) and the strip draws what it is given.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
@@ -46,18 +48,25 @@ function version(id: string, number: string, stage: string, status: string) {
   return { version_id: id, version_number: number, stage, status, tasks_done: 0, tasks_total: 0, fast_fix: false };
 }
 
-const STANDING = {
-  projects: [
-    { project_id: "p1", name: "Orthodox Hermenia", slug: "orthodox-hermenia", open_versions: [version("v1", "2.0.0", "vizual", "awaiting_manazer")] },
-    {
-      project_id: "p2",
-      name: "NEX Inbox",
-      slug: "nex-inbox",
-      open_versions: [version("v2", "1.12.0", "programovanie", "agent_working"), version("v3", "1.12.1", "priprava", "blocked")],
-    },
-    { project_id: "p3", name: "NEX Finance", slug: "nex-finance", open_versions: [] },
-  ],
-};
+/** DEV-976 — a project's one tab while its build runs. */
+function buildTab(projectId: string, name: string, slug: string, build: ReturnType<typeof version> & { waits_on?: string }) {
+  return {
+    project_id: projectId,
+    project_name: name,
+    project_slug: slug,
+    version_id: build.version_id,
+    version_number: build.version_number,
+    step: "build",
+    build,
+    customers_on_uat: 0,
+    customers_accepted: 0,
+  };
+}
+
+const HERMENIA = buildTab("p1", "Orthodox Hermenia", "orthodox-hermenia", version("v1", "2.0.0", "vizual", "awaiting_manazer"));
+// NEX Inbox has two builds; the server stands the one waiting on the person for the project.
+const INBOX = buildTab("p2", "NEX Inbox", "nex-inbox", version("v3", "1.12.1", "priprava", "blocked"));
+const STANDING = { projects: [], strip: [HERMENIA, INBOX] };
 
 beforeEach(() => {
   getStanding.mockReset();
@@ -70,20 +79,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the strip of open versions", () => {
-  it("shows every open version with its phase and light, and counts the ones waiting on the person", async () => {
+  it("shows each project's build with its phase and light, and counts the ones waiting on the person", async () => {
     getStanding.mockResolvedValue(STANDING);
-    useActiveContextStore.setState({ selectedVersion: { versionId: "v2", versionNumber: "1.12.0" } });
+    useActiveContextStore.setState({ selectedVersion: { versionId: "v3", versionNumber: "1.12.1" } });
     render(<OpenVersionsStrip />);
 
     const strip = await screen.findByRole("navigation", { name: "Rozpracované verzie" });
     const chips = within(strip).getAllByRole("button").map((b) => withoutBadge(b));
-    expect(chips).toEqual([
-      "Orthodox Hermenia 2.0.0Vizuál · čaká na teba",
-      "NEX Inbox 1.12.0Programovanie · agent pracuje",
-      "NEX Inbox 1.12.1Príprava · zastavená",
-    ]);
+    expect(chips).toEqual(["Orthodox Hermenia 2.0.0Vizuál · čaká na teba", "NEX Inbox 1.12.1Príprava · zastavená"]);
     expect(within(strip).getByRole("status")).toHaveTextContent("2 čaká na teba");
-    expect(within(strip).getByRole("button", { name: /NEX Inbox 1\.12\.0/ })).toHaveAttribute("aria-current", "true");
+    expect(within(strip).getByRole("button", { name: /NEX Inbox 1\.12\.1/ })).toHaveAttribute("aria-current", "true");
     expect(within(strip).getByRole("button", { name: /Orthodox Hermenia/ })).not.toHaveAttribute("aria-current");
   });
 
@@ -99,7 +104,7 @@ describe("the strip of open versions", () => {
   it("asks again on its own — a build that starts waiting lights up without a reload", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     getStanding
-      .mockResolvedValueOnce({ projects: [STANDING.projects[1]] })
+      .mockResolvedValueOnce({ projects: [], strip: [INBOX] })
       .mockResolvedValue(STANDING);
     render(<OpenVersionsStrip />);
     await screen.findByText("1 čaká na teba");
@@ -111,14 +116,13 @@ describe("the strip of open versions", () => {
 
   it("DEV-571: a build waiting on another project names the project and is not counted as waiting on the person", async () => {
     getStanding.mockResolvedValue({
-      projects: [
-        {
-          project_id: "p4",
-          name: "NEX Finance",
-          slug: "nex-finance",
-          open_versions: [{ ...version("v4", "0.1.0", "programovanie", "blocked"), waits_on: "NEX DualBook" }],
-        },
-        STANDING.projects[0],
+      projects: [],
+      strip: [
+        buildTab("p4", "NEX Finance", "nex-finance", {
+          ...version("v4", "0.1.0", "programovanie", "blocked"),
+          waits_on: "NEX DualBook",
+        }),
+        HERMENIA,
       ],
     });
     render(<OpenVersionsStrip />);
@@ -131,7 +135,7 @@ describe("the strip of open versions", () => {
   });
 
   it("nothing open, nothing drawn", async () => {
-    getStanding.mockResolvedValue({ projects: [STANDING.projects[2]] });
+    getStanding.mockResolvedValue({ projects: [], strip: [] });
     const { container } = render(<OpenVersionsStrip />);
     await waitFor(() => expect(getStanding).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();

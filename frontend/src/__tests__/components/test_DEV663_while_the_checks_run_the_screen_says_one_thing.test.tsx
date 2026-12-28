@@ -59,6 +59,21 @@ function open(over: Partial<OpenVersionStanding>): OpenVersionStanding {
   };
 }
 
+/** DEV-976 — the project's one tab while its build runs. */
+function tab(projectId: string, name: string, build: OpenVersionStanding) {
+  return {
+    project_id: projectId,
+    project_name: name,
+    project_slug: name.toLowerCase().replace(/ /g, "-"),
+    version_id: build.version_id,
+    version_number: build.version_number,
+    step: "build",
+    build,
+    customers_on_uat: 0,
+    customers_accepted: 0,
+  };
+}
+
 function board(gate: CiGate | null): PipelineBoard {
   return {
     state: { current_stage: "verifikacia", status: "awaiting_manazer", next_action: NEXT },
@@ -77,9 +92,7 @@ beforeEach(() => {
 
 describe("the strip Rozpracované", () => {
   it("names the wait for GitHub and does not count it as waiting on the person", async () => {
-    getStanding.mockResolvedValue({
-      projects: [{ project_id: "p1", name: "NEX Inbox", slug: "nex-inbox", open_versions: [open({})] }],
-    });
+    getStanding.mockResolvedValue({ projects: [], strip: [tab("p1", "NEX Inbox", open({}))] });
 
     render(<OpenVersionsStrip />);
 
@@ -89,13 +102,10 @@ describe("the strip Rozpracované", () => {
 
   it("still counts a build that waits on the person", async () => {
     getStanding.mockResolvedValue({
-      projects: [
-        {
-          project_id: "p1",
-          name: "NEX Inbox",
-          slug: "nex-inbox",
-          open_versions: [open({}), open({ version_id: "v-2", version_number: "2.1.0", waits_on_checks: false })],
-        },
+      projects: [],
+      strip: [
+        tab("p1", "NEX Inbox", open({})),
+        tab("p2", "NEX DualBook", open({ version_id: "v-2", version_number: "0.9.0", waits_on_checks: false })),
       ],
     });
 

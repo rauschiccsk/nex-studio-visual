@@ -12,6 +12,7 @@ words the facts with the labels Riadiace centrum uses.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -27,11 +28,22 @@ from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
 from backend.db.models.versions import Version
-from backend.schemas.standing import OpenVersionStanding, ProjectStanding, UatTestStanding
+from backend.schemas.standing import (
+    STEP_BUILD,
+    STEP_PROD_DEPLOY,
+    STEP_UAT_DEPLOY,
+    STEP_UAT_TEST,
+    OpenVersionStanding,
+    ProjectStanding,
+    StripTab,
+    UatTestStanding,
+)
 from backend.services import project_archive, project_wait
 
+#: The states in which a build waits on the person — as ``WAITS_ON_PERSON`` in ``frontend/src/lib/buildLight.ts``.
+_WAITS_ON_PERSON = frozenset({"awaiting_manazer", "blocked"})
 #: Waiting on a person first, then the agent at work, then a build the Manažér paused.
-_ORDER = {"awaiting_manazer": 0, "blocked": 0, "agent_working": 1, "paused": 2}
+_ORDER = {**dict.fromkeys(_WAITS_ON_PERSON, 0), "agent_working": 1, "paused": 2}
 _NEVER = datetime.max.replace(tzinfo=timezone.utc)
 
 
@@ -107,51 +119,64 @@ def _projects_of(db: Session, user: User) -> list[Project]:
     return list(db.execute(query).scalars())
 
 
+@dataclass(frozen=True)
+class _Tried:
+    """What is tried of everything a customer's UAT carries: the version on it, the changes that work, the changes with
+    a result (working or not), all of them."""
+
+    version_number: str
+    tested: int
+    tried: int
+    total: int
+
+
+def _tried_at(db: Session, project: Project, customer: Customer) -> Optional[_Tried]:
+    """DEV-694 — the test at one customer: ``None`` while its UAT carries nothing it has not accepted, or nobody has
+    recorded anything yet. Read only where a record exists, so a project nobody tests reads no guide."""
+    from backend.services import claude_agent, deploy, uat_checks  # deploy reads the standing's neighbours
+
+    numbers = deploy.uat_versions_to_test(db, project, customer.id)
+    # The version on UAT accepted — the test is over (DEV-633 reads it the same way).
+    if not numbers or numbers[-1] in deploy.accepted_versions(db, customer.id):
+        return None
+    versions = {
+        v.version_number: v
+        for v in db.execute(
+            select(Version).where(Version.project_id == project.id, Version.version_number.in_(numbers))
+        ).scalars()
+    }
+    begun = db.execute(
+        select(func.count(UatCheck.id)).where(
+            UatCheck.customer_id == customer.id, UatCheck.version_id.in_([v.id for v in versions.values()])
+        )
+    ).scalar_one()
+    if not begun:
+        return None
+    found = []
+    for number in numbers:
+        version = versions.get(number)
+        if version is None:
+            continue
+        changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
+            db, version, claude_agent.PROJECTS_ROOT / project.slug
+        )
+        found.append(
+            (number, uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy))
+        )
+    combined = uat_checks.combine(found)
+    tried = [i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)]
+    return _Tried(numbers[-1], combined.tested, len(tried), len(combined.items))
+
+
 def uat_tests(db: Session, user: User) -> list[UatTestStanding]:
     """DEV-694 — the UAT tests the person has begun and not finished: a customer whose UAT carries versions it has not
     accepted, at least one change of them with a record, and a change not tried yet — not recorded, waiting for another
-    app or postponed. Read only where a record exists, so a project nobody tests reads no guide."""
-    from backend.services import claude_agent, deploy, uat_checks  # deploy reads the standing's neighbours
-
+    app or postponed. The board of Projekty shows them at each installation."""
     out: list[UatTestStanding] = []
     for project in _projects_of(db, user):
         for customer in db.execute(select(Customer).where(Customer.project_id == project.id)).scalars():
-            numbers = deploy.uat_versions_to_test(db, project, customer.id)
-            # The version on UAT accepted — the test is over (DEV-633 reads it the same way).
-            if not numbers or numbers[-1] in deploy.accepted_versions(db, customer.id):
-                continue
-            versions = {
-                v.version_number: v
-                for v in db.execute(
-                    select(Version).where(Version.project_id == project.id, Version.version_number.in_(numbers))
-                ).scalars()
-            }
-            begun = db.execute(
-                select(func.count(UatCheck.id)).where(
-                    UatCheck.customer_id == customer.id, UatCheck.version_id.in_([v.id for v in versions.values()])
-                )
-            ).scalar_one()
-            if not begun:
-                continue
-            found = []
-            for number in numbers:
-                version = versions.get(number)
-                if version is None:
-                    continue
-                changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
-                    db, version, claude_agent.PROJECTS_ROOT / project.slug
-                )
-                found.append(
-                    (
-                        number,
-                        uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy),
-                    )
-                )
-            combined = uat_checks.combine(found)
-            tried = [
-                i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)
-            ]
-            if not combined.items or len(tried) == len(combined.items):
+            found = _tried_at(db, project, customer)
+            if found is None or not found.total or found.tried == found.total:
                 continue
             out.append(
                 UatTestStanding(
@@ -160,12 +185,100 @@ def uat_tests(db: Session, user: User) -> list[UatTestStanding]:
                     project_slug=project.slug,
                     customer_id=customer.id,
                     customer_name=customer.name,
-                    version_number=numbers[-1],
-                    tested=combined.tested,
-                    total=len(combined.items),
+                    version_number=found.version_number,
+                    tested=found.tested,
+                    total=found.total,
                 )
             )
     return out
+
+
+def _newest_version(db: Session, project_id) -> Optional[tuple[Version, PipelineState]]:
+    """The version founded last that has a build — a version imported without one (NEX Manager 0.1.0) is no work."""
+    return db.execute(
+        select(Version, PipelineState)
+        .join(PipelineState, PipelineState.version_id == Version.id)
+        .where(Version.project_id == project_id)
+        .order_by(Version.created_at.desc())
+        .limit(1)
+    ).first()
+
+
+def _tab(db: Session, project: Project) -> Optional[StripTab]:
+    """DEV-976 — the one tab of a project in the strip „Rozpracované“: its newest version at the one step it stands at
+    on its way to PROD; ``None`` once it runs on PROD at a customer, or when the project has no version.
+
+    The one exception to „the newest“: another open build that waits on the person stands in its place, so nothing
+    waiting on the person hides behind a newer version."""
+    from backend.services import deploy  # deploy reads the standing's neighbours
+
+    builds = _open_versions(db, project.id)
+    for build in sorted(builds, key=lambda b: b.waiting_since or _NEVER):
+        if _waits_on_person(build):
+            return _build_tab(project, build)
+    newest = _newest_version(db, project.id)
+    if newest is None:
+        return None
+    version, state = newest
+    if state.status != "done":
+        build = next(b for b in builds if b.version_id == version.id)
+        return _build_tab(project, build)
+    customers = list(db.execute(select(Customer).where(Customer.project_id == project.id)).scalars())
+    number = version.version_number
+    if any(deploy.current_version(db, c.id, "prod") == number for c in customers):
+        return None
+    on_uat = [c for c in customers if deploy.current_version(db, c.id, "uat") == number]
+    tab = StripTab(
+        project_id=project.id,
+        project_name=project.name,
+        project_slug=project.slug,
+        version_id=version.id,
+        version_number=number,
+        created_at=version.created_at,
+        step=STEP_UAT_DEPLOY,
+    )
+    if not on_uat:
+        return tab
+    accepted = [c for c in on_uat if number in deploy.accepted_versions(db, c.id)]
+    tab.customers_on_uat = len(on_uat)
+    tab.customers_accepted = len(accepted)
+    tab.step = STEP_PROD_DEPLOY if len(accepted) == len(on_uat) else STEP_UAT_TEST
+    if len(on_uat) == 1:
+        [customer] = on_uat
+        tab.customer_id, tab.customer_name = customer.id, customer.name
+        found = None if accepted else _tried_at(db, project, customer)
+        if found is not None:
+            tab.tested, tab.total = found.tested, found.total
+    return tab
+
+
+def _waits_on_person(build: OpenVersionStanding) -> bool:
+    """A build waiting on another project or on its checks on GitHub waits on no person (DEV-571, DEV-663)."""
+    return build.status in _WAITS_ON_PERSON and not (build.waits_on or build.waits_on_checks)
+
+
+def _build_tab(project: Project, build: OpenVersionStanding) -> StripTab:
+    return StripTab(
+        project_id=project.id,
+        project_name=project.name,
+        project_slug=project.slug,
+        version_id=build.version_id,
+        version_number=build.version_number,
+        created_at=build.created_at,
+        step=STEP_BUILD,
+        build=build,
+    )
+
+
+def strip(db: Session, user: User) -> list[StripTab]:
+    """DEV-976 — the strip „Rozpracované“: every project the person works on once, until its newest version runs on
+    PROD, in the order those versions were founded (DEV-699). 28.12.2026 the Director, NEX Manager 1.12.1 twice in the
+    strip — a test at MÁGERSTAV and one at ICC: „projekt nemôže mať súčasne niekoľko stavov, treba to prerobiť tak aby
+    bola absolútne jasné, že projekt v akom stave je, záložka projektu vždy bude zobrazený len raz a z horného pásiku
+    zmizne po nasadení do PROD.“"""
+    tabs = [tab for project in _projects_of(db, user) if (tab := _tab(db, project)) is not None]
+    # A stable sort keeps the projects' order where the founding time is not known.
+    return sorted(tabs, key=lambda t: t.created_at or datetime.min.replace(tzinfo=timezone.utc))
 
 
 def project_standing(db: Session, user: User) -> list[ProjectStanding]:

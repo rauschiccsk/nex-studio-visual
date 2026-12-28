@@ -3,6 +3,8 @@
  *
  * 09.12.2026 the Director: „V kokpite máme v hornej lište rozpracované projekty. Systém automaticky posúva záložky podľa
  * ich stavu. Mňa to mýli, preto nech zostáva v takom poradí v akom boli vytvorené.“
+ * DEV-976 — the server gives each project once, in the order their versions were founded
+ * (``tests/test_DEV976_each_project_once_in_the_strip.py``); the strip keeps that order and moves nothing by state.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -39,12 +41,28 @@ function version(id: string, number: string, status: string, createdAt: string) 
   };
 }
 
-/** As the standing comes — waiting on the person first: NEX Finance (founded last) ahead of the two older ones. */
+function tab(projectId: string, name: string, slug: string, build: ReturnType<typeof version>) {
+  return {
+    project_id: projectId,
+    project_name: name,
+    project_slug: slug,
+    version_id: build.version_id,
+    version_number: build.version_number,
+    created_at: build.created_at,
+    step: "build",
+    build,
+    customers_on_uat: 0,
+    customers_accepted: 0,
+  };
+}
+
+/** As the server gives it — in founding order; NEX Finance, founded last, waits on the person and stays last. */
 const STANDING = {
-  projects: [
-    { project_id: "p3", name: "NEX Finance", slug: "nex-finance", open_versions: [version("v3", "0.3.0", "awaiting_manazer", "2026-12-09T13:03:00Z")] },
-    { project_id: "p1", name: "NEX DualBook", slug: "nex-dualbook", open_versions: [version("v1", "0.5.0", "agent_working", "2026-12-09T09:15:00Z")] },
-    { project_id: "p2", name: "NEX Inbox", slug: "nex-inbox", open_versions: [version("v2", "2.1.0", "paused", "2026-12-09T10:50:00Z")] },
+  projects: [],
+  strip: [
+    tab("p1", "NEX DualBook", "nex-dualbook", version("v1", "0.5.0", "agent_working", "2026-12-09T09:15:00Z")),
+    tab("p2", "NEX Inbox", "nex-inbox", version("v2", "2.1.0", "paused", "2026-12-09T10:50:00Z")),
+    tab("p3", "NEX Finance", "nex-finance", version("v3", "0.3.0", "awaiting_manazer", "2026-12-09T13:03:00Z")),
   ],
 };
 
