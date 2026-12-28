@@ -45,6 +45,10 @@ EXCERPT_LINE_CHARS = 300
 _TELLING = re.compile(
     r"ASSERTION FAILED|AssertionError|\bFAILED\b|\bFAIL\b|\bERROR\b|Error:|##\[error\]|^E\s{2,}|✗|×|\bfailed\b"
 )
+#: What a line says when a test run itself gives its verdict — these are never pushed out by noise around them.
+_DECISIVE = re.compile(r"ASSERTION FAILED|AssertionError|\bFAILED\b|^E\s{2,}|✗")
+#: Every run of digits — lines that differ only in them (process numbers, ports, times) are one line repeated.
+_DIGITS = re.compile(r"\d+")
 #: GitHub's timestamp in front of every line of a job's log.
 _STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?")
 
@@ -66,14 +70,51 @@ def branch_for(version_number: str, task_label: str, sha: str) -> str:
     return f"{BRANCH_PREFIX}v{version_number}-task-{task_label}-{sha[:12]}"
 
 
+def _merge_key(line: str) -> str:
+    """Lines with the same key are one line repeated. A verdict line is merged only with the very same line — two
+    failed tests may differ only in a digit (``test_1``, ``test_2``) and each must keep its name."""
+    return line if _DECISIVE.search(line) else _DIGITS.sub("#", line)
+
+
+def _collapsed(lines: list[str]) -> list[tuple[str, int]]:
+    """The lines with those that differ only in digits merged (:func:`_merge_key`): the first one stays in its place,
+    with how many times the same line came."""
+    counts: dict[str, int] = {}
+    for line in lines:
+        key = _merge_key(line)
+        counts[key] = counts.get(key, 0) + 1
+    seen: set[str] = set()
+    result = []
+    for line in lines:
+        key = _merge_key(line)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append((line, counts[key]))
+    return result
+
+
 def excerpt(log: str) -> str:
-    """The telling lines of a job's log, without GitHub's timestamps, the last :data:`EXCERPT_LINES` of them — or the
-    log's last lines when none tells. A line naming a token never leaves the cockpit."""
+    """The telling lines of a job's log for the Staviteľ, without GitHub's timestamps. Lines differing only in digits
+    are merged (` (×N)`) so a flood of one repeated message cannot push the cause out. The lines that carry a test
+    verdict (:data:`_DECISIVE`) are always chosen — the last :data:`EXCERPT_LINES` of them at most — and the rest of
+    the :data:`EXCERPT_LINES` slots go to the last other telling lines; all in the log's order. When no line tells, the
+    log's last lines. A line naming a token never leaves the cockpit."""
     lines = [_STAMP.sub("", raw).rstrip() for raw in log.splitlines()]
-    lines = [line for line in lines if line.strip() and "token=" not in line.lower()]
-    telling = [line for line in lines if _TELLING.search(line)]
-    chosen = (telling or lines)[-EXCERPT_LINES:]
-    return "\n".join(line[:EXCERPT_LINE_CHARS] for line in chosen)
+    collapsed = _collapsed([line for line in lines if line.strip() and "token=" not in line.lower()])
+    # The line is judged as it was in the log — the ` (×N)` suffix is ours and says nothing about the line.
+    telling = [n for n, (line, _) in enumerate(collapsed) if _TELLING.search(line)]
+    if not telling:
+        chosen = list(range(len(collapsed)))[-EXCERPT_LINES:]
+    else:
+        decisive = [n for n in telling if _DECISIVE.search(collapsed[n][0])][-EXCERPT_LINES:]
+        others = [n for n in telling if not _DECISIVE.search(collapsed[n][0])]
+        room = EXCERPT_LINES - len(decisive)
+        chosen = sorted(decisive + (others[-room:] if room > 0 else []))
+    # A long line is cut before the count is added, so the count always stays.
+    return "\n".join(
+        collapsed[n][0][:EXCERPT_LINE_CHARS] + (f" (×{collapsed[n][1]})" if collapsed[n][1] > 1 else "") for n in chosen
+    )
 
 
 def _failure_sentence(failed: list[ci_runs.Run], excerpts: dict[int, str]) -> str:

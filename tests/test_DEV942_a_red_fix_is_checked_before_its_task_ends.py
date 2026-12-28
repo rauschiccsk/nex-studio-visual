@@ -207,9 +207,84 @@ def test_the_excerpt_keeps_the_telling_lines_without_timestamps_and_never_a_toke
 
 
 def test_a_log_with_no_telling_line_gives_its_last_lines():
-    log = "".join(f"2026-12-28T10:00:00Z line {i}\n" for i in range(60))
+    log = "".join(f"2026-12-28T10:00:00Z line {chr(97 + i // 26)}{chr(97 + i % 26)}\n" for i in range(60))
 
-    assert red_fix_check.excerpt(log).splitlines() == [f"line {i}" for i in range(20, 60)]
+    assert red_fix_check.excerpt(log).splitlines() == [
+        f"line {chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(20, 60)
+    ]
+
+
+def test_a_flood_of_lines_that_differ_only_in_numbers_does_not_push_out_the_real_cause():
+    flood = "".join(
+        f"2026-12-28T11:15:{i % 60:02d}Z frontend-1  | 2026/12/28 11:15:41 [emerg] {i}#{i}: io_setup() failed "
+        "(11: Resource temporarily unavailable)\n"
+        for i in range(100, 180)
+    )
+    log = (
+        "2026-12-28T11:10:00Z ── phase daily\n"
+        "2026-12-28T11:10:01Z worker-1 | GET /health 200 OK\n"
+        "2026-12-28T11:15:30Z ASSERTION FAILED (daily): the allowed cart left the obstacle robots_cart\n"
+        "2026-12-28T11:15:31Z ASSERTION FAILED: phase daily (see the sentence above)\n"
+        "2026-12-28T11:15:32Z --- the test mode's logs (the run failed) ---\n"
+        + flood
+        + "2026-12-28T11:16:00Z ##[error]Process completed with exit code 1.\n"
+    )
+
+    assert red_fix_check.excerpt(log).splitlines() == [
+        "ASSERTION FAILED (daily): the allowed cart left the obstacle robots_cart",
+        "ASSERTION FAILED: phase daily (see the sentence above)",
+        "--- the test mode's logs (the run failed) ---",
+        "frontend-1  | 2026/12/28 11:15:41 [emerg] 100#100: io_setup() failed (11: Resource temporarily unavailable)"
+        " (×80)",
+        "##[error]Process completed with exit code 1.",
+    ]
+
+
+def test_decisive_lines_are_always_kept_even_when_many_other_telling_lines_follow():
+    log = (
+        "AssertionError: the first decisive line\n"
+        "FAILED tests/test_x.py::test_y - the second decisive line\n"
+        + "".join(f"compile Error: distinct problem {chr(97 + i // 26)}{chr(97 + i % 26)}\n" for i in range(60))
+    )
+
+    lines = red_fix_check.excerpt(log).splitlines()
+
+    assert len(lines) == red_fix_check.EXCERPT_LINES
+    assert lines[:2] == [
+        "AssertionError: the first decisive line",
+        "FAILED tests/test_x.py::test_y - the second decisive line",
+    ]
+    assert lines[2:] == [
+        f"compile Error: distinct problem {chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(22, 60)
+    ]
+
+
+def test_a_log_with_no_telling_line_collapses_lines_that_differ_only_in_numbers():
+    log = "".join(f"2026-12-28T10:00:00Z step {i} done in {i * 7} ms\n" for i in range(30)) + "the end\n"
+
+    assert red_fix_check.excerpt(log).splitlines() == ["step 0 done in 0 ms (×30)", "the end"]
+
+
+def test_two_failed_tests_differing_only_in_a_digit_keep_both_names():
+    log = (
+        "2026-12-28T10:00:00Z FAILED tests/test_cart.py::test_case_1 - assert 1 == 2\n"
+        "2026-12-28T10:00:01Z FAILED tests/test_cart.py::test_case_2 - assert 1 == 2\n"
+        "2026-12-28T10:00:02Z FAILED tests/test_cart.py::test_case_2 - assert 1 == 2\n"
+    )
+
+    assert red_fix_check.excerpt(log).splitlines() == [
+        "FAILED tests/test_cart.py::test_case_1 - assert 1 == 2",
+        "FAILED tests/test_cart.py::test_case_2 - assert 1 == 2 (×2)",
+    ]
+
+
+def test_a_long_repeated_line_keeps_its_count():
+    long_line = "worker | [emerg] 69#69: io_setup() failed " + "x" * 400
+    log = "".join(f"2026-12-28T10:00:00Z {long_line.replace('69', str(n))}\n" for n in range(60, 65))
+
+    (only,) = red_fix_check.excerpt(log).splitlines()
+    assert only.endswith(" (×5)")
+    assert len(only) == red_fix_check.EXCERPT_LINE_CHARS + len(" (×5)")
 
 
 # ── the task ──────────────────────────────────────────────────────────────────────────────────────────────────────
