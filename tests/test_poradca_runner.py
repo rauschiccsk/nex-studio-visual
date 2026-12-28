@@ -589,3 +589,25 @@ async def test_an_idea_question_runs_in_its_own_folder_with_the_idea_rules_and_t
     assert (second["project_slug"] is not None, second["idea_id"]) == (True, None)
     assert second["call"].charter_text is None  # resumed, not a new session
     assert second["call"].prompt.startswith("[Pravidlá Poradcu sa od začiatku tohto rozhovoru zmenili.")
+
+
+async def test_a_turn_carrying_dedos_answer_from_another_conversation_says_so_and_delivers_it(world):
+    """DEV-930 — the answer to a question Poradca asked in the Manažér's earlier conversation about the project goes
+    into the turn of the new one, and the new one says that Poradca goes on with it."""
+    from backend.services import dedo_questions
+
+    db = world["db"]
+    project = db.get(Project, world["conversation"].project_id)
+    old = runner.new_conversation(db, project=project, author=world["user"], version_id=None, title="Siete")
+    question = dedo_questions.ask(db, old.id, "poradca", "Na ktorej sieti beží Traefik?")
+    dedo_questions.answer(db, question.id, "Na sieti nex-proxy-net.", "$ docker network ls → nex-proxy-net")
+    db.commit()
+
+    _human, answer = runner.ask(db, world["conversation"], "Ako to nasadíme?", world["user"])
+    await _finish(answer.id)
+    db.expire_all()
+
+    stored = db.get(PoradcaMessage, answer.id)
+    assert stored.status == "done", stored.error
+    assert stored.steps[0] == {"tool": runner.DEDO_ANSWER_STEP, "target": "z rozhovoru „Siete“"}
+    assert db.get(type(question), question.id).delivered_at is not None

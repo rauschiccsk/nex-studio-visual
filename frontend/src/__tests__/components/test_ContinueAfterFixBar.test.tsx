@@ -91,7 +91,7 @@ describe("ContinueAfterFixBar — one button after a NEX Studio fix", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("says the bug was FIXED and repeats what was fixed, verbatim", () => {
+  it("says the team RELEASED the build and repeats why, verbatim — never that something was fixed (DEV-884)", () => {
     render(
       <ContinueAfterFixBar
         board={board({ messages: [unblockMsg(FIX_NOTE, 7)] })}
@@ -99,8 +99,10 @@ describe("ContinueAfterFixBar — one button after a NEX Studio fix", () => {
         onBoard={vi.fn()}
       />,
     );
-    expect(screen.getByText(/sme opravili/)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(FIX_NOTE.slice(0, 30)))).toBeInTheDocument();
+    expect(screen.getByText("Technický tím stavbu uvoľnil — stavba môže pokračovať")).toBeInTheDocument();
+    expect(screen.getByText(`Dôvod uvoľnenia: ${FIX_NOTE}`)).toBeInTheDocument();
+    // A release is not a repair: the team may let a build go on with nothing changed in the cockpit.
+    expect(screen.queryByText(/opravil/)).not.toBeInTheDocument();
     // …and never the "we are still working on it" wording of the blocked screen it replaces.
     expect(screen.queryByText(/rieši ju náš technický tím/)).not.toBeInTheDocument();
   });
@@ -120,7 +122,7 @@ describe("ContinueAfterFixBar — one button after a NEX Studio fix", () => {
   it("still renders (without the note) when the fix message is off the recent tail", () => {
     render(<ContinueAfterFixBar board={board()} versionId="v-1" onBoard={vi.fn()} />);
     expect(screen.getByRole("button", { name: /Pokračovať/ })).toBeInTheDocument();
-    expect(screen.queryByText(/Čo sa opravilo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Dôvod uvoľnenia/)).not.toBeInTheDocument();
   });
 
   it.each(["priprava", "navrh", "vizual", "programovanie", "verifikacia"])(
@@ -233,7 +235,7 @@ describe("ContinueAfterFixBar — one button after a restart cut the build off",
     render(<ContinueAfterFixBar board={restarted([unblockMsg(FIX_NOTE, 4)])} versionId="v-1" onBoard={vi.fn()} />);
 
     expect(screen.getByText(/NEX Studio Visual sa počas práce reštartovalo/)).toBeInTheDocument();
-    expect(screen.queryByText(/sme opravili/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/stavbu uvoľnil/)).not.toBeInTheDocument();
     expect(screen.queryByText(new RegExp(FIX_NOTE.slice(0, 30)))).not.toBeInTheDocument();
   });
 

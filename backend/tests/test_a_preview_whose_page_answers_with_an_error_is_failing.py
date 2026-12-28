@@ -395,3 +395,38 @@ async def test_a_link_announced_before_the_preview_ran_is_not_announced_again(db
     await orchestrator._run_vizual_round(db_session, round_state, directive="Zväčši kartu faktúr.")
 
     assert len(_links(db_session, version.id)) == 1
+
+
+# DEV-876 — when the first draft failed before it announced the link, the link is announced before the next turn (a
+# change from the Manažér). That announcement said „Vizuál je pripravený“ without looking at the preview.
+_ANNOUNCED = "Toto je odkaz na Vizuál. Keď bol oznámený,"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "opening"),
+    [
+        ("running", "Vizuál je pripravený — otvor si ho:"),
+        ("starting", f"{_ANNOUNCED} živý náhľad sa ešte pripravoval — otvor si ho, keď sa pripraví:"),
+        ("failing", f"{_ANNOUNCED} živý náhľad hlásil chybu — spusti ho znova tlačidlom {BUTTON} a potom si ho otvor:"),
+        ("stopped", f"{_ANNOUNCED} živý náhľad nebežal — spusti ho tlačidlom {BUTTON} a potom si ho otvor:"),
+        ("missing", f"{_ANNOUNCED} živý náhľad nebežal — spusti ho tlačidlom {BUTTON} a potom si ho otvor:"),
+        (
+            None,
+            f"{_ANNOUNCED} stav živého náhľadu sa nepodarilo zistiť — ak sa neotvorí, spusti ho tlačidlom {BUTTON}:",
+        ),
+    ],
+    ids=["running", "starting", "failing", "stopped", "missing", "the look failed"],
+)
+async def test_a_link_announced_before_a_change_says_ready_only_over_a_preview_that_answers(
+    db_session, monkeypatch, state, opening
+) -> None:
+    version, project = _make_version(db_session)
+    round_state = _seed_state(db_session, version.id, stage="vizual", actor="ai_agent")
+    _preview_stays(monkeypatch, state)
+    _stub_invoke_capture(monkeypatch, _first_draft_done)
+
+    await orchestrator._run_vizual_round(db_session, round_state, directive="Zväčši kartu faktúr.")
+
+    [note] = _links(db_session, version.id)
+    assert note.content == f"{opening} {vizual_sandbox.public_url(project.slug)}"

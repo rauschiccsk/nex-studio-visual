@@ -17,6 +17,7 @@ const { cancelVersion, getOwnChecks, acknowledgeSetup, getMatrix, deploy } = vi.
 vi.mock("@/services/api/versions", () => ({ cancelVersionApi: cancelVersion }));
 vi.mock("@/services/api/projectAdoption", () => ({ getOwnChecksApi: getOwnChecks, acknowledgeSetupApi: acknowledgeSetup }));
 vi.mock("@/services/api/deploy", () => ({
+  getInstallationDrift: vi.fn(() => new Promise(() => {})),
   getDeployMatrix: getMatrix,
   getDeployProgress: vi.fn(() => Promise.resolve({ bezi: false, krok: null, trva_sekund: 0, krok_trva_sekund: 0 })),
   deployCustomer: deploy,

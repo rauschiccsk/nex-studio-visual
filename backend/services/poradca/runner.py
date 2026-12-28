@@ -210,6 +210,8 @@ _running: dict[UUID, _Running] = {}
 REWRITE_STEP = "jazyk"
 #: DEV-511 — the step the person sees while the brief's list of documents from the internet goes back to be completed.
 REFERENCES_STEP = "podklady"
+#: DEV-930 — the step the person sees when the turn carries Dedo's answer to a question asked in another conversation.
+DEDO_ANSWER_STEP = "odpoved_deda"
 
 
 def max_concurrent(db: Session) -> int:
@@ -541,6 +543,7 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
     charter, charter_sha = "", ""
     charter_refresh = False
     dedo_answers, dedo_answer_ids = None, []
+    carried_from: list[str] = []
     try:
         with SessionLocal() as db:
             conversation = db.get(PoradcaConversation, conversation_id)
@@ -581,6 +584,8 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
             # DEV-30: Claude Code ignores a new charter on --resume — a changed one goes into the question itself.
             charter_refresh = not first and conversation.charter_sha != charter_sha
             dedo_answers, dedo_answer_ids = dedo_questions.pending(db, conversation_id)
+            # DEV-930: answers asked in another conversation about the project — this one says the agent has them.
+            carried_from = dedo_questions.carried_from(db, conversation_id, dedo_answer_ids)
 
         if _slots.active >= max(1, limit):
             hub.publish(
@@ -592,6 +597,8 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
         acquired = True
         if entry.stop_requested:
             raise asyncio.CancelledError
+        for title in carried_from:
+            await _record_step(entry, message_id, DEDO_ANSWER_STEP, f"z rozhovoru „{title}“")
 
         token = build_sandbox.turn_token()
         # DEV-318: an idea's question also gets the idea's empty working folder.

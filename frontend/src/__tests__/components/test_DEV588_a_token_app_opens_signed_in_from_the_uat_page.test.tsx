@@ -14,6 +14,7 @@ import "@testing-library/jest-dom/vitest";
 
 const { deploy, poradca } = vi.hoisted(() => ({
   deploy: {
+    getInstallationDrift: vi.fn(() => new Promise(() => {})),
     getDeployMatrix: vi.fn(),
     deployCustomer: vi.fn(),
     acceptCustomerUat: vi.fn(),

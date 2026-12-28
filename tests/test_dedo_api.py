@@ -477,6 +477,12 @@ class TestWhatDedoMayDo:
         assert state.resume_after_framework_fix is True
         # The build does NOT resume by itself: the human keeps the last word — named as his screen draws it (DEV-376).
         assert "Stlač „Pokračovať“" in body["next_action"]
+        # DEV-884: a release is not a repair — the team may release a build with nothing changed in the cockpit, so the
+        # sentence says what is certain (the build was released, the reason is in its course), never „we fixed it“.
+        assert body["next_action"] == (
+            "Technický tím stavbu uvoľnil — dôvod je v priebehu stavby. "
+            "Stlač „Pokračovať“ — Staviteľ bude pokračovať tam, kde prestal."
+        )
         assert body["status"] == "awaiting_manazer"
         # Straight through ICCINT-13's service — same reason-as-Dedo's-message record, plus the transport.
         rows = _msgs(db_session, version.id)

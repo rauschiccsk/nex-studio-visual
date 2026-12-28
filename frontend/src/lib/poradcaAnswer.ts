@@ -145,6 +145,8 @@ const STEP_VERBS: Record<string, string> = {
   jazyk: "Prepisujem po slovensky",
   // DEV-511: the brief's list of documents from the internet went back to be completed.
   podklady: "Dopĺňam",
+  // DEV-930: the turn carries Dedo's answer to a question asked in another conversation about the project.
+  odpoved_deda: "Pokračujem s odpoveďou Deda",
 };
 
 export function stepLabel(tool: string, target: string): string {

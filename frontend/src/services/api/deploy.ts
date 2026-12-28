@@ -174,3 +174,44 @@ export function adoptInstance(
 ): Promise<DeployResult> {
   return api.post<DeployResult>(`/customers/${customerId}/adopt`, data);
 }
+
+/** DEV-955 — one service of the installation that differs from the version it runs; items by name, never a value. */
+interface InstallationDriftService {
+  service: string;
+  /** What differs — the card's sentence. */
+  said: string;
+  /** What taking it changes — the preview's sentence. */
+  preview: string;
+}
+
+/** DEV-955 — what the installation has otherwise than NEX Studio Visual writes the version it runs. */
+export interface InstallationDrift {
+  /** False — nothing to compare: no installation, or a hand-written one (that is „Prevziať inštaláciu…“). */
+  compared: boolean;
+  /** The version the installation runs, as its images say. */
+  version: string | null;
+  services: InstallationDriftService[];
+  /** One sentence when it could not be compared (the project's git has no tag of the version …). */
+  unreadable: string | null;
+  /** Whether „Prevziať nastavenie verzie…“ is offered. */
+  can_take: boolean;
+  /** Why it is not, when something differs. */
+  why_not: string | null;
+  /** What the Manažér saw — the action takes it only while it is still the same. */
+  fingerprint: string | null;
+}
+
+/** DEV-955 — how the installation differs from the version it runs; nothing is changed. */
+export function getInstallationDrift(customerId: string, environment: string): Promise<InstallationDrift> {
+  return api.get<InstallationDrift>(
+    `/customers/${customerId}/installation-drift?environment=${encodeURIComponent(environment)}`,
+  );
+}
+
+/** DEV-955 — take the difference the preview showed: a deploy of the version the installation runs, which restarts it. */
+export function takeInstallationDrift(
+  customerId: string,
+  data: { environment: string; fingerprint: string },
+): Promise<DeployResult> {
+  return api.post<DeployResult>(`/customers/${customerId}/installation-drift`, data);
+}

@@ -65,6 +65,7 @@ from backend.services import (
     deploy_estimate,
     deploy_progress,
     env_contract,
+    installation_drift,
     instance_adoption,
     uat_checks,
     uat_guide,
@@ -673,6 +674,140 @@ async def adopt_instance(
     except ValueError as exc:
         db.rollback()
         _keep_the_refusal(db, customer_id, payload.version_number, payload.environment, current_user.id, str(exc))
+        raise http_error(exc) from exc
+    db.refresh(event)
+    return DeployResult(
+        ok=event.status == "ok",
+        event=DeployEventRead.model_validate(event),
+        url=url,
+        bumped_to=bumped_to,
+        warnings=list(outcome.warnings),
+    )
+
+
+class _DriftServiceOut(BaseModel):
+    """DEV-955 — one service of the installation that differs from its version: what differs and what taking it
+    changes, each a sentence for the Manažér (items by name, a variable's value never)."""
+
+    service: str
+    said: str
+    preview: str
+
+
+class _InstallationDriftResponse(BaseModel):
+    """DEV-955 — what the installation has otherwise than NEX Studio Visual writes the version it runs."""
+
+    #: False — nothing to compare: no installation, or a hand-written one (taking that over is „Prevziať inštaláciu…“).
+    compared: bool
+    #: The version the installation runs, as its images say.
+    version: Optional[str] = None
+    services: list[_DriftServiceOut] = []
+    #: One sentence when the installation could not be compared (the project's git has no tag of its version …).
+    unreadable: Optional[str] = None
+    #: Whether „Prevziať nastavenie verzie…“ is offered (R16: an action is not offered where it cannot succeed).
+    can_take: bool = False
+    #: Why it is not, when there is a difference.
+    why_not: Optional[str] = None
+    #: What the Manažér saw — the action takes it only while it is still the same.
+    fingerprint: Optional[str] = None
+
+
+def _drift_context(
+    db: Session, user: User, customer_id: UUID, environment: str
+) -> tuple[Customer, Path, instance_adoption.RenderRequest, Optional[str]]:
+    """DEV-955 — the customer, its installation, how the cockpit writes it and the machine it runs on: the adoption's
+    one place (:func:`_adoption_context`), for the page and the action alike."""
+    if environment not in ("uat", "prod"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Prostredie je „uat“ alebo „prod“."
+        )
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Zákazník neexistuje.")
+    authz.assert_customer_access(db, user, customer_id)
+    project = db.get(Project, customer.project_id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt zákazníka neexistuje.")
+    instance_dir, render, deploy_host = _adoption_context(customer, project, environment)
+    return customer, instance_dir, render, deploy_host
+
+
+@router.get("/customers/{customer_id}/installation-drift", response_model=_InstallationDriftResponse)
+def installation_drift_read(
+    customer_id: UUID,
+    environment: str = "uat",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> _InstallationDriftResponse:
+    """DEV-955 — how the installation differs from what NEX Studio Visual writes for the version it runs, for the card
+    of the installation on the deploy page; nothing is changed. Read where the installation runs (SSH for another
+    machine) — a sync route, so FastAPI runs it in a thread."""
+    customer, instance_dir, render, deploy_host = _drift_context(db, current_user, customer_id, environment)
+    found = installation_drift.compare(instance_dir, render=render, deploy_host=deploy_host)
+    if found is None:
+        return _InstallationDriftResponse(compared=False)
+    why_not = (
+        installation_drift.why_not(db, customer, environment, found.version)
+        if found.services and found.version
+        else None
+    )
+    return _InstallationDriftResponse(
+        compared=True,
+        version=found.version,
+        services=[
+            _DriftServiceOut(service=s.service, said=said, preview=preview)
+            for s, said, preview in zip(found.services, found.said, found.preview)
+        ],
+        unreadable=found.unreadable or None,
+        can_take=bool(found.services) and why_not is None,
+        why_not=why_not,
+        fingerprint=found.fingerprint if found.services else None,
+    )
+
+
+class _TakeDriftRequest(BaseModel):
+    """DEV-955 — „Prevziať“ in the preview: the environment and what the Manažér saw there."""
+
+    environment: str = "uat"
+    fingerprint: str
+
+
+@router.post("/customers/{customer_id}/installation-drift", response_model=DeployResult)
+async def installation_drift_take(
+    customer_id: UUID,
+    payload: _TakeDriftRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> DeployResult:
+    """DEV-955 — take into the installation what it has otherwise than the version it runs: a deploy of that version
+    whose render takes the difference (:func:`installation_drift.taking_deploy_runner`) — it restarts the installation
+    as a redeploy does, and its record keeps what was taken. Every gate of the deploy holds (the verified code, its CI,
+    the acceptance of PROD).
+
+    **409** — the installation is not the cockpit's, cannot be compared, differs in nothing any more, or differs
+    otherwise than the preview showed (nothing is taken that the Manažér did not see)."""
+    customer, instance_dir, render, deploy_host = _drift_context(db, current_user, customer_id, payload.environment)
+    found = await run_blocking(
+        installation_drift.compare, instance_dir, render=render, deploy_host=deploy_host, cap=180
+    )
+    refusal = installation_drift.refusal(found, payload.fingerprint)
+    if refusal is not None or found is None or found.version is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal)
+    try:
+        outcome = await deploy_service.deploy(
+            db,
+            customer.id,
+            version_number=found.version,
+            environment=payload.environment,
+            actor_id=current_user.id,
+            force_fresh=False,
+            deploy_runner=installation_drift.taking_deploy_runner,
+        )
+        event, url, bumped_to = outcome
+        db.commit()
+    except ValueError as exc:
+        db.rollback()
+        _keep_the_refusal(db, customer.id, found.version, payload.environment, current_user.id, str(exc))
         raise http_error(exc) from exc
     db.refresh(event)
     return DeployResult(

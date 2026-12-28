@@ -20,6 +20,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
   return { ...actual, useNavigate: () => vi.fn() };
 });
 vi.mock("@/services/api/deploy", () => ({
+  getInstallationDrift: vi.fn(() => new Promise(() => {})),
   getDeployMatrix: vi.fn(),
   getDeployProgress: vi.fn(() => Promise.resolve({ bezi: false, krok: null, trva_sekund: 0, krok_trva_sekund: 0 })),
   deployCustomer: vi.fn(),

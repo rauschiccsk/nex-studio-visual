@@ -28,8 +28,9 @@ interface Props {
   onBoard: (board: PipelineBoard) => void;
 }
 
-// What the technical team said they fixed — the newest `dedo_unblock` message on the feed. Shown verbatim:
-// it is the manager's only account of why his build may go on, and paraphrasing it here would drop the one
+// Why the technical team released the build — the newest `dedo_unblock` message on the feed. Shown verbatim:
+// it is the manager's only account of why his build may go on (DEV-884: a release is not always a repair, so the
+// bar never claims one — the reason says whether anything was fixed), and paraphrasing it here would drop the one
 // fact he cannot get anywhere else. `null` when that message is not in the recent tail.
 function fixNote(board: PipelineBoard | null): string | null {
   const msgs = board?.recent_messages ?? [];
@@ -85,7 +86,7 @@ export default function ContinueAfterFixBar({ board, versionId, onBoard }: Props
         <Wrench className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span>
           {poOprave
-            ? "Chybu v NEX Studio Visual sme opravili — stavba môže pokračovať"
+            ? "Technický tím stavbu uvoľnil — stavba môže pokračovať"
             : poRestarte
               ? "NEX Studio Visual sa počas práce reštartovalo — stavba môže pokračovať"
               : "Stavba čaká na teba — oprava podľa tvojho pokynu je pripravená"}
@@ -95,14 +96,14 @@ export default function ContinueAfterFixBar({ board, versionId, onBoard }: Props
       <div className="flex flex-col gap-2 px-4 py-3">
         <p className="text-xs text-[var(--color-text-muted)]">
           {poOprave
-            ? "Náš technický tím opravil chybu, na ktorej sa stavba zastavila. Keď stlačíš „Pokračovať“, Staviteľ nadviaže tam, kde prestal — nič sa nezačína odznova."
+            ? "Náš technický tím preveril, na čom sa stavba zastavila, a uvoľnil ju. Keď stlačíš „Pokračovať“, Staviteľ nadviaže tam, kde prestal — nič sa nezačína odznova."
             : poRestarte
               ? "Reštart NEX Studio Visual prerušil prácu na tejto verzii. Keď stlačíš „Pokračovať“, prerušená fáza sa spustí znova; čo už je v kóde zapísané, ostáva."
               : "Tvoj pokyn je zapísaný a oprava pripravená. Zámerne sa nespustila sama — máš možnosť si pokyn ešte pozrieť. Kým nestlačíš „Pokračovať“, stavba stojí."}
         </p>
         {poOprave && note && (
           <p className="rounded border border-[var(--color-border-default)] bg-[var(--color-surface-hover)] px-2 py-1 text-xs text-[var(--color-text-secondary)]">
-            Čo sa opravilo: {note}
+            Dôvod uvoľnenia: {note}
           </p>
         )}
         <div className="flex items-center justify-end">

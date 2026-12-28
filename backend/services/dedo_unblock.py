@@ -55,10 +55,13 @@ logger = logging.getLogger(__name__)
 
 
 #: What the board tells the Manažér once the build is released. Plain Slovak, no "framework"/"Dedo" jargon
-#: (the cockpit's reader is a non-expert): what happened, and the one thing to do about it.
+#: (the cockpit's reader is a non-expert): what happened, and the one thing to do about it. DEV-884: a release is not
+#: a repair — 23.12.2026 a build was released with nothing changed in the cockpit and still read „Chybu … sme
+#: opravili“. The sentence says what is always true; the team's reason, which says whether anything was fixed, is in
+#: the build's course (the ``dedo_unblock`` message).
 UNBLOCK_NEXT_ACTION = (
-    f"Chybu v NEX Studio Visual sme opravili. Stlač {action_labels.press('pokracovat')} — Staviteľ bude pokračovať "
-    "tam, kde prestal."
+    f"Technický tím stavbu uvoľnil — dôvod je v priebehu stavby. Stlač {action_labels.press('pokracovat')} — "
+    "Staviteľ bude pokračovať tam, kde prestal."
 )
 
 

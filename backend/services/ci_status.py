@@ -30,8 +30,9 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 import yaml
 
@@ -145,7 +146,7 @@ def verdikt(rows: list[dict]) -> tuple[str, str]:
     # one commit, the sentence named only CI, and the Staviteľ heard of the second failure one round later.
     zlyhane = zlyhane_behy(rows)
     if zlyhane:
-        return "red", "CI zlyhalo (" + "; ".join(f"{pomenuj_beh(r)}, {r.get('conclusion')}" for r in zlyhane) + ")"
+        return "red", "CI zlyhalo (" + "; ".join(f"{pomenuj_beh(r)}, {_how_it_failed(r)}" for r in zlyhane) + ")"
 
     bezia = bezi(rows)
     if bezia:
@@ -166,6 +167,114 @@ def verdikt(rows: list[dict]) -> tuple[str, str]:
         for stary, novy in _overtaken_failures(rows)
     )
     return "green", f"CI zelené ({', '.join(pomenuj_beh(r) for r in presli)}{prekonane})"
+
+
+def _how_it_failed(row: dict) -> str:
+    """How a failed run failed, for the sentence: GitHub's conclusion, or the time limit that stopped it (DEV-972)."""
+    limit = row.get(TIME_LIMIT_KEY)
+    return f"zastavil ho časový limit postupu {limit} min" if limit else str(row.get("conclusion"))
+
+
+# ── DEV-972: a run its own time limit stopped ────────────────────────────────
+
+#: GitHub's limit for a job whose workflow sets no ``timeout-minutes``.
+GITHUB_DEFAULT_JOB_TIMEOUT_MINUTES = 360
+#: What a run its own time limit stopped concludes here. GitHub reports it ``cancelled`` with „The operation was
+#: canceled.“ — the same as a run someone cancelled by hand — and ``timed_out`` is already a red
+#: (:data:`CI_CONCLUSIONS_RED`).
+TIMED_OUT = "timed_out"
+#: Where such a run carries its limit, for the sentence (:func:`verdikt`).
+TIME_LIMIT_KEY = "timeLimitMinutes"
+
+#: Asks one command and answers ``(returncode, output)`` — the gate and the screen each ask in their own way.
+Ask = Callable[[list[str]], Awaitable[tuple[int, str]]]
+
+
+def _job_limits(workflow_text: str) -> dict[str, float]:
+    """The ``timeout-minutes`` of every job of a workflow, by the name GitHub shows for the job (its ``name:``, else
+    its key); without one, GitHub's default. A limit written as an expression is not known here and is left out."""
+    try:
+        doc = yaml.safe_load(workflow_text)
+    except yaml.YAMLError:
+        return {}
+    jobs = doc.get("jobs") if isinstance(doc, dict) else None
+    limits: dict[str, float] = {}
+    for key, job in jobs.items() if isinstance(jobs, dict) else ():
+        if not isinstance(job, dict):
+            continue
+        limit = job.get("timeout-minutes", GITHUB_DEFAULT_JOB_TIMEOUT_MINUTES)
+        if isinstance(limit, bool) or not isinstance(limit, (int, float)):
+            continue
+        name = job.get("name")
+        limits[name if isinstance(name, str) else str(key)] = limit
+    return limits
+
+
+def _limit_of(job_name: str, limits: dict[str, float]) -> Optional[float]:
+    """The limit of the job GitHub calls ``job_name`` — a matrix job is „name (value, …)“."""
+    if job_name in limits:
+        return limits[job_name]
+    return next((limit for name, limit in limits.items() if job_name.startswith(f"{name} (")), None)
+
+
+def _minutes_between(start: Any, end: Any) -> Optional[float]:
+    try:
+        began = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+        ended = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (ended - began).total_seconds() / 60
+
+
+async def _limit_that_stopped(row: dict, repo: str, project_root: Path, ask: Ask) -> Optional[float]:
+    """The time limit that stopped this cancelled run — a job of it ran its whole ``timeout-minutes`` — else ``None``.
+
+    The limit is read from the workflow file in the run's own commit, the durations from GitHub's jobs of the run."""
+    run_id = row.get("databaseId")
+    rc, out = await ask(["gh", "api", f"repos/{repo}/actions/runs/{run_id}"])
+    if rc != 0:
+        return None
+    about = json.loads(out)
+    path, sha = str(about.get("path") or "").split("@", 1)[0], about.get("head_sha")
+    if not path or not sha:
+        return None
+    rc, text = await ask(["git", "-C", str(project_root), "show", f"{sha}:{path}"])
+    limits = _job_limits(text) if rc == 0 else {}
+    if not limits:
+        return None
+    rc, out = await ask(["gh", "api", f"repos/{repo}/actions/runs/{run_id}/jobs"])
+    if rc != 0:
+        return None
+    for job in json.loads(out).get("jobs") or []:
+        if job.get("conclusion") != "cancelled":
+            continue
+        limit = _limit_of(str(job.get("name") or ""), limits)
+        took = _minutes_between(job.get("started_at"), job.get("completed_at"))
+        if limit is not None and took is not None and took >= limit:
+            return limit
+    return None
+
+
+async def mark_time_limited(rows: list[dict], repo: str, project_root: Path, ask: Ask) -> list[dict]:
+    """DEV-972 — the runs as GitHub listed them, with each cancelled run its own time limit stopped marked failed.
+
+    28.12.2026 Shopping Assistant 0.1.0: Release acceptance (``timeout-minutes: 150``) ran 150 min 21 s and GitHub
+    ended it ``cancelled``; a cancelled run says nothing here, so the gate after Programovanie said „CI zelené“ and
+    the Auditor waited two hours for the same test until its own limit stopped it without a verdict. A test that
+    does not fit its time says something about the code. A run cancelled earlier — by hand, by a newer push — stays
+    as it was; when GitHub or the workflow cannot be read, the run stays as it was too and the reason is logged."""
+    marked: list[dict] = []
+    for row in rows:
+        if row.get("status") == "completed" and row.get("conclusion") == "cancelled" and row.get("databaseId"):
+            try:
+                limit = await _limit_that_stopped(row, repo, project_root, ask)
+            except (ValueError, AttributeError, TypeError) as exc:
+                logger.warning("ci: could not tell whether run %s hit its time limit (%s)", row.get("databaseId"), exc)
+                limit = None
+            if limit is not None:
+                row = {**row, "conclusion": TIMED_OUT, TIME_LIMIT_KEY: int(limit) if limit == int(limit) else limit}
+        marked.append(row)
+    return marked
 
 
 def prikaz_na_behy(repo: str, sha: str) -> list[str]:
@@ -369,7 +478,11 @@ async def _behy_z_githubu(project_root: Path, repo: str, sha: str) -> tuple[Opti
         rows = json.loads(out)
     except ValueError:
         return None, "odpoveď o behoch CI sa nedá prečítať"
-    return (rows if isinstance(rows, list) else []), None
+
+    async def ask(command: list[str]) -> tuple[int, str]:
+        return await asyncio.to_thread(_bez_cakania, command, project_root)
+
+    return (await mark_time_limited(rows, repo, project_root, ask) if isinstance(rows, list) else []), None
 
 
 def _repo_z_remote(url: str) -> Optional[str]:

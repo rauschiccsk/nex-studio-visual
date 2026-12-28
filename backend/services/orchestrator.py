@@ -8942,6 +8942,9 @@ async def _ci_status_for_head(
     if not _project_has_ci(project_root):
         return "unknown", "projekt nemá nastavené kontroly"
 
+    async def _ask_github(command: list[str]) -> tuple[int, str]:
+        return await _run_publish_step(command, RELEASE_PUBLISH_STEP_TIMEOUT)
+
     async def _look() -> tuple[Optional[list[dict]], Optional[str]]:
         """One question to GitHub → (rows, failure_reason). ``[]`` means "asked fine, no run yet".
 
@@ -8960,7 +8963,10 @@ async def _ci_status_for_head(
             rows = json.loads(out)
         except ValueError:
             return None, "odpoveď o behoch CI sa nedá prečítať"
-        return (rows if isinstance(rows, list) else []), None
+        if not isinstance(rows, list):
+            return [], None
+        # DEV-972: a run its own time limit stopped is a red, not a cancelled run that says nothing.
+        return await ci_status.mark_time_limited(rows, repo, project_root, _ask_github), None
 
     # ICCINT-70, first wait: for the run to EXIST. We just pushed this commit ourselves, so a missing run is
     # not evidence about the code — it is GitHub not having caught up. Asking once (the v4.13.0 behaviour)
@@ -9160,6 +9166,12 @@ async def _rerun_project_ci(db: Session, state: PipelineState) -> PipelineState:
         rows = None
     if not isinstance(rows, list):
         raise OrchestratorError(f"Stav kontrol na GitHube sa nepodarilo zistiť ({out.strip()[:100]}).")
+
+    async def _ask_github(command: list[str]) -> tuple[int, str]:
+        return await _run_publish_step(command, RELEASE_PUBLISH_STEP_TIMEOUT)
+
+    # DEV-972: the run its time limit stopped is among the red the gate saw, so it is run again with them.
+    rows = await ci_status.mark_time_limited(rows, repo, root, _ask_github)
     red = ci_status.zlyhane_behy(rows)
     for run in red:
         rc, out = await _run_publish_step(
@@ -16981,34 +16993,36 @@ _VIZUAL_READY = "Vizuál je pripravený — otvor si ho:"
 #: preview broken for eight minutes. Said in the past — the screen shows the message with its link and list only once
 #: the preview runs (DEV-568), so it must read true then too.
 _VIZUAL_DRAFT_DONE = "Prvý návrh vizuálu je hotový. Keď ho Staviteľ dokončil,"
-_VIZUAL_DRAFT_PREVIEW_DOWN = (
-    f"živý náhľad nebežal — spusti ho tlačidlom {_press('restart_preview')} a potom si ho otvor:"
-)
-_VIZUAL_DRAFT_OPENINGS = {
-    "starting": f"{_VIZUAL_DRAFT_DONE} živý náhľad sa ešte pripravoval — otvor si ho, keď sa pripraví:",
-    "failing": (
-        f"{_VIZUAL_DRAFT_DONE} živý náhľad hlásil chybu — spusti ho znova tlačidlom {_press('restart_preview')} "
-        "a potom si ho otvor:"
-    ),
-    "stopped": f"{_VIZUAL_DRAFT_DONE} {_VIZUAL_DRAFT_PREVIEW_DOWN}",
-    "missing": f"{_VIZUAL_DRAFT_DONE} {_VIZUAL_DRAFT_PREVIEW_DOWN}",
-}
-#: DEV-874 — the look at the preview after the turn failed: whether it answers is not known.
-_VIZUAL_DRAFT_PREVIEW_UNKNOWN = (
-    f"{_VIZUAL_DRAFT_DONE} stav živého náhľadu sa nepodarilo zistiť — ak sa neotvorí, spusti ho tlačidlom "
-    f"{_press('restart_preview')}:"
-)
+#: DEV-876 — the same, for a link announced before a turn (a first draft that failed before it announced it, then a
+#: change from the Manažér): what the look at that moment found.
+_VIZUAL_LINK_ANNOUNCED = "Toto je odkaz na Vizuál. Keď bol oznámený,"
+
+
+def _preview_opening(seen: Optional[dict], when: str) -> str:
+    """DEV-874, DEV-876: how a link to the Vizuál is announced — „pripravený“ only when the look at the preview found it
+    answering; otherwise ``when`` (the moment of the look) and what it found, in the past — the screen shows the
+    message with its link and list only once the preview runs (DEV-568), so it must read true then too. ``seen`` is
+    ``None`` when that look failed. ``not_needed``: the cockpit serves the agent's mockup itself, and it always
+    answers."""
+    restart = _press("restart_preview")
+    unknown = f"{when} stav živého náhľadu sa nepodarilo zistiť — ak sa neotvorí, spusti ho tlačidlom {restart}:"
+    if seen is None:
+        return unknown
+    if seen["state"] in ("running", "not_needed"):
+        return _VIZUAL_READY
+    down = f"{when} živý náhľad nebežal — spusti ho tlačidlom {restart} a potom si ho otvor:"
+    return {
+        "starting": f"{when} živý náhľad sa ešte pripravoval — otvor si ho, keď sa pripraví:",
+        "failing": f"{when} živý náhľad hlásil chybu — spusti ho znova tlačidlom {restart} a potom si ho otvor:",
+        "stopped": down,
+        "missing": down,
+    }.get(seen["state"], unknown)
 
 
 def _first_draft_opening(seen: Optional[dict]) -> str:
-    """DEV-874: how the first draft's link is announced — „pripravený“ only when the look at the end of the Staviteľ's
-    turn (:func:`vizual_preview` with ``turn_over``) found the preview answering; ``seen`` is ``None`` when that look
-    failed. ``not_needed``: the cockpit serves the agent's mockup itself, and it always answers."""
-    if seen is None:
-        return _VIZUAL_DRAFT_PREVIEW_UNKNOWN
-    if seen["state"] in ("running", "not_needed"):
-        return _VIZUAL_READY
-    return _VIZUAL_DRAFT_OPENINGS.get(seen["state"], _VIZUAL_DRAFT_PREVIEW_UNKNOWN)
+    """DEV-874: the first draft's link — by the look at the end of the Staviteľ's turn (:func:`vizual_preview` with
+    ``turn_over``)."""
+    return _preview_opening(seen, _VIZUAL_DRAFT_DONE)
 
 
 #: DEV-505 — „Spustiť náhľad znova“ while the agent's turn runs: the agent may be installing the project's libraries.
@@ -17336,8 +17350,15 @@ async def _run_vizual_round(
     # Anything but a first draft has screens to look at, so the URL is useful right now. On a first draft the
     # announcement WAITS until the draft exists — saying "Vizuál je pripravený — otvor si ho" over an empty
     # scaffold is the untruth this ticket is about.
-    if not first_draft:
-        await _announce_preview()
+    if not first_draft and not _vizual_url_recorded(db, version_id):
+        # DEV-876 — a link announced here (the first draft failed before it announced it) says „pripravený“ only over a
+        # preview that answers, like the first draft's (DEV-874). Looked at only when there is a link to announce.
+        seen_now: Optional[dict] = None
+        try:
+            seen_now = await vizual_preview(db, version_id)
+        except Exception:  # noqa: BLE001 — the announcement then says the state is not known
+            logger.exception("vizual: checking the preview before announcing its link failed for %s", slug)
+        await _announce_preview(opening=_preview_opening(seen_now, _VIZUAL_LINK_ANNOUNCED))
 
     # FRESH entry with a draft already on disk: hand the Manažér the live preview to WALK + approve.
     if directive is None and not first_draft:

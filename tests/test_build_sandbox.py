@@ -715,9 +715,7 @@ async def test_a_hard_link_in_the_project_is_never_chowned_to_the_sandbox_uid(mo
     monkeypatch.setattr(
         build_sandbox.os,
         "lstat",
-        lambda p: type(
-            "S", (), {"st_uid": 0, "st_gid": 0, "st_mode": real_lstat(p).st_mode, "st_nlink": real_lstat(p).st_nlink}
-        )(),
+        lambda p: _root_owned(real_lstat(p)),
     )
 
     # ``backend.main`` sets ``propagate = False`` on the ``backend`` logger (its own stderr handler), so
@@ -732,6 +730,59 @@ async def test_a_hard_link_in_the_project_is_never_chowned_to_the_sandbox_uid(mo
     # …and it is never silent: nothing else in the pipeline would ever mention this file.
     reported = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.ERROR]
     assert any("hard link" in msg and str(link) in msg for msg in reported), reported
+
+
+def _root_owned(real):
+    """``real`` as a non-sandboxed phase leaves it — owned by root — with its real mode, link count and inode."""
+    return type(
+        "S",
+        (),
+        {
+            "st_uid": 0,
+            "st_gid": 0,
+            "st_mode": real.st_mode,
+            "st_nlink": real.st_nlink,
+            "st_ino": real.st_ino,
+            "st_dev": real.st_dev,
+        },
+    )()
+
+
+async def test_hard_links_that_all_stay_inside_the_project_are_handed_over_without_an_alarm(
+    tmp_path, monkeypatch, caplog
+) -> None:
+    """DEV-923 — esbuild installs one binary under two names inside the project (``node_modules/esbuild/bin/esbuild``
+    and ``node_modules/@esbuild/linux-x64/bin/esbuild``). Every link of that inode is in the tree the sandbox gets, so
+    it reaches nothing outside its roots — yet each turn logged it as a boundary event: 565 ERROR lines in ten days,
+    among which a real link to a file outside would drown. Only a file with a link OUTSIDE the tree is refused."""
+    root = tmp_path / "projects"
+    (root / "acme" / "a").mkdir(parents=True)
+    (root / "acme" / "b").mkdir()
+    first = root / "acme" / "a" / "esbuild"
+    first.write_text("binary", encoding="utf-8")
+    second = root / "acme" / "b" / "esbuild"
+    os.link(first, second)
+    bait = tmp_path / "outside-the-roots.txt"
+    bait.write_text("SECRET-OUTSIDE-THE-SANDBOX-ROOTS", encoding="utf-8")
+    outward = root / "acme" / "innocent-looking.txt"
+    os.link(bait, outward)
+
+    monkeypatch.setattr(claude_agent, "PROJECTS_ROOT", root)
+    monkeypatch.setattr(build_sandbox, "_CONTAINER_TO_HOST_PREFIX", ((str(root), str(root)),))
+    chowned: list[str] = []
+    monkeypatch.setattr(build_sandbox.os, "lchown", lambda p, u, g: chowned.append(p))
+    real_lstat = build_sandbox.os.lstat
+    monkeypatch.setattr(build_sandbox.os, "lstat", lambda p: _root_owned(real_lstat(p)))
+    monkeypatch.setattr(logging.getLogger("backend"), "propagate", True)
+    with caplog.at_level(logging.ERROR, logger=build_sandbox.logger.name):
+        await build_sandbox.prepare_turn("acme")
+
+    assert str(first) in chowned and str(second) in chowned, "both names of an inode wholly inside are handed over"
+    assert str(outward) not in chowned, "a link to a file outside the tree is still never re-owned"
+    reported = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.ERROR]
+    assert len(reported) == 1, reported
+    assert "1 file(s)" in reported[0] and str(outward) in reported[0], reported
+    assert str(first) not in reported[0] and str(second) not in reported[0], reported
 
 
 async def test_prepare_failure_is_unavailability_not_a_silent_downgrade(monkeypatch) -> None:

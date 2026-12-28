@@ -16,6 +16,7 @@ import "@testing-library/jest-dom/vitest";
 const { customers, deploy, poradca, projects, users } = vi.hoisted(() => ({
   customers: { getCustomerSettingsContract: vi.fn(), listCustomers: vi.fn(), updateCustomer: vi.fn() },
   deploy: {
+    getInstallationDrift: vi.fn(() => new Promise(() => {})),
     getDeployMatrix: vi.fn(),
     deployCustomer: vi.fn(),
     acceptCustomerUat: vi.fn(),
@@ -104,6 +105,8 @@ beforeEach(() => {
   window.sessionStorage.clear();
   deploy.getUatGuide.mockResolvedValue({ source: "guide", sections: SECTIONS, addresses: [], logins: [] });
   deploy.getDeployProgress.mockResolvedValue({ bezi: false, krok: null, trva_sekund: 0, krok_trva_sekund: 0 });
+  // DEV-955: the Manažér's card compares the installation with its version; never answering keeps it out of here.
+  deploy.getInstallationDrift.mockReturnValue(new Promise(() => {}));
   poradca.getPoradcaStatusApi.mockResolvedValue({ ready: true, problems: [] });
   signIn(TESTER);
 });

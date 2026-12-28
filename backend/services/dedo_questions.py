@@ -135,24 +135,63 @@ def answer(db: Session, question_id: UUID, text: str, measured: str) -> DedoQues
     return row
 
 
-def pending(db: Session, conversation_id: UUID) -> tuple[Optional[str], list[UUID]]:
-    """The answers the agent has not had yet, as the opening of its next turn, and their ids; ``None`` when none."""
-    rows = list(
+def _same_agent_conversations(db: Session, conversation_id: UUID) -> list[UUID]:
+    """DEV-930 — the conversations whose answers this one's agent may carry: itself, and every conversation of the same
+    Manažér about the same project (Poradca's). 25.12.2026 Shopping Assistant: Dedo answered in a conversation that had
+    no further turn, the Manažér went on in a new one, and Poradca asked Dedo the same again four hours later. An idea's
+    conversation (the Projektant's, no project yet) is the only one of its idea, so it carries its own."""
+    conversation = db.get(PoradcaConversation, conversation_id)
+    if conversation is None or conversation.project_id is None:
+        return [conversation_id]
+    return list(
+        db.execute(
+            select(PoradcaConversation.id).where(
+                PoradcaConversation.project_id == conversation.project_id,
+                PoradcaConversation.author_id == conversation.author_id,
+            )
+        ).scalars()
+    )
+
+
+def _pending_rows(db: Session, conversation_id: UUID) -> list[DedoQuestion]:
+    return list(
         db.execute(
             select(DedoQuestion)
             .where(
-                DedoQuestion.conversation_id == conversation_id,
+                DedoQuestion.conversation_id.in_(_same_agent_conversations(db, conversation_id)),
                 DedoQuestion.answered_at.is_not(None),
                 DedoQuestion.delivered_at.is_(None),
             )
             .order_by(DedoQuestion.answered_at)
         ).scalars()
     )
+
+
+def pending(db: Session, conversation_id: UUID) -> tuple[Optional[str], list[UUID]]:
+    """The answers the agent has not had yet, as the opening of its next turn, and their ids; ``None`` when none.
+    DEV-930: also those asked in another conversation of the same Manažér about the same project."""
+    rows = _pending_rows(db, conversation_id)
     if not rows:
         return None, []
     parts = ["[Dedo odpovedal na tvoje otázky]"]
     parts += [f"Otázka: {row.question}\nOdpoveď: {row.answer}\nOverené: {row.measured}" for row in rows]
     return "\n\n".join(parts) + "\n\n", [row.id for row in rows]
+
+
+def carried_from(db: Session, conversation_id: UUID, question_ids: list[UUID]) -> list[str]:
+    """DEV-930 — the titles of the other conversations whose answers this turn carries, so the conversation it runs in
+    says that the agent goes on with Dedo's answer (in its own conversation the question's card says it)."""
+    if not question_ids:
+        return []
+    return list(
+        db.execute(
+            select(PoradcaConversation.title)
+            .join(DedoQuestion, DedoQuestion.conversation_id == PoradcaConversation.id)
+            .where(DedoQuestion.id.in_(question_ids), PoradcaConversation.id != conversation_id)
+            .distinct()
+            .order_by(PoradcaConversation.title)
+        ).scalars()
+    )
 
 
 def waits_for_agent(db: Session, conversation_id: UUID) -> bool:

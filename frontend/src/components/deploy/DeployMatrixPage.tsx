@@ -25,6 +25,7 @@ import { UatWalkthroughSection } from "@/components/deploy/UatWalkthrough";
 import { openUatApp } from "@/lib/uatLaunch";
 import { ApiError } from "@/services/api";
 import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
+import InstallationDriftNotice from "@/components/deploy/InstallationDriftNotice";
 import RebuildUatDialog from "@/components/deploy/RebuildUatDialog";
 import UatSettingsDialog from "@/components/deploy/UatSettingsDialog";
 import { humanizeApiError } from "@/services/apiError";
@@ -788,6 +789,23 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           ⚠ {w}
                         </div>
                       ))}
+                      {/* DEV-955 — an installation raised before 5.52.0 may run the old shape of a service under the
+                          new number; the card says how it differs from its version and offers to take the version's
+                          settings. Not while a deploy runs, and not to a tester (it is a deploy of PROD too). */}
+                      {!tester && current && !progress && (
+                        <InstallationDriftNotice
+                          customerId={row.customer_id}
+                          customerName={row.customer_name}
+                          environment={environment}
+                          version={current}
+                          lastDeployAt={lastDeployAt ?? null}
+                          canTake={environment === "uat" ? canDeploy : canDeployProd}
+                          onTaken={(taken) => {
+                            setRowResult((prev) => ({ ...prev, [row.customer_id]: taken }));
+                            load();
+                          }}
+                        />
+                      )}
                       {liveUrl && liveUrls.length === 0 && renderLaunchOrOpen(row.customer_id, liveUrl, !!progress)}
                       {progress && liveUrls.map((link) => <div key={link.url}>{closedWhileDeploying(`Otvoriť: ${link.label}`)}</div>)}
                       {!progress && liveUrls.map((link) => (

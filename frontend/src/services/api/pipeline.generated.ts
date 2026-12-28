@@ -476,6 +476,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{customer_id}/installation-drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Installation Drift Read
+         * @description DEV-955 — how the installation differs from what NEX Studio Visual writes for the version it runs, for the card
+         *     of the installation on the deploy page; nothing is changed. Read where the installation runs (SSH for another
+         *     machine) — a sync route, so FastAPI runs it in a thread.
+         */
+        get: operations["installation_drift_read_api_v1_customers__customer_id__installation_drift_get"];
+        put?: never;
+        /**
+         * Installation Drift Take
+         * @description DEV-955 — take into the installation what it has otherwise than the version it runs: a deploy of that version
+         *     whose render takes the difference (:func:`installation_drift.taking_deploy_runner`) — it restarts the installation
+         *     as a redeploy does, and its record keeps what was taken. Every gate of the deploy holds (the verified code, its CI,
+         *     the acceptance of PROD).
+         *
+         *     **409** — the installation is not the cockpit's, cannot be compared, differs in nothing any more, or differs
+         *     otherwise than the preview showed (nothing is taken that the Manažér did not see).
+         */
+        post: operations["installation_drift_take_api_v1_customers__customer_id__installation_drift_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{customer_id}/secrets/{key}": {
         parameters: {
             query?: never;
@@ -10983,6 +11015,19 @@ export interface components {
             /** Trva Sekund */
             trva_sekund?: number | null;
         };
+        /**
+         * _DriftServiceOut
+         * @description DEV-955 — one service of the installation that differs from its version: what differs and what taking it
+         *     changes, each a sentence for the Manažér (items by name, a variable's value never).
+         */
+        _DriftServiceOut: {
+            /** Preview */
+            preview: string;
+            /** Said */
+            said: string;
+            /** Service */
+            service: string;
+        };
         /** _GitCommitRequest */
         _GitCommitRequest: {
             /** Message */
@@ -11002,6 +11047,32 @@ export interface components {
             /** Notifications Follow Manager */
             notifications_follow_manager: boolean;
             project: components["schemas"]["ProjectRead"];
+        };
+        /**
+         * _InstallationDriftResponse
+         * @description DEV-955 — what the installation has otherwise than NEX Studio Visual writes the version it runs.
+         */
+        _InstallationDriftResponse: {
+            /**
+             * Can Take
+             * @default false
+             */
+            can_take: boolean;
+            /** Compared */
+            compared: boolean;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /**
+             * Services
+             * @default []
+             */
+            services: components["schemas"]["_DriftServiceOut"][];
+            /** Unreadable */
+            unreadable?: string | null;
+            /** Version */
+            version?: string | null;
+            /** Why Not */
+            why_not?: string | null;
         };
         /** _NexsharedUpgradeRequest */
         _NexsharedUpgradeRequest: {
@@ -11025,6 +11096,19 @@ export interface components {
              * Format: uuid
              */
             to_user_id: string;
+        };
+        /**
+         * _TakeDriftRequest
+         * @description DEV-955 — „Prevziať“ in the preview: the environment and what the Manažér saw there.
+         */
+        _TakeDriftRequest: {
+            /**
+             * Environment
+             * @default uat
+             */
+            environment: string;
+            /** Fingerprint */
+            fingerprint: string;
         };
         /**
          * _TaskPlanForecast
@@ -11765,6 +11849,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["_DeployProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    installation_drift_read_api_v1_customers__customer_id__installation_drift_get: {
+        parameters: {
+            query?: {
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_InstallationDriftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    installation_drift_take_api_v1_customers__customer_id__installation_drift_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["_TakeDriftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployResult"];
                 };
             };
             /** @description Validation Error */

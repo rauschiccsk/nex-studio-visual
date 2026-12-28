@@ -51,6 +51,8 @@ describe("stepLabel", () => {
     expect(stepLabel("Read", "backend/app.py")).toBe("Čítam — backend/app.py");
     expect(stepLabel("databaza_uat", "UAT andros")).toBe("Pýtam sa databázy UAT — UAT andros");
     expect(stepLabel("stavba", "")).toBe("Pozerám stav stavby");
+    // DEV-930: the turn carries Dedo's answer to a question asked in another conversation about the project.
+    expect(stepLabel("odpoved_deda", "z rozhovoru „Siete“")).toBe("Pokračujem s odpoveďou Deda — z rozhovoru „Siete“");
   });
 
   it("keeps an unknown tool's own name", () => {

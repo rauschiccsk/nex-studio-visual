@@ -3482,6 +3482,13 @@ def _differing(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, ...]
     return tuple(sorted(k for k in before.keys() | after.keys() if before.get(k, _ABSENT) != after.get(k, _ABSENT)))
 
 
+def _own_value(name: str, value: Any, own_keys: frozenset[str]) -> Any:
+    """How a variable goes into an installation: one the installation keeps in its ``.env`` (*own_keys*) as a
+    reference to its OWN value, never with the project's (ICCINT-104, DEV-488: a development value must not reach a
+    customer); any other with *value*."""
+    return f"${{{name}}}" if name in own_keys else value
+
+
 @dataclass(frozen=True)
 class Reconfigured:
     """DEV-952 — what the version being deployed changed in a service the installation keeps: how it starts (of
@@ -3518,7 +3525,7 @@ def _reconfigure(
         else:
             svc.pop(key, None)
     if change.variables:
-        wanted = {name: f"${{{name}}}" if name in own_keys else value for name, value in _variables(new).items()}
+        wanted = {name: _own_value(name, value, own_keys) for name, value in _variables(new).items()}
         env = svc.get("environment")
         if isinstance(env, list):
             kept: Any = [item for item in env if str(item).partition("=")[0] not in change.variables]
@@ -3555,6 +3562,29 @@ def _reconfigure(
         if not isinstance(e, dict) or e.get("type", "volume") == "volume"
     ]
     return done, sources
+
+
+def _take_into(
+    installation: dict[str, Any],
+    key: str,
+    change: Reconfigured,
+    new: dict[str, Any],
+    *,
+    own_keys: frozenset[str],
+    defined_in: tuple[dict[str, Any], ...],
+) -> Reconfigured:
+    """The service *key* of *installation* takes what *change* names from *new* (:func:`_reconfigure`); a named volume a
+    taken mount needs is declared as the first of *defined_in* that has it declares it — an empty declaration too (the
+    cockpit writes ``{}`` as nothing, :func:`build_uat_compose`). Returns what really changed. One code for what a
+    version changed (DEV-952) and for what an installation has otherwise than its version (DEV-955)."""
+    done, sources = _reconfigure(installation["services"][key], change, new, own_keys=own_keys)
+    volumes = installation.get("volumes") or {}
+    for volume in sources:
+        declaring = next((compose for compose in defined_in if volume in (compose.get("volumes") or {})), None)
+        if declaring is not None and volume not in volumes:
+            volumes[volume] = copy.deepcopy(declaring["volumes"][volume])
+            installation["volumes"] = volumes
+    return done
 
 
 def version_changes_into_installation(
@@ -3663,19 +3693,13 @@ def version_changes_into_installation(
                 definition = rendered_networks.get(network, source_networks.get(network))
                 networks[network] = copy.deepcopy(definition) if definition is not None else {}
                 bumped["networks"] = networks
-    volumes = bumped.get("volumes") or {}
     applied: dict[str, Reconfigured] = {}
     for key, change in reconfigured.items():
         render = rendered.get(by_key[key])
         new = render if isinstance(render, dict) else source_services.get(by_key[key]) or {}
-        done, sources = _reconfigure(services[key], change, new, own_keys=own_keys)
+        done = _take_into(bumped, key, change, new, own_keys=own_keys, defined_in=(cockpits_render, source))
         if done != Reconfigured():
             applied[key] = done
-        for volume in sources:
-            definition = (cockpits_render.get("volumes") or {}).get(volume, (source.get("volumes") or {}).get(volume))
-            if definition is not None and volume not in volumes:
-                volumes[volume] = copy.deepcopy(definition)
-                bumped["volumes"] = volumes
     on_a_network = {network for svc in services.values() if isinstance(svc, dict) for network in _networks_of(svc)}
     networks_removed = sorted(
         network
@@ -3763,6 +3787,171 @@ def _reconfigured_said(change: Reconfigured) -> str:
     if change.mounts:
         parts.append(("pripojenie " if len(change.mounts) == 1 else "pripojenia ") + ", ".join(change.mounts))
     return "; ".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# DEV-955 — what an installation has otherwise than the cockpit writes the version it runs
+# ---------------------------------------------------------------------------
+#
+# 5.52.0 (DEV-952) takes into a kept service what a new version changed in it, comparing the project at the installed
+# and at the deployed version. An installation raised BEFORE 5.52.0 carries the old shape of a service under the new
+# number (NEX Archive on the UAT of ICC ran its storage step with the command of 0.2.0 under 0.2.1, DEV-951), and no
+# later deploy sees it: the project did not change between the number the installation reports and the one deployed.
+# So the installation itself is compared with how the cockpit writes the version it reports — and the difference is
+# said on the deploy page and taken only when the Manažér confirms it, never silently (PROD installations among them).
+
+
+def _machines_folder(entry: Any) -> bool:
+    """A mount of a folder of the machine by its absolute path — what only the installation knows (ICCINT-130: the
+    folder the customer's other software writes invoices into); the project cannot have it."""
+    if isinstance(entry, dict):
+        return entry.get("type") == "bind" and str(entry.get("source") or "").startswith("/")
+    source = compose_mount.source(str(entry))
+    return bool(source) and source.startswith("/")
+
+
+def _where_the_data_lie(entry: Any) -> Any:
+    """A mount read with a named volume and the installation's folder of the same name as one place — the cockpit writes
+    a named volume as that folder on a machine whose backup reads only the installations' folders (DEV-279,
+    :func:`keep_data_in_folder`); an installation made before keeps its volume, and moving its data is no setting."""
+    if isinstance(entry, dict):
+        source = str(entry.get("source") or "")
+        if entry.get("type") == "bind" and source.startswith("./") and "/" not in source[2:]:
+            return {**entry, "type": "volume", "source": source[2:]}
+        return entry
+    parts = compose_mount.short_parts(str(entry))
+    if len(parts) >= 2 and parts[0].startswith("./") and "/" not in parts[0][2:]:
+        return ":".join([parts[0][2:], *parts[1:]])
+    return entry
+
+
+def _otherwise_than_rendered(svc: dict[str, Any], render: dict[str, Any], own_keys: frozenset[str]) -> Reconfigured:
+    """What of :class:`Reconfigured` the installation's service *svc* has otherwise than *render*, the service as the
+    cockpit writes it for the version the installation runs.
+
+    How it starts (:data:`START_KEYS`) is compared whole. A variable and a mount only where the cockpit writes one —
+    what the installation has on its own and the project does not name stays the installation's. A variable is as
+    rendered also as a reference to the installation's own value when the installation keeps it in its ``.env``
+    (:func:`_own_value`); what the cockpit tells every installation of itself on every deploy (DEV-377, DEV-395) is
+    never the project's. A mount of the machine's own folder stays the installation's (ICCINT-130), and a named volume
+    and its folder are one place (DEV-279)."""
+    told = {INSTALLATION_CUSTOMER_KEY, INSTALLATION_ENVIRONMENT_KEY, INSTALLATION_LANGUAGE_KEY}
+    has = _variables(svc)
+    mounted = _mounts(svc)
+    return Reconfigured(
+        start=tuple(key for key in START_KEYS if svc.get(key, _ABSENT) != render.get(key, _ABSENT)),
+        variables=tuple(
+            sorted(
+                name
+                for name, value in _variables(render).items()
+                if name not in told and has.get(name, _ABSENT) not in (value, _own_value(name, value, own_keys))
+            )
+        ),
+        mounts=tuple(
+            sorted(
+                target
+                for target, entry in _mounts(render).items()
+                if target not in mounted
+                or (
+                    not _machines_folder(mounted[target])
+                    and _where_the_data_lie(mounted[target]) != _where_the_data_lie(entry)
+                )
+            )
+        ),
+    )
+
+
+def installation_drift(
+    installation: dict[str, Any], render: dict[str, Any], *, own_keys: frozenset[str]
+) -> dict[str, Reconfigured]:
+    """DEV-955 — ``{the installation's key: what it has otherwise}`` for every service of *installation* that *render*
+    (:func:`render_of_the_version`) has too — the cockpit's render of the version the installation runs; *own_keys* the
+    names in the installation's ``.env``. A service the installation keys by its own name (DEV-564) is the project's
+    service of that name. Services only one of them has are not compared (DEV-304, DEV-813 say those)."""
+    rendered = render.get("services") or {}
+    former = former_service_names(installation)
+    return {
+        key: change
+        for key, svc in (installation.get("services") or {}).items()
+        if isinstance(svc, dict)
+        and isinstance(rendered.get(former.get(key, key)), dict)
+        and (change := _otherwise_than_rendered(svc, rendered[former.get(key, key)], own_keys)) != Reconfigured()
+    }
+
+
+def render_of_the_version(
+    then: dict[str, Any],
+    *,
+    project_path: Path,
+    slug: str,
+    project: str,
+    environment: str,
+    customer_slug: Optional[str],
+    app: Optional[str],
+    version: str,
+    deploy_host: Optional[str],
+    env_text: str,
+) -> dict[str, Any]:
+    """DEV-955 — the installation as the cockpit writes it for *then*, the project's compose at the version the
+    installation runs (:func:`project_compose_at`): the render a redeploy takes a version's changes from
+    (:func:`build_compose_for_instance`, DEV-952), with every service connecting to the database by the installation's
+    settings as in a new installation (:func:`database_connection_from_env`, *env_text* its ``.env``). One function for
+    the deploy page and for the deploy that takes the difference — a second render would show one thing and write
+    another."""
+    render = build_compose_for_instance(
+        project_path=project_path,
+        slug=slug,
+        project=project,
+        environment=environment,
+        customer_slug=customer_slug,
+        app=app,
+        version=version,
+        preserve_extra_hosts=False,
+        deploy_host=deploy_host,
+        source=then,
+    )
+    database_connection_from_env(render, env_text)
+    return render
+
+
+def take_installation_drift(
+    installation: dict[str, Any],
+    drift: dict[str, Reconfigured],
+    render: dict[str, Any],
+    *,
+    own_keys: frozenset[str],
+) -> dict[str, Reconfigured]:
+    """DEV-955 — *installation* takes what *drift* (:func:`installation_drift`) names, each item as *render* has it, by
+    the code a redeploy takes a version's changes with (:func:`_take_into`); everything else of it stays. Returns what
+    really changed, by the installation's keys."""
+    rendered = render.get("services") or {}
+    former = former_service_names(installation)
+    taken: dict[str, Reconfigured] = {}
+    for key, change in drift.items():
+        done = _take_into(
+            installation, key, change, rendered[former.get(key, key)], own_keys=own_keys, defined_in=(render,)
+        )
+        if done != Reconfigured():
+            taken[key] = done
+    return taken
+
+
+#: DEV-955 — what a deploy that took the difference says; services and items by name, a value never.
+DRIFT_TAKEN = "NEX Studio Visual prevzalo do inštalácie nastavenie verzie {version}: {services}."
+
+#: DEV-955 — why the settings of the version cannot be compared or taken: the project's git has no tag of it.
+DRIFT_NO_TAG = (
+    "Projekt nemá v gite značku verzie {version}, na ktorej inštalácia beží — NEX Studio Visual preto nevie porovnať "
+    "jej nastavenie s tým, ako túto verziu zapisuje."
+)
+
+
+def drift_taken_said(taken: dict[str, Reconfigured], *, version: str) -> list[str]:
+    """DEV-955 — the sentence of a deploy that took the difference (ICCINT-104: a change is never silent)."""
+    if not taken:
+        return []
+    services = "; ".join(f"{key} ({_reconfigured_said(change)})" for key, change in sorted(taken.items()))
+    return [DRIFT_TAKEN.format(version=version, services=services)]
 
 
 def new_services_into_installation(
@@ -4769,6 +4958,7 @@ def build_compose_for_instance(
     loopback_base_port: Optional[int] = None,
     zone: Optional[str] = None,
     deploy_host: Optional[str] = None,
+    source: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Predpis, ktorý by kokpit do tejto inštalácie zapísal — **bez toho, aby čokoľvek zapísal**.
 
@@ -4782,8 +4972,11 @@ def build_compose_for_instance(
     výmysel. To je horšie než žiadna poistka: tvrdí, že drží.
 
     Existujúci predpis vstupuje ako TEXT, nie ako cesta — inštalácia môže bývať na inom stroji.
+
+    DEV-955 — ``source`` is the project's compose at a version other than the one in *project_path* (the version an
+    installation runs, :func:`project_compose_at`); left out, it is read from *project_path*.
     """
-    source = load_source_compose(project_path)
+    source = load_source_compose(project_path) if source is None else source
     src_services: dict[str, Any] = source["services"]
     roles = identify_service_roles(src_services)
     db_creds = detect_db_credentials(src_services, roles["db"], project)
@@ -4897,6 +5090,7 @@ def provision_uat(
     installation_language: Optional[str] = None,
     source_path: Optional[Path] = None,
     public_ingress: bool = True,
+    take_drift: bool = False,
 ) -> ProvisionResult:
     """Render an instance's ``{docker-compose.yml,.env}`` + create dirs for ``project_slug``.
 
@@ -4923,6 +5117,9 @@ def provision_uat(
     ``projects_root``, ``uat_root`` and ``prod_root`` left out are the module's roots read at CALL time (DEV-635): a
     default bound when the module loaded kept pointing at the live ``/opt/uat`` even where the test suite moves the
     roots aside — 05.12.2026 a test rendered over the live UAT of ANDROS s.r.o. that way.
+
+    DEV-955 — ``take_drift`` (only „Prevziať nastavenie verzie“ passes it, :mod:`installation_drift`): a redeploy also
+    takes what the installation has otherwise than the cockpit writes the version it runs; a plain deploy never does.
     """
     projects_root = PROJECTS_ROOT if projects_root is None else projects_root
     uat_root = UAT_ROOT if uat_root is None else uat_root
@@ -5372,7 +5569,29 @@ def provision_uat(
             )
             warnings.extend(version_changes_said(changes, environment=environment))
             dropped = changes.dropped
-        else:
+        if take_drift:
+            # DEV-955 — the Manažér confirmed taking what the installation has otherwise than the cockpit writes the
+            # version it runs; the same render and comparison the deploy page showed it from.
+            if then is None:
+                raise ValueError(DRIFT_NO_TAG.format(version=verzia_instalacie or version))
+            own = frozenset(_parse_env_file(env_path))
+            render_then = render_of_the_version(
+                then,
+                project_path=project_path,
+                slug=uat_slug,
+                project=project_slug,
+                environment=environment,
+                customer_slug=customer_slug,
+                app=app,
+                version=version,
+                deploy_host=deploy_host,
+                env_text=_precitaj_ak_je(env_path) or "",
+            )
+            taken = take_installation_drift(
+                povysene, installation_drift(povysene, render_then, own_keys=own), render_then, own_keys=own
+            )
+            warnings.extend(drift_taken_said(taken, version=verzia_instalacie or version))
+        if then is None:
             former = former_service_names(povysene)
             unknown = sorted(
                 key

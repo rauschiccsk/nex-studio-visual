@@ -60,7 +60,7 @@ import AskPoradcaBar from "@/components/controlCenter/AskPoradcaBar";
 import PhaseBar from "@/components/controlCenter/PhaseBar";
 import LivePreviewBar from "@/components/controlCenter/LivePreviewBar";
 import { useVizualPreview } from "@/hooks/useVizualPreview";
-import { vizualPreviewReady } from "@/lib/vizualPreviewReady";
+import { vizualPreviewStanding } from "@/lib/vizualPreviewReady";
 import BuildStatus from "@/components/controlCenter/BuildStatus";
 import { useBuildStatus } from "@/components/controlCenter/useBuildStatus";
 import HonestStatusStrip from "@/components/controlCenter/HonestStatusStrip";
@@ -330,7 +330,7 @@ export default function ControlCenterPage() {
           activity={activity}
           working={!!working}
           topics={agreementTopics}
-          previewReady={vizualPreviewReady(board?.state?.current_stage, vizualPreview.preview)}
+          preview={vizualPreviewStanding(board?.state?.current_stage, vizualPreview.preview)}
         />
       </div>
 

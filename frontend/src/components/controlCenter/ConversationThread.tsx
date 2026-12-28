@@ -27,6 +27,7 @@ import { ROLE_LABELS } from "../cockpit/labels";
 import QuestionAttachments from "@/components/poradca/QuestionAttachments";
 import { getScreenshotApi } from "@/services/api/screenshots";
 import type { PoradcaMessage } from "@/types/poradca";
+import type { VizualPreviewStanding } from "@/lib/vizualPreviewReady";
 
 type Screenshot = NonNullable<PoradcaMessage["attachments"]>[number];
 
@@ -80,14 +81,17 @@ interface Props {
   versionId?: string;
   /** DEV-553: the dialog of the Staviteľ and Poradca — each topic stands in the conversation where it happened. */
   topics?: AgreementTopic[] | null;
-  /** DEV-568: whether the live preview of the Vizuál runs — until it does, the message with its link and what to
-   *  check says only that they come. */
-  previewReady?: boolean;
+  /** DEV-568: where the live preview of the Vizuál stands — until it runs, the message with its link and what to
+   *  check says only that they come; DEV-875: while it is down, that the strip „Živý náhľad“ starts it again. */
+  preview?: VizualPreviewStanding;
 }
 
 /** DEV-568 — said in place of the link and the list while the preview does not run yet. */
 const VIZUAL_WAITS_FOR_PREVIEW =
   "Vizuál sa ešte pripravuje — odkaz a zoznam toho, čo v ňom skontrolovať, sa ukážu tu, keď živý náhľad naozaj beží.";
+/** DEV-875 — said instead while the preview fails, stopped or is missing: waiting does not mend it, the strip does. */
+const VIZUAL_PREVIEW_DOWN =
+  "Živý náhľad Vizuálu teraz nebeží — spusti ho znova v pruhu „Živý náhľad“. Odkaz a zoznam toho, čo v ňom skontrolovať, sa ukážu tu, keď náhľad naozaj beží.";
 
 /** DEV-553 — Poradca's words of the agreement and its notices, which a topic of the dialog already shows (in human
  *  words, the technical text folded) — drawn once. Without the dialog the conversation keeps them. */
@@ -101,7 +105,7 @@ function shownByTheDialog(m: PipelineMessage): boolean {
 
 type Entry = { seq: number; message: PipelineMessage } | { seq: number; topic: AgreementTopic };
 
-function ConversationThread({ messages, activity, working, versionId, topics, previewReady = true }: Props) {
+function ConversationThread({ messages, activity, working, versionId, topics, preview = "ready" }: Props) {
   // DEV-88 — a file of the project the agent names is a link into NS Code, at the line it names.
   const projectSlug = useActiveContextStore((s) => s.selectedProject?.slug ?? undefined);
   const codePaths = useCodePaths(projectSlug);
@@ -184,8 +188,12 @@ function ConversationThread({ messages, activity, working, versionId, topics, pr
             // DEV-568 — 30.11.2026 NEX DualBook: the list and „Vizuál je pripravený“ stood here while the preview
             // answered with an error. Director: „zoznam čo treba pozrieť vo vizuály vypisuje skôr než je vizuál
             // hotový“. The message waits for the preview that runs.
-            const waitsForPreview = !previewReady && typeof m.payload?.vizual_url === "string";
-            const body = waitsForPreview ? VIZUAL_WAITS_FOR_PREVIEW : report.trim() || m.content;
+            const waitsForPreview = preview !== "ready" && typeof m.payload?.vizual_url === "string";
+            const body = waitsForPreview
+              ? preview === "down"
+                ? VIZUAL_PREVIEW_DOWN
+                : VIZUAL_WAITS_FOR_PREVIEW
+              : report.trim() || m.content;
             // STEP 5 (Kontrola, K-2): a kontrola report carries `payload.kontrola === true` + Pevné/Vratké
             // counts. Render a slim two-chip header ABOVE the full plain report (which renders unchanged below).
             // Degrade gracefully: no flag / no counts → no chips (a normal message is untouched).

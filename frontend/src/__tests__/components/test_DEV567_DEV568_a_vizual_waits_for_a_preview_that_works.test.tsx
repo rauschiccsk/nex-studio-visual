@@ -15,7 +15,7 @@ import "@testing-library/jest-dom/vitest";
 import ApproveBar from "@/components/controlCenter/ApproveBar";
 import ConversationThread from "@/components/controlCenter/ConversationThread";
 import LivePreviewBar from "@/components/controlCenter/LivePreviewBar";
-import { vizualPreviewReady } from "@/lib/vizualPreviewReady";
+import { vizualPreviewStanding } from "@/lib/vizualPreviewReady";
 import type { PipelineBoard, PipelineMessage, VizualPreview } from "@/services/api/pipeline";
 
 vi.mock("react-router-dom", async (importOriginal) => ({
@@ -32,6 +32,8 @@ const BOARD = {
 const FAILING: VizualPreview = { needed: true, state: "failing", url: null, reason: VITE };
 const WAITS =
   "Vizuál sa ešte pripravuje — odkaz a zoznam toho, čo v ňom skontrolovať, sa ukážu tu, keď živý náhľad naozaj beží.";
+const DOWN =
+  "Živý náhľad Vizuálu teraz nebeží — spusti ho znova v pruhu „Živý náhľad“. Odkaz a zoznam toho, čo v ňom skontrolovať, sa ukážu tu, keď náhľad naozaj beží.";
 
 describe("a failing preview (DEV-567)", () => {
   it("says in a human sentence that it fails, Vite's words apart, and starts it again on a click — no link", () => {
@@ -87,7 +89,7 @@ function announcement(): PipelineMessage {
 describe("the list of what to check waits for the preview (DEV-568)", () => {
   it("while the preview does not run, says that the link and the list come — neither is there", () => {
     render(
-      <ConversationThread messages={[announcement()]} activity={[]} working={false} versionId="v1" previewReady={false} />,
+      <ConversationThread messages={[announcement()]} activity={[]} working={false} versionId="v1" preview="preparing" />,
     );
 
     expect(screen.getByText(WAITS)).toBeInTheDocument();
@@ -97,7 +99,7 @@ describe("the list of what to check waits for the preview (DEV-568)", () => {
   });
 
   it("once the preview runs, the link and the list are there", () => {
-    render(<ConversationThread messages={[announcement()]} activity={[]} working={false} versionId="v1" previewReady />);
+    render(<ConversationThread messages={[announcement()]} activity={[]} working={false} versionId="v1" preview="ready" />);
 
     expect(screen.getByText(/Vizuál je pripravený/)).toBeInTheDocument();
     expect(screen.getByText(/Otvor položku Príručka/)).toBeInTheDocument();
@@ -106,22 +108,35 @@ describe("the list of what to check waits for the preview (DEV-568)", () => {
 
   it("a message without the Vizuál's link is never held", () => {
     const other = { ...announcement(), payload: { phase: "vizual" }, content: "Staviteľ upravil vizuál." };
-    render(<ConversationThread messages={[other]} activity={[]} working={false} versionId="v1" previewReady={false} />);
+    render(<ConversationThread messages={[other]} activity={[]} working={false} versionId="v1" preview="preparing" />);
 
     expect(screen.getByText("Staviteľ upravil vizuál.")).toBeInTheDocument();
   });
+
+  // DEV-875 — 23.12.2026: the strip said the preview fails and offered to start it again, while the conversation below
+  // said „Vizuál sa ešte pripravuje“. Two parts of one screen contradicted each other.
+  it("while the preview is down, the conversation sends to the strip that starts it again — never „pripravuje“", () => {
+    render(<ConversationThread messages={[announcement()]} activity={[]} working={false} versionId="v1" preview="down" />);
+
+    expect(screen.getByText(DOWN)).toBeInTheDocument();
+    expect(screen.queryByText(/pripravuje/)).toBeNull();
+    expect(screen.queryByText(/Vizuál je pripravený/)).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
 });
 
-describe("when the Riadiace centrum lets the link and the list stand (DEV-568)", () => {
+describe("when the Riadiace centrum lets the link and the list stand (DEV-568, DEV-875)", () => {
   const running: VizualPreview = { needed: true, state: "running", url: "https://x", reason: null };
   it.each([
-    ["outside the Vizuál", "programovanie", null, true],
-    ["a preview that runs", "vizual", running, true],
-    ["the mockup is the preview", "vizual", { ...running, needed: false, state: "not_needed" } as VizualPreview, true],
-    ["a preview not asked yet", "vizual", null, false],
-    ["a preview still preparing", "vizual", { ...running, state: "starting" } as VizualPreview, false],
-    ["a failing preview", "vizual", FAILING, false],
-  ])("%s → %s", (_what, stage, preview, ready) => {
-    expect(vizualPreviewReady(stage, preview)).toBe(ready);
+    ["outside the Vizuál", "programovanie", null, "ready"],
+    ["a preview that runs", "vizual", running, "ready"],
+    ["the mockup is the preview", "vizual", { ...running, needed: false, state: "not_needed" } as VizualPreview, "ready"],
+    ["a preview not asked yet", "vizual", null, "preparing"],
+    ["a preview still preparing", "vizual", { ...running, state: "starting" } as VizualPreview, "preparing"],
+    ["a failing preview", "vizual", FAILING, "down"],
+    ["a stopped preview", "vizual", { ...running, state: "stopped" } as VizualPreview, "down"],
+    ["a missing preview", "vizual", { ...running, state: "missing" } as VizualPreview, "down"],
+  ])("%s → %s", (_what, stage, preview, standing) => {
+    expect(vizualPreviewStanding(stage, preview)).toBe(standing);
   });
 });

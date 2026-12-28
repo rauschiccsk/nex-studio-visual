@@ -1691,6 +1691,24 @@ export function registerFixtures(): void {
     kroky: [],
     dlhsie_ako_zvycajne: false,
   });
+  // DEV-955: the installation runs a service otherwise than the cockpit writes its version — the card's longest form.
+  answer("get", "/api/v1/customers/{customer_id}/installation-drift", {
+    compared: true,
+    version: "1.10.3",
+    services: [
+      {
+        service: "prepare-storage",
+        said: "prepare-storage: iný spúšťací príkaz; chýba pripojenie /archive; iná hodnota premennej ARCHIVE_ROOT",
+        preview:
+          "prepare-storage: spúšťací príkaz sa nastaví ako vo verzii 1.10.3; pribudne pripojenie /archive; zmení sa " +
+          "premenná ARCHIVE_ROOT",
+      },
+    ],
+    unreadable: null,
+    can_take: true,
+    why_not: null,
+    fingerprint: "0f3c9a51d2e84b7a9c61f0e2d4b8a713",
+  });
   // DEV-84: the repository tab — a red proof with its failed step, a run with its task and where it runs, one running.
   answer("get", "/api/v1/projects/{slug}/ci-runs", CI_RUNS);
   // DEV-158: NEX Inbox as on 20.10.2026 — taken over, no runner of its own, every job on GitHub's machines.

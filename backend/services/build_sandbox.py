@@ -116,6 +116,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional, Sequence
 from uuid import uuid4
@@ -513,10 +514,13 @@ def _chown_tree_sync(root: str, *, uid: int, gid: int) -> tuple[int, list[str], 
     VERIFIKÁCIA turn's reach, not the sandbox's own — but that is precisely the STEP 1 pattern of a file
     placed for a later privileged turn, and the answer there was the same: refuse it structurally.)
 
-    So a regular file with ``st_nlink > 1`` is SKIPPED and REPORTED, never chowned. Directories always carry
-    ``st_nlink > 1`` (``.`` and every child's ``..``) and are unaffected; a project that legitimately holds
-    hard links (``git clone --local`` shares object files this way) loses only the re-owning of those files,
-    which the caller says out loud so a later permission error has a name.
+    So a regular file with ``st_nlink > 1`` is SKIPPED and REPORTED, never chowned — UNLESS every one of its links
+    lies in this same tree (DEV-923): then it names nothing the sandbox does not already reach, and it is handed over
+    like any file. esbuild installs one binary under two names inside ``node_modules``; refusing that logged 565
+    ERROR lines in ten days, among which a real link outward would drown. Directories always carry ``st_nlink > 1``
+    (``.`` and every child's ``..``) and are unaffected; a project with a link outward (``git clone --local`` shares
+    object files this way) loses only the re-owning of those files, which the caller says out loud so a later
+    permission error has a name.
 
     A single failure never aborts the walk, but it is NOT swallowed either: the caller reports it. Changing
     the owner of somebody else's file needs ``CAP_CHOWN``, which the backend container has (it runs as root)
@@ -527,11 +531,25 @@ def _chown_tree_sync(root: str, *, uid: int, gid: int) -> tuple[int, list[str], 
     failed: list[str] = []
     linked: list[str] = []
 
+    paths = [root]
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        paths.extend(os.path.join(dirpath, name) for name in dirnames + filenames)
+
+    # DEV-923: how many names each multiply-linked file has in this tree — all of them here means none outside.
+    names_here: Counter[tuple[int, int]] = Counter()
+    for path in paths:
+        try:
+            st = os.lstat(path)
+        except OSError:
+            continue  # the pass below meets it again and reports it
+        if stat.S_ISREG(st.st_mode) and st.st_nlink > 1:
+            names_here[(st.st_dev, st.st_ino)] += 1
+
     def _one(path: str) -> None:
         nonlocal changed
         try:
             st = os.lstat(path)
-            if stat.S_ISREG(st.st_mode) and st.st_nlink > 1:
+            if stat.S_ISREG(st.st_mode) and st.st_nlink > 1 and st.st_nlink > names_here[(st.st_dev, st.st_ino)]:
                 linked.append(path)
                 return
             if st.st_uid == uid and st.st_gid == gid:
@@ -542,10 +560,8 @@ def _chown_tree_sync(root: str, *, uid: int, gid: int) -> tuple[int, list[str], 
             logger.debug("build sandbox: could not chown %s (%s)", path, exc)
             failed.append(path)
 
-    _one(root)
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        for name in dirnames + filenames:
-            _one(os.path.join(dirpath, name))
+    for path in paths:
+        _one(path)
     return changed, failed, linked
 
 
