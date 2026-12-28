@@ -78,7 +78,16 @@ RED_ON_MAIN = _run(
 @pytest.fixture
 def github(monkeypatch):
     """GitHub as the cockpit sees it: pushes, starts, the runs it lists in turn, the logs it gives."""
-    seen: dict = {"pushes": [], "starts": [], "answers": [], "asked": 0, "slept": 0, "clock": 0.0}
+    seen: dict = {
+        "pushes": [],
+        "starts": [],
+        "answers": [],
+        "asked": 0,
+        "slept": 0,
+        "clock": 0.0,
+        "cancelled": [],
+        "minutes": None,
+    }
 
     def _push(root, *args, timeout):
         seen["pushes"].append(args)
@@ -99,7 +108,13 @@ def github(monkeypatch):
     monkeypatch.setattr(git_push, "push", _push)
     monkeypatch.setattr(ci_runs, "listing", _listing)
     monkeypatch.setattr(red_fix_check, "_job_log", _log)
+
+    async def _cancel(repo, run):
+        seen["cancelled"].append(run.id)
+
     monkeypatch.setattr(red_fix_check, "_clock", lambda: seen["clock"])
+    monkeypatch.setattr(red_fix_check, "_cancel", _cancel)
+    monkeypatch.setattr(red_fix_check, "_workflow_minutes", lambda root, sha, file: seen["minutes"])
     seen["sleep"] = _sleep
     return seen
 
@@ -175,6 +190,124 @@ async def test_a_check_that_does_not_end_in_time_cannot_say(github, monkeypatch)
 
     assert outcome == red_fix_check.Outcome(unknown="kontrola na vedľajšej vetve nedobehla do 2 min")
     assert github["pushes"][-1] == ("origin", "--delete", BRANCH)
+
+
+async def test_a_check_given_up_is_cancelled_on_github_so_it_does_not_hold_a_runner(github, monkeypatch):
+    monkeypatch.setattr(red_fix_check.settings, "red_fix_check_timeout_seconds", 120)
+    github["answers"] = [[_run(ci_runs.RUNNING, n=7)]]
+
+    await _prove(github)
+
+    assert github["cancelled"] == [7]
+
+
+async def test_only_the_run_still_going_is_cancelled_when_the_check_is_given_up(github, monkeypatch):
+    monkeypatch.setattr(red_fix_check.settings, "red_fix_check_timeout_seconds", 120)
+    red_ci = _run(ci_runs.FAILURE, workflow="CI", file="ci.yml", branch="main", sha="a" * 40, n=101)
+    github["answers"] = [[_run(ci_runs.SUCCESS, workflow="CI", file="ci.yml", n=5), _run(ci_runs.RUNNING, n=7)]]
+
+    outcome = await red_fix_check.prove(
+        orchestrator.claude_agent.PROJECTS_ROOT / "shopping-assistant",
+        REPO,
+        SHA,
+        [red_ci, RED_ON_MAIN],
+        BRANCH,
+        start=_start(github),
+        sleep=github["sleep"],
+    )
+
+    assert outcome.unknown == "kontrola na vedľajšej vetve nedobehla do 2 min"
+    assert github["cancelled"] == [7]
+
+
+async def test_a_check_with_a_verdict_cancels_nothing(github):
+    github["answers"] = [[_run(ci_runs.FAILURE, n=7)]]
+
+    await _prove(github)
+
+    assert github["cancelled"] == []
+
+
+async def test_a_long_workflow_is_waited_for_as_long_as_its_own_limit_allows(github, monkeypatch):
+    monkeypatch.setattr(red_fix_check.settings, "red_fix_check_timeout_seconds", 2700)
+    monkeypatch.setattr(red_fix_check.settings, "red_fix_check_queue_seconds", 900)
+    monkeypatch.setattr(red_fix_check.settings, "red_fix_check_poll_seconds", 30.0)
+    github["minutes"] = 150
+    github["answers"] = [[_run(ci_runs.RUNNING)]] * 200 + [[_run(ci_runs.SUCCESS)]]  # the verdict after 100 min
+
+    outcome = await _prove(github)
+
+    assert outcome == red_fix_check.Outcome(passed=True)
+    assert github["cancelled"] == []
+
+
+async def test_a_long_workflow_is_given_up_after_its_own_limit_and_the_wait_for_a_runner(github, monkeypatch):
+    monkeypatch.setattr(red_fix_check.settings, "red_fix_check_queue_seconds", 900)
+    github["minutes"] = 150
+    github["answers"] = [[_run(ci_runs.RUNNING)]]
+
+    outcome = await _prove(github)
+
+    assert outcome == red_fix_check.Outcome(unknown="kontrola na vedľajšej vetve nedobehla do 165 min")
+
+
+async def test_a_workflow_that_does_not_start_cancels_the_one_started_before_it(github):
+    red_ci = _run(ci_runs.FAILURE, workflow="CI", file="ci.yml", branch="main", sha="a" * 40, n=101)
+    github["answers"] = [[_run(ci_runs.RUNNING, workflow="CI", file="ci.yml", n=5)]]
+
+    def start(root, workflow, branch):
+        github["starts"].append((workflow, branch))
+        return "Workflow does not have 'workflow_dispatch' trigger" if workflow == "release-smoke.yml" else None
+
+    outcome = await red_fix_check.prove(
+        orchestrator.claude_agent.PROJECTS_ROOT / "shopping-assistant",
+        REPO,
+        SHA,
+        [red_ci, RED_ON_MAIN],
+        BRANCH,
+        start=start,
+        sleep=github["sleep"],
+    )
+
+    assert outcome.unknown is not None and "Release acceptance" in outcome.unknown
+    assert github["cancelled"] == [5]
+
+
+def test_a_workflow_is_as_long_as_its_longest_chain_of_jobs():
+    text = (
+        "on: push\n"
+        "jobs:\n"
+        "  build: {runs-on: x, timeout-minutes: 10}\n"
+        "  test: {runs-on: x, needs: build, timeout-minutes: 20}\n"
+        "  lint: {runs-on: x, timeout-minutes: 5}\n"
+    )
+
+    assert red_fix_check.job_minutes(text) == 30
+
+
+def test_a_job_naming_no_limit_has_githubs_limit():
+    assert red_fix_check.job_minutes("jobs:\n  a: {runs-on: x}\n") == red_fix_check.GITHUB_DEFAULT_JOB_MINUTES
+    assert red_fix_check.job_minutes("jobs:\n  a: {timeout-minutes: '${{ inputs.t }}'}\n") == 360
+
+
+def test_a_text_that_is_no_workflow_has_no_limit():
+    assert red_fix_check.job_minutes("jobs: [") is None
+    assert red_fix_check.job_minutes("name: x\n") is None
+
+
+def test_the_limit_is_read_from_the_workflow_in_the_commit(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "release-smoke.yml").write_text("jobs:\n  a: {timeout-minutes: 150}\n")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x")
+    sha = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+
+    assert red_fix_check._workflow_minutes(tmp_path, sha.strip(), "release-smoke.yml") == 150
+    assert red_fix_check._workflow_minutes(tmp_path, sha.strip(), "missing.yml") is None
 
 
 async def test_a_workflow_that_does_not_start_cannot_say(github):

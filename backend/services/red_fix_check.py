@@ -11,6 +11,11 @@ the Staviteľ's commit to a side branch of its own, starts there exactly the wor
 answers: passed, failed with what broke (the workflow, its failed step and the telling lines of the job's log — the
 Staviteľ gets them in the same task as its next attempt), or cannot say why (the task then goes on and the run of the
 main branch decides, as before). The side branch is deleted afterwards.
+
+The wait is the workflow's own: as long as its jobs may run by their `timeout-minutes` plus a wait for the runner — a
+fixed 45 minutes gave up on Shopping Assistant's release acceptance (150 minutes allowed) while it was still running.
+A run the cockpit no longer waits for is cancelled on GitHub: left running, it held one of the project's two runners and
+the CI of the main branch queued behind it (28.12.2026).
 """
 
 from __future__ import annotations
@@ -18,12 +23,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 import httpx
+import yaml
 
 from backend.config.settings import settings
 from backend.core.offload import BlockingWorkTimedOut, run_blocking
@@ -49,6 +56,8 @@ _TELLING = re.compile(
 _DECISIVE = re.compile(r"ASSERTION FAILED|AssertionError|\bFAILED\b|^E\s{2,}|✗")
 #: Every run of digits — lines that differ only in them (process numbers, ports, times) are one line repeated.
 _DIGITS = re.compile(r"\d+")
+#: GitHub's own limit for a job whose `timeout-minutes` says none (or says it by an expression).
+GITHUB_DEFAULT_JOB_MINUTES = 360
 #: GitHub's timestamp in front of every line of a job's log.
 _STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?")
 
@@ -192,14 +201,17 @@ async def prove(
     if pushed.returncode != 0:
         return Outcome(unknown=f"commit sa na vedľajšiu vetvu nedostal: {pushed.stderr.strip() or 'git push zlyhal'}")
     try:
+        limits = [await asyncio.to_thread(_workflow_minutes, project_root, sha, file) for file in files.values()]
         for name, file in files.items():
             try:
                 why = await run_blocking(start, project_root, file, branch, cap=GIT_TIMEOUT_SECONDS + 10)
             except BlockingWorkTimedOut:
                 why = f"GitHub do {GIT_TIMEOUT_SECONDS} s neodpovedal"
             if why:
+                # A workflow started before this one would run on for nothing and hold a runner.
+                await _cancel_unfinished(repo, sha, branch)
                 return Outcome(unknown=f"kontrola „{name}“ sa na vedľajšej vetve nespustila: {why}")
-        return await _wait(repo, sha, branch, sorted(files), sleep)
+        return await _wait(repo, sha, branch, sorted(files), _wait_seconds(limits), sleep)
     finally:
         removed = await asyncio.to_thread(
             git_push.push, project_root, "origin", "--delete", branch, timeout=GIT_TIMEOUT_SECONDS
@@ -208,10 +220,88 @@ async def prove(
             logger.warning("the fix-check branch %s stayed on GitHub: %s", branch, removed.stderr.strip()[:300])
 
 
+def job_minutes(workflow_text: str) -> Optional[int]:
+    """How long a run of the workflow may take by its own words: the longest chain of its jobs along `needs`, each job
+    as long as its `timeout-minutes` (GitHub's :data:`GITHUB_DEFAULT_JOB_MINUTES` when it names none). None when the
+    text is no workflow."""
+    try:
+        doc = yaml.safe_load(workflow_text)
+    except yaml.YAMLError:
+        return None
+    jobs = doc.get("jobs") if isinstance(doc, dict) else None
+    if not isinstance(jobs, dict) or not jobs:
+        return None
+
+    def own(job: object) -> int:
+        value = job.get("timeout-minutes") if isinstance(job, dict) else None
+        return int(value) if isinstance(value, (int, float)) and value > 0 else GITHUB_DEFAULT_JOB_MINUTES
+
+    def chain(name: str, seen: frozenset[str]) -> int:
+        job = jobs[name]
+        needs = job.get("needs") if isinstance(job, dict) else None
+        before = [needs] if isinstance(needs, str) else needs if isinstance(needs, list) else []
+        longest = max((chain(n, seen | {name}) for n in before if n in jobs and n not in seen), default=0)
+        return own(job) + longest
+
+    return max(chain(name, frozenset()) for name in jobs)
+
+
+@for_tests
+def _workflow_minutes(project_root: Path, sha: str, file: str) -> Optional[int]:
+    """:func:`job_minutes` of the workflow *file* as it is in the commit *sha* — None when git cannot show it."""
+    try:
+        shown = subprocess.run(
+            ["git", "-C", str(project_root), "show", f"{sha}:.github/workflows/{file}"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return job_minutes(shown.stdout) if shown.returncode == 0 else None
+
+
+def _wait_seconds(limits: list[Optional[int]]) -> int:
+    """How long to wait for the checks: the longest of them by its own limit plus a wait for the runner — the fixed
+    :attr:`settings.red_fix_check_timeout_seconds` when a limit cannot be read."""
+    if not limits or any(minutes is None for minutes in limits):
+        return settings.red_fix_check_timeout_seconds
+    return max(m for m in limits if m is not None) * 60 + settings.red_fix_check_queue_seconds
+
+
+@for_tests
+async def _cancel(repo: str, run: ci_runs.Run) -> None:
+    """Ask GitHub to cancel *run* — a refusal is only logged: the branch is deleted anyway."""
+    try:
+        async with httpx.AsyncClient(timeout=GITHUB_TIMEOUT_SECONDS) as client:
+            answer = await client.post(
+                f"{GITHUB_API_BASE}/repos/{repo}/actions/runs/{run.id}/cancel", headers=github_headers()
+            )
+        if answer.status_code not in (202, 409):  # 409: it has ended meanwhile
+            logger.warning("GitHub did not cancel the fix-check run %s: %s", run.url, answer.status_code)
+    except httpx.HTTPError as exc:
+        logger.warning("GitHub did not cancel the fix-check run %s: %s", run.url, exc)
+
+
+async def _cancel_unfinished(repo: str, sha: str, branch: str, runs: Optional[dict[str, ci_runs.Run]] = None) -> None:
+    """Cancel every run of the side branch that has not ended — the cockpit no longer waits for it."""
+    if runs is None:
+        listing = await ci_runs.listing(repo, timeout=GITHUB_TIMEOUT_SECONDS, fresh=True)
+        runs = _newest_per_workflow(listing.runs if not listing.error else [], branch, sha)
+    for run in runs.values():
+        if run.state in (ci_runs.RUNNING, ci_runs.WAITING):
+            await _cancel(repo, run)
+
+
 async def _wait(
-    repo: str, sha: str, branch: str, workflows: list[str], sleep: Callable[[float], Awaitable[None]]
+    repo: str,
+    sha: str,
+    branch: str,
+    workflows: list[str],
+    wait_seconds: int,
+    sleep: Callable[[float], Awaitable[None]],
 ) -> Outcome:
-    deadline = _clock() + settings.red_fix_check_timeout_seconds
+    deadline = _clock() + wait_seconds
     while True:
         listing = await ci_runs.listing(repo, timeout=GITHUB_TIMEOUT_SECONDS, fresh=True)
         runs = _newest_per_workflow(listing.runs if not listing.error else [], branch, sha)
@@ -225,6 +315,6 @@ async def _wait(
             logs = await asyncio.gather(*(_job_log(repo, run) for run in failed))
             return Outcome(failure=_failure_sentence(failed, {run.id: excerpt(log) for run, log in zip(failed, logs)}))
         if _clock() >= deadline:
-            minutes = settings.red_fix_check_timeout_seconds // 60
-            return Outcome(unknown=f"kontrola na vedľajšej vetve nedobehla do {minutes} min")
+            await _cancel_unfinished(repo, sha, branch, runs)
+            return Outcome(unknown=f"kontrola na vedľajšej vetve nedobehla do {wait_seconds // 60} min")
         await sleep(settings.red_fix_check_poll_seconds)
