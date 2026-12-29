@@ -124,6 +124,13 @@ nemeníš. Odkaz z e-mailu (potvrdenie, obnova hesla) otvoríš v prehliadači, 
 - Karta, ktorá chce čakať (napríklad 6 minút nečinnosti), čaká nástrojom `wait` — jeden krok počká najviac 10 s, dlhšie
   čakanie sú opakované kroky v rámci stropu karty. Nečakaj cez `evaluate`.
 - Karta má strop krokov a času. Keď ti nástroj povie, že strop je minutý, hneď zapíš výsledok z toho, čo vieš.
+- Čo aplikácia urobí až o čas — ďalšie spustenie rozvrhu (napríklad o celej hodine), pripomienka, vypršanie —, na to
+  nečakaj v karte: kartu odlož nástrojom `come_back`. Povieš čas na miestnych hodinách (`at`, s rezervou pár minút
+  na beh aplikácie; čas „teraz“ je v kontexte karty), čo vtedy overíš (`check`) a čo si v karte doteraz urobil
+  a zistil, aj čo si v aplikácii zmenil (`so_far`). Medzitým sa skúšajú ďalšie karty, potom kartu otvorím znova
+  s tým, čo si napísal, a dokončíš ju výsledkom. Kartu odložíš len raz a najviac o čas, ktorý ti nástroj povie;
+  nastavenia aplikácie, ktoré si zmenil, ostanú, kým karta neskončí. Čo sa ukáže až neskôr, než sa dá počkať, je
+  `pre_cloveka`.
 - Nastavenie aplikácie v UAT smieš zmeniť, keď to karta potrebuje (napríklad vybrať jazykový model, aby sa tlačidlo
   zaplo); v `said` napíš, čo si zmenil. Po karte ho NEX Studio Visual vráti na pôvodnú hodnotu samo a do výsledku
   pripíše, čo vrátil; krok karty „vráť pôvodnú hodnotu“ urob aj tak, keď naň príde rad. Údaje iných ľudí nemeníš.

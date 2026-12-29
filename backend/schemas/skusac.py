@@ -38,6 +38,14 @@ class SkusacResultRead(BaseModel):
     created_at: datetime
 
 
+class SkusacComeBackRead(BaseModel):
+    """DEV-1088 — a card the run put off: when it comes back to it and what it checks then."""
+
+    card: str
+    at: datetime
+    check: str
+
+
 class SkusacRunRead(BaseModel):
     id: UUID
     customer_id: UUID
@@ -56,3 +64,5 @@ class SkusacRunRead(BaseModel):
     #: The latest steps of the agent, newest last.
     steps: list[SkusacStepRead]
     results: list[SkusacResultRead]
+    #: DEV-1088 — the cards put off, the soonest first.
+    come_backs: list[SkusacComeBackRead] = []

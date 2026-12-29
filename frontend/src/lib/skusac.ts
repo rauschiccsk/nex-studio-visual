@@ -1,6 +1,6 @@
 // DEV-980 — what the UAT page says about a run of Skúšač UAT: one rule for the panel and its tests.
 import type { SkusacResult, SkusacRun } from "@/types/deploy";
-import { formatDateTime } from "@/utils/format";
+import { formatDateTime, formatTime } from "@/utils/format";
 import { countNoun, countWords } from "@/lib/slovakCount";
 
 /** How often a running run is read again. */
@@ -41,7 +41,15 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
         ? `Čaká v rade — naraz ${atOnce(run.runs_at_once)} Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).`
         : "Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.";
     case "running": {
-      if (!run.current) return `Pripravuje sa — ${run.cards.length} kariet na skúšku.`;
+      if (!run.current) {
+        // DEV-1088 — between the cards it waits for the card it put off.
+        const next = run.come_backs?.[0];
+        if (next) {
+          const number = numberOf?.(next.card);
+          return `Čaká do ${formatTime(next.at)} — potom dokončí odloženú kartu ${number ? `${number}. ` : ""}„${next.card}“.`;
+        }
+        return `Pripravuje sa — ${countWords(run.cards.length, "karta", "karty", "kariet")} na skúšku.`;
+      }
       const at = Math.min(run.results.length + 1, run.cards.length);
       const number = numberOf?.(run.current);
       return number

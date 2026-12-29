@@ -81,6 +81,7 @@ const RUN: SkusacRun = {
   finished_at: null,
   steps: [],
   results: [],
+  come_backs: [],
 };
 
 function cards() {
@@ -153,5 +154,24 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`${EXPORT}Vyskúšané`) }));
     expect(within(row(EXPORT)).getByText("✓ Vyskúšané")).toBeInTheDocument();
     expect(within(row(EXPORT)).queryByText(/^Predošlý výsledok/)).not.toBeInTheDocument();
+  });
+});
+
+describe("a card put off on the UAT page (DEV-1088)", () => {
+  it("shows that Skúšač comes back to it, and opened says when and what it checks then", async () => {
+    const at = new Date(2026, 11, 30, 0, 5).toISOString();
+    skusac.getSkusacRun.mockResolvedValue({ ...RUN, come_backs: [{ card: SEARCH, at, check: "Výsledky do 2 s." }] });
+    cards();
+
+    const button = await screen.findByRole("button", { name: new RegExp(`${SEARCH}Skúšač sa vráti`) });
+    expect(button.textContent).toBe(`⏰2. ${SEARCH}Skúšač sa vráti`);
+    expect(row(SEARCH)).toHaveAttribute("data-state", "later");
+    fireEvent.click(button);
+
+    const card = row(SEARCH);
+    expect(within(card).getByText(/^Predošlý výsledok: Nefunguje — Pomalé/)).toBeInTheDocument();
+    expect(
+      within(card).getByText("Skúšač UAT kartu odložil a vráti sa k nej o 00:05 — vtedy overí: Výsledky do 2 s."),
+    ).toBeInTheDocument();
   });
 });

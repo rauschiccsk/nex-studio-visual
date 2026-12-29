@@ -22,7 +22,13 @@ from backend.db.models.foundation import User
 from backend.db.models.skusac import QUEUED, SkusacResult, SkusacRun
 from backend.db.models.versions import Version
 from backend.db.session import get_db
-from backend.schemas.skusac import SkusacResultRead, SkusacRunRead, SkusacStart, SkusacStepRead
+from backend.schemas.skusac import (
+    SkusacComeBackRead,
+    SkusacResultRead,
+    SkusacRunRead,
+    SkusacStart,
+    SkusacStepRead,
+)
 from backend.services import system_setting
 from backend.services.people import person_name
 from backend.services.skusac import runner
@@ -78,6 +84,10 @@ def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
         runs_at_once=system_setting.get_int(db, runner.MAX_RUNS_KEY) if run.status == QUEUED else None,  # DEV-999
         steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
         results=[SkusacResultRead(**row._mapping) for row in results],
+        come_backs=sorted(
+            (SkusacComeBackRead(card=c["card"], at=c["at"], check=c["check"]) for c in run.come_backs or []),
+            key=lambda c: c.at,
+        ),
     )
 
 

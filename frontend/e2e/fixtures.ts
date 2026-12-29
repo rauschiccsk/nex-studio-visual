@@ -1973,6 +1973,7 @@ export function registerFixtures(): void {
     started_at: T2,
     finished_at: T2,
     steps: [],
+    come_backs: [],
     results: [
       {
         id: "98098098-0980-4980-8980-980980980981",

@@ -9570,6 +9570,21 @@ export interface components {
             /** Setup Warnings */
             setup_warnings: string[];
         };
+        /**
+         * SkusacComeBackRead
+         * @description DEV-1088 — a card the run put off: when it comes back to it and what it checks then.
+         */
+        SkusacComeBackRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Card */
+            card: string;
+            /** Check */
+            check: string;
+        };
         /** SkusacResultRead */
         SkusacResultRead: {
             /**
@@ -9610,6 +9625,11 @@ export interface components {
         SkusacRunRead: {
             /** Cards */
             cards: string[];
+            /**
+             * Come Backs
+             * @default []
+             */
+            come_backs: components["schemas"]["SkusacComeBackRead"][];
             /**
              * Created At
              * Format: date-time

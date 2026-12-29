@@ -243,3 +243,4 @@ export type UatCheckWrite = components["schemas"]["UatCheckWrite"];
 /** DEV-980 — a run of Skúšač UAT over a version's cards at one customer, and the result of each card. */
 export type SkusacRun = components["schemas"]["SkusacRunRead"];
 export type SkusacResult = components["schemas"]["SkusacResultRead"];
+export type SkusacComeBack = components["schemas"]["SkusacComeBackRead"];

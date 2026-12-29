@@ -27,6 +27,7 @@ function queued(runs_at_once: number | null): SkusacRun {
     runs_at_once,
     steps: [],
     results: [],
+    come_backs: [],
   };
 }
 

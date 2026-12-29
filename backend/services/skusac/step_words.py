@@ -239,6 +239,12 @@ def _sign_in(a: dict) -> str:
     return said + (" v anglickom prehliadači" if a.get("language") == "en" else "")
 
 
+def _come_back(a: dict) -> str:
+    """DEV-1088 — „odkladá kartu na 00:05“."""
+    at = _name(str(a.get("at") or ""))
+    return f"odkladá kartu na {at}" if at else "odkladá kartu na neskôr"
+
+
 def _press(a: dict) -> str:
     said = f"stlačí kláves {_name(str(a.get('key') or '')) or ''}".rstrip()
     return said + (f" v {_thing(a['selector']).form('locative')}" if a.get("selector") else "")
@@ -340,6 +346,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "folder": _folder,
     "api": _api,
     "mail": lambda a: _MAIL.get(str(a.get("account")), "číta poštu kont Skúšača"),
+    "come_back": _come_back,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"
     ),

@@ -78,6 +78,7 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
     // DEV-1037 — a step carries the backend's sentence about it, not the browser command.
     steps: [{ card: "Prílohy e-mailu", tool: "sign_in", target: "prihlasuje sa ako správca", at: "2026-12-28T21:00:02Z" }],
     results: [],
+    come_backs: [],
     ...over,
   };
 }
@@ -261,6 +262,7 @@ describe("Skúšač UAT on the UAT page", () => {
     expect(
       runSummary(run({ status: "stopped", finished_at: null, results: [{ ...RESULT, outcome: "unfinished" }] })),
     ).toBe("Zastavený — výsledky kariet, ktoré stihol, ostávajú: nedokončené 1.");
-    expect(runSummary(run({ current: null }))).toBe("Pripravuje sa — 2 kariet na skúšku.");
+    // „2 karty“, not „2 kariet“ (DEV-1088 put the number in its Slovak form).
+    expect(runSummary(run({ current: null }))).toBe("Pripravuje sa — 2 karty na skúšku.");
   });
 });

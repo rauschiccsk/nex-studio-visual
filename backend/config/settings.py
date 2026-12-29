@@ -278,6 +278,9 @@ class Settings(BaseSettings):
     skusac_card_seconds: int = 900
     skusac_card_steps: int = 150
     skusac_run_seconds: int = 4 * 3600
+    #: DEV-1088 — how far ahead a card may put off its last check (to what the app does at a later time, the next run
+    #: of a schedule on a whole hour, say); the run tries the other cards meanwhile, then comes back to it.
+    skusac_come_back_minutes: int = 75
     #: DEV-999 — how many runs go at once is the setting „Skúšač UAT — behy naraz“ in Nastavenia
     #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
     #: at least this often, so a change applies without a restart.

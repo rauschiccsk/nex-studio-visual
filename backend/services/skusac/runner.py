@@ -17,7 +17,7 @@ import re
 import shutil
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -112,6 +112,15 @@ CARD_OUT_OF_TIME = "Karta prekročila strop {minutes} minút — Skúšač ju ne
 NO_RESULT = "Skúšač skončil bez výsledku karty."
 STOPPED_CARD = "Beh zastavil Manažér počas tejto karty."
 GONE_CARD = "Karta už v návode overeného commitu nie je."
+#: DEV-1088 — a card put off that the run could not come back to.
+LATER_OUT_OF_TIME = (
+    "Na odloženú kartu by beh musel čakať dlhšie, než je jeho strop {minutes} minút — Skúšač ju nedokončil."
+)
+LATER_LEFT = "Beh skončil skôr, než sa Skúšač k odloženej karte vrátil."
+LATER_INTERRUPTED = (
+    " Karta „{card}“ čakala na neskoršiu kontrolu — nastavenia aplikácie, ktoré zmenila, ostali zmenené: {labels}; "
+    "skontroluj ich v Nastaveniach aplikácie."
+)
 #: DEV-981 — why a broken card has no ticket.
 NO_MANAZER = "Tiket nie je — beh už nemá Manažéra, v mene ktorého by sa založil."
 TICKET_FAILED = "Tiket sa nepodarilo založiť — založ ho z karty na stránke UAT."
@@ -405,7 +414,15 @@ def interrupted(db: Session) -> int:
     """At startup: runs a restart cut off are failed with why (their containers the startup sweeps remove)."""
     rows = db.scalars(select(SkusacRun).where(SkusacRun.status.in_(LIVE))).all()
     for run in rows:
-        run.status, run.error, run.current, run.finished_at = FAILED, INTERRUPTED, None, _now()
+        # DEV-1088 — what a card put off left changed in the app's settings cannot be put back after a restart (the
+        # values were never kept outside the backend's memory) — the Manažér is told which.
+        left = "".join(
+            LATER_INTERRUPTED.format(card=c.get("card"), labels=", ".join(c.get("settings") or []))
+            for c in (run.come_backs or [])
+            if c.get("settings")
+        )
+        run.status, run.error, run.current, run.finished_at = FAILED, INTERRUPTED + left, None, _now()
+        run.come_backs = []
     db.commit()
     return len(rows)
 
@@ -566,6 +583,8 @@ class _Context:
     #: when the mailbox is not ready, and then why (:func:`uat_mailbox.ensure`).
     mail_addresses: dict[str, str] = field(default_factory=dict)
     mailbox_problem: str = ""
+    #: DEV-1088 — when the run's time ends (UTC): a card put off comes back before it.
+    ends_at: Optional[datetime] = None
 
     @property
     def passwords(self) -> list[str]:
@@ -597,22 +616,40 @@ def mail_text(addresses: dict[str, str], problem: str) -> str:
     return "\n".join(lines)
 
 
+def finishing_text(come_back: tools.ComeBack) -> str:
+    """DEV-1088 — what the session that finishes a card put off is told: what it did and found, and what it checks."""
+    return (
+        f"## Dokončenie odloženej karty\nTúto kartu si odložil do {tools.clock(come_back.at)}. Čo si v nej dovtedy "
+        f"urobil a zistil:\n{come_back.so_far}\n\nTeraz over: {come_back.check}\nPotom zapíš výsledok celej karty "
+        "nástrojom record_result — znova ju odložiť sa nedá. Nastavenia aplikácie, ktoré si v karte zmenil, sú stále "
+        "zmenené; po karte ich NEX Studio Visual vráti."
+    )
+
+
 def card_prompt(
-    ctx: _Context, section: uat_guide.Section, index: int, total: int, history: str, prepared: Optional[str] = None
+    ctx: _Context,
+    section: uat_guide.Section,
+    index: int,
+    total: int,
+    history: str,
+    prepared: Optional[str] = None,
+    come_back: Optional[tools.ComeBack] = None,
 ) -> str:
     addresses = "\n".join(
         f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
     )
+    now = _now()
     return "\n\n".join(
         [
             "[Kontext z NEX Studio Visual]\n"
             f"Projekt {ctx.project_name} · verzia {ctx.version_number} · zákazník {ctx.customer_name} · karta {index} "
-            f"z {total} · dnes {_now():%d.%m.%Y}",
+            f"z {total} · dnes {local_time(now).strftime('%d.%m.%Y')} · teraz {tools.clock(now)}",
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
             mail_text(ctx.mail_addresses, ctx.mailbox_problem),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
+            *([ctx.secret_filter(finishing_text(come_back))] if come_back is not None else []),
             f"## História karty\n{history}",
             "Vyskúšaj kartu podľa pravidiel Skúšača UAT a zapíš výsledok nástrojom record_result.",
         ]
@@ -767,9 +804,10 @@ def _save(
     section: Optional[uat_guide.Section] = None,
     origin: Optional[UUID] = None,
     put_back: str = "",
+    steps_before: int = 0,
 ) -> None:
     """Keep a card's result; *put_back* — what Skúšač put back in the app's settings after it (DEV-1002), said after
-    the card's own words."""
+    the card's own words; *steps_before* — the steps of a card put off before it was finished (DEV-1088)."""
     with SessionLocal() as db:
         if result is None:
             said = " ".join(filter(None, [reason, put_back]))
@@ -784,7 +822,7 @@ def _save(
                 screenshot=result.screenshot,
                 url=result.url,
             )
-        row.steps = card.steps if card is not None else 0
+        row.steps = (card.steps if card is not None else 0) + steps_before
         row.seconds = round(seconds, 1)
         row.usage = _usage_payload(usage)
         db.add(row)
@@ -859,6 +897,7 @@ def _finish(run_id: UUID, status: str, error: Optional[str], usage: Optional[Usa
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
         run.status, run.error, run.current, run.finished_at = status, error, None, _now()
+        run.come_backs = []
         run.usage = _usage_payload(usage)
         db.commit()
 
@@ -975,6 +1014,8 @@ def _entry_open(run_id: UUID) -> None:
 async def _run(run_id: UUID) -> None:
     live = _live[run_id]
     status, error, usage = FAILED, None, None
+    ctx: Optional[_Context] = None
+    later: list[_Later] = []
     try:
         await _gate.enter()
         try:
@@ -982,7 +1023,9 @@ async def _run(run_id: UUID) -> None:
             ctx.secret_filter = SecretFilter([*ctx.secret_values, *ctx.passwords])
             await _get_in(ctx)
             deadline = time.monotonic() + settings.skusac_run_seconds
+            ctx.ends_at = _now() + timedelta(seconds=settings.skusac_run_seconds)
             for index, (item, section) in enumerate(cards, 1):
+                usage = merge_usage(usage, await _due(ctx, live, later, len(cards), deadline, wait=False))
                 if time.monotonic() > deadline:
                     reason = RUN_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60)
                     await asyncio.to_thread(_save, run_id, item, None, reason, None, 0.0, None, ctx.secret_filter)
@@ -991,8 +1034,11 @@ async def _run(run_id: UUID) -> None:
                     await asyncio.to_thread(_save, run_id, item, None, GONE_CARD, None, 0.0, None, ctx.secret_filter)
                     continue
                 await asyncio.to_thread(_set_current, run_id, item)
-                spent = await _card(ctx, live, section, index, len(cards))
+                spent, put_off = await _card(ctx, live, section, index, len(cards))
                 usage = merge_usage(usage, spent)
+                if put_off is not None:
+                    later.append(put_off)
+            usage = merge_usage(usage, await _due(ctx, live, later, len(cards), deadline, wait=True))
         finally:
             await _gate.leave()
         status = RUN_DONE
@@ -1012,14 +1058,119 @@ async def _run(run_id: UUID) -> None:
     finally:
         if live.stop:
             status = STOPPED
+        # DEV-1088 — a card put off the run did not come back to: its settings go back, it ends unfinished.
+        for left in later:
+            await asyncio.shield(_give_up(ctx, left, LATER_LEFT))
         await asyncio.to_thread(_finish, run_id, status, error, usage)
         _live.pop(run_id, None)
 
 
-async def _card(
-    ctx: _Context, live: _Live, section: uat_guide.Section, index: int, total: int
+@dataclass
+class _Later:
+    """DEV-1088 — a card put off: what the run needs to finish it, and the app's settings before it, which go back
+    only when the card ends — what it waits for (the next run of a schedule, say) may need them."""
+
+    section: uat_guide.Section
+    index: int
+    come_back: tools.ComeBack
+    settings_before: Optional[dict[str, app_settings.Setting]]
+    seconds: float
+    steps: int
+    usage: Optional[UsageMetadata]
+
+
+def _changed_labels(container: Optional[str], before: Optional[dict[str, app_settings.Setting]]) -> list[str]:
+    """DEV-1088 — the labels of the app's settings a card put off left changed (never their values); ``[]`` when the
+    app cannot say."""
+    if container is None or before is None:
+        return []
+    try:
+        return [was.label for was in app_settings.changed(before, app_settings.read(container)).values()]
+    except accounts.AccountsUnavailable:
+        return []
+
+
+def _note_come_back(run_id: UUID, item: str, come_back: tools.ComeBack, labels: list[str]) -> None:
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        mark = {"card": item, "at": come_back.at.isoformat(), "check": come_back.check, "settings": labels}
+        run.come_backs = [*(c for c in (run.come_backs or []) if c.get("card") != item), mark]
+        db.commit()
+
+
+def _drop_come_back(run_id: UUID, item: str) -> None:
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        run.come_backs = [c for c in (run.come_backs or []) if c.get("card") != item]
+        db.commit()
+
+
+async def _sleep(seconds: float) -> None:
+    """A seam for the tests: how a run waits for a card put off."""
+    await asyncio.sleep(seconds)
+
+
+async def _give_up(ctx: _Context, later: _Later, reason: str) -> None:
+    """DEV-1088 — a card put off the run does not come back to: its settings go back, it is saved unfinished."""
+    put_back = ""
+    if later.settings_before is not None and ctx.settings_container is not None:
+        put_back = await asyncio.to_thread(app_settings.put_back, ctx.settings_container, later.settings_before)
+    await asyncio.to_thread(_drop_come_back, ctx.run_id, later.section.title)
+    await asyncio.to_thread(
+        _save,
+        ctx.run_id,
+        later.section.title,
+        None,
+        reason,
+        None,
+        later.seconds,
+        later.usage,
+        ctx.secret_filter,
+        later.section,
+        ctx.origins.get(later.section.title),
+        put_back,
+        later.steps,
+    )
+
+
+async def _due(
+    ctx: _Context, live: _Live, later: list[_Later], total: int, deadline: float, wait: bool
 ) -> Optional[UsageMetadata]:
-    """Try one card and save its result — a card cut off is saved unfinished with why. Returns what it spent."""
+    """DEV-1088 — finish the cards put off whose time has come; with *wait*, every one, each at its time — one the run
+    would wait for past its time is given up. Returns what they spent."""
+    spent: Optional[UsageMetadata] = None
+    while later:
+        later.sort(key=lambda d: d.come_back.at)
+        first = later[0]
+        delay = (first.come_back.at - _now()).total_seconds()
+        if delay > 0:
+            if not wait:
+                break
+            if time.monotonic() + delay > deadline:
+                later.pop(0)
+                await _give_up(ctx, first, LATER_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60))
+                continue
+            await asyncio.to_thread(_set_current, ctx.run_id, None)
+            await _sleep(delay)
+        later.pop(0)
+        await asyncio.to_thread(_drop_come_back, ctx.run_id, first.section.title)
+        await asyncio.to_thread(_set_current, ctx.run_id, first.section.title)
+        used, _again = await _card(ctx, live, first.section, first.index, total, first)
+        spent = merge_usage(spent, used)
+    return spent
+
+
+async def _card(
+    ctx: _Context,
+    live: _Live,
+    section: uat_guide.Section,
+    index: int,
+    total: int,
+    finishing: Optional[_Later] = None,
+) -> tuple[Optional[UsageMetadata], Optional[_Later]]:
+    """Try one card and save its result — a card cut off is saved unfinished with why. DEV-1088 — a card the agent put
+    off is not saved and its settings stay: it is returned, and the run finishes it later (*finishing*). Returns what
+    it spent and the card put off."""
     started = time.monotonic()
     token = build_sandbox.turn_token()
     browser = FencedBrowser(ctx.hosts, run=token, guard=ctx.guard, engine=engine_for(card_words(section)))
@@ -1031,13 +1182,15 @@ async def _card(
     network = agent.network_name(token)
     network_made = False
     closed: Optional[str] = None
-    settings_before: Optional[dict[str, app_settings.Setting]] = None
+    settings_before: Optional[dict[str, app_settings.Setting]] = finishing.settings_before if finishing else None
     unprepared: Optional[tools.CardResult] = None
     prepared: Optional[str] = None
+    failed = False
+    later: Optional[_Later] = None
     try:
-        if ctx.settings_container is not None:
+        if ctx.settings_container is not None and finishing is None:
             settings_before = await asyncio.to_thread(app_settings.read, ctx.settings_container)
-        if section.programs:
+        if section.programs and finishing is None:
             # DEV-1075 — after the settings are read: what the program changes in them goes back with the card's own.
             try:
                 prepared = await asyncio.to_thread(
@@ -1049,11 +1202,14 @@ async def _card(
                 )
             except data_program.DataNotPrepared as exc:
                 unprepared = tools.CardResult(HUMAN, data_program.NOT_PREPARED.format(why=exc), None, None, None)
-                return None
+                return None, None
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()
         browser.hide(*ctx.passwords)
         card = _card_session(browser, ctx, section)
+        card.finishing = finishing is not None
+        if ctx.ends_at is not None:
+            card.come_back_until = min(_now() + timedelta(minutes=settings.skusac_come_back_minutes), ctx.ends_at)
         run_path = await asyncio.to_thread(agent.prepare_run_dir, token)
 
         async def on_step(tool: str, target: str) -> None:
@@ -1064,7 +1220,9 @@ async def _card(
         await build_db.create_fenced_network(network, agent.OWNER, token)
         network_made = True
         call = agent.CardCall(
-            prompt=card_prompt(ctx, section, index, total, history, prepared),
+            prompt=card_prompt(
+                ctx, section, index, total, history, prepared, finishing.come_back if finishing else None
+            ),
             charter=CHARTER.read_text(encoding="utf-8"),
             session_id=uuid4(),
             model=settings.skusac_model or None,
@@ -1084,9 +1242,10 @@ async def _card(
             # DEV-1067 — a card that failed may have met a door that closed during the run: then it was never tried.
             closed = await entry.closed(browser, ctx.entry) if ctx.entry is not None else None
     except asyncio.CancelledError:
-        reason = STOPPED_CARD
+        reason, failed = STOPPED_CARD, True
         raise
     except Exception as exc:
+        failed = True
         said_plainly = (BrowserUnavailable, accounts.AccountsUnavailable, agent.AgentUnavailable)
         reason = f"Kartu sa nepodarilo vyskúšať: {exc if isinstance(exc, said_plainly) else 'chyba NEX Studio Visual'}"
         raise
@@ -1102,32 +1261,42 @@ async def _card(
         if run_path is not None:
             shutil.rmtree(run_path, ignore_errors=True)
         result = card.result if card is not None else unprepared
-        put_back = ""
-        if settings_before is not None:
-            # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.
-            put_back = await asyncio.shield(
-                asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before)
+        if not failed and closed is None and card is not None and result is None and card.come_back is not None:
+            # DEV-1088 — put off: not saved, its settings stay until it is finished.
+            come_back = tools.ComeBack(
+                card.come_back.at, ctx.secret_filter(card.come_back.check), ctx.secret_filter(card.come_back.so_far)
             )
-        if closed is None:
-            await asyncio.shield(
-                asyncio.to_thread(
-                    _save,
-                    ctx.run_id,
-                    section.title,
-                    result,
-                    reason,
-                    card,
-                    time.monotonic() - started,
-                    usage,
-                    ctx.secret_filter,
-                    section,
-                    ctx.origins.get(section.title),
-                    put_back,
+            later = _Later(section, index, come_back, settings_before, time.monotonic() - started, card.steps, usage)
+            labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before)
+            await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels)
+        else:
+            put_back = ""
+            if settings_before is not None:
+                # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.
+                put_back = await asyncio.shield(
+                    asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before)
                 )
-            )
+            if closed is None:
+                await asyncio.shield(
+                    asyncio.to_thread(
+                        _save,
+                        ctx.run_id,
+                        section.title,
+                        result,
+                        reason,
+                        card,
+                        time.monotonic() - started + (finishing.seconds if finishing else 0.0),
+                        merge_usage(finishing.usage, usage) if finishing else usage,
+                        ctx.secret_filter,
+                        section,
+                        ctx.origins.get(section.title),
+                        put_back,
+                        finishing.steps if finishing else 0,
+                    )
+                )
     if closed is not None:
         raise EntryClosed(ctx.secret_filter(closed), usage)
-    return usage
+    return usage, later
 
 
 async def _stream(argv: list[str], secret_filter: SecretFilter) -> tuple[Optional[UsageMetadata], str]:

@@ -31,6 +31,7 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
     finished_at: null,
     steps: [],
     results: [],
+    come_backs: [],
     ...over,
   };
 }

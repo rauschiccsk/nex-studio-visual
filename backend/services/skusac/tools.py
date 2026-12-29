@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import textwrap
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 from urllib.parse import urlsplit
 
 from backend.config.settings import settings
+from backend.core.local_time import local_time
 from backend.db.models.skusac import BROKEN, HUMAN, TESTED
 from backend.services import uat_mailbox
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
@@ -101,6 +104,46 @@ class CardResult:
 
 
 @dataclass
+class ComeBack:
+    """DEV-1088 — a card put off to a later time: when the run comes back to it (UTC), what it checks then and what
+    the agent did and found until now, which the session that finishes the card is told."""
+
+    at: datetime
+    check: str
+    so_far: str
+
+
+def clock(at: datetime) -> str:
+    """„00:05“ — a moment on the local clock, as the agent and a person read it."""
+    return local_time(at).strftime("%H:%M")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def come_back_at(text: str, now: datetime, until: datetime) -> datetime:
+    """DEV-1088 — the moment „HH:MM“ (the local clock) next comes after *now*: refused when it is not a time, sooner
+    than a minute from now, or past *until* — the latest the run can come back."""
+    found = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", text.strip())
+    if found is None:
+        raise ToolError("Čas napíš ako HH:MM na miestnych hodinách (napríklad 00:05).")
+    here = local_time(now)
+    moment = here.replace(hour=int(found[1]), minute=int(found[2]), second=0, microsecond=0)
+    if moment <= here:
+        moment += timedelta(days=1)
+    at = moment.astimezone(timezone.utc)
+    if at - now < timedelta(minutes=1):
+        raise ToolError(f"Teraz je {clock(now)} — kartu odlož aspoň o minútu neskôr.")
+    if at > until:
+        raise ToolError(
+            f"Teraz je {clock(now)}, ku karte sa najneskôr vrátim o {clock(until)}. Čo sa ukáže až neskôr, zapíš "
+            "„pre_cloveka“ s dôvodom."
+        )
+    return at
+
+
+@dataclass
 class CardSession:
     """One card's browser, accounts and files, and what the agent did with them."""
 
@@ -121,10 +164,17 @@ class CardSession:
     #: mailbox is not ready, and then why.
     mail_addresses: dict[str, str] = field(default_factory=dict)
     mailbox_problem: str = ""
+    #: DEV-1088 — the latest the run can come back to a card put off (``None``: it cannot), the card put off, and
+    #: whether this session finishes a card put off before (it cannot be put off again).
+    come_back_until: Optional[datetime] = None
+    come_back: Optional[ComeBack] = None
+    finishing: bool = False
 
     def count(self) -> None:
         if self.result is not None:
             raise ToolError("Výsledok karty je už zapísaný — skúška tejto karty sa skončila.")
+        if self.come_back is not None:
+            raise ToolError(f"Karta je odložená do {clock(self.come_back.at)} — teraz už nič nerob.")
         self.steps += 1
         if self.steps > settings.skusac_card_steps:
             raise ToolError(
@@ -395,9 +445,28 @@ def build_tools(card: CardSession) -> list[Tool]:
             card.url = str(answer["url"])
         return said(answer)
 
+    async def come_back(args: dict) -> str:
+        if card.result is not None:
+            raise ToolError("Výsledok karty je už zapísaný.")
+        if card.come_back is not None:
+            raise ToolError(f"Karta je už odložená do {clock(card.come_back.at)}.")
+        if card.finishing:
+            raise ToolError("Túto kartu si už raz odložil — teraz zapíš jej výsledok (record_result).")
+        if card.come_back_until is None:
+            raise ToolError("V tomto behu sa ku karte vrátiť nedá — zapíš výsledok (record_result).")
+        at = come_back_at(_text(args, "at"), _now(), card.come_back_until)
+        card.come_back = ComeBack(at, _text(args, "check"), _text(args, "so_far"))
+        return (
+            f"Karta je odložená do {clock(at)}. Medzitým sa skúšajú ďalšie karty; potom ju otvorím znova s tým, čo si "
+            "napísal, a dokončíš ju. Nastavenia aplikácie, ktoré si zmenil, ostanú, kým karta neskončí. Teraz už nič "
+            "nerob."
+        )
+
     async def record_result(args: dict) -> str:
         if card.result is not None:
             raise ToolError("Výsledok karty je už zapísaný.")
+        if card.come_back is not None:
+            raise ToolError(f"Karta je odložená do {clock(card.come_back.at)} — výsledok zapíšeš, keď ju dokončíš.")
         outcome = RESULTS.get(str(args.get("result")))
         if outcome is None:
             raise ToolError("Výsledok je „vyskusane“, „nefunguje“ alebo „pre_cloveka“.")
@@ -628,6 +697,26 @@ def build_tools(card: CardSession) -> list[Tool]:
             },
             mail,
             step_words.of("mail"),
+        ),
+        Tool(
+            "come_back",
+            "Odloží poslednú kontrolu karty na neskôr — na to, čo aplikácia urobí až o čas (ďalšie spustenie rozvrhu, "
+            "pripomienka, vypršanie). Medzitým sa skúšajú ďalšie karty, potom kartu otvorím znova a dokončíš ju "
+            "výsledkom. at = čas na miestnych hodinách HH:MM (najbližší taký čas, s rezervou na beh aplikácie); check "
+            "= čo vtedy overíš; so_far = čo si v karte urobil a zistil doteraz, aj čo si v aplikácii zmenil. Kartu "
+            "odložíš len raz; nastavenia aplikácie ostanú, kým karta neskončí.",
+            {
+                "type": "object",
+                "properties": {
+                    "at": {"type": "string", "description": "HH:MM na miestnych hodinách, napríklad 00:05."},
+                    "check": {"type": "string"},
+                    "so_far": {"type": "string"},
+                },
+                "required": ["at", "check", "so_far"],
+                "additionalProperties": False,
+            },
+            come_back,
+            step_words.of("come_back"),
         ),
         Tool(
             "record_result",

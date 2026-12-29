@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 
@@ -57,6 +58,9 @@ class SkusacRun(Base, UUIDMixin, TimestampMixin):
     #: The latest steps of the agent — ``{"card", "tool", "target", "at"}`` — for the Manažér to follow the run.
     steps = Column(JSONB, nullable=False, default=list)
     error = Column(Text, nullable=True)
+    #: DEV-1088 — the cards put off to a later time, which the run comes back to — ``{"card", "at", "check",
+    #: "settings"}``: when (UTC), what it checks then, and the labels of the app's settings it left changed meanwhile.
+    come_backs = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     #: What the run's sessions of the agent spent, in the shape a build turn carries.
     usage = Column(JSONB, nullable=True)
     started_at = Column(TIMESTAMP(timezone=True), nullable=True)

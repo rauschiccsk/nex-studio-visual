@@ -31,6 +31,8 @@ import {
   CARD_TONES,
   againInRun,
   cardState,
+  comeBackOf,
+  laterSaid,
   skusacResultOf,
   stateCounts,
   type CardState,
@@ -280,7 +282,9 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
           <p className="text-[var(--color-text-secondary)]">
             {state === "trying"
               ? "Skúšač UAT túto kartu práve skúša znova."
-              : "Skúšač UAT ju v tomto behu skúša znova — výsledok dostane z neho."}
+              : state === "later"
+                ? laterSaid(comeBackOf(run, version, change.title))
+                : "Skúšač UAT ju v tomto behu skúša znova — výsledok dostane z neho."}
           </p>
         </div>
       );

@@ -1,12 +1,22 @@
 // DEV-982 — where one card of the version's UAT test stands, as the UAT page shows it on the card before it is opened:
 // what a person or Skúšač UAT recorded, what Skúšač is trying now or left for a person, or that it still waits.
 // One rule for the page and its tests.
-import type { SkusacResult, SkusacRun, UatProgress } from "@/types/deploy";
+import type { SkusacComeBack, SkusacResult, SkusacRun, UatProgress } from "@/types/deploy";
 import { live } from "@/lib/skusac";
+import { formatTime } from "@/utils/format";
 
 type Check = NonNullable<UatProgress["checks"]>[number];
 
-export type CardState = "tested" | "broken" | "postponed" | "waiting" | "trying" | "human" | "unfinished" | "open";
+export type CardState =
+  | "tested"
+  | "broken"
+  | "postponed"
+  | "waiting"
+  | "trying"
+  | "later"
+  | "human"
+  | "unfinished"
+  | "open";
 
 export const CARD_LABELS: Record<CardState, string> = {
   tested: "Vyskúšané",
@@ -14,6 +24,7 @@ export const CARD_LABELS: Record<CardState, string> = {
   postponed: "Odložené",
   waiting: "Teraz sa nedá",
   trying: "Skúša Skúšač",
+  later: "Skúšač sa vráti",
   human: "Pre človeka",
   unfinished: "Skúšač nedokončil",
   open: "Čaká",
@@ -25,6 +36,7 @@ export const CARD_TONES: Record<CardState, string> = {
   postponed: "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]",
   waiting: "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]",
   trying: "bg-[var(--color-state-info-bg)] text-[var(--color-state-info-fg)]",
+  later: "bg-[var(--color-state-info-bg)] text-[var(--color-state-info-fg)]",
   human: "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]",
   unfinished: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
   open: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
@@ -41,6 +53,7 @@ export const CARD_ROWS: Record<CardState, string> = {
   postponed: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
   waiting: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
   trying: "border-l-[var(--color-state-info-fg)] bg-[var(--color-state-info-bg)]",
+  later: "border-l-[var(--color-state-info-fg)] bg-[var(--color-surface)]",
   human: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
   unfinished: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
   open: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-surface)]",
@@ -52,6 +65,7 @@ export const CARD_ICONS: Record<CardState, string> = {
   postponed: "⏸️",
   waiting: "⚠️",
   trying: "🔄",
+  later: "⏰",
   human: "👤",
   unfinished: "⏹️",
   open: "⏳",
@@ -60,6 +74,18 @@ export const CARD_ICONS: Record<CardState, string> = {
 /** What Skúšač UAT found for the card in its latest run of the version — only a run of that very version counts. */
 export function skusacResultOf(run: SkusacRun | null, version: string, title: string): SkusacResult | undefined {
   return run?.version_number === version ? run.results.find((r) => r.item === title) : undefined;
+}
+
+/** DEV-1088 — the card put off in the live run of the version, when the run comes back to it and what it checks. */
+export function comeBackOf(run: SkusacRun | null, version: string, title: string): SkusacComeBack | undefined {
+  return live(run) && run?.version_number === version ? run.come_backs?.find((c) => c.card === title) : undefined;
+}
+
+/** DEV-1088 — what an opened card put off says: when Skúšač comes back to it and what it checks then. */
+export function laterSaid(come: SkusacComeBack | undefined): string {
+  return come
+    ? `Skúšač UAT kartu odložil a vráti sa k nej o ${formatTime(come.at)} — vtedy overí: ${come.check}`
+    : "Skúšač UAT kartu odložil a vráti sa k nej neskôr v tomto behu.";
 }
 
 /**
@@ -91,7 +117,7 @@ export function cardState(
 ): CardState {
   // DEV-1084 — 29.12.2026 the Director: „Nevidím ktorú kartu agent práve robí, dá sa to zistiť len z textu hore.“
   if (live(run) && run?.version_number === version && run.current === title) return "trying";
-  if (againInRun(run, version, title)) return "open";
+  if (againInRun(run, version, title)) return comeBackOf(run, version, title) ? "later" : "open";
   if (check?.status === "tested" || check?.status === "broken" || check?.status === "postponed") return check.status;
   if (waiting) return "waiting";
   const result = skusacResultOf(run, version, title);
