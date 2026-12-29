@@ -459,3 +459,24 @@ def reached_machines(monkeypatch):
     monkeypatch.setattr(subprocess.Popen, "__init__", refusing)
     yield tried
     assert not tried, f"DEV-635: the test tried to reach another machine: {tried}"
+
+
+def keep_overrides_to_the_test(overrides: dict):
+    """What a test puts into ``overrides`` (the app's ``dependency_overrides``) is gone after it; what was there before
+    the test is there again. A generator: the test runs at its ``yield``."""
+    before = dict(overrides)
+    yield
+    overrides.clear()
+    overrides.update(before)
+
+
+@pytest.fixture(autouse=True)
+def _no_override_outlives_its_test():
+    """No override of the app's dependencies outlives the test that set it (DEV-983).
+
+    The ``client`` fixtures clear the overrides when they end, but a test that signs a user in without one did not:
+    Skúšač's fixture ``wired`` signs the owner in through ``tests.test_uat_checks._world`` → ``_as`` and needs no
+    client, so the signed-in user — a lambda over that test's database session — stayed for every later test of the
+    same worker. 29.12.2026 three runs of the whole suite and CI failed each on another test with „This Connection is
+    closed“, raised by that lambda. Kept here, at the root, so it holds around every test of both trees."""
+    yield from keep_overrides_to_the_test(app.dependency_overrides)
