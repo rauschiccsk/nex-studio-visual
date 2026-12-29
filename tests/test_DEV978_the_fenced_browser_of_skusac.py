@@ -593,7 +593,15 @@ def worker_module(monkeypatch: pytest.MonkeyPatch):
     return module
 
 
-CONFIG = {"allowed": HOSTS, "width": 1440, "height": 900, "step_ms": 1000, "action_ms": 500, "text_limit": 20}
+CONFIG = {
+    "allowed": HOSTS,
+    "width": 1440,
+    "height": 900,
+    "step_ms": 1000,
+    "action_ms": 500,
+    "text_limit": 20,
+    "download_limit": 64,
+}
 
 
 def _worker(module):

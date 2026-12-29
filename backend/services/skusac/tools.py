@@ -34,6 +34,31 @@ _EVENTS = {
 }
 
 
+def size_words(size: Optional[int]) -> str:
+    """A file's size as a person says it — „812 B“, „1,2 kB“, „3,4 MB“."""
+    if size is None:
+        return "veľkosť neznáma"
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} kB".replace(".", ",")
+    return f"{size / (1024 * 1024):.1f} MB".replace(".", ",")
+
+
+def download_said(item: Any) -> str:
+    """DEV-1069 — a downloaded file as the agent reads it: its name, size and kind, then its text when it is text."""
+    if not isinstance(item, dict):
+        return str(item)
+    kind = f", {item['kind']}" if item.get("kind") else ""
+    head = f"{item.get('file') or 'súbor bez mena'} ({size_words(item.get('bytes'))}{kind})"
+    if item.get("text") is not None:
+        part = f", prečítaných prvých {size_words(item['read_bytes'])}" if item.get("read_bytes") else ""
+        return f"{head}{part} — obsah:\n{item['text']}"
+    if item.get("kind"):
+        return f"{head} — obsah nie je text, stroj ho neprečíta"
+    return f"{head} — súbor sa nepodarilo prečítať"
+
+
 @dataclass
 class Shot:
     png: bytes
@@ -111,7 +136,9 @@ def said(answer: dict[str, Any]) -> str:
         listed = ", ".join(f"{i}{' (táto)' if i == current else ''} {url}" for i, url in enumerate(tabs))
         lines.append(f"Karty prehliadača: {listed}")
     for key, label in _EVENTS.items():
-        if answer.get(key):
+        if key == "downloads" and answer.get(key):
+            lines.append(f"{label}:\n" + "\n".join(f"- {download_said(item)}" for item in answer[key]))
+        elif answer.get(key):
             lines.append(f"{label}: " + "; ".join(str(item) for item in answer[key]))
     for key, label in (("signed_in", "Prihlásený"), ("failed_step", "Zlyhal krok"), ("viewport", "Okno")):
         if key in answer:

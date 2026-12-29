@@ -127,6 +127,7 @@ def browser_argv(name: str, run: str, network: str, hosts: Sequence[str], guard:
         "step_ms": settings.skusac_browser_step_seconds * 1000,
         "action_ms": settings.skusac_browser_action_seconds * 1000,
         "text_limit": settings.skusac_text_limit,
+        "download_limit": settings.skusac_download_read_kb * 1024,
     }
     if guard is not None:
         config["guard"] = {"host": guard.host, "own": list(guard.own)}

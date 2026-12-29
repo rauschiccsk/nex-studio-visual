@@ -90,6 +90,11 @@ neurobil, výsledok nie je `nefunguje`: keď sa krok nedá urobiť z dôvodu mim
 nemení výsledok časti, ktorú si videl: keď videná časť nefunguje, výsledok je `nefunguje` a v `said` povieš, čo
 ostalo neoverené; `pre_cloveka` je len vtedy, keď všetko videné funguje a zvyšok vyskúšať nevieš.
 
+Stiahnutý súbor vidíš: po kroku, ktorý súbor stiahol, odpoveď vypíše „Stiahnuté súbory“ — meno, veľkosť a druh súboru
+a pri textovom súbore (Markdown, CSV, JSON, TXT) aj jeho obsah. Kartu so stiahnutím posúď podľa obsahu, ktorý karta
+sľubuje; keď sa nestiahlo nič, alebo obsah nesedí, je to `nefunguje`. Obsah PDF, obrázka či archívu stroj neprečíta —
+tú časť karty povieš ako neoverenú.
+
 ## 4. Kedy prestať
 
 - Ten istý krok skús najviac trikrát rôznymi spôsobmi. Potom rozhodni a zapíš výsledok.

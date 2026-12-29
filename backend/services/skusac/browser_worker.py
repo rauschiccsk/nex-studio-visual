@@ -41,6 +41,21 @@ GUARD_REFUSED = (
 GUARD_OPEN_WRITES = ("/api/v1/auth/login", "/api/v1/auth/logout")
 GUARD_LAUNCH = "/api/v1/module-launch/"
 READS = ("GET", "HEAD", "OPTIONS")
+#: DEV-1069 — a downloaded file's kind by its first bytes. A file none of them begins and that reads as UTF-8 is text,
+#: and its text goes to the agent; any other is said by its kind and size. 29.12.2026, Chat Desk at Tibor's: the card
+#: „Stiahnutie chatu ako Markdown“ ended for a person — the click went through, the file nobody could open.
+FILE_KINDS = (
+    (b"%PDF", "PDF dokument"),
+    (b"PK\x03\x04", "archív ZIP (aj DOCX, XLSX, ODS)"),
+    (b"\x89PNG", "obrázok PNG"),
+    (b"\xff\xd8\xff", "obrázok JPEG"),
+    (b"GIF8", "obrázok GIF"),
+    (b"\x1f\x8b", "archív GZIP"),
+)
+TEXT_KIND = "text"
+BINARY_KIND = "binárny súbor"
+#: A file read only in part may end inside a letter — UTF-8 writes one in at most four bytes.
+UTF8_LONGEST = 4
 #: The longest a step may wait on purpose (``wait``) — a longer wait is a test that waits for nothing.
 WAIT_LIMIT_MS = 10000
 #: How long a step waits for the network to calm down after it; an app that polls never calms, so it is not an error.
@@ -114,6 +129,27 @@ def clip(text, limit):
     return text if len(text) <= limit else text[:limit] + f"\n… (skrátené, spolu {len(text)} znakov)"
 
 
+def file_said(head, size, text_limit):
+    """DEV-1069 — what a downloaded file is, from ``head`` (its first bytes, or all of it): its kind, and its text when
+    it is text — ``read_bytes`` says how much was read of a file read only in part."""
+    for magic, kind in FILE_KINDS:
+        if head.startswith(magic):
+            return {"kind": kind}
+    complete = size <= len(head)
+    try:
+        text = head.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        if complete or exc.start < len(head) - (UTF8_LONGEST - 1):
+            return {"kind": BINARY_KIND}
+        text = head[: exc.start].decode("utf-8-sig")
+    if "\x00" in text:
+        return {"kind": BINARY_KIND}
+    said = {"kind": TEXT_KIND, "text": clip(text, text_limit)}
+    if not complete:
+        said["read_bytes"] = len(head)
+    return said
+
+
 def _ids_in(body, key):
     """The ids a JSON body names under *key* (a list or one), lower-case; ``[]`` for anything else."""
     try:
@@ -151,6 +187,7 @@ class Worker:
         self._open_context = open_context
         self.allowed = set(config["allowed"])
         self.text_limit = int(config["text_limit"])
+        self.download_limit = int(config["download_limit"])
         self.accept_next_dialog = False
         self.hidden = set()
         self.events = {
@@ -236,13 +273,18 @@ class Worker:
         self.events = {kind: [] for kind in self.events}
         return found
 
-    @staticmethod
-    def _download(download):
+    def _download(self, download):
+        """The file a step downloaded: its name, size and address, and what is in it (:func:`file_said`)."""
+        said = {"file": download.suggested_filename, "bytes": None, "url": download.url[:200]}
         try:
-            size = os.path.getsize(download.path())
+            path = download.path()
+            said["bytes"] = os.path.getsize(path)
+            with open(path, "rb") as file:
+                head = file.read(self.download_limit)
         except (PlaywrightError, OSError, TypeError):
-            size = None
-        return {"file": download.suggested_filename, "bytes": size, "url": download.url[:200]}
+            return said
+        said.update(file_said(head, said["bytes"], self.text_limit))
+        return said
 
     def _face(self):
         """Make the page the steps go to the one visible page: the page faced before is hidden, this one shown."""
