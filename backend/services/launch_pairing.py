@@ -22,11 +22,21 @@ MANAGER_KEY, MANAGER_DEPLOY = "LAUNCH_SIGNING_KEY", "DEPLOY_SLUG"
 MODULE_KEY, MODULE_DEPLOY, MODULE_SLUG = "MANAGER_LAUNCH_SIGNING_KEY", "MANAGER_DEPLOY_SLUG", "MANAGER_MODULE_SLUG"
 #: The project of the NEX Manager itself.
 MANAGER_PROJECT = "nex-manager"
+#: The part of the sentence for a module whose key differs from the Manager's.
+KEY_DIFFERS = "podpisový kľúč modulu sa nezhoduje s kľúčom NEX Managera"
+#: DEV-1068 — the part for a module deployed before its NEX Manager: its key came out empty, nothing pairs it later.
+NOT_PAIRED_YET = "nasadili ju skôr než NEX Manager, takže s ním ešte nie je prepojená"
 
 
 def is_launched_from_manager(module_env: Mapping[str, str]) -> bool:
     """A module takes tickets from the Manager only when it has a key to check them with."""
     return bool(module_env.get(MODULE_KEY))
+
+
+def waits_for_pairing(module_env: Mapping[str, str]) -> bool:
+    """DEV-1068 — a module launched from the Manager but deployed before it: it declares the key, and the key came out
+    empty. 28.12.2026 Chat Desk at Tibor's stood so after his NEX Manager arrived, and nothing said it."""
+    return MODULE_KEY in module_env and not module_env.get(MODULE_KEY)
 
 
 def mismatches(manager_env: Mapping[str, str], module_env: Mapping[str, str], registered_slug: str) -> list[str]:
@@ -36,7 +46,7 @@ def mismatches(manager_env: Mapping[str, str], module_env: Mapping[str, str], re
     if not manager_key:
         found.append("NEX Manager nemá podpisový kľúč, takže lístok nepodpíše")
     elif manager_key != module_key:
-        found.append("podpisový kľúč modulu sa nezhoduje s kľúčom NEX Managera")
+        found.append(KEY_DIFFERS)
     module_deploy = module_env.get(MODULE_DEPLOY) or ""
     manager_deploy = manager_env.get(MANAGER_DEPLOY) or ""
     if module_deploy and module_deploy != manager_deploy:
@@ -54,6 +64,14 @@ def _a_redeploy_repairs(manager_env: Mapping[str, str], module_env: Mapping[str,
     return bool(manager_env.get(MANAGER_KEY)) and (module_env.get(MODULE_SLUG) or registered_slug) == registered_slug
 
 
+def _problems(manager_env: Mapping[str, str], module_env: Mapping[str, str], registered_slug: str) -> list[str]:
+    """:func:`mismatches`, with a module that has no key yet said as one that was never paired — not as a wrong key."""
+    found = mismatches(manager_env, module_env, registered_slug)
+    if waits_for_pairing(module_env):
+        found = [NOT_PAIRED_YET if part == KEY_DIFFERS else part for part in found]
+    return found
+
+
 def customer_warning(
     manager_env: Mapping[str, str], module_envs: Mapping[str, Mapping[str, str]], *, redeploy_repairs: bool = False
 ) -> str | None:
@@ -64,7 +82,7 @@ def customer_warning(
     broken = {
         slug: found
         for slug, env in sorted(module_envs.items())
-        if is_launched_from_manager(env) and (found := mismatches(manager_env, env, slug))
+        if (is_launched_from_manager(env) or waits_for_pairing(env)) and (found := _problems(manager_env, env, slug))
     }
     if not broken:
         return None

@@ -6641,6 +6641,11 @@ export interface components {
              * @description DEV-129: that deploy's warnings, one sentence each — the only place the page reads them from, so each is said once.
              */
             uat_last_deploy_warnings?: string[];
+            /**
+             * Uat Launch Pairing
+             * @description DEV-1068: why the customer's NEX Manager in UAT cannot open this app now (deployed before it, a key that differs) and the click that puts it right; None when it opens it, or there is nothing to compare.
+             */
+            uat_launch_pairing?: string | null;
             /** @description DEV-584/585: what the customer lacks before a deploy to UAT — the row asks before the click. */
             uat_missing?: components["schemas"]["DeployMissing"];
             /**

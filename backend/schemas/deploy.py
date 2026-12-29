@@ -277,6 +277,13 @@ class DeployMatrixRow(BaseModel):
             "app from; None for an app with its own sign-in, NEX Manager itself, or a customer without that UAT."
         ),
     )
+    uat_launch_pairing: Optional[str] = Field(
+        default=None,
+        description=(
+            "DEV-1068: why the customer's NEX Manager in UAT cannot open this app now (deployed before it, a key that "
+            "differs) and the click that puts it right; None when it opens it, or there is nothing to compare."
+        ),
+    )
     uat_urls: list[FrontendLinkRead] = Field(
         default_factory=list,
         description="DEV-164: a Web project's UAT link for every frontend (Administrácia, Web); empty otherwise.",

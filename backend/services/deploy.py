@@ -1029,6 +1029,12 @@ def build_matrix(
                 # None hides the link. Audit Theme 4: PROD now carries its own link, mirroring UAT.
                 "uat_url": _instance_url(customer, "uat", project) if uat_version else None,
                 "manager_uat_url": manager_uat.get(_customer_dir_slug(customer)),
+                # DEV-1068 — whether the customer's NEX Manager in UAT opens this app now, read from both installations.
+                "uat_launch_pairing": (
+                    _launch_pairing_warning(_customer_dir_slug(customer), "uat", None, [project.slug])
+                    if uat_version and manager_uat.get(_customer_dir_slug(customer))
+                    else None
+                ),
                 "prod_url": _instance_url(customer, "prod", project) if prod_version else None,
                 # DEV-164: a Web project's installation has an address for every frontend.
                 "uat_urls": _frontend_urls(_instance_url(customer, "uat", project), project) if uat_version else [],

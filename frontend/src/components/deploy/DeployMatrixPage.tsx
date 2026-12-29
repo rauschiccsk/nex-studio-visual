@@ -674,8 +674,12 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                 // long line of its own too): „chcel by som, aby tento riadok bol presunutý do "Celé hládenia nasadenia"“.
                 const lastDeployReport = deployReport(lastDeployDetail);
                 // DEV-129: upozornenia úspešného nasadenia hovorí len tento riadok — zo servera, každé raz.
+                // DEV-1068 — whether the customer's NEX Manager opens the app now comes first: an app deployed before its
+                // NEX Manager stays unpaired until it is deployed again, and only this line says so.
                 const lastDeployWarnings =
-                  environment === "uat" ? row.uat_last_deploy_warnings : row.prod_last_deploy_warnings;
+                  environment === "uat"
+                    ? [...(row.uat_launch_pairing ? [row.uat_launch_pairing] : []), ...row.uat_last_deploy_warnings]
+                    : row.prod_last_deploy_warnings;
                 // DEV-992 — what that deploy said that is only information, drawn apart with ℹ.
                 const lastDeployInformation =
                   environment === "uat" ? row.uat_last_deploy_information : row.prod_last_deploy_information;
