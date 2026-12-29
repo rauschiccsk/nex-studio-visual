@@ -60,10 +60,12 @@ def test_the_card_of_nex_finance_is_too_big_and_the_check_says_what_and_by_how_m
         "zmena „Začiatok evidencie sa nastaví sám podľa NEX DualBook“ je na jednu kartu priveľká — obrazovky: 5 "
         "(najviac 1), kroky: 6 (najviac 4), vety v „Očakávané“: 5 (najviac 2), znaky v „Očakávané“: 592 (najviac 300); "
         "rozdeľ ju na viac zmien, každú s jednou obrazovkou a jedným výsledkom",
-        # DEV-749 — the real card has test data and no word how to get them.
+        # DEV-749 — the real card has test data and no word how to get them; DEV-1075 — the finding names the data
+        # program too, the third way.
         "zmena „Začiatok evidencie sa nastaví sám podľa NEX DualBook“ má „Testovacie údaje:“, ale nepovie, ako ich "
-        "pripraviť — doplň riadky „Príprava: …“ (kroky na obrazovkách aplikácie, tlačidlá presne ako na obrazovke) "
-        "alebo „Súbor: skuska/…“ (súbor zo skúšobnej sady verzie)",
+        "pripraviť — doplň riadky „Príprava: …“ (kroky na obrazovkách aplikácie, tlačidlá presne ako na obrazovke), "
+        "„Súbor: skuska/…“ (súbor zo skúšobnej sady verzie) alebo „Príprava údajov: skuska/….py“ (stav, ktorý "
+        "obrazovky nevytvoria)",
     ]
 
 

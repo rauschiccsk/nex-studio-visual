@@ -103,6 +103,10 @@ tým istým nástrojom s `folder`, `path` a `text`. Priečinok zmizne s prehliad
 Karta, ktorá menuje Firefox, beží vo Firefoxe — riadok „Prehliadač karty“ ti to povie. Firefox nemá okno na výber
 priečinka, takže tam ani skúšobný priečinok nedostaneš; aplikácia sa má správať ako v prehliadači bez priečinkov.
 
+Údaje, ktoré obrazovky nevytvoria (skončené obdobie DPH, pohyb na výpise bez páru), pripraví NEX Studio Visual pred
+kartou programom skúšobnej sady; riadok „Údaje karty pripravil NEX Studio Visual pred kartou“ ti povie, čo pripravil.
+Nerob ich znovu rukami — skúšaj kartu na nich.
+
 Rozhranie aplikácie s kľúčom (karta hovorí napríklad „zavolajte … s kľúčom NEX Inboxu v hlavičke X-Api-Key“) zavoláš
 nástrojom `api`: povieš cestu, metódu a MENO nastavenia s kľúčom (napríklad `NEX_INBOX_API_KEY`); hodnotu kľúča doplní
 NEX Studio Visual a ty ju neuvidíš ani nezapíšeš. Volať sa dá len skúšaná aplikácia.

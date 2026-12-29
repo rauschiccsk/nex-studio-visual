@@ -89,6 +89,8 @@ export interface Change {
   preparation?: string[];
   /** DEV-751 — files of the version's test set the card uses (`skuska/<meno>`). */
   files?: string[];
+  /** DEV-1075 — programs of the test set (`skuska/<meno>.py`) that prepare the data no screen can make. */
+  programs?: string[];
 }
 
 /** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */
@@ -100,6 +102,7 @@ export function changesOf(guide: UatGuide | undefined): Change[] {
         expected: s.expected ?? [],
         preparation: s.preparation ?? [],
         files: s.files ?? [],
+        programs: s.programs ?? [],
       }))
     : (guide?.changes ?? []).map((c) => ({ title: c, steps: [], expected: [] }));
 }

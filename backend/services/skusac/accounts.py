@@ -133,15 +133,16 @@ def backend_container(installation_dir: Path) -> Optional[str]:
     return next((name for name in names if name.endswith("-backend")), None)
 
 
-def run_in_container(container: str, program: str, payload: dict[str, Any]) -> str:
+def run_in_container(container: str, program: str, payload: dict[str, Any], timeout: float = _PROGRAM_SECONDS) -> str:
     """Run *program* in the app's backend ``container`` with ``payload`` on stdin; its last line — what the app's own
-    code says. Raises :class:`AccountsUnavailable` with the last line of its error."""
+    code says. Raises :class:`AccountsUnavailable` with the last line of its error, :class:`subprocess.TimeoutExpired`
+    after *timeout* seconds."""
     done = subprocess.run(
         ["docker", "exec", "-i", container, "python3", "-c", program],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
-        timeout=_PROGRAM_SECONDS,
+        timeout=timeout,
         check=False,
     )
     if done.returncode != 0:

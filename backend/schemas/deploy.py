@@ -470,6 +470,9 @@ class UatGuideSectionRead(BaseModel):
     preparation: list[str] = Field(default_factory=list)
     #: DEV-751 — files of the version's test set the card uses (``skuska/<meno>``), offered for download.
     files: list[str] = Field(default_factory=list)
+    #: DEV-1075 — programs of the version's test set (``skuska/<meno>.py``) that NEX Studio Visual runs in the app's UAT
+    #: backend before Skúšač tries the card: the data no screen can make.
+    programs: list[str] = Field(default_factory=list)
     #: DEV-749 — the day from which the change can be tried (``Kedy: od …``), ISO; ``None`` any day.
     available_from: Optional[str] = None
 

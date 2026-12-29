@@ -10074,8 +10074,9 @@ def _uat_guide_finding(
             f"Návod na skúšku v UAT ({path}) "
             f"{'chýba' if found == ['chýba'] else 'nie je v poriadku: ' + '; '.join(found)}"
             " — doplň ho v tvare zo zadania úloh: pri každej zmene, ktorú používateľ uvidí, nadpis „## …“, "
-            "„Obrazovka: …“, príprava údajov („Príprava: …“ alebo „Súbor: skuska/…“), očíslované kroky a "
-            "„Očakávané: …“; každá zmena je jedna vec na kontrolu (DEV-689), priveľkú rozdeľ na viac zmien; keď verzia "
+            "„Obrazovka: …“, príprava údajov („Príprava: …“, „Súbor: skuska/…“ alebo „Príprava údajov: "
+            "skuska/….py“), očíslované kroky a „Očakávané: …“; každá zmena je jedna vec na kontrolu (DEV-689), "
+            "priveľkú rozdeľ na viac zmien; keď verzia "
             "nemení nič viditeľné, jediný riadok „Nie je čo skúšať: …“."
         ),
         "blocking": True,

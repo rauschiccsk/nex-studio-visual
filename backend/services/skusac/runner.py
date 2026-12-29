@@ -36,6 +36,7 @@ from backend.db.models.projects import Project
 from backend.db.models.skusac import DONE as RUN_DONE
 from backend.db.models.skusac import (
     FAILED,
+    HUMAN,
     LIVE,
     QUEUED,
     RUNNING,
@@ -70,7 +71,7 @@ from backend.services.plane_gateway import PlaneError, PlaneNotFound
 from backend.services.poradca.context import known_secret_values
 from backend.services.poradca.mcp_server import McpServer
 from backend.services.poradca.secrets_filter import SecretFilter
-from backend.services.skusac import accounts, agent, app_settings, entry, fence, tools
+from backend.services.skusac import accounts, agent, app_settings, data_program, entry, fence, tools
 from backend.services.skusac.browser import (
     CHROMIUM,
     ENGINE_WORDS,
@@ -438,7 +439,7 @@ def card_words(section: uat_guide.Section) -> str:
     return " ".join(filter(None, [*lines, *section.preparation, *section.steps, *section.expected]))
 
 
-def card_text(section: uat_guide.Section, addresses: dict[str, str]) -> str:
+def card_text(section: uat_guide.Section, addresses: dict[str, str], prepared: Optional[str] = None) -> str:
     lines = [f"## Karta: {section.title}"]
     engine = engine_for(card_words(section))
     if engine != CHROMIUM:
@@ -461,6 +462,8 @@ def card_text(section: uat_guide.Section, addresses: dict[str, str]) -> str:
             ]
     if section.files:
         lines.append("Súbory zo skúšobnej sady (nástroj upload): " + ", ".join(section.files))
+    if prepared is not None:
+        lines.append(data_program.PREPARED.format(programs=", ".join(section.programs), said=prepared))
     return "\n".join(lines)
 
 
@@ -550,6 +553,9 @@ class _Context:
     settings_container: Optional[str] = None
     #: DEV-1074 — the interface keys of the app's UAT installation (:func:`api_keys`), for the tool ``api``.
     api_keys: dict[str, str] = field(default_factory=dict)
+    #: DEV-1075 — the app's backend container in the customer's UAT, where a card's data program runs; ``None`` when
+    #: the installation has none.
+    backend_container: Optional[str] = None
 
     @property
     def passwords(self) -> list[str]:
@@ -565,7 +571,9 @@ def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
     )
 
 
-def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: int, history: str) -> str:
+def card_prompt(
+    ctx: _Context, section: uat_guide.Section, index: int, total: int, history: str, prepared: Optional[str] = None
+) -> str:
     addresses = "\n".join(
         f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
     )
@@ -577,7 +585,7 @@ def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: in
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
-            card_text(section, ctx.addresses),
+            card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             f"## História karty\n{history}",
             "Vyskúšaj kartu podľa pravidiel Skúšača UAT a zapíš výsledok nástrojom record_result.",
         ]
@@ -619,26 +627,25 @@ def api_keys(customer: Customer, project: Project) -> dict[str, str]:
     pre NEX Inbox a NEX Finance“ calls the interfaces with the keys of NEX Inbox and NEX Finance and ended for a person
     — the browser could not put a key in a header and had none. The values are already in the run's secret filter
     (:func:`known_secret_values` reads the same files)."""
-    from backend.services import deploy
 
-    env_file = (
-        uat_provisioner.instance_dir_for(
-            environment="uat", customer_slug=deploy._customer_dir_slug(customer), full_project_slug=project.slug
-        )
-        / ".env"
-    )
+    env_file = _app_dir(customer, project) / ".env"
     env = uat_provisioner._parse_env_file(env_file) if env_file.is_file() else {}
     return {name: value for name, value in env.items() if API_KEY_SETTING.fullmatch(name) and value}
+
+
+def _app_dir(customer: Customer, project: Project) -> Path:
+    """The folder of the customer's UAT installation of *project*."""
+    from backend.services import deploy
+
+    return uat_provisioner.instance_dir_for(
+        environment="uat", customer_slug=deploy._customer_dir_slug(customer), full_project_slug=project.slug
+    )
 
 
 def _settings_container(customer: Customer, project: Project) -> Optional[str]:
     """DEV-1002 — the app's backend container when its installation keeps the template's settings (asked once a run);
     an installation of an older version without them gets no putting back, and the log says why."""
-    from backend.services import deploy
-
-    app_dir = uat_provisioner.instance_dir_for(
-        environment="uat", customer_slug=deploy._customer_dir_slug(customer), full_project_slug=project.slug
-    )
+    app_dir = _app_dir(customer, project)
     container = accounts.backend_container(app_dir)
     if container is None:
         logger.warning("skusac: no backend container in %s — the settings are not put back after cards", app_dir)
@@ -681,6 +688,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
             project.name, project.slug, project.auth_mode, ctx.doors, ctx.addresses.get("", ""), ctx.manager_address
         )
         ctx.guard = _guard(project, ctx.doors, ctx.manager_address)
+        ctx.backend_container = accounts.backend_container(_app_dir(customer, project))
         ctx.settings_container = _settings_container(customer, project)
         ctx.api_keys = api_keys(customer, project)
         run.status, run.started_at = RUNNING, _now()
@@ -986,9 +994,24 @@ async def _card(
     network_made = False
     closed: Optional[str] = None
     settings_before: Optional[dict[str, app_settings.Setting]] = None
+    unprepared: Optional[tools.CardResult] = None
+    prepared: Optional[str] = None
     try:
         if ctx.settings_container is not None:
             settings_before = await asyncio.to_thread(app_settings.read, ctx.settings_container)
+        if section.programs:
+            # DEV-1075 — after the settings are read: what the program changes in them goes back with the card's own.
+            try:
+                prepared = await asyncio.to_thread(
+                    data_program.prepare,
+                    ctx.backend_container,
+                    section.programs,
+                    ctx.file_readers[section.title],
+                    section.title,
+                )
+            except data_program.DataNotPrepared as exc:
+                unprepared = tools.CardResult(HUMAN, data_program.NOT_PREPARED.format(why=exc), None, None, None)
+                return None
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()
         browser.hide(*ctx.passwords)
@@ -1003,7 +1026,7 @@ async def _card(
         await build_db.create_fenced_network(network, agent.OWNER, token)
         network_made = True
         call = agent.CardCall(
-            prompt=card_prompt(ctx, section, index, total, history),
+            prompt=card_prompt(ctx, section, index, total, history, prepared),
             charter=CHARTER.read_text(encoding="utf-8"),
             session_id=uuid4(),
             model=settings.skusac_model or None,
@@ -1040,7 +1063,7 @@ async def _card(
         await browser.close()
         if run_path is not None:
             shutil.rmtree(run_path, ignore_errors=True)
-        result = card.result if card is not None else None
+        result = card.result if card is not None else unprepared
         put_back = ""
         if settings_before is not None:
             # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.

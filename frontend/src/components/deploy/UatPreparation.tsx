@@ -6,6 +6,9 @@
  * line of test data said how to make it — on no screen. 50 of the 71 cards needed data and none said how to get them;
  * the documents were made by hand outside the cockpit. The Director: „Postup musí byť systematický a vykonateľný.“ —
  * „Nevidím šancu, že takto Nazar by vedel samostatne niečo spraviť.“
+ *
+ * DEV-1075 — data no screen can make are prepared by a program of the test set, which Skúšač UAT has run before the
+ * card; the card says so instead of „Návod nehovorí, ako údaje pripraviť“.
  */
 import { useState } from "react";
 
@@ -15,6 +18,10 @@ import { downloadUatTestFile, downloadUatTestSet } from "@/services/api/deploy";
 type VersionedChange = Change & { version: string };
 
 const fileName = (path: string) => path.split("/").pop() ?? path;
+
+/** DEV-1075 — what a person reads about the card's data program. */
+const programSaid = (programs: string[]) =>
+  `Údaje, ktoré obrazovky nevytvoria, pripraví program skúšobnej sady ${programs.map(fileName).join(", ")} — Skúšač UAT ho spustí sám pred kartou.`;
 
 function useDownload() {
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +47,8 @@ export function CardPreparation({
   const { error, run } = useDownload();
   const preparation = change.preparation ?? [];
   const files = change.files ?? [];
-  if (!preparation.length && !files.length) return null;
+  const programs = change.programs ?? [];
+  if (!preparation.length && !files.length && !programs.length) return null;
   return (
     <section
       aria-label="Príprava"
@@ -54,6 +62,7 @@ export function CardPreparation({
           ))}
         </ol>
       )}
+      {programs.length > 0 && <p className="mt-1">{programSaid(programs)}</p>}
       {files.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {files.map((path) => (
@@ -82,7 +91,9 @@ export function PreparationOverview({ changes, slug }: { changes: VersionedChang
   const { error, run } = useDownload();
   const needing = changes
     .map((change, i) => ({ change, number: i + 1 }))
-    .filter(({ change }) => change.data || change.preparation?.length || change.files?.length);
+    .filter(
+      ({ change }) => change.data || change.preparation?.length || change.files?.length || change.programs?.length,
+    );
   if (!needing.length) return null;
   const sets = [...new Set(needing.filter(({ change }) => change.files?.length).map(({ change }) => change.version))];
   return (
@@ -109,13 +120,16 @@ export function PreparationOverview({ changes, slug }: { changes: VersionedChang
           <li key={`${change.version}\u0000${change.title}`}>
             <span className="font-medium">{`${number}. ${change.title}`}</span>
             {change.data && <span className="text-[var(--color-text-secondary)]">{` — ${change.data}`}</span>}
-            {(change.preparation?.length || change.files?.length) ? (
+            {(change.preparation?.length || change.files?.length || change.programs?.length) ? (
               <ul className="list-disc pl-5 text-xs text-[var(--color-text-secondary)]">
                 {(change.preparation ?? []).map((step, i) => (
                   <li key={`p${i}`}>{step}</li>
                 ))}
                 {(change.files ?? []).map((path) => (
                   <li key={path}>{`súbor ${fileName(path)}`}</li>
+                ))}
+                {(change.programs ?? []).map((path) => (
+                  <li key={`r${path}`}>{`program ${fileName(path)} — spustí ho Skúšač UAT`}</li>
                 ))}
               </ul>
             ) : (

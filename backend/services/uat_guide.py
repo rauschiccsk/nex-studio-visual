@@ -89,6 +89,12 @@ PREPARATION_PREFIX = "Príprava:"
 #: to import), kept beside the guide in :data:`TEST_SET_DIR` and offered for download by the UAT tab.
 FILE_PREFIX = "Súbor:"
 TEST_SET_DIR = "skuska"
+#: DEV-1075 — test data no screen can make (a VAT period already over while the UAT ledger starts this month, a bank
+#: movement without its pair, an invoice from NEX Genesis with a warning): a Python program of the test set that NEX
+#: Studio Visual runs in the app's UAT backend before the card (:mod:`backend.services.skusac.data_program`).
+#: 29.12.2026 NEX DualBook 0.8.2 at MÁGERSTAV: seven cards of the VAT closing ended „Pre človeka“.
+PROGRAM_PREFIX = "Príprava údajov:"
+PROGRAM_SUFFIX = ".py"
 _FILE_RE = re.compile(rf"^{TEST_SET_DIR}/(?!.*\.\.)[^\s\\]+$")
 #: DEV-750 — a change of this version that changes what a card of an older version describes: „Nahrádza: <nadpis>
 #: (<verzia>)“. The UAT tab does not offer the replaced card as one to try. 14.12.2026 NEX DualBook: „Správa“ became
@@ -165,6 +171,11 @@ BRIEF_RULE = (
     "Súbor: skuska/<meno súboru> (súbor zo skúšobnej sady verzie — faktúra v PDF, eFaktúra, výpis z banky, súbor na "
     "import; ulož ho vedľa návodu do priečinka `skuska/`, len so skúšobnými stranami a PDF s nápisom „SKÚŠOBNÝ "
     "DOKLAD“; NEX Studio Visual ho Manažérovi ponúkne na stiahnutie)\n"
+    "Príprava údajov: skuska/<meno>.py (len keď karta potrebuje stav, ktorý sa na obrazovkách vytvoriť nedá — "
+    "napríklad evidencia od už skončeného obdobia DPH, pohyb na výpise bez páru, doklad z NEX Genesis s upozornením: "
+    "program v Pythone vedľa návodu v `skuska/`, ktorý NEX Studio Visual spustí v backende inštalácie UAT pred kartou; "
+    "stav pripraví kódom aplikácie, dá sa spustiť opakovane, posledným riadkom výstupu po slovensky povie, čo "
+    "pripravil, a keď ho pripraviť nevie, skončí chybou)\n"
     "1. <krok — kam kliknúť, čo zadať; tlačidlá presne tak, ako sú na obrazovke>\n"
     "2. <ďalší krok>\n"
     "Očakávané: <čo sa má stať>\n"
@@ -180,7 +191,9 @@ BRIEF_RULE = (
     "verzie, ktorá prestala platiť bez tvojej zmeny, zapíš do `docs/specs/UAT_NAHRADY.md` ako „## <prečo>“ a pod ním "
     "„Nahrádza: <nadpis> (<verzia>)“)\n"
     "Karta musí byť vykonateľná na obrazovkách: nič, čo Manažér neurobí na obrazovke (server, terminál, premenná "
-    "prostredia, záznam servera, databáza), do návodu nepíš — také overenie patrí do skúšky vydania. Tlačidlá, "
+    "prostredia, záznam servera, databáza), do návodu nepíš — také overenie patrí do skúšky vydania. Stav, ktorý UAT "
+    "nemá a obrazovky ho nevytvoria, priprav riadkom `Príprava údajov:`; `Kedy: od …` napíš, len keď ho nepripraví ani "
+    "program — karta s podmienkou, ktorú UAT nesplní, to musí povedať už v návode. Tlačidlá, "
     "záložky a položky píš presne tak, ako ich ukazuje obrazovka, na ktorej sú — Verifikácia ich porovná s textami "
     "aplikácie. "
     + _ADDRESS_RULE
@@ -214,6 +227,8 @@ class Section:
     files: list[str] = field(default_factory=list)
     #: DEV-750 — the lines :data:`REPLACES_PREFIX` as written.
     replaces: list[str] = field(default_factory=list)
+    #: DEV-1075 — the lines :data:`PROGRAM_PREFIX`: programs of the version's test set that prepare the card's data.
+    programs: list[str] = field(default_factory=list)
 
     @property
     def at_deploy(self) -> bool:
@@ -319,6 +334,10 @@ def parse(text: str) -> Guide:
             current.requires = line[len(PREREQUISITE_PREFIX) :].strip() or None
         elif line.startswith(WHEN_PREFIX):
             current.when = line[len(WHEN_PREFIX) :].strip() or None
+        elif line.startswith(PROGRAM_PREFIX):
+            said = line[len(PROGRAM_PREFIX) :].strip().strip("`")
+            if said:
+                current.programs.append(said)
         elif line.startswith(PREPARATION_PREFIX):
             said = line[len(PREPARATION_PREFIX) :].strip()
             if said:
@@ -403,12 +422,13 @@ def _when_problem(s: Section) -> Optional[str]:
 
 def _preparation_problem(s: Section) -> Optional[str]:
     """DEV-749 — test data the card needs without a word how to get them: the Manažér stands at a card he cannot do."""
-    if not s.data or s.preparation or s.files:
+    if not s.data or s.preparation or s.files or s.programs:
         return None
     return (
         f"zmena „{s.title}“ má „{DATA_PREFIX}“, ale nepovie, ako ich pripraviť — doplň riadky „{PREPARATION_PREFIX} …“ "
-        f"(kroky na obrazovkách aplikácie, tlačidlá presne ako na obrazovke) alebo „{FILE_PREFIX} {TEST_SET_DIR}/…“ "
-        "(súbor zo skúšobnej sady verzie)"
+        f"(kroky na obrazovkách aplikácie, tlačidlá presne ako na obrazovke), „{FILE_PREFIX} {TEST_SET_DIR}/…“ "
+        f"(súbor zo skúšobnej sady verzie) alebo „{PROGRAM_PREFIX} {TEST_SET_DIR}/…{PROGRAM_SUFFIX}“ (stav, ktorý "
+        "obrazovky nevytvoria)"
     )
 
 
@@ -436,6 +456,17 @@ def _file_problems(s: Section, has_file: Optional[Callable[[str], bool]]) -> lis
         elif has_file is not None and not has_file(path):
             out.append(
                 f"zmena „{s.title}“ chce súbor „{path}“, ktorý v skúšobnej sade verzie nie je — pridaj ho vedľa návodu"
+            )
+    for path in s.programs:
+        if not _FILE_RE.match(path) or not path.endswith(PROGRAM_SUFFIX):
+            out.append(
+                f"zmena „{s.title}“ má „{PROGRAM_PREFIX} {path}“ — program patrí do sady verzie: "
+                f"„{PROGRAM_PREFIX} {TEST_SET_DIR}/<meno>{PROGRAM_SUFFIX}“"
+            )
+        elif has_file is not None and not has_file(path):
+            out.append(
+                f"zmena „{s.title}“ chce program „{path}“, ktorý v skúšobnej sade verzie nie je — pridaj ho vedľa "
+                "návodu"
             )
     return out
 

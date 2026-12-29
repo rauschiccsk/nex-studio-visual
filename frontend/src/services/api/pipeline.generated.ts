@@ -10198,6 +10198,8 @@ export interface components {
             files?: string[];
             /** Preparation */
             preparation?: string[];
+            /** Programs */
+            programs?: string[];
             /** Requires */
             requires?: string | null;
             /** Same For All */

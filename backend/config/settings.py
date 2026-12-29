@@ -251,6 +251,8 @@ class Settings(BaseSettings):
     #: DEV-1069 — how much of a downloaded file Skúšač reads: a text file up to this is read whole (its text then cut to
     #: ``skusac_text_limit``), a longer one in its first part; any other file is said by its kind and size.
     skusac_download_read_kb: int = 1024
+    #: DEV-1075 — the longest a program of the test set may prepare a card's data in the app's UAT backend.
+    skusac_data_program_seconds: int = 300
     # DEV-980 — the agent Skúšač UAT: each card is tried by its own short session of the agent (a fresh context and a
     # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
     # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.

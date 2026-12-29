@@ -153,11 +153,13 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
   skrytý krok. Ostatné (krok navyše, nejednotné pomenovanie, hlásenie bez ďalšieho kroku) uveď vo verdikte ako
   odporúčanie s obrazovkou a návrhom.
 - **Návod na skúšku je vykonateľný (DEV-749, DEV-751)** — NEX Studio Visual mechanicky nepustí kartu s údajmi bez
-  „Príprava:“ či „Súbor: skuska/…“, so súborom, ktorý v sade nie je, s krokom mimo obrazovky a s tlačidlom, ktoré
-  obrazovky aplikácie vôbec nemajú. Ty doplň, čo mechanika nevidí, ako **blokujúci nález**: tlačidlo, záložka či stav,
-  ktoré karta menuje, existujú, ale **nie na obrazovke, kam karta Manažéra posiela** (14.12.2026 NEX Inbox: hláška pri
-  NIB-032 aj karta posielali na „Skúsiť znova“, detail faktúry v časti Chyby mal „Vyriešiť“); text aplikácie pre
-  človeka (návod pri kóde chyby, veta na obrazovke), ktorý menuje tlačidlo, ktoré na jeho obrazovke nie je; jeden stav
+  „Príprava:“, „Súbor: skuska/…“ či „Príprava údajov: skuska/….py“ (DEV-1075), so súborom či programom, ktorý v sade
+  nie je, s krokom mimo obrazovky a s tlačidlom, ktoré obrazovky aplikácie vôbec nemajú. Ty doplň, čo mechanika
+  nevidí, ako **blokujúci nález**: program prípravy údajov, ktorý nepripraví stav z „Testovacie údaje“ karty;
+  tlačidlo, záložka či stav, ktoré karta menuje, existujú, ale **nie na obrazovke, kam karta Manažéra posiela**
+  (14.12.2026 NEX Inbox: hláška pri NIB-032 aj karta posielali na „Skúsiť znova“, detail faktúry v časti Chyby mal
+  „Vyriešiť“); text aplikácie pre človeka (návod pri kóde chyby, veta na obrazovke), ktorý menuje tlačidlo, ktoré na
+  jeho obrazovke nie je; jeden stav
   pod dvoma menami („Spracované“ v zozname, „Exportovaná“ v karte); príprava, ktorú Manažér na obrazovkách urobiť
   nevie; a súbor sady so skutočnými osobnými údajmi alebo PDF bez nápisu „SKÚŠOBNÝ DOKLAD“. Keď verzia mení obrazovku
   či slovo, ktoré opisuje karta staršej neprijatej verzie, a jej karta nemá „Nahrádza: …“ (DEV-750), je to nález.

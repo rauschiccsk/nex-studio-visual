@@ -237,6 +237,7 @@ def get_uat_guide(
                 at_deploy=s.at_deploy,
                 preparation=s.preparation,
                 files=s.files,
+                programs=s.programs,
                 available_from=s.available_from.isoformat() if s.available_from else None,
             )
             for s in found.guide.sections
