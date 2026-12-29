@@ -25,7 +25,7 @@ import {
 import { PHASE_LABELS } from "@/components/cockpit/labels";
 
 /** Where a project stands on its way to PROD — a step of its build, or of its newest version after the build. */
-export type StepKey =
+type StepKey =
   | "priprava"
   | "navrh"
   | "vizual"
@@ -53,6 +53,7 @@ export interface TurnSign {
   spin?: boolean;
 }
 
+/** Every step's sign. @internal — exported for its test. */
 export const STEP_SIGNS: Record<StepKey, StepSign> = {
   priprava: { Icon: ClipboardList, label: PHASE_LABELS.priprava },
   navrh: { Icon: PenTool, label: PHASE_LABELS.navrh },
