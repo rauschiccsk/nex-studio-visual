@@ -135,7 +135,8 @@ def test_a_check_within_the_limits_runs_to_its_end(tmp_path, monkeypatch):
 
 
 def test_a_check_past_its_time_is_stopped_with_its_children_too(tmp_path, monkeypatch):
-    monkeypatch.setattr(orchestrator, "RELEASE_ACCEPTANCE_TIMEOUT", 1)
+    # DEV-991: a project without a workflow that runs the check gets the default from the settings.
+    monkeypatch.setattr(orchestrator.settings, "release_acceptance_timeout_seconds", 1)
     script, pid_file = _stoppable(tmp_path)
 
     rc, out = _run(script)

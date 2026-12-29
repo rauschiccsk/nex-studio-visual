@@ -6561,6 +6561,11 @@ export interface components {
              */
             prod_last_deploy_detail?: string | null;
             /**
+             * Prod Last Deploy Information
+             * @description Same, for PROD.
+             */
+            prod_last_deploy_information?: string[];
+            /**
              * Prod Last Deploy Seconds
              * @description Same, for PROD.
              */
@@ -6621,6 +6626,11 @@ export interface components {
              * @description What that deploy reported, without its warnings. Non-secret by construction (§4).
              */
             uat_last_deploy_detail?: string | null;
+            /**
+             * Uat Last Deploy Information
+             * @description DEV-992: that deploy's sentences that are only information — the page draws them apart from the warnings, with ℹ.
+             */
+            uat_last_deploy_information?: string[];
             /**
              * Uat Last Deploy Seconds
              * @description DEV-644: how long the newest successful UAT deploy took — the page says it after its date and time. None for a deploy recorded before the times were kept.
@@ -6760,6 +6770,11 @@ export interface components {
              */
             bumped_to?: string | null;
             event: components["schemas"]["DeployEventRead"];
+            /**
+             * Information
+             * @description DEV-992: the deploy's sentences that are only information — what NEX Studio Visual did by itself, or left out on purpose while the installation runs; the screen draws them with ℹ, apart from the warnings.
+             */
+            information?: string[];
             /** Ok */
             ok: boolean;
             /** Url */
@@ -10193,6 +10208,8 @@ export interface components {
             items?: string[];
             /** Postponed */
             postponed?: string[];
+            /** Previous */
+            previous?: components["schemas"]["UatCheckRead"][];
             /**
              * Tested
              * @default 0

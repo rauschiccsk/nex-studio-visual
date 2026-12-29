@@ -107,6 +107,7 @@ from backend.services import (
     public_route,
     red_fix_check,
     red_main_branch,
+    release_check_ci,
     release_note_writer,
     smoke_scratch,
     source_language,
@@ -9313,9 +9314,9 @@ async def settle_ci_waits(db: Session, *, on_message: Optional[MessageCallback] 
 
 # DEV-425: ``up --build`` of the whole stack in Verifikácia takes the deploy's limit
 # (``settings.deploy_build_timeout_seconds``) — it builds the same images.
-# gate-g-hardening GAP 1 (A1): bounds the host-run ``release_smoke_test.sh`` against the already-booted
-# isolated stack — a SEPARATE budget from the build/boot above (the script's own assertions, no rebuild).
-RELEASE_ACCEPTANCE_TIMEOUT = 900
+# gate-g-hardening GAP 1 (A1): the host-run ``release_smoke_test.sh`` against the already-booted isolated stack has a
+# SEPARATE budget from the build/boot above — DEV-991: the one the project's own workflow gives it
+# (:func:`release_check_ci.limit_seconds`), not one number for every project.
 #: DEV-58 — the scratch folder and the disk guard's look at the disk are quick file operations; a cap so a hung
 #: disk cannot hold the turn, and how long a stopped check gets to end before it is killed.
 SMOKE_SCRATCH_CAP = 60
@@ -10445,7 +10446,7 @@ def _evaluate_release_coverage(
 
 async def _run_acceptance_script(script: Path, env: dict[str, str]) -> tuple[int, str]:
     """Run the host-executable ``release_smoke_test.sh`` (against the already-booted isolated stack) with
-    the smoke-stack addressing env, bounded by :data:`RELEASE_ACCEPTANCE_TIMEOUT`; never raises. Mirrors
+    the smoke-stack addressing env, bounded by :func:`release_check_ci.limit_seconds`; never raises. Mirrors
     :func:`_compose_smoke_step`: a spawn failure → ``(127, reason)``, a timeout → ``(124, reason)``
     (sentinel non-zero codes the caller treats as a FAIL). The script reaches the app via ``docker compose
     exec`` (host ports are stripped), so the compose project/files are passed through ``env``.
@@ -10478,7 +10479,8 @@ async def _run_acceptance_script(script: Path, env: dict[str, str]) -> tuple[int
             )
         except OSError as exc:
             return 127, f"spawn failed: {exc}"
-        return await _await_guarded(proc, guard)
+        limit = release_check_ci.limit_seconds(script.parent, settings.release_acceptance_timeout_seconds)
+        return await _await_guarded(proc, guard, limit)
     finally:
         await run_blocking(smoke_scratch.discard, scratch, cap=SMOKE_SCRATCH_CAP)
 
@@ -10523,11 +10525,13 @@ async def _the_rest_of(output: "asyncio.Future[None]") -> None:
         pass
 
 
-async def _await_guarded(proc: asyncio.subprocess.Process, guard: "smoke_scratch.DiskGuard") -> tuple[int, str]:
-    """Wait for the script under :data:`RELEASE_ACCEPTANCE_TIMEOUT`, asking the disk guard every few seconds. A check
+async def _await_guarded(
+    proc: asyncio.subprocess.Process, guard: "smoke_scratch.DiskGuard", limit: int
+) -> tuple[int, str]:
+    """Wait for the script at most *limit* seconds, asking the disk guard every few seconds. A check
     stopped for its time or by the guard keeps what it printed until then (DEV-989): the failed check is in there."""
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + RELEASE_ACCEPTANCE_TIMEOUT
+    deadline = loop.time() + limit
     chunks: list[bytes] = []
     output = asyncio.ensure_future(_read_to_the_end(proc, chunks))
     while True:
@@ -10535,7 +10539,7 @@ async def _await_guarded(proc: asyncio.subprocess.Process, guard: "smoke_scratch
         if remaining <= 0:
             await _stop_process_group(proc)
             await _the_rest_of(output)
-            return 124, _said(chunks, f"timeout ({RELEASE_ACCEPTANCE_TIMEOUT}s)")
+            return 124, _said(chunks, f"timeout ({limit}s)")
         done, _ = await asyncio.wait({output}, timeout=min(smoke_scratch.DISK_GUARD_INTERVAL, remaining))
         if output in done:
             output.result()
@@ -10621,7 +10625,10 @@ async def _run_release_acceptance(
         # ICCINT-166: skript ovláda stack vlastným ``docker compose`` — nech ho interpoluje tak ako engine.
         **stack.interpolation_env,
     }
-    rc, out = await _run_acceptance_script(script, env)
+    # DEV-991 — the same check that passed on GitHub on exactly this commit is not run a second time: its output
+    # stands for the cockpit's own and the coverage below is judged from it the same way.
+    taken = await _release_check_from_github(script.parent)
+    rc, out = (0, taken.output) if taken is not None else await _run_acceptance_script(script, env)
     await _keep_release_acceptance_output(project_slug, out)
     if rc != 0:
         # DEV-232: a service that crashed meanwhile is named with its log — the script sees only the symptom.
@@ -10642,7 +10649,45 @@ async def _run_release_acceptance(
         unmatched_note=unmatched_note,
         ran_assertions=set(_ASSERTION_RAN_RE.findall(out)),
     )
+    if taken is not None:
+        detail = f"{detail} — {RELEASE_CHECK_TAKEN.format(workflow=taken.workflow, number=taken.number, url=taken.url)}"
     return ok, detail, False
+
+
+#: DEV-991 — where a result taken from GitHub came from (the record and the Auditor's brief say it).
+RELEASE_CHECK_TAKEN = (
+    "výsledok prevzatý z behu „{workflow}“ #{number} na GitHube na tom istom commite ({url}); NEX Studio Visual "
+    "skúšku znova nespúšťalo"
+)
+
+
+async def _release_check_from_github(project_root: Path) -> Optional[release_check_ci.TakenRun]:
+    """DEV-991 — the green run of the project's release check on GitHub on exactly the commit being verified, or None.
+
+    Only for a work tree that IS that commit (nothing changed, nothing new) — what the run checked is then what is
+    being verified; anything else, or a GitHub that cannot answer, and the cockpit runs the check itself."""
+    if not _project_has_ci(project_root):
+        return None
+    head = _repo_head(project_root)
+    if not head:
+        return None
+    root = str(project_root)
+    rc, changed = await _run_publish_step(
+        ["git", "-C", root, "status", "--porcelain", "--untracked-files=all"], RELEASE_PUBLISH_STEP_TIMEOUT
+    )
+    if rc != 0 or changed.strip():
+        return None
+    rc, remote = await _run_publish_step(
+        ["git", "-C", root, "config", "--get", "remote.origin.url"], RELEASE_PUBLISH_STEP_TIMEOUT
+    )
+    repo = _repo_full_from_remote(remote) if rc == 0 else None
+    if not repo:
+        return None
+
+    async def ask(command: list[str]) -> tuple[int, str]:
+        return await _run_publish_step(command, RELEASE_PUBLISH_STEP_TIMEOUT)
+
+    return await release_check_ci.green_run(project_root, repo, head, ask)
 
 
 # ── obs-2 Part B Part 2: the per-app "Aktualizácie" changelog release gate (per-app-changelog-part2-gate.md) ─

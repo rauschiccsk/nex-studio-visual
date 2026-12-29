@@ -341,6 +341,9 @@ class Settings(BaseSettings):
     # DEV-990 — when the ceiling of the Auditor's Verifikácia turn cuts it off, the same session is woken once to give
     # its verdict from what it found: the silence limit of that short turn (its ceiling is the usual multiple).
     auditor_verdict_after_ceiling_seconds: int = 180
+    # DEV-991 — how long the cockpit lets a project's release check run in Verifikácia when no workflow of the project
+    # runs it (with one, the workflow's own limit counts: Shopping Assistant's check takes ~108 min of its 150).
+    release_acceptance_timeout_seconds: int = 900
     # DEV-413 — the copy of the other projects' documentation a sandboxed build turn gets read-only
     # (``backend/services/project_docs.py``): mounted into the cockpit's backend in the PROD compose at THE SAME path,
     # like ``poradca_data_dir``, because the sandbox's ``--mount`` source is resolved by docker on the host.

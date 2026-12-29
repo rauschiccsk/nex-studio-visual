@@ -92,7 +92,8 @@ async def test_an_output_that_cannot_be_kept_leaves_no_older_one_in_its_place(mo
 
 
 def test_a_check_stopped_for_its_time_keeps_what_it_printed(tmp_path, monkeypatch):
-    monkeypatch.setattr(orchestrator, "RELEASE_ACCEPTANCE_TIMEOUT", 1)
+    # DEV-991: a project without a workflow that runs the check gets the default from the settings.
+    monkeypatch.setattr(orchestrator.settings, "release_acceptance_timeout_seconds", 1)
     script = _script(tmp_path, f'echo "{FAILED}"\nsleep 60\n')
 
     rc, out = _run(script)
