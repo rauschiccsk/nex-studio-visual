@@ -75,7 +75,8 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
     created_at: "2026-12-28T21:00:00Z",
     started_at: "2026-12-28T21:00:01Z",
     finished_at: null,
-    steps: [{ card: "Prílohy e-mailu", tool: "sign_in", target: "admin", at: "2026-12-28T21:00:02Z" }],
+    // DEV-1037 — a step carries the backend's sentence about it, not the browser command.
+    steps: [{ card: "Prílohy e-mailu", tool: "sign_in", target: "prihlasuje sa ako správca", at: "2026-12-28T21:00:02Z" }],
     results: [],
     ...over,
   };
@@ -166,7 +167,8 @@ describe("Skúšač UAT on the UAT page", () => {
 
     // DEV-1039 — the bar names the card's number on the page.
     expect(await screen.findByText("Skúša kartu 1. „Prílohy e-mailu“ — 1. z 2 v tomto behu.")).toBeInTheDocument();
-    expect(screen.getByText("sign_in admin")).toBeInTheDocument();
+    expect(screen.getByText("prihlasuje sa ako správca")).toBeInTheDocument();
+    expect(screen.queryByText(/sign_in/)).not.toBeInTheDocument();
     await waitFor(() => expect(badge("Prílohy e-mailu")).toHaveTextContent("Skúša Skúšač"));
     expect(badge("Spotreba AI")).toHaveTextContent("Čaká");
     fireEvent.click(screen.getByRole("button", { name: "Zastaviť Skúšača" }));

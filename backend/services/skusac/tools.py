@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional
 from backend.config.settings import settings
 from backend.db.models.skusac import BROKEN, HUMAN, TESTED
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
-from backend.services.skusac import accounts
+from backend.services.skusac import accounts, step_words
 
 #: What the agent writes as a result, and what it records.
 RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
@@ -307,57 +307,57 @@ def build_tools(card: CardSession) -> list[Tool]:
                 "additionalProperties": False,
             },
             sign_in,
-            lambda a: f"{a.get('account', '')} {a.get('address', '')}".strip(),
+            step_words.of("sign_in"),
         ),
         Tool(
             "open",
             "Otvorí adresu (len adresy UAT tohto zákazníka zo zadania karty).",
             {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
             open_,
-            lambda a: str(a.get("url", "")),
+            step_words.of("open"),
         ),
-        Tool("click", "Klikne na prvok.", selector_only, click, lambda a: str(a.get("selector", ""))),
+        Tool("click", "Klikne na prvok.", selector_only, click, step_words.of("click")),
         Tool(
             "fill",
             "Vyplní pole (predošlý obsah nahradí).",
             _selector_schema({"value": {"type": "string"}}, ("selector", "value")),
             fill,
-            lambda a: str(a.get("selector", "")),
+            step_words.of("fill"),
         ),
         Tool(
             "press",
             "Stlačí kláves (Enter, Escape, Tab, ArrowDown, Control+A …), voliteľne v prvku.",
             _selector_schema({"key": {"type": "string"}}, ("key",)),
             press,
-            lambda a: str(a.get("key", "")),
+            step_words.of("press"),
         ),
         Tool(
             "select",
             "Vyberie možnosť v rozbaľovacom zozname podľa jej textu alebo hodnoty.",
             _selector_schema({"value": {"type": "string"}}, ("selector", "value")),
             select,
-            lambda a: str(a.get("selector", "")),
+            step_words.of("select"),
         ),
         Tool(
             "check",
             "Zaškrtne alebo odškrtne políčko či prepínač.",
             _selector_schema({"checked": {"type": "boolean"}}),
             check,
-            lambda a: str(a.get("selector", "")),
+            step_words.of("check"),
         ),
         Tool(
             "hover",
             "Prejde myšou nad prvok (bublina, ponuka).",
             selector_only,
             hover,
-            lambda a: str(a.get("selector", "")),
+            step_words.of("hover"),
         ),
         Tool(
             "read",
             "Prečíta text stránky alebo prvku tak, ako ho vidí človek.",
             _selector_schema(required=()),
             read,
-            lambda a: str(a.get("selector", "") or "stránka"),
+            step_words.of("read"),
         ),
         Tool(
             "wait",
@@ -370,7 +370,7 @@ def build_tools(card: CardSession) -> list[Tool]:
                 (),
             ),
             wait,
-            lambda a: str(a.get("selector") or f"{a.get('ms', 1000)} ms"),
+            step_words.of("wait"),
         ),
         Tool(
             "screenshot",
@@ -378,7 +378,7 @@ def build_tools(card: CardSession) -> list[Tool]:
             "uvedieš vo výsledku.",
             _selector_schema({"full_page": {"type": "boolean"}}, ()),
             screenshot,
-            lambda a: str(a.get("selector", "") or ("celá stránka" if a.get("full_page") else "obrazovka")),
+            step_words.of("screenshot"),
         ),
         Tool(
             "viewport",
@@ -389,16 +389,22 @@ def build_tools(card: CardSession) -> list[Tool]:
                 "required": ["width"],
             },
             viewport,
-            lambda a: f"{a.get('width')}×{a.get('height', 900)}",
+            step_words.of("viewport"),
         ),
-        Tool("back", "Krok späť v histórii prehliadača.", {"type": "object", "properties": {}}, back, lambda a: ""),
-        Tool("reload", "Obnoví stránku.", {"type": "object", "properties": {}}, reload, lambda a: ""),
+        Tool(
+            "back",
+            "Krok späť v histórii prehliadača.",
+            {"type": "object", "properties": {}},
+            back,
+            step_words.of("back"),
+        ),
+        Tool("reload", "Obnoví stránku.", {"type": "object", "properties": {}}, reload, step_words.of("reload")),
         Tool(
             "tab",
             "Prepne na kartu prehliadača podľa poradia (0 = prvá); nová karta sa stane aktívnou sama.",
             {"type": "object", "properties": {"index": {"type": "integer"}}, "required": ["index"]},
             tab,
-            lambda a: str(a.get("index", "")),
+            step_words.of("tab"),
         ),
         Tool(
             "window",
@@ -413,14 +419,14 @@ def build_tools(card: CardSession) -> list[Tool]:
                 "additionalProperties": False,
             },
             window,
-            lambda a: str(a.get("account", "")),
+            step_words.of("window"),
         ),
         Tool(
             "dialog",
             "Povie, či najbližší dialóg prehliadača (potvrdenie „Naozaj vymazať?“) prijať; inak ho prehliadač zatvorí.",
             {"type": "object", "properties": {"accept": {"type": "boolean"}}, "required": ["accept"]},
             dialog,
-            lambda a: "prijať" if a.get("accept", True) else "zatvoriť",
+            step_words.of("dialog"),
         ),
         Tool(
             "evaluate",
@@ -428,14 +434,14 @@ def build_tools(card: CardSession) -> list[Tool]:
             "neukáže (napríklad farbu prvku); kroky karty rob ako človek, klikaním.",
             {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]},
             evaluate,
-            lambda a: str(a.get("expression", ""))[:80],
+            step_words.of("evaluate"),
         ),
         Tool(
             "upload",
             "Nahrá do poľa na súbor súbor zo skúšobnej sady verzie, ktorý karta menuje (riadok Súbor).",
             _selector_schema({"file": {"type": "string"}}, ("selector", "file")),
             upload,
-            lambda a: str(a.get("file", "")),
+            step_words.of("upload"),
         ),
         Tool(
             "record_result",
@@ -454,6 +460,6 @@ def build_tools(card: CardSession) -> list[Tool]:
                 "additionalProperties": False,
             },
             record_result,
-            lambda a: str(a.get("result", "")),
+            step_words.of("record_result"),
         ),
     ]

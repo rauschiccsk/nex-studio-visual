@@ -56,3 +56,27 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
       return `Nepodaril sa: ${run.error ?? "bez dôvodu"}`;
   }
 }
+
+/** DEV-1037 — a line of the live activity panel: a card begins (text), or a step of Skúšač on it (tool). */
+export interface SkusacActivity {
+  kind: "text" | "tool";
+  line: string;
+}
+
+/**
+ * DEV-1037 — the run's latest steps as the live activity panel shows them: each step in the words the backend gives it
+ * (never the browser command), and before the steps of a card, which card it is — its number as the UAT page shows it.
+ */
+export function activityOf(run: SkusacRun, numberOf?: (title: string) => number | undefined): SkusacActivity[] {
+  const lines: SkusacActivity[] = [];
+  let card: string | null = null;
+  for (const step of run.steps) {
+    if (step.card !== card) {
+      card = step.card;
+      const number = numberOf?.(card);
+      lines.push({ kind: "text", line: number ? `Karta ${number}. „${card}“` : `Karta „${card}“` });
+    }
+    lines.push({ kind: "tool", line: step.target });
+  }
+  return lines;
+}

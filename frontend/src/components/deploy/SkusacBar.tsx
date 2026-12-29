@@ -1,16 +1,21 @@
 // DEV-980 — Skúšač UAT for the version in a customer's UAT: the Manažér starts it, follows the card it tries and stops
 // it. 28.12.2026 the Director: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu … A každý projekt
 // bude testovať sám seba“. DEV-982 — what it found stands on the cards of the UAT page; this bar only runs it.
+//
+// DEV-1037 — while it runs, its steps in the same panel as „Živá aktivita agenta“ in Riadiace centrum, in human words.
+// Director 29.12.2026: „tam kde beží práca agenta chcel by som aby vyzerala tak ako máme urobenú "ŽIVÚ KOMUNIKÁCIU"
+// agenta v Riadiacom centre.“
 import ErrorNote from "@/components/common/ErrorNote";
+import PipelineActivityFeed from "@/components/cockpit/PipelineActivityFeed";
 import type { SkusacControl } from "@/hooks/useSkusacRun";
-import { live, runSummary } from "@/lib/skusac";
+import { activityOf, live, runSummary } from "@/lib/skusac";
 
 const BUTTON =
   "rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-hover)] disabled:opacity-50";
 
 /**
- * Start or stop, where the run stands, and while it runs the agent's latest steps. *numberOf* — a card's number on
- * the UAT page (DEV-1039).
+ * Start or stop, where the run stands, and while it runs the agent's latest steps in the live activity panel.
+ * *numberOf* — a card's number on the UAT page (DEV-1039).
  */
 export default function SkusacBar({
   control,
@@ -34,14 +39,14 @@ export default function SkusacBar({
           {running ? "Zastaviť Skúšača" : run ? "Spustiť Skúšača znova" : "Spustiť Skúšača"}
         </button>
       </div>
-      {running && run && run.steps.length > 0 && (
-        <ul className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-          {run.steps.slice(-5).map((s, i) => (
-            <li key={`${s.at}-${i}`}>
-              {s.tool} {s.target}
-            </li>
-          ))}
-        </ul>
+      {running && run && (
+        <div className="mt-2 overflow-hidden rounded-md border border-[var(--color-border-default)]">
+          <PipelineActivityFeed
+            activity={activityOf(run, numberOf)}
+            title="Živá aktivita Skúšača"
+            starting="Skúšač štartuje…"
+          />
+        </div>
       )}
       {error && <ErrorNote error={error} />}
     </div>

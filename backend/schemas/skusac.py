@@ -16,6 +16,8 @@ class SkusacStart(BaseModel):
 class SkusacStepRead(BaseModel):
     card: str
     tool: str
+    #: DEV-1037 — the step said as a sentence about the screen (:mod:`backend.services.skusac.step_words`), never the
+    #: browser command; the panel shows only this.
     target: str
     at: datetime
 
