@@ -30,9 +30,25 @@ const STRIP_POLL_MS = 15000;
 const CHIP = "flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-left";
 const CHIP_ACTIVE = "border-primary-600 bg-primary-600/10";
 const CHIP_IDLE = "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]";
+/**
+ * DEV-996 — the tab's second line wraps into two lines at most, as wide as the project's name or 12rem, whichever is
+ * wider — no tab stretched by a long sentence; the whole sentence is its title. 29.12.2026 the Director: „…zbytočne
+ * máme roztiahnuté záložky, radšej dajme ten popis do dvoch riadkov aby som mal na obrazovke zobrazené čo najviac
+ * projektov.“
+ */
+const CHIP_LINE = "line-clamp-2 w-48 min-w-full text-[11px] text-[var(--color-text-secondary)]";
 
 /** The journey's step as the strip says it. */
 const journeyStep = (journey: Journey): string => journey.steps.find((step) => step.state === "current")?.label ?? "";
+
+/** The tab's second line — two lines at most, the whole sentence on hover (DEV-996). */
+function ChipLine({ text }: { text: string }) {
+  return (
+    <span className={CHIP_LINE} title={text}>
+      {text}
+    </span>
+  );
+}
 
 export default function OpenVersionsStrip() {
   const [tabs, setTabs] = useState<StripTab[]>([]);
@@ -115,9 +131,7 @@ export default function OpenVersionsStrip() {
             journey.title
           )}
         </span>
-        <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">
-          {tab ? `Sprievodca · ${journeyStep(journey)}` : `${journeyStep(journey)} · rozpracovaný`}
-        </span>
+        <ChipLine text={tab ? `Sprievodca · ${journeyStep(journey)}` : `${journeyStep(journey)} · rozpracovaný`} />
       </span>
     </button>
   );
@@ -128,9 +142,7 @@ export default function OpenVersionsStrip() {
       data-scroll-x
       className="sticky top-0 z-20 flex items-center gap-2 overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-surface)] px-4 py-2"
     >
-      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-[var(--color-role-heading,var(--color-text-muted))]">
-        Rozpracované
-      </span>
+      {/* DEV-996: no heading „Rozpracované“ — „…už každý pochopil čo sú tie záložky takže zbytočne berie miesto.“ */}
       {tabs.map((tab) => {
         const journey = preparing(tab);
         if (journey) return journeyChip(journey, tab);
@@ -150,7 +162,7 @@ export default function OpenVersionsStrip() {
                 <span className="text-[var(--color-role-name,currentColor)]">{tab.project_name}</span>{" "}
                 <span className="text-[var(--color-role-version,currentColor)]">{tab.version_number}</span>
               </span>
-              <span className="whitespace-nowrap text-[11px] text-[var(--color-text-secondary)]">{tabLine(tab)}</span>
+              <ChipLine text={tabLine(tab)} />
             </span>
           </button>
         );
