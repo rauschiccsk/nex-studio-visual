@@ -80,7 +80,8 @@ def program(monkeypatch: pytest.MonkeyPatch):
     def fake(container: str, payload: dict) -> str:
         seen.append((container, payload))
         if answer["line"] == "":
-            return json.dumps({"ok": True, "accounts": [a["username"] for a in payload["accounts"]], "granted": 2})
+            names = [a["username"] for a in payload["accounts"]]
+            return json.dumps({"ok": True, "accounts": names, "granted": 2, "ids": {n: f"id-{n}" for n in names}})
         if isinstance(answer["line"], Exception):
             raise answer["line"]
         return answer["line"]
@@ -91,9 +92,12 @@ def program(monkeypatch: pytest.MonkeyPatch):
 
 def test_both_accounts_get_a_fresh_password_of_their_own(uat_root: Path, program) -> None:
     folder = _installation(uat_root, "mager", "nex-manager")
-    first = accounts.ensure(folder, grant_modules=True)
-    second = accounts.ensure(folder, grant_modules=True)
+    made = accounts.ensure(folder, grant_modules=True)
+    first, second = made.passwords, accounts.ensure(folder, grant_modules=True).passwords
     assert set(first) == {"skusac", "skusac-pouzivatel"}
+    # DEV-1002 — and their ids there, which tell Skúšač's own accounts from other people's.
+    assert made.ids == {"skusac": "id-skusac", "skusac-pouzivatel": "id-skusac-pouzivatel"}
+    assert first["skusac"] not in repr(made), "a password is never printed"
     assert len(set(first.values()) | set(second.values())) == 4
     assert all(len(p) >= 32 for p in first.values())
     container, payload = program.seen[0]
@@ -227,9 +231,11 @@ def _run(engine, monkeypatch: pytest.MonkeyPatch, capsys, *, grant: bool, passwo
 
 def test_the_program_makes_both_accounts_ready_to_sign_in(app_db, monkeypatch, capsys) -> None:
     said = _run(app_db, monkeypatch, capsys, grant=False, passwords=("p-admin-123456", "p-person-123456"))
+    ids = said.pop("ids")
     assert said == {"ok": True, "accounts": ["skusac", "skusac-pouzivatel"], "granted": 0}
     with Session(app_db) as db:
         users = {u.username: u for u in db.scalars(select(_User))}
+    assert ids == {name: str(user.id) for name, user in users.items()}, "DEV-1002 — each account's id in the app"
     admin, person = users["skusac"], users["skusac-pouzivatel"]
     assert (admin.role, person.role) == ("admin", "user")
     assert admin.password_hash.startswith("h:p-admin-123456:") and person.password_hash.startswith("h:p-person-123456:")
@@ -286,9 +292,9 @@ def _project(slug: str, auth_mode: str) -> Project:
 def made(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple[str, bool]] = []
 
-    def fake_ensure(folder: Path, *, grant_modules: bool) -> dict[str, str]:
+    def fake_ensure(folder: Path, *, grant_modules: bool) -> accounts.Made:
         calls.append((f"{folder.parent.name}/{folder.name}", grant_modules))
-        return {"skusac": "x" * 32, "skusac-pouzivatel": "y" * 32}
+        return accounts.Made({"skusac": "x" * 32, "skusac-pouzivatel": "y" * 32}, {"skusac": "id-1"})
 
     monkeypatch.setattr(accounts, "ensure", fake_ensure)
     monkeypatch.setattr(deploy, "manager_urls", lambda db, env: {"mager": "https://uat-mager-manager.icc.sk"})

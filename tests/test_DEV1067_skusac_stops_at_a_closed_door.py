@@ -121,8 +121,8 @@ def test_a_run_whose_manazer_is_gone_says_why_there_is_no_ticket(wired, plane) -
 class _ClosingBrowser(FakeBrowser):
     """The door is open for the run's entry check and closes before the first card's agent is done."""
 
-    def __init__(self, hosts, run=None):
-        super().__init__(hosts, run)
+    def __init__(self, hosts, run=None, guard=None):
+        super().__init__(hosts, run, guard)
         if len(FakeBrowser.made) > 1:
             self.refused_with = NOT_LINKED
 

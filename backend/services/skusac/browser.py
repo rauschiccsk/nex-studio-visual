@@ -22,6 +22,7 @@ import json
 import logging
 import secrets
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -108,9 +109,18 @@ def browser_image() -> str:
     return settings.skusac_browser_image or f"{BROWSER_IMAGE_REPO}:v{settings.app_version}"
 
 
-def browser_argv(name: str, run: str, network: str, hosts: Sequence[str]) -> list[str]:
+@dataclass(frozen=True)
+class Guard:
+    """DEV-1002 — the customer's NEX Manager, which Skúšač trying another app reads but does not change, and the ids of
+    its own two accounts there, which it may prepare (the worker's ``guard_allows``)."""
+
+    host: str
+    own: tuple[str, ...] = ()
+
+
+def browser_argv(name: str, run: str, network: str, hosts: Sequence[str], guard: Optional[Guard] = None) -> list[str]:
     """``docker run -i`` of the browser — on the internal network only, unprivileged, nothing mounted."""
-    config = {
+    config: dict[str, Any] = {
         "allowed": list(hosts),
         "width": START_VIEWPORT[0],
         "height": START_VIEWPORT[1],
@@ -118,6 +128,8 @@ def browser_argv(name: str, run: str, network: str, hosts: Sequence[str]) -> lis
         "action_ms": settings.skusac_browser_action_seconds * 1000,
         "text_limit": settings.skusac_text_limit,
     }
+    if guard is not None:
+        config["guard"] = {"host": guard.host, "own": list(guard.own)}
     return [
         "run", "-i", "--rm", "--name", name, "--label", f"{LABEL}={run}", "--sig-proxy=false",
         "--network", network, "--user", BROWSER_USER, "-e", "HOME=/tmp", "--read-only",
@@ -153,9 +165,10 @@ class FencedBrowser:
         page = await browser.step("open", url="https://uat-…/")
     """
 
-    def __init__(self, hosts: Sequence[str], run: Optional[str] = None) -> None:
+    def __init__(self, hosts: Sequence[str], run: Optional[str] = None, guard: Optional[Guard] = None) -> None:
         self.hosts = fence.checked_hosts(hosts)
         self.run = run or secrets.token_hex(4)
+        self.guard = guard
         self.network = f"skusac-{self.run}"
         self.proxy = f"skusac-{self.run}-proxy"
         self.browser = f"skusac-{self.run}-browser"
@@ -190,7 +203,7 @@ class FencedBrowser:
         await self._must("network", "connect", *aliases, self.network, self.proxy)
         try:
             self._proc = await asyncio.create_subprocess_exec(
-                "docker", *browser_argv(self.browser, self.run, self.network, self.hosts),
+                "docker", *browser_argv(self.browser, self.run, self.network, self.hosts, self.guard),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 limit=_LINE_LIMIT,
             )  # fmt: skip

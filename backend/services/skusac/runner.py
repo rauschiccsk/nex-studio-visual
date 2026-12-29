@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Optional
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -51,12 +52,14 @@ from backend.services import (
     claude_agent,
     cockpit_update,
     delivery_statement,
+    launch_pairing,
     plane_tickets,
     prepared_tickets,
     subscription_usage,
     system_setting,
     uat_checks,
     uat_guide,
+    uat_provisioner,
     uat_tickets,
     version_tickets,
 )
@@ -66,8 +69,8 @@ from backend.services.plane_gateway import PlaneError, PlaneNotFound
 from backend.services.poradca.context import known_secret_values
 from backend.services.poradca.mcp_server import McpServer
 from backend.services.poradca.secrets_filter import SecretFilter
-from backend.services.skusac import accounts, agent, entry, fence, tools
-from backend.services.skusac.browser import BrowserUnavailable, FencedBrowser
+from backend.services.skusac import accounts, agent, app_settings, entry, fence, tools
+from backend.services.skusac.browser import BrowserUnavailable, FencedBrowser, Guard
 
 logger = logging.getLogger(__name__)
 
@@ -523,6 +526,11 @@ class _Context:
     file_readers: dict[str, Callable[[str], Optional[bytes]]] = field(default_factory=dict)
     #: DEV-1067 — how a person gets into the app (:func:`entry.way`), asked before the first card.
     entry: Optional[entry.Way] = None
+    #: DEV-1002 — the customer's NEX Manager, read-only for the browser unless it is the app tried (:class:`Guard`).
+    guard: Optional[Guard] = None
+    #: DEV-1002 — the app's backend container, whose settings are put back after each card; ``None`` when the app's
+    #: installation keeps no settings of the template (:mod:`app_settings`).
+    settings_container: Optional[str] = None
 
     @property
     def passwords(self) -> list[str]:
@@ -566,6 +574,35 @@ def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> to
     return tools.CardSession(browser, ctx.doors, list(section.files), ctx.file_readers[section.title])
 
 
+def _guard(project: Project, doors: list[accounts.Door], manager_address: Optional[str]) -> Optional[Guard]:
+    """DEV-1002 — trying an app other than NEX Manager, the browser leaves the customer's NEX Manager as it was, but for
+    Skúšač's own two accounts (their ids there)."""
+    if project.slug == launch_pairing.MANAGER_PROJECT or not manager_address:
+        return None
+    door = next((d for d in doors if d.address.rstrip("/") == manager_address.rstrip("/")), None)
+    return Guard(urlsplit(manager_address).hostname or "", tuple(door.ids.values()) if door else ())
+
+
+def _settings_container(customer: Customer, project: Project) -> Optional[str]:
+    """DEV-1002 — the app's backend container when its installation keeps the template's settings (asked once a run);
+    an installation of an older version without them gets no putting back, and the log says why."""
+    from backend.services import deploy
+
+    app_dir = uat_provisioner.instance_dir_for(
+        environment="uat", customer_slug=deploy._customer_dir_slug(customer), full_project_slug=project.slug
+    )
+    container = accounts.backend_container(app_dir)
+    if container is None:
+        logger.warning("skusac: no backend container in %s — the settings are not put back after cards", app_dir)
+        return None
+    try:
+        app_settings.read(container)
+    except accounts.AccountsUnavailable as exc:
+        logger.warning("skusac: the settings of %s cannot be read — not put back after cards: %s", container, exc)
+        return None
+    return container
+
+
 def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Section]]]]:
     from backend.services import deploy
 
@@ -595,6 +632,8 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
         ctx.entry = entry.way(
             project.name, project.slug, project.auth_mode, ctx.doors, ctx.addresses.get("", ""), ctx.manager_address
         )
+        ctx.guard = _guard(project, ctx.doors, ctx.manager_address)
+        ctx.settings_container = _settings_container(customer, project)
         run.status, run.started_at = RUNNING, _now()
         db.commit()
         return ctx, [(title, by_title.get(title)) for title in run.cards]
@@ -632,16 +671,20 @@ def _save(
     secret_filter: SecretFilter,
     section: Optional[uat_guide.Section] = None,
     origin: Optional[UUID] = None,
+    put_back: str = "",
 ) -> None:
+    """Keep a card's result; *put_back* — what Skúšač put back in the app's settings after it (DEV-1002), said after
+    the card's own words."""
     with SessionLocal() as db:
         if result is None:
-            row = SkusacResult(run_id=run_id, item=item, outcome=UNFINISHED, said=secret_filter(reason))
+            said = " ".join(filter(None, [reason, put_back]))
+            row = SkusacResult(run_id=run_id, item=item, outcome=UNFINISHED, said=secret_filter(said))
         else:
             row = SkusacResult(
                 run_id=run_id,
                 item=item,
                 outcome=result.outcome,
-                said=secret_filter(result.said),
+                said=secret_filter(" ".join(filter(None, [result.said, put_back]))),
                 quote=secret_filter(result.quote) if result.quote else None,
                 screenshot=result.screenshot,
                 url=result.url,
@@ -738,7 +781,7 @@ def _usage_payload(meta: Optional[UsageMetadata]) -> Optional[dict]:
 async def _get_in(ctx: _Context) -> None:
     """DEV-1067 — before the first card: both accounts get into the app the way a person does, in a browser of its
     own; a ticket left by an earlier run that could not is closed. Raises :class:`EntryClosed` when they cannot."""
-    browser = FencedBrowser(ctx.hosts, run=build_sandbox.turn_token())
+    browser = FencedBrowser(ctx.hosts, run=build_sandbox.turn_token(), guard=ctx.guard)
     try:
         await browser.start()
         browser.hide(*ctx.passwords)
@@ -884,7 +927,7 @@ async def _card(
     """Try one card and save its result — a card cut off is saved unfinished with why. Returns what it spent."""
     started = time.monotonic()
     token = build_sandbox.turn_token()
-    browser = FencedBrowser(ctx.hosts, run=token)
+    browser = FencedBrowser(ctx.hosts, run=token, guard=ctx.guard)
     card: Optional[tools.CardSession] = None
     usage: Optional[UsageMetadata] = None
     reason = NO_RESULT
@@ -893,7 +936,10 @@ async def _card(
     network = agent.network_name(token)
     network_made = False
     closed: Optional[str] = None
+    settings_before: Optional[dict[str, app_settings.Setting]] = None
     try:
+        if ctx.settings_container is not None:
+            settings_before = await asyncio.to_thread(app_settings.read, ctx.settings_container)
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()
         browser.hide(*ctx.passwords)
@@ -946,6 +992,12 @@ async def _card(
         if run_path is not None:
             shutil.rmtree(run_path, ignore_errors=True)
         result = card.result if card is not None else None
+        put_back = ""
+        if settings_before is not None:
+            # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.
+            put_back = await asyncio.shield(
+                asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before)
+            )
         if closed is None:
             await asyncio.shield(
                 asyncio.to_thread(
@@ -960,6 +1012,7 @@ async def _card(
                     ctx.secret_filter,
                     section,
                     ctx.origins.get(section.title),
+                    put_back,
                 )
             )
     if closed is not None:

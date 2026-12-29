@@ -29,6 +29,18 @@ from playwright.sync_api import sync_playwright
 
 #: How many failed requests, console errors, dialogs, downloads and new tabs one answer reports at most.
 EVENTS_LIMIT = 30
+#: DEV-1002 — Skúšač trying another app does not change the customer's NEX Manager: the browser lets through only
+#: signing in and out, opening an app, and its own two accounts put into a group or given an app (the charter's
+#: preparing of its accounts). 29.12.2026, Chat Desk at Tibor's: Skúšač registered the app in NEX Manager and granted
+#: it, to get past a door that was the cockpit's to open. Any other write is answered as NEX Manager answers a refusal.
+GUARD_CODE = "SKUSAC-ENVIRONMENT"
+GUARD_REFUSED = (
+    "Skúšač v NEX Manageri zákazníka nemení prostredie — registráciu aplikácií, skupiny, oprávnenia skupín ani kontá a "
+    "oprávnenia iných ľudí. Karta, ktorá to potrebuje, je pre človeka."
+)
+GUARD_OPEN_WRITES = ("/api/v1/auth/login", "/api/v1/auth/logout")
+GUARD_LAUNCH = "/api/v1/module-launch/"
+READS = ("GET", "HEAD", "OPTIONS")
 #: The longest a step may wait on purpose (``wait``) — a longer wait is a test that waits for nothing.
 WAIT_LIMIT_MS = 10000
 #: How long a step waits for the network to calm down after it; an app that polls never calms, so it is not an error.
@@ -102,6 +114,38 @@ def clip(text, limit):
     return text if len(text) <= limit else text[:limit] + f"\n… (skrátené, spolu {len(text)} znakov)"
 
 
+def _ids_in(body, key):
+    """The ids a JSON body names under *key* (a list or one), lower-case; ``[]`` for anything else."""
+    try:
+        data = json.loads(body or "")
+    except (TypeError, ValueError):
+        return []
+    found = data.get(key) if isinstance(data, dict) else None
+    found = found if isinstance(found, list) else [found] if found else []
+    return [str(i).lower() for i in found]
+
+
+def guard_allows(method, path, body, own):
+    """May Skúšač's browser send this request to the customer's NEX Manager? (:data:`GUARD_REFUSED`) — *own* are the
+    ids of its two accounts there, lower-case."""
+    if method in READS:
+        return True
+    path = path.rstrip("/")
+    if method == "POST" and (path in GUARD_OPEN_WRITES or path.startswith(GUARD_LAUNCH)):
+        return True
+    parts = path.split("/")
+    if parts[:3] != ["", "api", "v1"] or len(parts) not in (6, 7):
+        return False
+    where, key = (parts[3], parts[5]), {("groups", "members"): "user_ids", ("groups", "owners"): "user_ids"}
+    key[("modules", "grants")] = "user_id"
+    if where not in key:
+        return False
+    if method == "POST" and len(parts) == 6:
+        named = _ids_in(body, key[where])
+        return bool(named) and all(i in own for i in named)
+    return method == "DELETE" and len(parts) == 7 and parts[6].lower() in own
+
+
 class Worker:
     def __init__(self, open_context, config):
         self._open_context = open_context
@@ -109,7 +153,17 @@ class Worker:
         self.text_limit = int(config["text_limit"])
         self.accept_next_dialog = False
         self.hidden = set()
-        self.events = {"failed_requests": [], "console_errors": [], "dialogs": [], "downloads": [], "new_tabs": []}
+        self.events = {
+            "failed_requests": [],
+            "console_errors": [],
+            "dialogs": [],
+            "downloads": [],
+            "new_tabs": [],
+            "refused_writes": [],
+        }
+        guard = config.get("guard") or {}
+        self.guarded = guard.get("host")
+        self.own = {str(i).lower() for i in guard.get("own") or ()}
         self.windows = {}
         self.window = FIRST_WINDOW
         self._facing = None
@@ -123,12 +177,28 @@ class Worker:
     def _open_window(self, name, locale=LOCALES[0]):
         context = self._open_context(locale)
         context.add_init_script(script=VISIBILITY_SCRIPT)
+        if self.guarded:
+            context.route(lambda url: urlsplit(url).hostname == self.guarded, self._guard)
         self.windows[name] = context
         self.window = name
         self.page = context.new_page()
         self._watch(self.page)
         # After the first page on purpose: the event fires for every page, the first one included.
         context.on("page", self._new_page)
+
+    def _guard(self, route, request):
+        """DEV-1002 — a request to the customer's NEX Manager goes on only when :func:`guard_allows` it."""
+        path = urlsplit(request.url).path
+        try:
+            body = request.post_data
+        except (PlaywrightError, UnicodeDecodeError):
+            body = None
+        if guard_allows(request.method, path, body, self.own):
+            route.continue_()
+            return
+        self._note("refused_writes", f"{request.method} {path}"[:200])
+        refusal = {"code": GUARD_CODE, "message": GUARD_REFUSED, "detail": GUARD_REFUSED}
+        route.fulfill(status=403, content_type="application/json", body=json.dumps(refusal, ensure_ascii=False))
 
     # -- what happens on the page between steps ------------------------------------------------------------------
     def _note(self, kind, value):

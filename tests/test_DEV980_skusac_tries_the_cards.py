@@ -93,8 +93,8 @@ class FakeBrowser:
     #: until a test says what the app's launch page says instead.
     refused_with: str | None = None
 
-    def __init__(self, hosts, run=None):
-        self.hosts, self.run = list(hosts), run
+    def __init__(self, hosts, run=None, guard=None):
+        self.hosts, self.run, self.guard = list(hosts), run, guard
         self.steps: list[tuple[str, dict]] = []
         self.hidden: set[str] = set()
         self.closed = False

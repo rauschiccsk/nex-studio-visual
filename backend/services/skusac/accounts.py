@@ -88,7 +88,8 @@ with kit._session_factory() as db:
                     db.add(ModuleGrant(user_id=user_id, module_id=module_id))
                     granted += 1
     db.commit()
-print(json.dumps({"ok": True, "accounts": names, "granted": granted}))
+    ids = {u.username: str(u.id) for u in db.scalars(select(User).where(User.username.in_(names)))}
+print(json.dumps({"ok": True, "accounts": names, "granted": granted, "ids": ids}))
 """
 
 
@@ -97,11 +98,22 @@ class AccountsUnavailable(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Made:
+    """The accounts made for one run in one installation: their passwords (in memory, never printed) and their ids
+    there — DEV-1002: the ids tell Skúšač's own accounts from other people's in NEX Manager."""
+
+    passwords: dict[str, str] = field(repr=False)
+    ids: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Door:
     """Where Skúšač signs in for one run, and the passwords of its accounts there — in memory, never printed."""
 
     address: str
     passwords: dict[str, str] = field(repr=False)
+    #: DEV-1002 — the accounts' ids in that installation (:class:`Made`).
+    ids: dict[str, str] = field(default_factory=dict)
 
 
 def backend_container(installation_dir: Path) -> Optional[str]:
@@ -121,10 +133,11 @@ def backend_container(installation_dir: Path) -> Optional[str]:
     return next((name for name in names if name.endswith("-backend")), None)
 
 
-def _run_program(container: str, payload: dict[str, Any]) -> str:
-    """Run :data:`PROGRAM` in ``container`` with ``payload`` on stdin; its last line. A seam for the tests."""
+def run_in_container(container: str, program: str, payload: dict[str, Any]) -> str:
+    """Run *program* in the app's backend ``container`` with ``payload`` on stdin; its last line — what the app's own
+    code says. Raises :class:`AccountsUnavailable` with the last line of its error."""
     done = subprocess.run(
-        ["docker", "exec", "-i", container, "python3", "-c", PROGRAM],
+        ["docker", "exec", "-i", container, "python3", "-c", program],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -137,9 +150,14 @@ def _run_program(container: str, payload: dict[str, Any]) -> str:
     return (done.stdout.strip().splitlines() or [""])[-1]
 
 
-def ensure(installation_dir: Path, *, grant_modules: bool) -> dict[str, str]:
-    """Create or refresh :data:`ACCOUNTS` in the UAT installation at ``installation_dir`` with fresh passwords;
-    ``{username: password}`` for this run. ``grant_modules`` — NEX Manager: give both accounts every app."""
+def _run_program(container: str, payload: dict[str, Any]) -> str:
+    """Run :data:`PROGRAM` in ``container`` with ``payload`` on stdin; its last line. A seam for the tests."""
+    return run_in_container(container, PROGRAM, payload)
+
+
+def ensure(installation_dir: Path, *, grant_modules: bool) -> Made:
+    """Create or refresh :data:`ACCOUNTS` in the UAT installation at ``installation_dir`` with fresh passwords for this
+    run, and their ids there. ``grant_modules`` — NEX Manager: give both accounts every app."""
     uat_root = uat_provisioner.UAT_ROOT.resolve()
     if not installation_dir.resolve().is_relative_to(uat_root):
         raise AccountsUnavailable(f"Kontá Skúšača zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
@@ -168,9 +186,11 @@ def ensure(installation_dir: Path, *, grant_modules: bool) -> dict[str, str]:
         answer = json.loads(line)
     except ValueError as exc:
         raise AccountsUnavailable(f"Program v kontajneri {container} odpovedal nezrozumiteľne.") from exc
-    if not isinstance(answer, dict) or answer.get("accounts") != [a.username for a in ACCOUNTS]:
+    names = [a.username for a in ACCOUNTS]
+    if not isinstance(answer, dict) or answer.get("accounts") != names:
         raise AccountsUnavailable(f"Program v kontajneri {container} kontá nezaložil: {str(answer)[:200]}")
-    return passwords
+    ids = answer.get("ids") if isinstance(answer.get("ids"), dict) else {}
+    return Made(passwords, {name: str(ids[name]) for name in names if ids.get(name)})
 
 
 def doors(db: Session, customer: Customer, project: Project) -> list[Door]:
@@ -186,12 +206,14 @@ def doors(db: Session, customer: Customer, project: Project) -> list[Door]:
         environment="uat", customer_slug=customer_dir, full_project_slug=launch_pairing.MANAGER_PROJECT
     )
     if manager_address and manager_dir.is_dir():
-        found.append(Door(manager_address, ensure(manager_dir, grant_modules=True)))
+        made = ensure(manager_dir, grant_modules=True)
+        found.append(Door(manager_address, made.passwords, made.ids))
     if project.auth_mode == "password" and project.slug != launch_pairing.MANAGER_PROJECT:
         app_dir = uat_provisioner.instance_dir_for(
             environment="uat", customer_slug=customer_dir, full_project_slug=project.slug
         )
-        found.append(Door(deploy.uat_addresses(customer, project)[""], ensure(app_dir, grant_modules=False)))
+        made = ensure(app_dir, grant_modules=False)
+        found.append(Door(deploy.uat_addresses(customer, project)[""], made.passwords, made.ids))
     return found
 
 
