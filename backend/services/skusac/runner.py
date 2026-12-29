@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
 from backend.core.agent_env import agent_env
+from backend.core.local_time import local_time
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
@@ -57,14 +58,15 @@ from backend.services import (
     uat_checks,
     uat_guide,
     uat_tickets,
+    version_tickets,
 )
 from backend.services.claude_agent import UsageMetadata, merge_usage
 from backend.services.people import person_name
-from backend.services.plane_gateway import PlaneError
+from backend.services.plane_gateway import PlaneError, PlaneNotFound
 from backend.services.poradca.context import known_secret_values
 from backend.services.poradca.mcp_server import McpServer
 from backend.services.poradca.secrets_filter import SecretFilter
-from backend.services.skusac import accounts, agent, fence, tools
+from backend.services.skusac import accounts, agent, entry, fence, tools
 from backend.services.skusac.browser import BrowserUnavailable, FencedBrowser
 
 logger = logging.getLogger(__name__)
@@ -100,6 +102,20 @@ GONE_CARD = "Karta už v návode overeného commitu nie je."
 #: DEV-981 — why a broken card has no ticket.
 NO_MANAZER = "Tiket nie je — beh už nemá Manažéra, v mene ktorého by sa založil."
 TICKET_FAILED = "Tiket sa nepodarilo založiť — založ ho z karty na stránke UAT."
+#: DEV-1067 — the one ticket of a run that could not get into the app: kept under this name beside the cards' tickets,
+#: never a card of the guide, so no card's record can close it — a run that gets in does (:func:`_entry_open`).
+ENTRY_ITEM = "Vstup Skúšača do aplikácie"
+ENTRY_TICKET_TITLE = "Skúšač sa do aplikácie nedostane — UAT {customer}, verzia {version}"
+ENTRY_TICKET_TEXT = (
+    "Skúšač UAT sa pred skúšaním kariet do aplikácie nedostal tak, ako sa do nej dostane človek.\n\n{sentence}\n\n"
+    "Keď sa do aplikácie dostane ďalší beh Skúšača, tiket sa uzavrie sám."
+)
+ENTRY_TICKET_SAID = "Tiket {identifier}."
+ENTRY_TICKET_SEEN = "Tiket {identifier} je otvorený od predošlého behu."
+ENTRY_WORKS = (
+    "Cancelled",
+    "Skúšač UAT sa do aplikácie u zákazníka {customer} vo verzii {version} dostal {when} — tiket je preto uzavretý.",
+)
 #: A card that does not do what its version's guide says is a fault of the delivered code: the Director 10.10.2026 —
 #: a fix of what the approved specification says is never billed („Áno, súhlasím s pravidlom pre opravy chýb“).
 TICKET_WORK_KIND = "fix"
@@ -115,6 +131,15 @@ _OUTCOME_WORDS = {
 
 class SkusacRefused(ValueError):
     """A run that cannot start — said to the Manažér as it is."""
+
+
+class EntryClosed(RuntimeError):
+    """DEV-1067 — Skúšač cannot get into the app; the run ends with this one sentence (:data:`entry.CLOSED`).
+    ``usage``: what the card that met the closed door spent — the run still counts it."""
+
+    def __init__(self, sentence: str, usage: Optional[UsageMetadata] = None) -> None:
+        super().__init__(sentence)
+        self.usage = usage
 
 
 @dataclass
@@ -496,6 +521,8 @@ class _Context:
     origins: dict[str, UUID] = field(default_factory=dict)
     #: DEV-1064 — each card's files for the upload tool (:meth:`Cards.file_reader`).
     file_readers: dict[str, Callable[[str], Optional[bytes]]] = field(default_factory=dict)
+    #: DEV-1067 — how a person gets into the app (:func:`entry.way`), asked before the first card.
+    entry: Optional[entry.Way] = None
 
     @property
     def passwords(self) -> list[str]:
@@ -565,6 +592,9 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
             file_readers={title: found.file_reader(title) for title in found.files_at},
         )
         ctx.doors = accounts.doors(db, customer, project)
+        ctx.entry = entry.way(
+            project.name, project.slug, project.auth_mode, ctx.doors, ctx.addresses.get("", ""), ctx.manager_address
+        )
         run.status, run.started_at = RUNNING, _now()
         db.commit()
         return ctx, [(title, by_title.get(title)) for title in run.cards]
@@ -705,6 +735,105 @@ def _usage_payload(meta: Optional[UsageMetadata]) -> Optional[dict]:
     return payload
 
 
+async def _get_in(ctx: _Context) -> None:
+    """DEV-1067 — before the first card: both accounts get into the app the way a person does, in a browser of its
+    own; a ticket left by an earlier run that could not is closed. Raises :class:`EntryClosed` when they cannot."""
+    browser = FencedBrowser(ctx.hosts, run=build_sandbox.turn_token())
+    try:
+        await browser.start()
+        browser.hide(*ctx.passwords)
+        closed = (
+            await entry.closed(browser, ctx.entry) if ctx.entry is not None else entry.CLOSED.format(why=entry.NO_DOOR)
+        )
+    finally:
+        await browser.close()
+    if closed is not None:
+        raise EntryClosed(ctx.secret_filter(closed))
+    await asyncio.to_thread(_entry_open, ctx.run_id)
+
+
+def _entry_link(db: Session, run: SkusacRun) -> Optional[UatTicket]:
+    return db.execute(
+        select(UatTicket).where(
+            UatTicket.customer_id == run.customer_id,
+            UatTicket.version_id == run.version_id,
+            UatTicket.item == ENTRY_ITEM,
+            UatTicket.followed_at.is_(None),
+        )
+    ).scalar_one_or_none()
+
+
+def _entry_ticket(run_id: UUID, sentence: str) -> str:
+    """DEV-1067 — the one ticket of a run that could not get into the app, filed like a card's in the name of the
+    Manažér who started it; one open ticket per customer and version, however many runs meet the closed door. The
+    sentence that says which ticket it is, or why there is none."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        open_link = _entry_link(db, run)
+        if open_link is not None:
+            return ENTRY_TICKET_SEEN.format(identifier=open_link.plane_identifier)
+        user = db.get(User, run.started_by) if run.started_by is not None else None
+        if user is None:
+            return NO_MANAZER
+        customer = db.get(Customer, run.customer_id)
+        project = db.get(Project, customer.project_id)
+        version = db.get(Version, run.version_id)
+        try:
+            ref = prepared_tickets.file(
+                db,
+                plane_tickets.gateway(),
+                user,
+                project,
+                title=ENTRY_TICKET_TITLE.format(customer=customer.name, version=version.version_number),
+                description=ENTRY_TICKET_TEXT.format(sentence=sentence),
+                work_kind=TICKET_WORK_KIND,
+                source="uat",
+            )
+        except PlaneError as exc:
+            return f"Tiket sa nepodarilo založiť: {exc}"
+        uat_tickets.link(
+            db,
+            project=project,
+            ticket=ref,
+            customer_id=customer.id,
+            version_number=version.version_number,
+            item=ENTRY_ITEM,
+            user=user,
+        )
+        db.commit()
+        return ENTRY_TICKET_SAID.format(identifier=ref.identifier)
+
+
+def _entry_open(run_id: UUID) -> None:
+    """DEV-1067 — Skúšač got in: the ticket an earlier run filed because it could not is closed in Plane, with when.
+    One put into a version meanwhile is that version's; one Plane cannot close now stays open for the next run."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        open_link = _entry_link(db, run)
+        if open_link is None:
+            return
+        if version_tickets.of_issue(db, open_link.plane_issue_id) is None:
+            customer = db.get(Customer, run.customer_id)
+            version = db.get(Version, run.version_id)
+            state, sentence = ENTRY_WORKS
+            try:
+                plane = plane_tickets.gateway()
+                if not version_tickets.closed_in_plane(plane, open_link.plane_issue_id, {}):
+                    when = local_time(_now()).strftime("%d.%m.%Y o %H:%M")
+                    plane.comment(
+                        open_link.plane_issue_id,
+                        sentence.format(customer=customer.name, version=version.version_number, when=when),
+                    )
+                    plane.set_state(open_link.plane_issue_id, state)
+            except PlaneNotFound:
+                pass
+            except PlaneError:
+                logger.warning("skusac: the entry ticket %s could not be closed", open_link.plane_identifier)
+                return
+        uat_tickets.mark_followed(db, [open_link.id])
+        db.commit()
+
+
 async def _run(run_id: UUID) -> None:
     live = _live[run_id]
     status, error, usage = FAILED, None, None
@@ -713,6 +842,7 @@ async def _run(run_id: UUID) -> None:
         try:
             ctx, cards = await asyncio.to_thread(_load, run_id)
             ctx.secret_filter = SecretFilter([*ctx.secret_values, *ctx.passwords])
+            await _get_in(ctx)
             deadline = time.monotonic() + settings.skusac_run_seconds
             for index, (item, section) in enumerate(cards, 1):
                 if time.monotonic() > deadline:
@@ -730,6 +860,10 @@ async def _run(run_id: UUID) -> None:
         status = RUN_DONE
     except asyncio.CancelledError:
         status = STOPPED
+    except EntryClosed as exc:
+        usage = merge_usage(usage, exc.usage)
+        said = await asyncio.to_thread(_entry_ticket, run_id, str(exc))
+        status, error = FAILED, f"{exc} {said}"
     except (BrowserUnavailable, accounts.AccountsUnavailable, agent.AgentUnavailable, SkusacRefused) as exc:
         status, error = FAILED, f"Skúšač nemôže pokračovať: {exc}"
     except build_db.BuildDatabaseUnavailable as exc:
@@ -758,6 +892,7 @@ async def _card(
     run_path: Optional[Path] = None
     network = agent.network_name(token)
     network_made = False
+    closed: Optional[str] = None
     try:
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()
@@ -789,6 +924,9 @@ async def _card(
                 reason = f"{NO_RESULT} ({ended})"
         except asyncio.TimeoutError:
             reason = CARD_OUT_OF_TIME.format(minutes=settings.skusac_card_seconds // 60)
+        if card.result is None or card.result.outcome == BROKEN:
+            # DEV-1067 — a card that failed may have met a door that closed during the run: then it was never tried.
+            closed = await entry.closed(browser, ctx.entry) if ctx.entry is not None else None
     except asyncio.CancelledError:
         reason = STOPPED_CARD
         raise
@@ -808,21 +946,24 @@ async def _card(
         if run_path is not None:
             shutil.rmtree(run_path, ignore_errors=True)
         result = card.result if card is not None else None
-        await asyncio.shield(
-            asyncio.to_thread(
-                _save,
-                ctx.run_id,
-                section.title,
-                result,
-                reason,
-                card,
-                time.monotonic() - started,
-                usage,
-                ctx.secret_filter,
-                section,
-                ctx.origins.get(section.title),
+        if closed is None:
+            await asyncio.shield(
+                asyncio.to_thread(
+                    _save,
+                    ctx.run_id,
+                    section.title,
+                    result,
+                    reason,
+                    card,
+                    time.monotonic() - started,
+                    usage,
+                    ctx.secret_filter,
+                    section,
+                    ctx.origins.get(section.title),
+                )
             )
-        )
+    if closed is not None:
+        raise EntryClosed(ctx.secret_filter(closed), usage)
     return usage
 
 

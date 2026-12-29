@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from backend.config.settings import settings
+from backend.db.models.projects import Project
 from backend.db.models.skusac import (
     BROKEN,
     FAILED,
@@ -39,7 +40,7 @@ from backend.services import build_db, build_sandbox, deploy, subscription_usage
 from backend.services.poradca import sandbox as poradca_sandbox
 from backend.services.poradca.mcp_server import McpServer, Tool, ToolError, ToolOutput
 from backend.services.poradca.secrets_filter import REDACTED, SecretFilter
-from backend.services.skusac import accounts, agent, fence, runner, tools
+from backend.services.skusac import accounts, agent, entry, fence, runner, tools
 from backend.services.skusac.browser import BrowserUnavailable
 from tests.test_delivered_tokens_statement import project  # noqa: F401 — the fixture is used by name
 from tests.test_uat_checks import DETAIL, ISDOC, _world
@@ -47,6 +48,7 @@ from tests.test_uat_checks import DETAIL, ISDOC, _world
 PNG = b"\x89PNG\r\n\x1a\nskusac"
 MANAGER = "https://uat-magerstav-manager.icc.sk"
 APP = "https://uat-magerstav-supis.icc.sk"
+APP_HOST = "uat-magerstav-supis.icc.sk"
 PASSWORDS = {"skusac": "Heslo-spravcu-" + "a" * 20, "skusac-pouzivatel": "Heslo-cloveka-" + "b" * 20}
 #: A value of the customer's that the filter hides — in what the agent writes, as in everything else.
 CUSTOMERS_VALUE = "hodnota-zakaznika-na-skrytie"
@@ -87,12 +89,17 @@ FAKE_AGENT = textwrap.dedent(
 class FakeBrowser:
     made: list["FakeBrowser"] = []
     fail = False
+    #: DEV-1067 — the app the run's entry check (:mod:`entry`) meets: one that opens from NEX Manager for both accounts,
+    #: until a test says what the app's launch page says instead.
+    refused_with: str | None = None
 
     def __init__(self, hosts, run=None):
         self.hosts, self.run = list(hosts), run
         self.steps: list[tuple[str, dict]] = []
         self.hidden: set[str] = set()
         self.closed = False
+        self.window: str | None = None
+        self.url = ""
         #: What was hidden when the first step came — before the agent signs in, the passwords already are.
         self.hidden_at_first: set[str] | None = None
         FakeBrowser.made.append(self)
@@ -112,7 +119,27 @@ class FakeBrowser:
             return {"ok": True, "png": base64.b64encode(PNG).decode()}
         if op == "wait" and params.get("state") == "detached":
             return {"ok": True}
+        if op == "window":
+            self.window = params.get("name")
+        if op == "evaluate":
+            return {"ok": True, "result": json.dumps(self.script_answer(str(params.get("expression"))))}
+        if op == "click" and params.get("selector") == f"#{entry.LAUNCH_BUTTON}":
+            self.url = f"{APP}{entry.LAUNCH_PATH}" if self.refused_with else f"{APP}/"
+            return {"ok": True, "url": self.url, "title": "Faktúry"}
+        if op == "read" and self.url.endswith(entry.LAUNCH_PATH):
+            # The template's launch page: a heading, then the app's sentence.
+            sentence = params.get("selector") == entry.LAUNCH_PAGE_SENTENCE
+            text = self.refused_with if sentence else f"Aplikácia sa neotvorila\n{self.refused_with}"
+            return {"ok": True, "url": self.url, "text": text}
         return {"ok": True, "url": f"{APP}/faktury", "title": "Faktúry", "tree": '- heading "Faktúry"'}
+
+    def script_answer(self, expression):
+        """NEX Manager's launch request and the template's „who is signed in“ — as a working app answers them."""
+        if "module-launch" in expression:
+            return {"status": 200}
+        if entry.WHO_PATH in expression:
+            return {"status": 200, "username": self.window, "host": APP_HOST}
+        return None
 
     async def close(self):
         self.closed = True
@@ -132,7 +159,10 @@ class _Ctx:
 @pytest.fixture
 def wired(project, monkeypatch, short_dir, tmp_path):  # noqa: F811
     db, owner, version, customer, other = _world(project)
-    FakeBrowser.made, FakeBrowser.fail = [], False
+    FakeBrowser.made, FakeBrowser.fail, FakeBrowser.refused_with = [], False, None
+    # The app of these runs opens from NEX Manager — its only door, as at MÁGERSTAV (DEV-1067 asks the way in).
+    db.get(Project, customer.project_id).auth_mode = "token"
+    db.flush()
     seen = types.SimpleNamespace(prompts=[], networks=[], removed=[], reaped=[], run_dirs=[], mode="result")
     monkeypatch.setattr(runner, "SessionLocal", lambda: _Ctx(db))
     monkeypatch.setattr(runner, "FencedBrowser", FakeBrowser)
@@ -223,11 +253,13 @@ def test_a_run_tries_each_card_by_its_own_session_and_keeps_the_result_with_evid
     assert tools_used == [
         (card, t) for card in (DETAIL, ISDOC) for t in ("open", "sign_in", "screenshot", "record_result")
     ]
-    # Every card: its own browser, network, container and socket — and none of them left behind.
-    assert len(FakeBrowser.made) == 2 and all(b.closed for b in FakeBrowser.made)
-    assert [b.hidden_at_first for b in FakeBrowser.made] == [set(PASSWORDS.values())] * 2, "hidden before any step"
+    # Every card: its own browser, network, container and socket — and none of them left behind. The first browser is
+    # the run's own, which asked the way in before the first card (DEV-1067).
+    _entry, *cards = FakeBrowser.made
+    assert len(cards) == 2 and all(b.closed for b in FakeBrowser.made)
+    assert [b.hidden_at_first for b in FakeBrowser.made] == [set(PASSWORDS.values())] * 3, "hidden before any step"
     assert wired.seen.networks == wired.seen.removed and len(set(wired.seen.networks)) == 2
-    assert wired.seen.reaped == [agent.container_name(b.run) for b in FakeBrowser.made]
+    assert wired.seen.reaped == [agent.container_name(b.run) for b in cards]
     assert not any(path.exists() for path in wired.seen.run_dirs)
 
 
@@ -306,7 +338,7 @@ def test_past_the_runs_time_no_card_is_started(wired, monkeypatch) -> None:
 
     said = runner.RUN_OUT_OF_TIME.format(minutes=-1)
     assert {(r.outcome, r.said) for r in _results(wired.db, run.id).values()} == {(UNFINISHED, said)}
-    assert FakeBrowser.made == []
+    assert len(FakeBrowser.made) == 1, "only the run's entry check (DEV-1067) — no card's browser"
 
 
 def test_a_stopped_run_ends_its_card_unfinished_and_tries_no_more(wired, monkeypatch) -> None:
@@ -334,7 +366,7 @@ def test_a_stopped_run_ends_its_card_unfinished_and_tries_no_more(wired, monkeyp
     assert {(r.item, r.outcome, r.said) for r in _results(wired.db, run.id).values()} == {
         (DETAIL, UNFINISHED, runner.STOPPED_CARD)
     }
-    assert len(FakeBrowser.made) == 1 and FakeBrowser.made[0].closed
+    assert len(FakeBrowser.made) == 2 and all(b.closed for b in FakeBrowser.made), "the entry check's and one card's"
     assert asyncio.run(runner.stop(run.id)) is False
 
 
@@ -345,9 +377,8 @@ def test_a_browser_that_cannot_start_fails_the_run_with_why(wired) -> None:
 
     wired.db.refresh(run)
     assert (run.status, run.error) == (FAILED, "Skúšač nemôže pokračovať: obraz prehliadača Skúšača na stroji nie je")
-    assert {(r.item, r.outcome, r.said) for r in _results(wired.db, run.id).values()} == {
-        (DETAIL, UNFINISHED, "Kartu sa nepodarilo vyskúšať: obraz prehliadača Skúšača na stroji nie je")
-    }
+    # DEV-1067 — the run's entry check meets it before any card: no card is left „unfinished“ for it.
+    assert _results(wired.db, run.id) == {}
     assert wired.seen.prompts == [], "no agent without its browser"
 
 
