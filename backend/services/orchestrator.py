@@ -10484,30 +10484,77 @@ async def _stop_process_group(proc: asyncio.subprocess.Process) -> None:
             continue
 
 
+async def _read_to_the_end(proc: asyncio.subprocess.Process, chunks: list[bytes]) -> None:
+    """Gather what the script prints into *chunks* as it comes, until it ends — a stopped check keeps what it said."""
+    if proc.stdout is not None:
+        while chunk := await proc.stdout.read(65536):
+            chunks.append(chunk)
+    await proc.wait()
+
+
+def _said(chunks: list[bytes], reason: str = "") -> str:
+    """What the script printed, with the cockpit's own *reason* for stopping it as the last line."""
+    text = b"".join(chunks).decode("utf-8", "replace")
+    if not reason:
+        return text
+    return f"{text.rstrip()}\n{reason}" if text.strip() else reason
+
+
+async def _the_rest_of(output: "asyncio.Future[None]") -> None:
+    """After the script's group was stopped: the lines still on their way, for at most :data:`SMOKE_STOP_GRACE`."""
+    try:
+        await asyncio.wait_for(output, timeout=SMOKE_STOP_GRACE)
+    except asyncio.TimeoutError:
+        pass
+
+
 async def _await_guarded(proc: asyncio.subprocess.Process, guard: "smoke_scratch.DiskGuard") -> tuple[int, str]:
-    """Wait for the script under :data:`RELEASE_ACCEPTANCE_TIMEOUT`, asking the disk guard every few seconds."""
+    """Wait for the script under :data:`RELEASE_ACCEPTANCE_TIMEOUT`, asking the disk guard every few seconds. A check
+    stopped for its time or by the guard keeps what it printed until then (DEV-989): the failed check is in there."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + RELEASE_ACCEPTANCE_TIMEOUT
-    output = asyncio.ensure_future(proc.communicate())
+    chunks: list[bytes] = []
+    output = asyncio.ensure_future(_read_to_the_end(proc, chunks))
     while True:
         remaining = deadline - loop.time()
         if remaining <= 0:
             await _stop_process_group(proc)
-            output.cancel()
-            return 124, f"timeout ({RELEASE_ACCEPTANCE_TIMEOUT}s)"
+            await _the_rest_of(output)
+            return 124, _said(chunks, f"timeout ({RELEASE_ACCEPTANCE_TIMEOUT}s)")
         done, _ = await asyncio.wait({output}, timeout=min(smoke_scratch.DISK_GUARD_INTERVAL, remaining))
         if output in done:
-            stdout, _ = output.result()
-            return proc.returncode, (stdout or b"").decode("utf-8", "replace")
+            output.result()
+            return proc.returncode, _said(chunks)
         reason = await run_blocking(guard.exceeded, cap=SMOKE_SCRATCH_CAP)
         if reason is not None:
             logger.warning("release acceptance stopped by the disk guard: %s", reason)
             await _stop_process_group(proc)
-            try:
-                stdout, _ = await asyncio.wait_for(output, timeout=SMOKE_STOP_GRACE)
-            except asyncio.TimeoutError:
-                stdout = b""
-            return 125, (stdout or b"").decode("utf-8", "replace") + "\n" + reason
+            await _the_rest_of(output)
+            return 125, _said(chunks, reason)
+
+
+def release_acceptance_log(project_slug: str) -> Path:
+    """Where the whole output of the project's last release check is kept (DEV-989) — one file per project, the
+    next check replaces it."""
+    return Path(settings.release_acceptance_log_dir) / f"{project_slug}.log"
+
+
+def _write_release_acceptance_output(project_slug: str, out: str) -> None:
+    path = release_acceptance_log(project_slug)
+    # The previous check's output goes first: a file that could not be written must not pass for this check's.
+    path.unlink(missing_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.write_text(out, encoding="utf-8")
+    path.chmod(0o600)
+
+
+async def _keep_release_acceptance_output(project_slug: str, out: str) -> None:
+    """Keep the whole output of the release check for the Auditor (:func:`release_acceptance_log`); the record of a
+    failed check carries only its telling lines. Never fails the check — a disk that cannot take it is logged."""
+    try:
+        await run_blocking(_write_release_acceptance_output, project_slug, out, cap=SMOKE_SCRATCH_CAP)
+    except (OSError, BlockingWorkTimedOut) as exc:
+        logger.warning("the output of the release check of %s was not kept: %s", project_slug, exc)
 
 
 async def _run_release_acceptance(
@@ -10560,10 +10607,14 @@ async def _run_release_acceptance(
         **stack.interpolation_env,
     }
     rc, out = await _run_acceptance_script(script, env)
+    await _keep_release_acceptance_output(project_slug, out)
     if rc != 0:
         # DEV-232: a service that crashed meanwhile is named with its log — the script sees only the symptom.
         down = await _smoke_failure_logs(stack.base, since=stack.restarts)
-        return False, f"release_smoke_test.sh exit {rc}: {out.strip()[-400:]}" + (f"\n{down}" if down else ""), False
+        # DEV-989: the lines that tell what failed, not the end of the output — a script may print anything after a
+        # failed check (Shopping Assistant prints the logs of its services), and the end then said nothing.
+        told = red_fix_check.excerpt(out)
+        return False, f"release_smoke_test.sh exit {rc}: {told}" + (f"\n{down}" if down else ""), False
     total = _parse_assertions_run(out)
     feature = _parse_last_sentinel(out, _FEATURE_ASSERTIONS_RUN_RE) or 0
     negative = _parse_last_sentinel(out, _NEGATIVE_ASSERTIONS_RUN_RE) or 0
@@ -14757,6 +14808,19 @@ async def _settle_release_download_failed(
     return state
 
 
+def _release_output_line(slug: str) -> str:
+    """The line of the Auditor's brief naming the file with the whole output of the release check that just ran
+    (DEV-989) — empty when it could not be kept. The record carries only the telling lines of a failed check; the
+    Auditor reads the rest here instead of running a check that may take hours once more just to see its output."""
+    path = release_acceptance_log(slug)
+    if not path.is_file():
+        return ""
+    return (
+        f"   Celý výpis tejto skúšky vydania (stdout aj stderr) je v súbore {path} — prečítaj ho; skúšku "
+        "len kvôli jej výpisu znova nespúšťaj.\n"
+    )
+
+
 async def _run_verifikacia_round(
     db: Session,
     state: PipelineState,
@@ -14897,9 +14961,13 @@ async def _run_verifikacia_round(
         if on_message is not None:
             await on_message(acc_msg)
         acc_line = "PASS" if acc_ok else ("SKIP" if acc_skipped else "FAIL")
-        smoke_block = _build_fact + (
-            f"   Engine release smoke (interné fixtúry): boot {'PASS' if smoke_ok else 'FAIL'} — {smoke_detail}; "
-            f"acceptance {acc_line} — {acc_detail}.\n"
+        smoke_block = (
+            _build_fact
+            + (
+                f"   Engine release smoke (interné fixtúry): boot {'PASS' if smoke_ok else 'FAIL'} — {smoke_detail}; "
+                f"acceptance {acc_line} — {acc_detail}.\n"
+            )
+            + _release_output_line(slug)
         )
     else:
         smoke_block = _build_fact + (

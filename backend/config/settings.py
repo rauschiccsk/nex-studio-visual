@@ -3,6 +3,8 @@ import os
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings
 
+from backend.constants.paths import TERMINAL_LOG_DIR
+
 #: Environment variable carrying Dedo's PLAINTEXT machine secret (ICCINT-14). Read ONCE, at import, and
 #: REMOVED from ``os.environ`` as it is read — see :func:`_take_dedo_plaintext_token`.
 DEDO_TOKEN_ENV = "DEDO_API_TOKEN"
@@ -332,6 +334,10 @@ class Settings(BaseSettings):
     # it has taken more than the budget since it began, or when the server has less than the floor left
     # (04.10.2026 a project's tests filled ANDROS's root disk).
     release_smoke_tmp_root: str = "/opt/data/nex-studio-visual/smoke"
+    # DEV-989 — the whole output of the last release check of each project, one file per project, kept on the durable
+    # log volume: the record of a failed check carries only the lines that tell what failed, and the Auditor reads the
+    # rest here instead of running a check that may take hours once more just to see its output.
+    release_acceptance_log_dir: str = str(TERMINAL_LOG_DIR / "release-acceptance")
     # DEV-413 — the copy of the other projects' documentation a sandboxed build turn gets read-only
     # (``backend/services/project_docs.py``): mounted into the cockpit's backend in the PROD compose at THE SAME path,
     # like ``poradca_data_dir``, because the sandbox's ``--mount`` source is resolved by docker on the host.

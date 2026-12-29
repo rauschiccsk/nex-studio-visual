@@ -978,7 +978,9 @@ class TestTheAgentNeverGetsTheToken:
         monkeypatch.setenv("DEDO_API_TOKEN", _TOKEN)
         proc = MagicMock()
         proc.returncode = 0
-        proc.communicate = AsyncMock(return_value=(b"ok", b""))
+        # DEV-989: the check's output is read as it comes (a stopped check keeps what it printed), then its end.
+        proc.stdout.read = AsyncMock(side_effect=[b"ok", b""])
+        proc.wait = AsyncMock(return_value=0)
         mock_exec = AsyncMock(return_value=proc)
         monkeypatch.setattr(orchestrator.asyncio, "create_subprocess_exec", mock_exec)
 

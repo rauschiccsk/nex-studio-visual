@@ -120,6 +120,12 @@ def _isolate_smoke_scratch(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_release_acceptance_log(tmp_path_factory, monkeypatch):
+    """Keep the suite off the LIVE files with the whole output of the projects' release checks (DEV-989)."""
+    monkeypatch.setattr(settings, "release_acceptance_log_dir", str(tmp_path_factory.mktemp("release-acceptance")))
+
+
+@pytest.fixture(autouse=True)
 def _no_smoke_crash_window(monkeypatch):
     """Let the launch check look at the services a second time at once (DEV-232).
 
