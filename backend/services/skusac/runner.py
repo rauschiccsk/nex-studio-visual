@@ -76,8 +76,10 @@ _STREAM_LINE_LIMIT = 16 * 1024 * 1024
 
 ALREADY_RUNNING = "Skúšač už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
 #: DEV-999 — runs go at once at different customers; one customer's UAT is one installation and takes one run at a time.
-ANOTHER_VERSION_RUNNING = (
-    "Skúšač u zákazníka práve skúša verziu {version} — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj na "
+#: DEV-1063 — whichever project the other run tries: ``{what}`` is „verziu 0.1.0“ of the same project, else
+#: „NEX DualBook 0.8.2“.
+ANOTHER_RUN_RUNNING = (
+    "Skúšač u zákazníka práve skúša {what} — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj na "
     "jeho koniec, alebo ho zastav."
 )
 #: DEV-998 — an announced update restarts the backend, which would cut a run off before its first card.
@@ -262,6 +264,32 @@ def not_on_uat(db: Session, customer: Customer, version: Version) -> Optional[st
     return uat_checks.NOT_ON_UAT.format(version=version.version_number, customer=customer.name, running=running)
 
 
+def _live_run_at_installation(db: Session, customer: Customer) -> Optional[SkusacRun]:
+    """DEV-1063 — a run going on (or waiting) at the customer's UAT installation, whichever project it tries. The
+    cockpit keeps a customer per project, but the customer's UAT is one installation for all of them (its folder
+    ``/opt/uat/<customer>/`` and one NEX Manager, whose Skúšač accounts every run signs in with) — a second run there
+    sets new passwords under the first."""
+    from backend.services import deploy
+
+    here = deploy._customer_dir_slug(customer)
+    live = db.execute(
+        select(SkusacRun, Customer)
+        .join(Customer, Customer.id == SkusacRun.customer_id)
+        .where(SkusacRun.status.in_(LIVE))
+        .order_by(SkusacRun.created_at)
+    ).all()
+    return next((run for run, at in live if deploy._customer_dir_slug(at) == here), None)
+
+
+def _what_runs(db: Session, run: SkusacRun, customer: Customer) -> str:
+    """„verziu 0.1.0“ when the run tries the customer's own project, „NEX DualBook 0.8.2“ when another one."""
+    number = db.get(Version, run.version_id).version_number
+    if run.customer_id == customer.id:
+        return f"verziu {number}"
+    other = db.get(Customer, run.customer_id)
+    return f"{db.get(Project, other.project_id).name} {number}"
+
+
 def prepare(db: Session, customer: Customer, version: Version, user: User) -> SkusacRun:
     """Record a run of the version at the customer, queued; :func:`launch` starts it. The caller has checked access to
     the customer. Blocking (the guide is read from git) — the route runs it in a thread.
@@ -275,13 +303,11 @@ def prepare(db: Session, customer: Customer, version: Version, user: User) -> Sk
     refused = not_on_uat(db, customer, version)
     if refused is not None:
         raise SkusacRefused(refused)
-    going = db.scalar(
-        select(SkusacRun.version_id).where(SkusacRun.customer_id == customer.id, SkusacRun.status.in_(LIVE)).limit(1)
-    )
-    if going == version.id:
+    going = _live_run_at_installation(db, customer)
+    if going is not None and (going.customer_id, going.version_id) == (customer.id, version.id):
         raise SkusacRefused(ALREADY_RUNNING)
-    if going is not None:  # DEV-999 — the customer's one UAT takes one run at a time
-        raise SkusacRefused(ANOTHER_VERSION_RUNNING.format(version=db.get(Version, going).version_number))
+    if going is not None:  # DEV-999, DEV-1063 — the customer's one UAT takes one run at a time
+        raise SkusacRefused(ANOTHER_RUN_RUNNING.format(what=_what_runs(db, going, customer)))
     found = cards_to_try(db, customer, version)
     if not found.sections:
         raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
