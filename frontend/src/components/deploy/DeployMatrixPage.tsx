@@ -152,7 +152,12 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
 
   // DEV-579: while NEX Studio Visual is being updated, no deploy starts — the restart would cut it in half.
   const cockpitUpdating = useCockpitUpdatingStore((s) => s.updating);
-  const [matrix, setMatrix] = useState<DeployMatrix | null>(null);
+  const [loadedMatrix, setMatrix] = useState<DeployMatrix | null>(null);
+  // DEV-1041 — a matrix answers for one project: while the next project's matrix loads, the one of the project left
+  // behind is not loaded for this page — its customers, versions and rights are drawn and asked with nothing. 29.12.2026
+  // NEX DualBook asked for its guide to NEX Inbox's version 2.5.0 and said „Návod na skúšku sa nepodarilo načítať —
+  // Verzia 2.5.0 v projekte nie je.“
+  const matrix = loadedMatrix?.project_slug === slug ? loadedMatrix : null;
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -174,6 +179,13 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
   // v4.0.30: the customer_id whose token-launch 'Spustiť' is mid-flight (minting + opening the app).
   const [launching, setLaunching] = useState<string | null>(null);
 
+  // DEV-1041 — the project the page is pinned to now: an answer that comes late for a project left behind changes
+  // nothing on the page (declared before the load below, so it is current when the load runs).
+  const pinned = useRef(slug);
+  useEffect(() => {
+    pinned.current = slug;
+  }, [slug]);
+
   /** ``quiet`` skips the loading state — used by the re-verify poll so the table doesn't flash. */
   const load = useCallback(
     (quiet = false) => {
@@ -182,6 +194,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
       setLoadError(null);
       getDeployMatrix(slug)
         .then((next) => {
+          if (slug !== pinned.current) return;
           setMatrix(next);
           // v4.0.54: drop picks that are no longer deployable. Without this a stale pick survived an
           // emptied list, so `pickedVersion` still returned a version and the DISABLED button carried the
@@ -197,7 +210,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           // A QUIET (background poll) failure must not blank the screen: the table already on screen is
           // still valid and the next tick retries. Only a load the user actually asked for reports an error,
           // because only that one leaves them looking at nothing.
-          if (quiet) return;
+          if (quiet || slug !== pinned.current) return;
           if (err instanceof ApiError) {
             setLoadError(humanizeApiError(err, "Načítanie zlyhalo").message);
           } else {
@@ -205,7 +218,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
           }
         })
         .finally(() => {
-          if (!quiet) setLoading(false);
+          if (!quiet && slug === pinned.current) setLoading(false);
         });
     },
     [slug],

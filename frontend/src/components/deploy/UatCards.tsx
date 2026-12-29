@@ -101,7 +101,12 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   const [guides, setGuides] = useState<{ key: string; all: Record<string, UatGuide> } | null>(null);
   const [known, setKnown] = useState<{ key: string; all: Record<string, UatProgress> } | null>(null);
   const [round, setRound] = useState(0);
+  // What the Manažér's own step on a card could not do — said until the next step goes through.
   const [error, setError] = useState<HumanError | null>(null);
+  // DEV-1041 — a load that failed belongs to what it asked for (its key): said while the page shows that, gone once a
+  // load of it goes through or the page shows something else.
+  const [guideFailed, setGuideFailed] = useState<{ key: string; error: HumanError } | null>(null);
+  const [checksFailed, setChecksFailed] = useState<{ key: string; error: HumanError } | null>(null);
   const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [noting, setNoting] = useState<string | null>(null);
@@ -119,10 +124,15 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     let live = true;
     const versions = toTryKey.split(" ");
     Promise.all(versions.map((v) => getUatGuide(slug, v)))
-      .then(
-        (all) => live && setGuides({ key: guideKey, all: Object.fromEntries(versions.map((v, i) => [v, all[i]!])) }),
-      )
-      .catch((e: unknown) => live && setError(humanizeApiError(e, "Návod na skúšku sa nepodarilo načítať")));
+      .then((all) => {
+        if (!live) return;
+        setGuides({ key: guideKey, all: Object.fromEntries(versions.map((v, i) => [v, all[i]!])) });
+        setGuideFailed(null);
+      })
+      .catch(
+        (e: unknown) =>
+          live && setGuideFailed({ key: guideKey, error: humanizeApiError(e, "Návod na skúšku sa nepodarilo načítať") }),
+      );
     return () => {
       live = false;
     };
@@ -145,14 +155,24 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     let live = true;
     const versions = toTryKey.split(" ");
     Promise.all(versions.map((v) => getUatChecks(customer, v)))
-      .then((all) => live && setKnown({ key: loadKey, all: Object.fromEntries(versions.map((v, i) => [v, all[i]!])) }))
-      .catch((e: unknown) => live && setError(humanizeApiError(e, "Čo už je vyskúšané, sa nepodarilo načítať")));
+      .then((all) => {
+        if (!live) return;
+        setKnown({ key: loadKey, all: Object.fromEntries(versions.map((v, i) => [v, all[i]!])) });
+        setChecksFailed(null);
+      })
+      .catch(
+        (e: unknown) =>
+          live &&
+          setChecksFailed({ key: loadKey, error: humanizeApiError(e, "Čo už je vyskúšané, sa nepodarilo načítať") }),
+      );
     return () => {
       live = false;
     };
   }, [customer, toTryKey, loadKey, round, runMark]);
 
   const guideOf = guides?.key === guideKey ? guides.all : null;
+  const guideError = guideFailed?.key === guideKey ? guideFailed.error : null;
+  const shownError = error ?? guideError ?? (checksFailed?.key === loadKey ? checksFailed.error : null);
   const progresses = useMemo(() => (known?.key === loadKey ? known.all : {}), [known, loadKey]);
   // DEV-995 — the cards of the version on UAT, numbered from 1, then the cards of the earlier versions it carries that
   // were not green when it came (the server says which, ``items`` of their progress) — the others are done. 29.12.2026
@@ -614,7 +634,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
           {launchSaid}
         </p>
       )}
-      <ErrorNote error={error} />
+      <ErrorNote error={shownError} />
       {carriedCount > 0 && (
         <p className="text-sm text-[var(--color-role-name,var(--color-text-secondary))]">
           {carriedCount === 1
@@ -625,7 +645,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
       {!tester && <SkusacBar control={skusac} numberOf={numberOf} />}
       <PreparationOverview changes={cards} slug={slug} />
 
-      {!guideOf && !error && <p className="text-xs text-[var(--color-text-muted)]">Načítavam návod…</p>}
+      {!guideOf && !guideError && <p className="text-xs text-[var(--color-text-muted)]">Načítavam návod…</p>}
       {own?.source === "guide" && own.nothing_to_test && changesOf(own).length === 0 && (
         <p className="text-sm text-[var(--color-text-secondary)]">
           Nie je čo skúšať:{" "}

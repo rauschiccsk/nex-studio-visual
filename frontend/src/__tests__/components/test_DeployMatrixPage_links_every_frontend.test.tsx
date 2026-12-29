@@ -31,7 +31,8 @@ vi.mock("@/services/api/deploy", () => ({
   getUatChecks: vi.fn(() => Promise.reject(new Error("not in this test"))),
 }));
 
-const contextMock = { selectedProject: { slug: "nex-websites", name: "NEX Websites" } };
+// DEV-1041 — the page draws a matrix only for the project it is pinned to, so the pin and the matrix name one project.
+const contextMock = { selectedProject: { slug: "career-asistent", name: "Career Asistent" } };
 vi.mock("@/store/activeContextStore", () => ({
   useActiveContextStore: (selector: (s: typeof contextMock) => unknown) => selector(contextMock),
 }));
