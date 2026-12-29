@@ -95,6 +95,11 @@ a pri textovom súbore (Markdown, CSV, JSON, TXT) aj jeho obsah. Kartu so stiahn
 sľubuje; keď sa nestiahlo nič, alebo obsah nesedí, je to `nefunguje`. Obsah PDF, obrázka či archívu stroj neprečíta —
 tú časť karty povieš ako neoverenú.
 
+Priečinok v počítači vyberieš tiež: okno aplikácie na výber priečinka (napríklad „Pridať priečinok“) vyberie nový prázdny
+skúšobný priečinok — „Priečinok 1“, pri ďalšom výbere „Priečinok 2“. Čo doň aplikácia zapísala, prečítaš nástrojom
+`folder`; súbor, ktorý tam karta potrebuje vopred (napríklad existujúci súbor, ktorý sa nemá prepísať), tam zapíšeš
+tým istým nástrojom s `folder`, `path` a `text`. Priečinok zmizne s prehliadačom po karte.
+
 ## 4. Kedy prestať
 
 - Ten istý krok skús najviac trikrát rôznymi spôsobmi. Potom rozhodni a zapíš výsledok.

@@ -59,6 +59,14 @@ def download_said(item: Any) -> str:
     return f"{head} — súbor sa nepodarilo prečítať"
 
 
+def folder_said(entries: list[dict[str, Any]]) -> str:
+    """DEV-1070 — the test folders as the agent reads them: each folder, and each file like a downloaded one."""
+    if not entries:
+        return "Skúšobné priečinky sú prázdne — aplikácia ešte priečinok nevybrala alebo doň nič nezapísala."
+    said = [e["path"] if "bytes" not in e else download_said({**e, "file": e["path"]}) for e in entries]
+    return "Skúšobné priečinky:\n" + "\n".join(f"- {line}" for line in said)
+
+
 @dataclass
 class Shot:
     png: bytes
@@ -143,6 +151,8 @@ def said(answer: dict[str, Any]) -> str:
     for key, label in (("signed_in", "Prihlásený"), ("failed_step", "Zlyhal krok"), ("viewport", "Okno")):
         if key in answer:
             lines.append(f"{label}: {answer[key]}")
+    if "folder" in answer:
+        lines.append(folder_said(answer["folder"]))
     if "accept_next_dialog" in answer:
         lines.append("Najbližší dialóg prijmem." if answer["accept_next_dialog"] else "Najbližší dialóg zatvorím.")
     if "result" in answer:
@@ -254,6 +264,13 @@ def build_tools(card: CardSession) -> list[Tool]:
             raise ToolError(f"Súbor {name} je väčší než {settings.skusac_upload_mb} MB.")
         encoded = base64.b64encode(data).decode("ascii")
         return await browse("upload", args, selector=_text(args, "selector"), name=name, data=encoded)
+
+    async def folder(args: dict) -> str:
+        if args.get("text") is None:
+            return await browse("folder", args)
+        return await browse(
+            "folder", args, folder=_text(args, "folder"), path=_text(args, "path"), text=str(args["text"])
+        )
 
     async def screenshot(args: dict) -> "str | ToolOutput":
         number, answer = await card.shot(
@@ -469,6 +486,23 @@ def build_tools(card: CardSession) -> list[Tool]:
             _selector_schema({"file": {"type": "string"}}, ("selector", "file")),
             upload,
             step_words.of("upload"),
+        ),
+        Tool(
+            "folder",
+            "Skúšobný priečinok: okno aplikácie na výber priečinka v počítači vyberie nový prázdny skúšobný priečinok "
+            "(„Priečinok 1“, „Priečinok 2“ …). Bez text prečíta, čo je v skúšobných priečinkoch otvorenej aplikácie — "
+            "cesty, veľkosti a obsah textových súborov; s folder, path a text tam vopred zapíše textový súbor, ktorý "
+            "karta potrebuje (napríklad existujúci súbor, ktorý sa nemá prepísať).",
+            {
+                "type": "object",
+                "properties": {
+                    "folder": {"type": "string", "description": "Priečinok 1, Priečinok 2 …"},
+                    "path": {"type": "string", "description": "cesta v priečinku, napríklad zapisky/swarm.md"},
+                    "text": {"type": "string"},
+                },
+            },
+            folder,
+            step_words.of("folder"),
         ),
         Tool(
             "record_result",

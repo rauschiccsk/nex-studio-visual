@@ -295,6 +295,13 @@ def _upload(a: dict) -> str:
     return f"nahráva súbor {name}" if name else "nahráva súbor"
 
 
+def _folder(a: dict) -> str:
+    if a.get("text") is None:
+        return "číta skúšobný priečinok"
+    name = _name(str(a.get("path") or "").replace("\\", "/").rsplit("/", 1)[-1])
+    return f"pripravuje v skúšobnom priečinku súbor {name}" if name else "pripravuje súbor v skúšobnom priečinku"
+
+
 #: Every tool of Skúšač and its sentence — the arguments in, a sentence about the screen out.
 SENTENCES: dict[str, Callable[[dict], str]] = {
     "sign_in": _sign_in,
@@ -318,6 +325,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "dialog": lambda a: "najbližší dialóg prijme" if a.get("accept", True) else "najbližší dialóg zatvorí",
     "evaluate": _evaluate,
     "upload": _upload,
+    "folder": _folder,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"
     ),

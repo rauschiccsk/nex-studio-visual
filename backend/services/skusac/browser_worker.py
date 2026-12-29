@@ -89,6 +89,70 @@ VISIBILITY_SCRIPT = """(() => {
   });
 })();"""
 SHOW = "visible => window.__skusacShow ? window.__skusacShow(visible) : null"
+#: DEV-1070 — a browser without a screen cannot answer the window where a person picks a folder on their computer
+#: (``showDirectoryPicker``, the File System Access API). Each page of a window gets this before its first script: the
+#: window picks a new empty test folder in the browser's private file system (Origin Private File System) — a real
+#: folder the app reads and writes as a person's, living only in the run's fenced browser and gone with it; each pick is
+#: a new one, „Priečinok 1“, „Priečinok 2“ … 29.12.2026, Chat Desk at Tibor's: four cards about saving files ended for a
+#: person — „Pridať priečinok“ opened a window Skúšač could not answer. Measured 29.12.2026 in the browser image: the
+#: folder is granted, kept in IndexedDB, created, written, appended and asked whether a file exists, as Chat Desk does.
+FOLDER_ROOT = "skusac"
+FOLDER_NAME = "Priečinok"
+FOLDER_SCRIPT = """(() => {
+  if (!navigator.storage || !navigator.storage.getDirectory) return;
+  window.showDirectoryPicker = async () => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("%(root)s", { create: true });
+    let taken = 0;
+    for await (const _ of root.keys()) taken += 1;
+    return root.getDirectoryHandle(`%(name)s ${taken + 1}`, { create: true });
+  };
+})();""" % {"root": FOLDER_ROOT, "name": FOLDER_NAME}
+#: Every folder and file in the test folders of the page's app, a file with its size and first bytes (base64).
+FOLDER_READ = """async ([rootName, limit]) => {
+  const found = [];
+  let root;
+  try {
+    root = await (await navigator.storage.getDirectory()).getDirectoryHandle(rootName);
+  } catch {
+    return found;
+  }
+  const walk = async (dir, path) => {
+    const entries = [];
+    for await (const entry of dir.entries()) entries.push(entry);
+    entries.sort(([a], [b]) => a.localeCompare(b));
+    for (const [name, handle] of entries) {
+      const at = path ? `${path}/${name}` : name;
+      if (handle.kind === "directory") {
+        found.push({ path: `${at}/` });
+        await walk(handle, at);
+        continue;
+      }
+      const file = await handle.getFile();
+      const bytes = new Uint8Array(await file.slice(0, limit).arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      found.push({ path: at, bytes: file.size, head: btoa(binary) });
+    }
+  };
+  await walk(root, "");
+  return found;
+}"""
+#: Write a text file at ``parts`` under a test folder the app picked; false when the folder is not picked yet.
+FOLDER_WRITE = """async ([rootName, folder, parts, text]) => {
+  let dir;
+  try {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(rootName);
+    dir = await root.getDirectoryHandle(folder);
+  } catch {
+    return false;
+  }
+  for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+  const file = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+  const writable = await file.createWritable();
+  await writable.write(text);
+  await writable.close();
+  return true;
+}"""
 #: Operations after which the answer carries the page's accessibility tree — the ones that change what is on it.
 TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "window", "read", "upload"}
 #: The window the browser starts in, before any account signs in.
@@ -214,6 +278,7 @@ class Worker:
     def _open_window(self, name, locale=LOCALES[0]):
         context = self._open_context(locale)
         context.add_init_script(script=VISIBILITY_SCRIPT)
+        context.add_init_script(script=FOLDER_SCRIPT)
         if self.guarded:
             context.route(lambda url: urlsplit(url).hostname == self.guarded, self._guard)
         self.windows[name] = context
@@ -463,6 +528,29 @@ class Worker:
             out.write(base64.b64decode(str(data), validate=True))
         self._locator(selector).set_input_files(path)
         self._settle()
+
+    def op_folder(self, folder=None, path=None, text=None):
+        """DEV-1070 — what the app wrote to the test folders it picked; with ``text``, a text file written there first
+        (a file a card needs beforehand, such as one that must not be overwritten)."""
+        if urlsplit(self.page.url).scheme not in ("https", "http"):
+            raise Refused("Skúšobný priečinok patrí aplikácii — najprv ju otvor.")
+        if text is not None:
+            parts = [p for p in str(path or "").replace("\\", "/").split("/") if p]
+            if not parts or str(path).startswith(("/", "\\")) or any(p in (".", "..") for p in parts):
+                raise Refused("Cesta k súboru je v skúšobnom priečinku, napríklad zapisky/swarm.md — bez „..“.")
+            if not self.page.evaluate(FOLDER_WRITE, [FOLDER_ROOT, str(folder or ""), parts, str(text)]):
+                raise Refused(f"Skúšobný priečinok „{folder}“ aplikácia ešte nevybrala — najprv ho vyber v aplikácii.")
+        found = self.page.evaluate(FOLDER_READ, [FOLDER_ROOT, self.download_limit])
+        said, budget = [], self.text_limit
+        for entry in found[:EVENTS_LIMIT]:
+            if "bytes" not in entry:
+                said.append({"path": entry["path"]})
+                continue
+            item = {"path": entry["path"], "bytes": entry["bytes"]}
+            item.update(file_said(base64.b64decode(entry["head"]), entry["bytes"], max(budget, 0)))
+            budget -= len(item.get("text") or "")
+            said.append(item)
+        return {"folder": said}
 
     def op_dialog(self, accept=True):
         self.accept_next_dialog = bool(accept)

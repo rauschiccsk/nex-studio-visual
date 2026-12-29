@@ -716,7 +716,8 @@ def test_only_the_page_the_steps_go_to_is_visible_and_going_elsewhere_hides_the_
     page left and shows the page gone to — once, not again on the next step."""
     worker = _worker(worker_module)
     first = worker.page
-    assert worker_module.context.init_scripts == [worker_module.VISIBILITY_SCRIPT]
+    # DEV-1070: beside it, every window gets the script that answers the window for picking a folder
+    assert worker_module.context.init_scripts == [worker_module.VISIBILITY_SCRIPT, worker_module.FOLDER_SCRIPT]
     assert first.shown == [True]
 
     second = worker.context.new_page()
@@ -732,7 +733,7 @@ def test_only_the_page_the_steps_go_to_is_visible_and_going_elsewhere_hides_the_
 
     worker.op_window("skusac", fresh=True)
     admin = worker.page
-    assert worker_module.contexts[1].init_scripts == [worker_module.VISIBILITY_SCRIPT]
+    assert worker_module.contexts[1].init_scripts == [worker_module.VISIBILITY_SCRIPT, worker_module.FOLDER_SCRIPT]
     assert (first.shown[-1], admin.shown) == (False, [True])
     worker.op_window("úvod")
     assert (admin.shown, second.shown[-1]) == ([True, False], True), "a window comes back at its last tab"
