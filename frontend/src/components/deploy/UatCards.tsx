@@ -183,6 +183,11 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   const previousOf = (v: string, title: string) => progresses[v]?.previous?.find((c) => c.item === title);
   const counts = progress ? stateCounts(cards.map((c) => stateOf(c.version, c.title))) : "";
   const carriedCount = cards.filter((c) => c.version !== version).length;
+  // DEV-1039 — the number a card has on this page (below, ``i + 1``), which the Skúšač bar names.
+  const numberOf = (title: string) => {
+    const at = cards.findIndex((c) => c.title === title);
+    return at < 0 ? undefined : at + 1;
+  };
   const own = guideOf?.[version];
   const login = guideOf?.[version]?.logins?.find((l) => l.customer_id === row.customer_id)?.login;
   const opening: UatOpening = { slug, customerId: row.customer_id, byTicket, onSaid: setLaunchSaid };
@@ -614,7 +619,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
             : `Za kartami verzie ${version} sú karty prenesené z predošlých verzií (${carriedCount}) — neboli zelené, keď verzia ${version} prišla do UAT, a skúšajú sa s ňou znova.`}
         </p>
       )}
-      {!tester && <SkusacBar control={skusac} />}
+      {!tester && <SkusacBar control={skusac} numberOf={numberOf} />}
       <PreparationOverview changes={cards} slug={slug} />
 
       {!guideOf && !error && <p className="text-xs text-[var(--color-text-muted)]">Načítavam návod…</p>}

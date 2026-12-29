@@ -236,15 +236,16 @@ def _carried_cards(
     db: Session, customer: Customer, project: Project, version: Version, repo: Path
 ) -> list[tuple[uat_guide.Section, Version, Optional[str]]]:
     """DEV-995 — the cards of the earlier versions the customer's UAT carries that are carried into *version* (not green
-    when it came) and can be tried now — not waiting, not postponed since; the newest version's first. The UAT page
-    shows them after the version's own cards (one rule, :func:`uat_checks.progress` with ``carried_since``)."""
+    when it came) and can be tried now — not waiting, not postponed since; the oldest version's first, each in its
+    guide's order. The UAT page shows and numbers them so, after the version's own cards (one rule,
+    :func:`uat_checks.progress` with ``carried_since``; ``cards`` in ``components/deploy/UatCards.tsx``)."""
     from backend.services import deploy
 
     numbers = deploy.uat_versions_to_test(db, project, customer.id)
     if not numbers or numbers[-1] != version.version_number:
         return []
     out: list[tuple[uat_guide.Section, Version, Optional[str]]] = []
-    for number in reversed(numbers[:-1]):
+    for number in numbers[:-1]:  # DEV-1039 — oldest first, as the UAT page numbers them
         earlier = db.execute(
             select(Version).where(Version.project_id == project.id, Version.version_number == number)
         ).scalar_one_or_none()

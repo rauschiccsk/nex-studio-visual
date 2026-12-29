@@ -8,8 +8,17 @@ import { live, runSummary } from "@/lib/skusac";
 const BUTTON =
   "rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-surface-hover)] disabled:opacity-50";
 
-/** Start or stop, where the run stands, and while it runs the agent's latest steps. */
-export default function SkusacBar({ control }: { control: SkusacControl }) {
+/**
+ * Start or stop, where the run stands, and while it runs the agent's latest steps. *numberOf* — a card's number on
+ * the UAT page (DEV-1039).
+ */
+export default function SkusacBar({
+  control,
+  numberOf,
+}: {
+  control: SkusacControl;
+  numberOf?: (title: string) => number | undefined;
+}) {
   const { run, error, busy, start, stop } = control;
   const running = live(run);
   return (
@@ -18,7 +27,7 @@ export default function SkusacBar({ control }: { control: SkusacControl }) {
         <p className="text-xs text-[var(--color-text-secondary)]">
           <span className="font-semibold text-[var(--color-text-primary)]">Skúšač UAT</span>{" "}
           {run
-            ? runSummary(run)
+            ? runSummary(run, numberOf)
             : "vyskúša karty v UAT zákazníka sám — v prehliadači, vlastnými kontami — a pri každej zapíše výsledok so snímkou."}
         </p>
         <button type="button" className={BUTTON} disabled={busy} onClick={running ? stop : start}>

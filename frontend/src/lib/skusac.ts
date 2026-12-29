@@ -25,8 +25,11 @@ function atOnce(n: number): string {
   return `${countNoun(n, "beží", "bežia", "beží")} najviac ${countWords(n, "beh", "behy", "behov")}`;
 }
 
-/** One sentence about where the run stands — what a Manažér reads first. */
-export function runSummary(run: SkusacRun): string {
+/**
+ * One sentence about where the run stands — what a Manažér reads first. *numberOf* gives a card's number as the UAT
+ * page shows it (DEV-1039): the run skips the cards that cannot be tried now, so its own count is not the page's.
+ */
+export function runSummary(run: SkusacRun, numberOf?: (title: string) => number | undefined): string {
   const counts = (["tested", "broken", "human", "unfinished"] as const)
     .map((o) => [o, run.results.filter((r) => r.outcome === o).length] as const)
     .filter(([, n]) => n > 0)
@@ -37,10 +40,14 @@ export function runSummary(run: SkusacRun): string {
       return run.runs_at_once
         ? `Čaká v rade — naraz ${atOnce(run.runs_at_once)} Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).`
         : "Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.";
-    case "running":
-      return run.current
-        ? `Skúša kartu „${run.current}“ (${Math.min(run.results.length + 1, run.cards.length)} z ${run.cards.length}).`
-        : `Pripravuje sa — ${run.cards.length} kariet na skúšku.`;
+    case "running": {
+      if (!run.current) return `Pripravuje sa — ${run.cards.length} kariet na skúšku.`;
+      const at = Math.min(run.results.length + 1, run.cards.length);
+      const number = numberOf?.(run.current);
+      return number
+        ? `Skúša kartu ${number}. „${run.current}“ — ${at}. z ${run.cards.length} v tomto behu.`
+        : `Skúša kartu „${run.current}“ (${at} z ${run.cards.length}).`;
+    }
     case "done":
       return `Hotovo${when(run.finished_at)}: ${counts || "bez výsledkov"}.`;
     case "stopped":

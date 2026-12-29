@@ -164,7 +164,8 @@ describe("Skúšač UAT on the UAT page", () => {
     skusac.stopSkusac.mockResolvedValue(run());
     render(cards([MAGER]));
 
-    expect(await screen.findByText("Skúša kartu „Prílohy e-mailu“ (1 z 2).")).toBeInTheDocument();
+    // DEV-1039 — the bar names the card's number on the page.
+    expect(await screen.findByText("Skúša kartu 1. „Prílohy e-mailu“ — 1. z 2 v tomto behu.")).toBeInTheDocument();
     expect(screen.getByText("sign_in admin")).toBeInTheDocument();
     await waitFor(() => expect(badge("Prílohy e-mailu")).toHaveTextContent("Skúša Skúšač"));
     expect(badge("Spotreba AI")).toHaveTextContent("Čaká");
