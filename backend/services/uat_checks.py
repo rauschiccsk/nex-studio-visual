@@ -457,14 +457,21 @@ def record(
 def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result: SkusacResult) -> bool:
     """DEV-981 — record what Skúšač UAT found for a card where a person's record goes, with its result as the evidence;
     ``False`` when it may not: only „Vyskúšané“ and „Nefunguje“ are records, and a change the Manažér postponed stays
-    postponed — Skúšač, like a tester, does not overwrite his decision."""
-    if result.outcome not in (TESTED, BROKEN):
-        return False
+    postponed — Skúšač, like a tester, does not overwrite his decision.
+
+    DEV-1065 — a result for a person or unfinished takes away Skúšač's own older „Nefunguje“ of the card: the newer run
+    did not find the app broken, so the red mark from an earlier run (one that could not open the app, say) goes. His
+    „Vyskúšané“ stays, and so does a person's record."""
     row = db.execute(
         select(UatCheck).where(
             UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == result.item
         )
     ).scalar_one_or_none()
+    if result.outcome not in (TESTED, BROKEN):
+        if row is not None and row.status == BROKEN and row.skusac_result_id is not None and row.checked_by is None:
+            db.delete(row)
+            db.flush()
+        return False
     if row is not None and row.status == POSTPONED:
         return False
     if row is None:
