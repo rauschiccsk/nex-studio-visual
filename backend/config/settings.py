@@ -169,6 +169,10 @@ class Settings(BaseSettings):
             address="100.109.5.21",
         )
     }
+    #: DEV-1000 — the machine a new customer's PROD is offered on: a key of ``prod_machines`` ("" = this machine).
+    #: Director 29.12.2026: „…90% našich aplikácii majú server MAGER, preto nech default bude MAGER a nie ANDROS.“
+    #: Checked against the machines by ``prod_machines.default``.
+    default_prod_machine: str = "mager"
     #: DEV-658 — this machine (ANDROS) with the naming and routing of its own installations and Vizuál previews.
     #: Every app is reached over Tailscale only, named in ``icc.sk`` on whichever machine it runs (Director
     #: 07.12.2026: „všetko pod icc.sk“): a name gets its own ``A`` record to the machine in Tailscale (the zone's

@@ -83,8 +83,11 @@ export default function CustomersPage() {
   const [integrations, setIntegrations] = useState("");
   const [notes, setNotes] = useState("");
   // DEV-274: where the customer's PROD runs — "" = this machine; the choices come from the cockpit's list.
-  const [prodHost, setProdHost] = useState("");
+  // DEV-1000: null = not chosen yet — a new customer is offered the cockpit's default machine (MAGER), whenever the list
+  // arrives; an edited customer shows its own.
+  const [prodHost, setProdHost] = useState<string | null>(null);
   const [machines, setMachines] = useState<ProdMachine[]>([]);
+  const offeredMachine = prodHost ?? machines.find((m) => m.default)?.value ?? "";
   // DEV-395: the language the customer's installations start in — "" = the app's main language; offered only for an
   // app that speaks more than Slovak (the project's languages come with what the app asks of each customer).
   const [language, setLanguage] = useState("");
@@ -177,7 +180,7 @@ export default function CustomersPage() {
     setSubdomain("");
     setIntegrations("");
     setNotes("");
-    setProdHost("");
+    setProdHost(null);
     setLanguage("");
     setSecret("");
     setSettingValues({});
@@ -260,7 +263,7 @@ export default function CustomersPage() {
       subdomain: subdomain.trim() || null,
       integrations: integrationsParsed,
       notes: notes.trim() || null,
-      prod_host: prodHost,
+      prod_host: offeredMachine,
       // DEV-395: sent only where the app speaks more than Slovak — elsewhere there is nothing to choose.
       ...(appLanguages.length > 0 ? { language } : {}),
       // Write-only: a blank secret sends null, which the PATCH treats as "leave the stored secret unchanged"
@@ -436,7 +439,7 @@ export default function CustomersPage() {
               <label className="block text-xs">
                 <span className="text-[var(--color-text-secondary)]">Ostrý stroj (PROD)</span>
                 <select
-                  value={prodHost}
+                  value={offeredMachine}
                   onChange={(e) => setProdHost(e.target.value)}
                   className="mt-1 w-full sm:w-auto sm:max-w-md rounded border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text-primary)]"
                 >

@@ -85,7 +85,10 @@ def _to_read(customer: Customer, db: Session) -> CustomerRead:
 @router.get("/prod-machines", response_model=list[ProdMachineRead])
 def list_prod_machines(current_user: User = Depends(get_current_user)) -> list[ProdMachineRead]:
     """DEV-274 — the machines a customer's PROD may run on, for the choice on the customer form."""
-    return [ProdMachineRead(value=value, label=label) for value, label in prod_machines.choices()]
+    offered = prod_machines.default()  # DEV-1000
+    return [
+        ProdMachineRead(value=value, label=label, default=value == offered) for value, label in prod_machines.choices()
+    ]
 
 
 @router.get("/projects/{slug}/customers", response_model=list[CustomerRead])

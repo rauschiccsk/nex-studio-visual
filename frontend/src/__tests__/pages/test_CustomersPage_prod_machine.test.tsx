@@ -42,8 +42,8 @@ vi.mock("@/services/api/customers", () => ({
 }));
 
 const MACHINES: ProdMachine[] = [
-  { value: "", label: "ANDROS" },
-  { value: "mager", label: "MAGER" },
+  { value: "", label: "ANDROS", default: false },
+  { value: "mager", label: "MAGER", default: true },
 ];
 
 const ICC: CustomerRead = {

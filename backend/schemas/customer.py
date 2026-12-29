@@ -110,7 +110,8 @@ class CustomerCreate(BaseModel):
     prod_host: Optional[str] = Field(
         default=None,
         description="DEV-274: the machine the customer's PROD runs on — an ssh name from the cockpit's list of "
-        "machines (settings.prod_machines); empty = this machine. Omitted = unchanged.",
+        "machines (settings.prod_machines); empty or omitted = this machine. DEV-1000: the form offers the default "
+        "machine (settings.default_prod_machine, marked in /prod-machines) and sends it.",
     )
     language: Optional[str] = Field(
         default=None,
@@ -327,3 +328,5 @@ class ProdMachineRead(BaseModel):
 
     value: str
     label: str
+    #: DEV-1000 — the machine a new customer's form offers first (``settings.default_prod_machine``).
+    default: bool = False

@@ -40,7 +40,11 @@ def test_the_form_offers_this_machine_first_and_then_the_known_ones(client):
     answer = client.get("/api/v1/prod-machines")
 
     assert answer.status_code == 200
-    assert answer.json() == [{"value": "", "label": "ANDROS"}, {"value": "mager", "label": "MAGER"}]
+    # DEV-1000 — MAGER is the one a new customer's form offers first
+    assert answer.json() == [
+        {"value": "", "label": "ANDROS", "default": False},
+        {"value": "mager", "label": "MAGER", "default": True},
+    ]
 
 
 def test_icc_is_moved_to_mager_and_back(client, db_session):

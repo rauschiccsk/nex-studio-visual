@@ -18,6 +18,12 @@ def choices() -> list[tuple[str, str]]:
     return [("", settings.this_machine.label), *((value, m.label) for value, m in settings.prod_machines.items())]
 
 
+def default() -> str:
+    """DEV-1000 — the machine a new customer's PROD is offered on (``settings.default_prod_machine``). Raises
+    ``ValueError`` when the setting names a machine the cockpit does not know — a default nobody can deploy to."""
+    return check(settings.default_prod_machine)
+
+
 def label(prod_host: Optional[str]) -> str:
     """How the machine of ``prod_host`` is named on screen; an unknown one is shown by its name, never hidden."""
     if not prod_host:

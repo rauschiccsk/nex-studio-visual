@@ -117,6 +117,8 @@ export interface CustomerUpdate {
 export interface ProdMachine {
   value: string;
   label: string;
+  /** DEV-1000: the machine a new customer's form offers first (MAGER). */
+  default: boolean;
 }
 
 /**

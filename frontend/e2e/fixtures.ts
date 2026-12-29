@@ -1683,8 +1683,8 @@ export function registerFixtures(): void {
   });
   answer("get", "/api/v1/projects/{slug}/customers", [CUSTOMER, NEW_CUSTOMER]);
   answer("get", "/api/v1/prod-machines", [
-    { value: "", label: "ANDROS" },
-    { value: "mager", label: "MAGER" },
+    { value: "", label: "ANDROS", default: false },
+    { value: "mager", label: "MAGER", default: true },
   ]);
   answer("get", "/api/v1/projects/{slug}/customer-settings", {
     settings: [
