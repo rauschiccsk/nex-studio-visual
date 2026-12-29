@@ -68,6 +68,8 @@ function deployableMatrix(): DeployMatrix {
         prod_last_deploy_at: null,
         prod_last_deploy_detail: null,
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: ["0.2.0"],
         uat_url: "https://uat-icc-nex-websites.isnex.eu",
         prod_url: null,
@@ -96,7 +98,7 @@ function event(over: Partial<DeployEventRead> = {}): DeployEventRead {
 }
 
 function result(over: Partial<DeployResult> = {}): DeployResult {
-  return { ok: true, event: event(), url: null, bumped_to: null, warnings: [], ...over };
+  return { ok: true, event: event(), url: null, bumped_to: null, warnings: [], information: [], ...over };
 }
 
 describe("DeployMatrixPage — a failed deploy never reads as a success", () => {

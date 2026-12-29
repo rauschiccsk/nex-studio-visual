@@ -49,7 +49,10 @@ export interface DeployResult {
   url: string | null;
   /** Set when a first-PROD deploy bumped the project version (e.g. "1.0.0"). */
   bumped_to: string | null;
+  /** What the Manažér has to do, or what does not work (⚠). */
   warnings: string[];
+  /** DEV-992 — what NEX Studio Visual did by itself, or left out on purpose while the installation runs (ℹ). */
+  information: string[];
 }
 
 /** One customer's row in the version × customer matrix (design §3.3). */
@@ -98,12 +101,16 @@ export interface DeployMatrixRow {
   uat_last_deploy_detail: string | null;
   /** DEV-129: upozornenia toho nasadenia, každé jednou vetou — jediné miesto, odkiaľ ich stránka číta. */
   uat_last_deploy_warnings: string[];
+  /** DEV-992: vety toho nasadenia, ktoré sú len informácia — stránka ich kreslí s ℹ, oddelene od upozornení. */
+  uat_last_deploy_information: string[];
   /** To isté pre PROD (null = nikdy tam nenasadené). */
   prod_last_deploy_at: string | null;
   /** To isté pre PROD. */
   prod_last_deploy_detail: string | null;
   /** To isté pre PROD. */
   prod_last_deploy_warnings: string[];
+  /** To isté pre PROD. */
+  prod_last_deploy_information: string[];
   /** DEV-644 — how long the newest successful UAT deploy took, said after its date and time; null before times were
    *  kept. */
   uat_last_deploy_seconds?: number | null;

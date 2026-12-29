@@ -16,6 +16,7 @@ import pytest
 from backend.services import deploy as deploy_service
 from backend.services import knowledge_link, remote_instance
 from backend.services import uat_provisioner as P
+from backend.services.deploy_notices import warning
 
 KNOWLEDGE = """
 name: uat-icc-knowledge
@@ -194,7 +195,9 @@ async def test_the_deploy_says_the_read(db_session, monkeypatch) -> None:
     )
 
     async def _runner(**_kwargs):  # the provisioner said the knowledge is missing; the read says it too
-        return deploy_service.RunnerResult(True, "OK", "https://uat-icc-legal-watch.isnex.eu", [P.KNOWLEDGE_MISSING])
+        return deploy_service.RunnerResult(
+            True, "OK", "https://uat-icc-legal-watch.isnex.eu", [warning(P.KNOWLEDGE_MISSING)]
+        )
 
     event, _url, _bumped = await deploy_service.deploy(
         db_session,

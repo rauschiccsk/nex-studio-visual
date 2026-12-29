@@ -20,6 +20,7 @@ import pytest
 
 from backend.services import deploy as deploy_service
 from backend.services import instance_adoption, orchestrator, uat_provisioner
+from backend.services.deploy_notices import warning
 from tests.test_deploy_service import _deploy, _make_customer, _make_project, _make_user, _make_version
 
 SET_ASIDE = ["docker-compose.yml.pre-nex-studio", ".env.pre-nex-studio"]
@@ -71,7 +72,7 @@ async def test_the_adoption_hands_the_deploy_runner_everything_the_deploy_hands_
 @pytest.mark.asyncio
 async def test_the_report_names_the_hand_written_files_set_aside(db_session, monkeypatch) -> None:
     async def the_deploy_runner(**_kwargs):
-        return deploy_service.RunnerResult(True, "OK", "https://x", ["upozornenie"], new_version_started=True)
+        return deploy_service.RunnerResult(True, "OK", "https://x", [warning("upozornenie")], new_version_started=True)
 
     monkeypatch.setattr(deploy_service, "_default_deploy_runner", the_deploy_runner)
     monkeypatch.setattr(instance_adoption, "set_aside_hand_authored", lambda *a, **k: list(SET_ASIDE))

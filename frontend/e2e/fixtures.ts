@@ -693,6 +693,11 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_last_deploy_warnings: [
         "Aplikácia je nasadená a beží, ale spustenie jedným kliknutím (tlačidlo „Spustiť“) zatiaľ nefunguje: nie je nasadený NEX Manager tohto zákazníka.",
       ],
+      // DEV-992: a long information the row must wrap too, drawn apart from the warnings.
+      uat_last_deploy_information: [
+        "Projekt má služby, ktoré NEX Studio Visual do inštalácie nedoplnilo: data-owner — projekt ju mal už vo verzii 1.6.0, na ktorej inštalácia beží. Inštalácia beží ďalej bez nich.",
+      ],
+      prod_last_deploy_information: [],
       prod_last_attempt_failed: false,
       prod_machine: "ANDROS",
       // DEV-648: every field the server sends — the version on UAT is always among the versions to test there.
@@ -725,6 +730,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_last_deploy_at: null,
       prod_last_deploy_detail: null,
       prod_last_deploy_warnings: [],
+      uat_last_deploy_information: [],
+      prod_last_deploy_information: [],
       prod_last_attempt_failed: false,
       prod_machine: "ANDROS",
       uat_versions_to_test: [],

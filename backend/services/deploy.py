@@ -96,6 +96,7 @@ from backend.services import (
     ci_status,
     cockpit_update,
     dedo_project_proposal,
+    deploy_notices,
     deploy_progress,
     deploy_return,
     deploy_source,
@@ -156,7 +157,8 @@ class _WarningTuple(tuple):
 
     def __new__(cls, items: tuple, warnings: Optional[list[str]] = None):
         outcome = super().__new__(cls, items)
-        outcome.warnings = list(warnings or [])
+        # DEV-992 — every notice carries its kind; one that does not is caught here.
+        outcome.warnings = deploy_notices.checked(warnings or [])
         return outcome
 
 
@@ -988,6 +990,9 @@ def build_matrix(
         prod_last = last_successful_deploy(db, customer.id, "prod")
         uat_detail, uat_warnings = deploy_report(uat_last)
         prod_detail, prod_warnings = deploy_report(prod_last)
+        # DEV-992 — the sentences that are only information, drawn apart from the warnings.
+        uat_information = list(uat_last.information or []) if uat_last else []
+        prod_information = list(prod_last.information or []) if prod_last else []
         rows.append(
             {
                 "customer_id": customer.id,
@@ -1010,10 +1015,12 @@ def build_matrix(
                 "uat_last_deploy_at": uat_last.created_at if uat_last else None,
                 "uat_last_deploy_detail": uat_detail,
                 "uat_last_deploy_warnings": uat_warnings,
+                "uat_last_deploy_information": uat_information,
                 "uat_last_deploy_seconds": deploy_seconds(uat_last),  # DEV-644
                 "prod_last_deploy_at": prod_last.created_at if prod_last else None,
                 "prod_last_deploy_detail": prod_detail,
                 "prod_last_deploy_warnings": prod_warnings,
+                "prod_last_deploy_information": prod_information,
                 "prod_last_deploy_seconds": deploy_seconds(prod_last),  # DEV-644
                 "accepted_versions": accepted_versions(db, customer.id),
                 # DEV-247: what the UAT guide asks this customer to try — every version on UAT it has not accepted.
@@ -1329,16 +1336,20 @@ async def _default_deploy_runner(
     # (``deploy_host``) is routed by that machine; this check speaks only for this one.
     if ok and not (is_prod and deploy_host):
         _nb, host = uat_provisioner._instance_naming(environment, uat_slug, customer_slug, app)
-        warnings.extend(await asyncio.to_thread(private_access.check, result.compose_path, host))
+        warnings.extend(
+            deploy_notices.warnings_of(await asyncio.to_thread(private_access.check, result.compose_path, host))
+        )
     if ok:
         worse = await orchestrator.health_regressions(
             result.compose_path, project_slug, health_before, deploy_host if is_prod else None
         )
         if worse:
             warnings.append(
-                "⚠️ Po nasadení aplikácia hlási problém, ktorý predtým nemala: "
-                + "; ".join(worse)
-                + ". Skontroluj to skôr, než verziu akceptuješ alebo nasadíš ďalej."
+                deploy_notices.warning(
+                    "⚠️ Po nasadení aplikácia hlási problém, ktorý predtým nemala: "
+                    + "; ".join(worse)
+                    + ". Skontroluj to skôr, než verziu akceptuješ alebo nasadíš ďalej."
+                )
             )
         # DEV-336 — and the version it says it is: Author Asistent 1.0.0 reported 0.1.0 after a „successful“ deploy.
         reported = await orchestrator.instance_version(
@@ -1346,7 +1357,7 @@ async def _default_deploy_runner(
         )
         mismatch = orchestrator.version_mismatch(version_number, reported)
         if mismatch:
-            warnings.append(mismatch)
+            warnings.append(deploy_notices.warning(mismatch))
     return RunnerResult(ok, detail, url, warnings, new_version_started=_started(outcome) and not returned)
 
 
@@ -1773,12 +1784,16 @@ async def _deploy_from(
     # disk that failed a deploy is said in a sentence. (Cleaning up after a deploy is the orchestrator's: DEV-124,
     # ICCINT-154 / DEV-166.)
     if ok:
-        warnings.extend(await asyncio.to_thread(backend_reach.check, instalacia / "docker-compose.yml", deploy_host))
+        warnings.extend(
+            deploy_notices.warnings_of(
+                await asyncio.to_thread(backend_reach.check, instalacia / "docker-compose.yml", deploy_host)
+            )
+        )
         # DEV-410 — an app that reads its customer's NEX Knowledge: one read from its backend says whether it does.
         reads, unread = await asyncio.to_thread(knowledge_link.check, instalacia / "docker-compose.yml", deploy_host)
         if reads:
             detail = f"{detail} {reads}" if detail else reads
-        warnings.extend(w for w in unread if w not in warnings)
+        warnings.extend(deploy_notices.warnings_of(w for w in unread if w not in warnings))
         # DEV-409 — the narrow public entry the app declares, checked from outside (a service on the internet).
         if contract.public_ingress and public_ingress.set_up(warnings):
             name = public_ingress.host(
@@ -1788,14 +1803,14 @@ async def _deploy_from(
             opened, closed = await asyncio.to_thread(public_ingress.check_outside, f"https://{name}", prefix)
             if opened:
                 detail = f"{detail} {opened}" if detail else opened
-            warnings.extend(closed)
+            warnings.extend(deploy_notices.warnings_of(closed))
     else:
         detail = machine_disk.said_plainly(detail, deploy_host)
     # DEV-68: the same seam carries whether the new version was started — a failed deploy that started it is
     # recorded as UNVERIFIED, so the matrix shows the version that runs, next to the failure.
     started = bool(getattr(outcome, "new_version_started", False))
     if ci_warning:
-        warnings.append(ci_warning)
+        warnings.append(deploy_notices.warning(ci_warning))
 
     # v4.0.58 — prove the UAT instance is actually OPENABLE, i.e. that a launch ticket can be minted for it.
     # Runs only where the cockpit's "Spustiť" applies (UAT + token), and only on an otherwise-successful
@@ -1813,7 +1828,7 @@ async def _deploy_from(
         if not uat_launch_wired(customer, project):
             warning = uat_provisioner.launch_pairing_warning(_customer_dir_slug(customer))
             if warning not in warnings:
-                warnings.append(warning)
+                warnings.append(deploy_notices.warning(warning))
         else:
             # ICCINT-69: signing a ticket only proves we HAVE a key. This opens the door with it and follows
             # through to the session — the step where a contract mismatch with the neighbour actually shows.
@@ -1822,7 +1837,7 @@ async def _deploy_from(
             # who cannot deploy is worse off than one who deploys and is told exactly which link is broken.
             door_warning = _uat_door_warning(db, customer, project, actor_id)
             if door_warning and door_warning not in warnings:
-                warnings.append(door_warning)
+                warnings.append(deploy_notices.warning(door_warning))
 
     # DEV-69: a NEX Manager and the modules it opens must agree on the ticket. After a deploy of either, both sides
     # are compared — never showing a key — and every module the Manager could not open is named. The list of modules
@@ -1839,7 +1854,7 @@ async def _deploy_from(
             modules,
         )
         if pairing_warning and pairing_warning not in warnings:
-            warnings.append(pairing_warning)
+            warnings.append(deploy_notices.warning(pairing_warning))
 
     # Graduation (§3.6): on a SUCCESSFUL first PROD deploy, promote the BUILT version to v1.0.0 IN
     # PLACE + mark it released — never spin up a new empty v1.0.0 shell beside it (which would strand
@@ -1852,7 +1867,7 @@ async def _deploy_from(
         proj_root = claude_agent.PROJECTS_ROOT / project.slug
         graduation_late = await _graduate_off_the_loop(db, version, graduation_target, proj_root)
         if graduation_late:
-            warnings.append(graduation_late)
+            warnings.append(deploy_notices.warning(graduation_late))
         # DEV-147: the graduation commits the moved release notes; publish them off the main loop (a push waits on
         # the network), and a push that did not go through is said, never silent. DEV-836: not while the move may
         # still be running in its thread — the sentence above says so.
@@ -1870,7 +1885,7 @@ async def _deploy_from(
                     version=version.version_number, why=f"odoslanie neskončilo do {GIT_PUSH_CAP} s"
                 )
         if graduation_warning:
-            warnings.append(graduation_warning)
+            warnings.append(deploy_notices.warning(graduation_warning))
 
     event = DeployEvent(
         customer_id=customer_id,
@@ -1891,15 +1906,18 @@ async def _deploy_from(
     # loop, after the deploy itself is decided; a ticket that did not follow is a warning, never a failed deploy.
     if ok and environment == "prod":
         warnings.extend(
-            await _close_version_tickets(db, version, deployed_version, customer, repo=_root, commit=source.commit)
+            deploy_notices.warnings_of(
+                await _close_version_tickets(db, version, deployed_version, customer, repo=_root, commit=source.commit)
+            )
         )
     # DEV-122: a fast fix started from a ticket tells it where it runs — UAT a comment, PROD Done.
     if ok and version.plane_issue_id:
         warning = await _follow_fix_ticket(version, deployed_version, customer, environment)
         if warning:
-            warnings.append(warning)
-    # DEV-129: the record keeps every warning — the tickets' too, which answer only after the event exists.
-    event.warnings = list(warnings)
+            warnings.append(deploy_notices.warning(warning))
+    # DEV-129: the record keeps every warning — the tickets' too, which answer only after the event exists. DEV-992:
+    # what needs the Manažér and what is only information are kept apart; the deploy screen draws them so.
+    event.warnings, event.information = deploy_notices.apart(warnings)
 
     # A failed deploy did not graduate the project — drop the bump signal.
     if not ok:

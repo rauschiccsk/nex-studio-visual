@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from backend.services import instance_adoption
+from backend.services.deploy_notices import warning
 from backend.tests._adoption_render import render_request
 
 RUCNY_COMPOSE = """# NEX Manager v1.0.0 — UAT pre MÁGERSTAV (uat-mager-manager.isnex.eu)
@@ -213,7 +214,7 @@ class _FakeProvisionResult:
 
     def __init__(self) -> None:
         self.fe_service = "frontend"
-        self.warnings = ["skúšobné upozornenie"]
+        self.warnings = [warning("skúšobné upozornenie")]  # DEV-992 — a notice carries its kind
         self.compose_path = Path("/nonexistent/docker-compose.yml")  # DEV-635: the deploy runner asks its health
 
 

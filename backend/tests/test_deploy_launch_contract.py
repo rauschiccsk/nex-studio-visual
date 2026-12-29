@@ -33,6 +33,7 @@ from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import deploy as deploy_service
 from backend.services import orchestrator, uat_provisioner
+from backend.services.deploy_notices import warning
 from tests.test_deploy_service import _verified_commit
 
 
@@ -330,7 +331,7 @@ class TestPostDeployLaunchProof:
 
         async def _runner_that_already_warned(**kwargs):
             # Mirrors the real runner: the provisioner's warnings travel beside the report (DEV-129).
-            return deploy_service.RunnerResult(True, "OK (faked)", "https://uat-x.isnex.eu", [pairing_warning])
+            return deploy_service.RunnerResult(True, "OK (faked)", "https://uat-x.isnex.eu", [warning(pairing_warning)])
 
         outcome = await deploy_service.deploy(
             db_session,
@@ -439,7 +440,7 @@ class TestWarningsChannel:
 
         async def _warning_runner(**kwargs):
             return deploy_service.RunnerResult(
-                True, "OK (faked)", "https://uat-x.isnex.eu", ["v aplikácii nie je frontend — beží len /api"]
+                True, "OK (faked)", "https://uat-x.isnex.eu", [warning("v aplikácii nie je frontend — beží len /api")]
             )
 
         outcome = await deploy_service.deploy(
@@ -483,7 +484,7 @@ class TestWarningsChannel:
         from backend.services import orchestrator as orch
 
         class _Result:
-            warnings = ["chýba spárovaný NEX Manager"]
+            warnings = [warning("chýba spárovaný NEX Manager")]
             fe_service = "frontend"
             compose_path = Path("/nonexistent/docker-compose.yml")
 

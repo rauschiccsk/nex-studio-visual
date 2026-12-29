@@ -824,7 +824,8 @@ def _euros(value: Optional[int]) -> str:
 
 
 def _deploy_line(event: Any) -> str:
-    """One deploy or acceptance as the UAT / PROD screen shows it — the sentence and every warning."""
+    """One deploy or acceptance as the UAT / PROD screen shows it — the sentence, every warning and every information
+    (DEV-992)."""
     when = local_time(event.created_at).strftime("%d.%m. %H:%M") if event.created_at else ""
     what = "akceptácia" if event.event_type == "accept" else "nasadenie"
     line = f"[{when}] {event.environment.upper()} {what} {event.version_number}: {event.status}"
@@ -832,6 +833,8 @@ def _deploy_line(event: Any) -> str:
         line += f" — {event.detail[:_MESSAGE_CHARS]}"
     for warning in event.warnings or []:
         line += f"\n    upozornenie: {warning}"
+    for said in getattr(event, "information", None) or []:
+        line += f"\n    informácia: {said}"
     return line
 
 

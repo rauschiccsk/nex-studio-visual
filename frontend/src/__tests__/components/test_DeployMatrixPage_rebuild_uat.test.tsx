@@ -59,6 +59,8 @@ function matrix(uatVersion: string | null): DeployMatrix {
         prod_last_deploy_at: null,
         prod_last_deploy_detail: null,
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: ["0.1.0"],
         uat_url: null,
         prod_url: null,

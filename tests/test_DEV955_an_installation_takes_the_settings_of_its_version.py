@@ -26,6 +26,7 @@ from backend.main import app
 from backend.services import claude_agent, installation_drift
 from backend.services import deploy as deploy_service
 from backend.services import uat_provisioner as P
+from backend.services.deploy_notices import information
 from backend.services.instance_adoption import RenderRequest
 from tests.test_deploy_service import _make_customer, _make_project, _make_user, _make_version
 from tests.test_DEV952_a_redeploy_takes_what_a_new_version_changed_in_a_service import (
@@ -452,7 +453,7 @@ def test_taking_deploys_the_version_the_installation_runs_with_the_taking_runner
 
     async def runner(**run):
         seen.update(run)
-        return deploy_service.RunnerResult(True, "OK", None, ["prevzaté"])
+        return deploy_service.RunnerResult(True, "OK", None, [information("prevzaté")])
 
     monkeypatch.setattr(installation_drift, "taking_deploy_runner", runner)
     shown = client.get(f"/api/v1/customers/{world.id}/installation-drift", params={"environment": "uat"}).json()
@@ -463,7 +464,9 @@ def test_taking_deploys_the_version_the_installation_runs_with_the_taking_runner
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["ok"] is True and response.json()["warnings"] == ["prevzaté"]
+    # DEV-992 — what the taking took is information (NEX Studio Visual did it by itself), served apart from warnings.
+    assert response.json()["ok"] is True and response.json()["warnings"] == []
+    assert response.json()["information"] == ["prevzaté"]
     assert seen["version_number"] == "0.2.1" and seen["force_fresh"] is False
     event = db_session.get(DeployEvent, response.json()["event"]["id"])
     assert (event.version_number, event.environment, event.event_type) == ("0.2.1", "uat", "deploy")

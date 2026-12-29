@@ -112,6 +112,13 @@ class DeployResult(BaseModel):
             "deployed for this customer). A warning NEVER means failure: ``ok`` stays True."
         ),
     )
+    information: list[str] = Field(
+        default_factory=list,
+        description=(
+            "DEV-992: the deploy's sentences that are only information — what NEX Studio Visual did by itself, or "
+            "left out on purpose while the installation runs; the screen draws them with ℹ, apart from the warnings."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -208,11 +215,17 @@ class DeployMatrixRow(BaseModel):
         description="DEV-129: that deploy's warnings, one sentence each — the only place the page reads them from, "
         "so each is said once.",
     )
+    uat_last_deploy_information: list[str] = Field(
+        default_factory=list,
+        description="DEV-992: that deploy's sentences that are only information — the page draws them apart from "
+        "the warnings, with ℹ.",
+    )
     prod_last_deploy_at: Optional[datetime] = Field(
         default=None, description="Same, for PROD (None = never deployed there)."
     )
     prod_last_deploy_detail: Optional[str] = Field(default=None, description="Same, for PROD.")
     prod_last_deploy_warnings: list[str] = Field(default_factory=list, description="Same, for PROD.")
+    prod_last_deploy_information: list[str] = Field(default_factory=list, description="Same, for PROD.")
     uat_last_deploy_seconds: Optional[int] = Field(
         default=None,
         description="DEV-644: how long the newest successful UAT deploy took — the page says it after its date and "

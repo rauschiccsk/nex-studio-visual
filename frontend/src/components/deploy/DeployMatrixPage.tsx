@@ -33,6 +33,7 @@ import { useAuthStore } from "@/store/authStore";
 import { isUatTester } from "@/services/permissions";
 import type { DeployEnvironment, DeployMatrix, DeployMatrixRow, DeployMissing, DeployResult } from "@/types/deploy";
 import DeployMissingPanel from "@/components/deploy/DeployMissingPanel";
+import DeployNotices from "@/components/deploy/DeployNotices";
 
 /** DEV-584 — the note under a Nasadiť that waits for what the customer lacks (asked for under the row). */
 const MISSING_NOTE = "najprv doplň, čo chýba — nižšie";
@@ -675,6 +676,9 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                 // DEV-129: upozornenia úspešného nasadenia hovorí len tento riadok — zo servera, každé raz.
                 const lastDeployWarnings =
                   environment === "uat" ? row.uat_last_deploy_warnings : row.prod_last_deploy_warnings;
+                // DEV-992 — what that deploy said that is only information, drawn apart with ℹ.
+                const lastDeployInformation =
+                  environment === "uat" ? row.uat_last_deploy_information : row.prod_last_deploy_information;
                 // Vybraná verzia je UŽ nasadená → nie je to ďalší krok, je to opakovanie. Neskrývame
                 // ani nevypíname (prestavba po zásahu je legitímna) — len to pomenujeme, aby obrazovka
                 // prestala vyzerať, že o nasadení nevie.
@@ -783,11 +787,11 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           <p className="mt-0.5 break-words">{lastDeployReport}</p>
                         </details>
                       )}
-                      {lastDeployWarnings.map((w, idx) => (
-                        <div key={idx} className="mt-0.5 text-[11px] text-[var(--color-state-warning-fg)]">
-                          ⚠ {w}
-                        </div>
-                      ))}
+                      <DeployNotices
+                        warnings={lastDeployWarnings}
+                        information={lastDeployInformation}
+                        className="mt-0.5 text-[11px]"
+                      />
                       {/* DEV-955 — an installation raised before 5.52.0 may run the old shape of a service under the
                           new number; the card says how it differs from its version and offers to take the version's
                           settings. Not while a deploy runs, and not to a tester (it is a deploy of PROD too). */}
@@ -924,11 +928,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           {/* DEV-129: a successful deploy's warnings are said by the row above, read back from the
                               server after the click — here they would be said twice. A failed deploy is not the
                               row's last good one, so its warnings are said only here. */}
-                          {!result.ok && result.warnings.map((w, i) => (
-                            <div key={i} className="text-[var(--color-state-warning-fg)]">
-                              ⚠ {w}
-                            </div>
-                          ))}
+                          {!result.ok && <DeployNotices warnings={result.warnings} information={result.information} />}
                         </div>
                       )}
                     </td>

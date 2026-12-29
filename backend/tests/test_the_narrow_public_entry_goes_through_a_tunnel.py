@@ -17,6 +17,7 @@ import yaml
 from backend.config.settings import settings
 from backend.services import env_contract, installation_names, public_ingress
 from backend.services import uat_provisioner as P
+from backend.services.deploy_notices import warning
 
 EXAMPLE = "SECRET_KEY=change-me\n# @public-ingress: /public/v1/\nPUBLIC_INGRESS_URL=\n"
 SOURCE = """
@@ -392,7 +393,7 @@ async def test_an_entry_that_was_not_set_up_is_not_checked(db_session, monkeypat
     asked: list = []
     monkeypatch.setattr(public_ingress, "check_outside", lambda url, prefix: asked.append(url) or (None, []))
 
-    event, _project, _customer = await _deploy_the_app(db_session, [public_ingress.NO_KEY])
+    event, _project, _customer = await _deploy_the_app(db_session, [warning(public_ingress.NO_KEY)])
 
     assert asked == []
     assert public_ingress.NO_KEY in event.warnings

@@ -119,6 +119,10 @@ class DeployEvent(Base, UUIDMixin, TimestampMixin):
     # said every warning twice, the first copy behind an English „warnings:“). Non-secret, like ``detail``. Events
     # recorded before this column carry ``[]`` and their warnings in ``detail`` (:func:`deploy.deploy_report`).
     warnings = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    # DEV-992: what the deploy said that is only information — what NEX Studio Visual did by itself, or left out on
+    # purpose while the installation runs; ``warnings`` keeps what the Manažér has to do or what does not work. Events
+    # recorded before this column carry ``[]`` and every sentence in ``warnings``.
+    information = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     # DEV-404: the machine a deploy went to — ``""`` this machine, otherwise the machine's value (``mager``). ``NULL``
     # for an acceptance and for every deploy recorded before the column: not recorded, never guessed back.
     machine = Column(String(64), nullable=True)

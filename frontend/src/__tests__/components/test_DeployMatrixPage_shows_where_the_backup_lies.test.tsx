@@ -64,6 +64,8 @@ function matrix(detail: string | null, warnings: string[] = []): DeployMatrix {
         prod_last_deploy_at: "2026-10-15T01:05:00Z",
         prod_last_deploy_detail: detail,
         prod_last_deploy_warnings: warnings,
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: ["1.8.1"],
         uat_url: null,
         prod_url: null,

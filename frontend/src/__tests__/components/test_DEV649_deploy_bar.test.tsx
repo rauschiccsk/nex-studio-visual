@@ -123,6 +123,8 @@ function matrix(): DeployMatrix {
         prod_last_deploy_at: "2026-11-30T00:50:00Z",
         prod_last_deploy_detail: "OK",
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: ["2.1.0"],
         uat_url: null,
         prod_url: "https://skit-orthodox-hermenia.icc.sk",

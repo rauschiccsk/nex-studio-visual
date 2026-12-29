@@ -28,6 +28,8 @@ from typing import Optional
 
 import httpx
 
+from backend.services.deploy_notices import information, warning
+
 #: The setting the app reads its key from — the cockpit's to write, never the customer's card's.
 KEY_ENV = "NEX_KNOWLEDGE_APP_KEY"
 #: NEX Knowledge's own setting that holds the cockpit's machine key.
@@ -119,19 +121,19 @@ def ensure(
     """``(the new key to write, the sentence for the deploy)`` — ``(None, None)`` when the installation's key stays
     as it is, unsaid. The key is returned only when NEX Knowledge has just issued it (it shows a key once)."""
     if knowledge.error:
-        return None, FAILED.format(why=knowledge.error[:120])
+        return None, warning(FAILED.format(why=knowledge.error[:120]))
     if not knowledge.api_url:
-        return None, NO_ADDRESS
+        return None, warning(NO_ADDRESS)
     token = knowledge.env.get(TOKEN_ENV) or ""
     if not token:
-        return None, NO_TOKEN
+        return None, warning(NO_TOKEN)
     headers = {HEADER: token}
     api = f"{knowledge.api_url.rstrip('/')}/api/v1/client-apps"
     try:
         with httpx.Client(timeout=TIMEOUT_S) as client:
             listed = client.get(api, headers=headers)
             if listed.status_code in (401, 403):
-                return None, REFUSED.format(code=listed.status_code)
+                return None, warning(REFUSED.format(code=listed.status_code))
             listed.raise_for_status()
             apps = [a for a in listed.json().get("apps", []) if isinstance(a, dict)]
             own_hint = hint(current)
@@ -141,13 +143,13 @@ def ensure(
             if mine is None:
                 created = client.post(api, headers=headers, json={"name": name, "slug": slug})
                 if created.status_code == 409:
-                    return None, TAKEN.format(slug=slug, why=_refusal(created))
+                    return None, warning(TAKEN.format(slug=slug, why=_refusal(created)))
                 created.raise_for_status()
-                return str(created.json()["key"]), REGISTERED
+                return str(created.json()["key"]), information(REGISTERED)
             if mine.get("status") != "active":
-                return None, REVOKED.format(slug=slug)
+                return None, warning(REVOKED.format(slug=slug))
             rotated = client.post(f"{api}/{mine['id']}/rotate-key", headers=headers)
             rotated.raise_for_status()
-            return str(rotated.json()["key"]), RENEWED.format(why=NOT_KNOWN if current else HAD_NONE)
+            return str(rotated.json()["key"]), information(RENEWED.format(why=NOT_KNOWN if current else HAD_NONE))
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        return None, FAILED.format(why=type(exc).__name__)
+        return None, warning(FAILED.format(why=type(exc).__name__))

@@ -64,6 +64,7 @@ from backend.services import (
     claude_agent,
     delivery_statement,
     deploy_estimate,
+    deploy_notices,
     deploy_progress,
     env_contract,
     installation_drift,
@@ -78,6 +79,19 @@ from backend.services import uat_launch as uat_launch_service
 
 router = APIRouter(tags=["Deploy"])
 logger = logging.getLogger(__name__)
+
+
+def _deploy_result(event, url: Optional[str], bumped_to: Optional[str], notices: list[str]) -> DeployResult:
+    """What a deploy answers; DEV-992 — its warnings and its information apart, each in the order it was said."""
+    warnings, information = deploy_notices.apart(notices)
+    return DeployResult(
+        ok=event.status == "ok",
+        event=DeployEventRead.model_validate(event),
+        url=url,
+        bumped_to=bumped_to,
+        warnings=warnings,
+        information=information,
+    )
 
 
 def _resolve_project(db: Session, slug: str) -> Project:
@@ -386,13 +400,7 @@ async def deploy_customer(
         _keep_the_refusal(db, customer_id, payload.version_number, payload.environment, current_user.id, str(exc))
         raise http_error(exc) from exc
     db.refresh(event)
-    return DeployResult(
-        ok=event.status == "ok",
-        event=DeployEventRead.model_validate(event),
-        url=url,
-        bumped_to=bumped_to,
-        warnings=list(outcome.warnings),
-    )
+    return _deploy_result(event, url, bumped_to, outcome.warnings)
 
 
 class _AdoptionPreviewResponse(BaseModel):
@@ -677,13 +685,7 @@ async def adopt_instance(
         _keep_the_refusal(db, customer_id, payload.version_number, payload.environment, current_user.id, str(exc))
         raise http_error(exc) from exc
     db.refresh(event)
-    return DeployResult(
-        ok=event.status == "ok",
-        event=DeployEventRead.model_validate(event),
-        url=url,
-        bumped_to=bumped_to,
-        warnings=list(outcome.warnings),
-    )
+    return _deploy_result(event, url, bumped_to, outcome.warnings)
 
 
 class _DriftServiceOut(BaseModel):
@@ -811,13 +813,7 @@ async def installation_drift_take(
         _keep_the_refusal(db, customer.id, found.version, payload.environment, current_user.id, str(exc))
         raise http_error(exc) from exc
     db.refresh(event)
-    return DeployResult(
-        ok=event.status == "ok",
-        event=DeployEventRead.model_validate(event),
-        url=url,
-        bumped_to=bumped_to,
-        warnings=list(outcome.warnings),
-    )
+    return _deploy_result(event, url, bumped_to, outcome.warnings)
 
 
 def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required: bool = True):

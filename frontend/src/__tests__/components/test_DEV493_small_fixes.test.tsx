@@ -115,6 +115,8 @@ function matrix(over: Partial<DeployMatrix["deployability"]> = {}, detail: strin
         prod_last_deploy_at: detail ? "2026-11-24T17:42:00Z" : null,
         prod_last_deploy_detail: detail,
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: ["1.0.0"],
         uat_url: null,
         prod_url: null,

@@ -14,7 +14,7 @@ import pytest
 from backend.api.dependencies import get_knowledge_base_writer
 from backend.config.settings import settings
 from backend.main import app
-from backend.services import template_bootstrap
+from backend.services import deploy_notices, template_bootstrap
 from backend.services.knowledge_base_writer import KnowledgeBaseWriter
 
 # DEV-85: ``TestClient(app)`` runs the app's real life cycle — the main-branch watch would ask GitHub and send Telegram
@@ -24,6 +24,17 @@ settings.kb_publish_enabled = False
 settings.build_reminders_enabled = False
 settings.ci_runner_cache_retention_enabled = False
 settings.plane_follow_enabled = False
+
+
+@pytest.fixture(autouse=True)
+def _every_deploy_notice_has_its_kind():
+    """DEV-992 — a deploy notice without its kind would be drawn as a warning whether the Manažér has to act or not;
+    the test that made one fails, so the rule needs no list of the places that write notices."""
+    deploy_notices.unkinded.clear()
+    yield
+    made = list(deploy_notices.unkinded)
+    deploy_notices.unkinded.clear()
+    assert not made, f"A deploy notice without its kind (deploy_notices.information / warning): {made[0][:200]!r}"
 
 
 @pytest.fixture(autouse=True)

@@ -59,6 +59,8 @@ function row(customer: string, running: string | null, older: string[] = [], env
     prod_last_deploy_at: null,
     prod_last_deploy_detail: null,
     prod_last_deploy_warnings: [],
+    uat_last_deploy_information: [],
+    prod_last_deploy_information: [],
     accepted_versions: ["1.6.0", "1.2.2"],
     // Only the tab's own list says what is older — the other one is empty, so reading the wrong one shows.
     uat_older_versions: environment === "uat" ? older : [],

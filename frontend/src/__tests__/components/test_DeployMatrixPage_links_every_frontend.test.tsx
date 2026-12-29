@@ -61,6 +61,8 @@ function matrix(row: Partial<DeployMatrixRow> = {}): DeployMatrix {
         prod_last_deploy_at: null,
         prod_last_deploy_detail: null,
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: [],
         uat_url: "https://uat-icc-career-asistent.isnex.eu",
         prod_url: null,

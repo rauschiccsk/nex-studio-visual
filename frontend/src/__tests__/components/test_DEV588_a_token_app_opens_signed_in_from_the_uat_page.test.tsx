@@ -90,6 +90,8 @@ function matrix(authMode: "token" | "password"): DeployMatrix {
         prod_last_deploy_at: null,
         prod_last_deploy_detail: null,
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: [],
         uat_versions_to_test: ["0.2.2"],
         uat_older_versions: [],

@@ -22,6 +22,7 @@ import pytest
 from backend.db.models.deploy import DeployEvent
 from backend.services import deploy as deploy_service
 from backend.services import orchestrator, uat_provisioner
+from backend.services.deploy_notices import warning
 from tests.test_deploy_service import (
     _make_customer,
     _make_project,
@@ -29,8 +30,9 @@ from tests.test_deploy_service import (
     _make_version,
 )
 
-FIRST = "Prvé upozornenie nasadenia."
-SECOND = "Doplnené nastavenia — backend: A; frontend: B."
+# DEV-992 — every deploy notice carries its kind.
+FIRST = warning("Prvé upozornenie nasadenia.")
+SECOND = warning("Doplnené nastavenia — backend: A; frontend: B.")
 
 
 class _Provisioned:

@@ -75,6 +75,7 @@ from backend.services import (
     project_surfaces,
     remote_instance,
 )
+from backend.services.deploy_notices import checked, information, warning, warnings_of
 
 # Repo root = .../nex-studio (this file is backend/services/uat_provisioner.py).
 NEX_STUDIO_ROOT = Path(__file__).resolve().parents[2]
@@ -634,11 +635,15 @@ def place_project_mount_files(instance_dir: Path, files: dict[str, Path]) -> lis
         if target.is_dir():
             if any(target.iterdir()):
                 said.append(
-                    f"Na mieste súboru {rel} je v inštalácii priečinok s obsahom — súbor z projektu som tam nedal."
+                    warning(
+                        f"Na mieste súboru {rel} je v inštalácii priečinok s obsahom — súbor z projektu som tam nedal."
+                    )
                 )
                 continue
             target.rmdir()
-            said.append(f"{rel}: prázdny priečinok, ktorý vytvoril Docker, je nahradený súborom z projektu.")
+            said.append(
+                information(f"{rel}: prázdny priečinok, ktorý vytvoril Docker, je nahradený súborom z projektu.")
+            )
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())
     return said
@@ -665,13 +670,20 @@ def _undo_inner_mount_paths(
             continue
         if remote:
             said.append(
-                f"{name} v .env inštalácie ukazuje na cestu vo vnútri backendu ({inner}) — over ju na cieľovom stroji."
+                warning(
+                    f"{name} v .env inštalácie ukazuje na cestu vo vnútri backendu ({inner}) — over ju na cieľovom "
+                    "stroji."
+                )
             )
             continue
         if Path(inner).is_file():
             continue
         env[name] = example.get(name, "")
-        said.append(f"{name} v .env ukazoval na cestu vo vnútri backendu ({inner}) — vrátené na hodnotu z projektu.")
+        said.append(
+            information(
+                f"{name} v .env ukazoval na cestu vo vnútri backendu ({inner}) — vrátené na hodnotu z projektu."
+            )
+        )
     return said
 
 
@@ -999,7 +1011,7 @@ def app_link_values(
         if value:
             values[link.key] = value
         else:
-            said.append(APP_LINK_MISSING.format(project=link.project, what=what, key=link.key))
+            said.append(warning(APP_LINK_MISSING.format(project=link.project, what=what, key=link.key)))
     return values, said
 
 
@@ -1051,12 +1063,16 @@ def with_public_ingress(
         return {**installation, "services": services}, placeholder, []
     backend_url = _backend_internal_url(yaml.safe_dump(installation))
     if not backend_url:
-        return installation, {}, [public_ingress.NOT_SET_UP.format(why="inštalácia nemá backend s menom kontajnera")]
+        return (
+            installation,
+            {},
+            [warning(public_ingress.NOT_SET_UP.format(why="inštalácia nemá backend s menom kontajnera"))],
+        )
     entry, said = public_ingress.ensure(
         name=public_ingress.host(environment, customer_slug, app), prefix=prefix, backend_url=backend_url
     )
     if entry is None:
-        return installation, {}, [said] if said else []
+        return installation, {}, [warning(said)] if said else []
     services = dict(installation.get("services") or {})
     backend = next(
         svc
@@ -1744,8 +1760,10 @@ def fill_empty_database_connection(
     if not filled:
         return []
     return [
-        f"Inštalácia mala prázdne {', '.join(filled)} (nechalo ich tak skoršie nasadenie) — NEX Studio Visual ich "
-        "doplnilo, aby viedli na jej databázu; ostatné nastavenia inštalácie sa nezmenili."
+        information(
+            f"Inštalácia mala prázdne {', '.join(filled)} (nechalo ich tak skoršie nasadenie) — NEX Studio Visual ich "
+            "doplnilo, aby viedli na jej databázu; ostatné nastavenia inštalácie sa nezmenili."
+        )
     ]
 
 
@@ -3738,23 +3756,28 @@ def version_changes_said(changes: VersionChanges, *, environment: str) -> list[s
     if changes.reconfigured:
         what.append(f"zmenila nastavenie služieb {', '.join(sorted(changes.reconfigured))}")
     if changes.refused:
+        # DEV-992 — a UAT runs on and „Postaviť nanovo“ is offered; a PROD must be reconciled by hand.
         said.append(
-            f"Nová verzia {' a '.join(what)}, no {changes.refused}, preto NEX Studio Visual "
-            "inštaláciu v tomto nezmenilo. "
-            + (
-                "„Postaviť nanovo“ postaví UAT celé z projektu (dáta UAT sa zahodia)."
-                if environment == "uat"
-                else "Inštaláciu PROD treba s projektom zladiť ručne."
+            (information if environment == "uat" else warning)(
+                f"Nová verzia {' a '.join(what)}, no {changes.refused}, preto NEX Studio Visual "
+                "inštaláciu v tomto nezmenilo. "
+                + (
+                    "„Postaviť nanovo“ postaví UAT celé z projektu (dáta UAT sa zahodia)."
+                    if environment == "uat"
+                    else "Inštaláciu PROD treba s projektom zladiť ručne."
+                )
             )
         )
         return said
     if changes.removed:
         waiting = sorted({other for others in changes.removed.values() for other in others})
         said.append(
-            f"Nová verzia zrušila služby {', '.join(sorted(changes.removed))} — NEX Studio Visual ich z inštalácie "
-            "odstránilo"
-            + (f", aj čakanie služieb {', '.join(waiting)} na ne" if waiting else "")
-            + "; ich dáta (úložiská) ostávajú."
+            information(
+                f"Nová verzia zrušila služby {', '.join(sorted(changes.removed))} — NEX Studio Visual ich z inštalácie "
+                "odstránilo"
+                + (f", aj čakanie služieb {', '.join(waiting)} na ne" if waiting else "")
+                + "; ich dáta (úložiská) ostávajú."
+            )
         )
     if changes.moved:
         moves = []
@@ -3765,16 +3788,23 @@ def version_changes_said(changes: VersionChanges, *, environment: str) -> list[s
                 moves.append(f"{service} odpojená od siete {', '.join(left)}")
             else:
                 moves.append(f"{service} pripojená aj do siete {', '.join(joined)}")
-        said.append(f"Nová verzia presunula služby do iných sietí — inštalácia to prevzala: {'; '.join(moves)}.")
+        said.append(
+            information(f"Nová verzia presunula služby do iných sietí — inštalácia to prevzala: {'; '.join(moves)}.")
+        )
     if changes.networks_removed:
-        said.append(f"Siete {', '.join(changes.networks_removed)} nová verzia zrušila — z inštalácie sú preč.")
+        said.append(
+            information(f"Siete {', '.join(changes.networks_removed)} nová verzia zrušila — z inštalácie sú preč.")
+        )
     if changes.reconfigured:
         said.append(
-            "Nová verzia zmenila nastavenie služieb — inštalácia ho prevzala: "
-            + "; ".join(
-                f"{service} ({_reconfigured_said(change)})" for service, change in sorted(changes.reconfigured.items())
+            information(
+                "Nová verzia zmenila nastavenie služieb — inštalácia ho prevzala: "
+                + "; ".join(
+                    f"{service} ({_reconfigured_said(change)})"
+                    for service, change in sorted(changes.reconfigured.items())
+                )
+                + "."
             )
-            + "."
         )
     return said
 
@@ -3951,7 +3981,7 @@ def drift_taken_said(taken: dict[str, Reconfigured], *, version: str) -> list[st
     if not taken:
         return []
     services = "; ".join(f"{key} ({_reconfigured_said(change)})" for key, change in sorted(taken.items()))
-    return [DRIFT_TAKEN.format(version=version, services=services)]
+    return [information(DRIFT_TAKEN.format(version=version, services=services))]
 
 
 def new_services_into_installation(
@@ -4045,8 +4075,10 @@ def cockpits_addresses_into_env(
     if not from_example:
         return []
     return [
-        "Inštalácia má vlastné smerovanie, preto jej NEX Studio Visual adresy nezapisuje; tieto premenné majú hodnotu "
-        f"z príkladu projektu: {', '.join(from_example)} — nastav ich v inštalácii ručne."
+        warning(
+            "Inštalácia má vlastné smerovanie, preto jej NEX Studio Visual adresy nezapisuje; tieto premenné majú "
+            f"hodnotu z príkladu projektu: {', '.join(from_example)} — nastav ich v inštalácii ručne."
+        )
     ]
 
 
@@ -5066,6 +5098,10 @@ class ProvisionResult:
     #: their containers before ``up`` and their networks after it.
     dropped: Dropped = field(default_factory=Dropped)
 
+    def __post_init__(self) -> None:
+        # DEV-992 — every notice of the installation carries its kind; one that does not is caught here.
+        self.warnings = checked(self.warnings)
+
 
 def provision_uat(
     project_slug: str,
@@ -5329,8 +5365,10 @@ def provision_uat(
             if new_key:
                 knowledge_values[knowledge_registration.KEY_ENV] = new_key
         elif knowledge_registration.other_names(set(env_example)):
-            knowledge_said = knowledge_registration.OTHER_NAME.format(
-                names=", ".join(knowledge_registration.other_names(set(env_example)))
+            knowledge_said = warning(
+                knowledge_registration.OTHER_NAME.format(
+                    names=", ".join(knowledge_registration.other_names(set(env_example)))
+                )
             )
     own_database = installation_database(existing_compose_text if is_redeploy else None)
     env_content = generate_uat_env(
@@ -5373,18 +5411,20 @@ def provision_uat(
     # render — so the message says SOURCE FIX REQUIRED.
     warnings: list[str] = []
     if knowledge_missing:
-        warnings.append(KNOWLEDGE_MISSING)
+        warnings.append(warning(KNOWLEDGE_MISSING))
     warnings.extend(app_said)
     if knowledge_said:
         warnings.append(knowledge_said)
     if kept_identity and not is_redeploy:
         warnings.append(
-            "Inštalácia si ponechala vlastné nastavenia, ktoré vzor projektu predpisuje inak: "
-            + ", ".join(sorted(set(kept_identity)))
-            + " — NEX Studio Visual ich pri vykreslení nanovo neprepísalo."
+            information(
+                "Inštalácia si ponechala vlastné nastavenia, ktoré vzor projektu predpisuje inak: "
+                + ", ".join(sorted(set(kept_identity)))
+                + " — NEX Studio Visual ich pri vykreslení nanovo neprepísalo."
+            )
         )
     if registration_warning:
-        warnings.append(registration_warning)
+        warnings.append(warning(registration_warning))
     # DEV-268: the ones the cockpit reads back itself are no one's to supply — DEV-589: nor the ones another app of
     # the customer takes from this installation through ``@app-secret`` (its random value is the one that app gets).
     read_back = SECRETS_THE_COCKPIT_READS.get(full_project_slug or project_slug, frozenset()) | (
@@ -5396,22 +5436,24 @@ def provision_uat(
         # but a secret that must match an external system (webhook, paired service) will fail until it is
         # replaced, and failing without knowing why costs a day. Values are never named, only the keys.
         warnings.append(
-            "Tieto tajomstvá nikto nedodal, tak dostali náhodné hodnoty: "
-            + ", ".join(sorted(synthesised_secrets))
-            + ". Aplikácia je bezpečná (nič nie je otvorené). Ak však niektoré musí sedieť s iným systémom (napríklad "
-            "kľúč na cieľ zálohy), náhodná hodnota nikde neplatí — projekt ho má v .env.example označiť "
-            "„# @customer-secret“; potom ho zadáš pri zákazníkovi a NEX Studio Visual ho nevymyslí."
+            warning(
+                "Tieto tajomstvá nikto nedodal, tak dostali náhodné hodnoty: "
+                + ", ".join(sorted(synthesised_secrets))
+                + ". Aplikácia je bezpečná (nič nie je otvorené). Ak však niektoré musí sedieť s iným systémom "
+                "(napríklad kľúč na cieľ zálohy), náhodná hodnota nikde neplatí — projekt ho má v .env.example "
+                "označiť „# @customer-secret“; potom ho zadáš pri zákazníkovi a NEX Studio Visual ho nevymyslí."
+            )
         )
     declared_drivers = detect_sqlalchemy_pg_drivers(project_path)
     fail_msgs, warn_msgs = validate_rendered_db_drivers(env_content, declared_drivers, project_slug=project_slug)
     if fail_msgs:
         raise ValueError("; ".join(fail_msgs))
-    warnings.extend(warn_msgs)
+    warnings.extend(warnings_of(warn_msgs))
 
     # The pairing gap (2026-07-28): a token-launch app whose launch key rendered EMPTY has no NEX Manager
     # deployed for this customer to take the key from — and NOTHING here can create that pairing. The
     # instance is still complete, so this is a warning that names the gap, NOT a provisioning failure.
-    warnings.extend(validate_rendered_launch_wiring(env_content, customer_slug=customer_slug))
+    warnings.extend(warnings_of(validate_rendered_launch_wiring(env_content, customer_slug=customer_slug)))
 
     # Write: dirs first, then compose + chmod-600 .env.
     uat_dir.mkdir(parents=True, exist_ok=True)
@@ -5466,8 +5508,10 @@ def provision_uat(
             # verzia nefunguje), ale nasadenie musí povedať KTORÚ — inak zelené „Nasadené" zakryje,
             # že sa inštalácia zmenila.
             warnings.append(
-                "Nová verzia potrebuje premenné, ktoré inštalácia nemala — doplnené: "
-                + "; ".join(f"{sluzba}: {', '.join(kluce)}" for sluzba, kluce in sorted(doplnene.items()))
+                information(
+                    "Nová verzia potrebuje premenné, ktoré inštalácia nemala — doplnené: "
+                    + "; ".join(f"{sluzba}: {', '.join(kluce)}" for sluzba, kluce in sorted(doplnene.items()))
+                )
             )
         povysene = render_version_bump(
             uat_dir,
@@ -5512,7 +5556,7 @@ def provision_uat(
                 _nb_former, former_host = _instance_naming(
                     environment, uat_slug, customer_slug, app, deploy_host=deploy_host, zone=former_zone
                 )
-                warnings.append(ZONE_MOVED.format(zone=routing.zone, host=public_host, former=former_host))
+                warnings.append(information(ZONE_MOVED.format(zone=routing.zone, host=public_host, former=former_host)))
                 break
         # DEV-164: a project switched to Web after this installation was made gets its frontends now — the one
         # thing a redeploy adds besides the version, and only where the cockpit wrote the routing itself.
@@ -5534,20 +5578,24 @@ def provision_uat(
             if pridane:
                 adresy = {s.service: h for s, _router, h in frontend_routes(name_base, host, surfaces)}
                 warnings.append(
-                    "Webový projekt: do inštalácie pribudlo "
-                    + ", ".join(f"{meno} na adrese {adresy.get(meno, '?')}" for meno in pridane)
-                    + "; "
-                    + ", ".join(
-                        f"{s.service} je odteraz na adrese {adresy[s.service]}"
-                        for s in surfaces
-                        if s.service not in pridane
+                    information(
+                        "Webový projekt: do inštalácie pribudlo "
+                        + ", ".join(f"{meno} na adrese {adresy.get(meno, '?')}" for meno in pridane)
+                        + "; "
+                        + ", ".join(
+                            f"{s.service} je odteraz na adrese {adresy[s.service]}"
+                            for s in surfaces
+                            if s.service not in pridane
+                        )
+                        + "."
                     )
-                    + "."
                 )
             if vynechane:
                 warnings.append(
-                    f"Webový projekt: inštalácia má vlastné smerovanie, preto do nej {', '.join(vynechane)} "
-                    "nepribudol — doplň ho do inštalácie ručne."
+                    warning(
+                        f"Webový projekt: inštalácia má vlastné smerovanie, preto do nej {', '.join(vynechane)} "
+                        "nepribudol — doplň ho do inštalácie ručne."
+                    )
                 )
         # DEV-164 said already what it added and what it left out for the installation's own routing.
         chyba = [meno for meno in chyba if meno not in pridane and meno not in vynechane]
@@ -5601,9 +5649,11 @@ def provision_uat(
             )
             if unknown:
                 warnings.append(
-                    f"Inštalácia má služby {', '.join(unknown)}, ktoré NEX Studio Visual do novej inštalácie tohto "
-                    "projektu nezapisuje. Či ich zrušila nová verzia, nevie povedať (inštalácia nehlási svoju verziu "
-                    "alebo projekt nemá jej značku v gite), preto ostávajú."
+                    information(
+                        f"Inštalácia má služby {', '.join(unknown)}, ktoré NEX Studio Visual do novej inštalácie "
+                        "tohto projektu nezapisuje. Či ich zrušila nová verzia, nevie povedať (inštalácia nehlási "
+                        "svoju verziu alebo projekt nemá jej značku v gite), preto ostávajú."
+                    )
                 )
         # DEV-304: a service the new version brought comes as the cockpit writes it into a new installation — said
         # aloud; the installation is still not rebuilt (ICCINT-133). One the project had already at the version the
@@ -5630,18 +5680,25 @@ def provision_uat(
                 for meno, cakaju in doplnene_sluzby.items()
             }
             warnings.append(
-                "Nová verzia priniesla služby, ktoré inštalácia nemala — doplnené tak, ako ich NEX Studio Visual "
-                "zapisuje do novej inštalácie: " + "; ".join(meno + kto_caka[meno] for meno in doplnene_sluzby) + "."
+                information(
+                    "Nová verzia priniesla služby, ktoré inštalácia nemala — doplnené tak, ako ich NEX Studio Visual "
+                    "zapisuje do novej inštalácie: "
+                    + "; ".join(meno + kto_caka[meno] for meno in doplnene_sluzby)
+                    + "."
+                )
             )
         if vynechane_sluzby:
+            # DEV-992 — a UAT runs on without them and „Postaviť nanovo“ is offered; a PROD must be reconciled by hand.
             warnings.append(
-                "Projekt má služby, ktoré NEX Studio Visual do inštalácie nedoplnilo: "
-                + "; ".join(f"{meno} — {dovod}" for meno, dovod in vynechane_sluzby.items())
-                + ". Inštalácia beží ďalej bez nich. "
-                + (
-                    "„Postaviť nanovo“ postaví UAT celé z projektu (dáta UAT sa zahodia)."
-                    if environment == "uat"
-                    else "Inštaláciu PROD treba s projektom zladiť ručne."
+                (information if environment == "uat" else warning)(
+                    "Projekt má služby, ktoré NEX Studio Visual do inštalácie nedoplnilo: "
+                    + "; ".join(f"{meno} — {dovod}" for meno, dovod in vynechane_sluzby.items())
+                    + ". Inštalácia beží ďalej bez nich. "
+                    + (
+                        "„Postaviť nanovo“ postaví UAT celé z projektu (dáta UAT sa zahodia)."
+                        if environment == "uat"
+                        else "Inštaláciu PROD treba s projektom zladiť ručne."
+                    )
                 )
             )
         # ICCINT-137 — zistiť PRED zápisom. Bežiaca inštalácia sa nesmie ocitnúť v stave, z ktorého
@@ -5650,14 +5707,18 @@ def provision_uat(
         odstavene = ci_only_services_removed(povodne, povysene, dropped.services)
         if odstavene:
             warnings.append(
-                f"Služby {', '.join(odstavene)} spúšťa len CI (skúšky) — z predpisu inštalácie sú preč; skúšky "
-                "patria do CI, nie do inštalácie zákazníka."
+                information(
+                    f"Služby {', '.join(odstavene)} spúšťa len CI (skúšky) — z predpisu inštalácie sú preč; skúšky "
+                    "patria do CI, nie do inštalácie zákazníka."
+                )
             )
         vypnute = one_shot_checks_switched_off(povodne, povysene)
         if vypnute:
             warnings.append(
-                f"Jednorazové kroky {', '.join(vypnute)} už po skončení nebudú hlásiť „unhealthy“ — NEX Studio Visual "
-                "im vyplo kontrolu zdravia zdedenú z obrazu."
+                information(
+                    f"Jednorazové kroky {', '.join(vypnute)} už po skončení nebudú hlásiť „unhealthy“ — NEX Studio "
+                    "Visual im vyplo kontrolu zdravia zdedenú z obrazu."
+                )
             )
         nepostavitelne = unbuildable_images(
             povodne,
@@ -5678,17 +5739,21 @@ def provision_uat(
         joined = readers_on_their_backends_networks(povysene["services"], roles["backend"])
         if joined:
             backend_networks = sorted(_networks_of(povysene["services"][roles["backend"]]))
-            warnings.append(READERS_JOINED.format(services=", ".join(joined), networks=", ".join(backend_networks)))
+            warnings.append(
+                information(READERS_JOINED.format(services=", ".join(joined), networks=", ".join(backend_networks)))
+            )
         # DEV-564 — said once, on the deploy that gave it (the compose writer gives it, render_uat_compose).
         _, own_named = own_names_on_the_shared_network(povysene, routing.network)
         if own_named:
-            warnings.append(OWN_NAMES_GIVEN.format(services=", ".join(sorted(own_named))))
+            warnings.append(information(OWN_NAMES_GIVEN.format(services=", ".join(sorted(own_named)))))
         _, naviazane = links_within_installation(povysene, routing.network)
         if naviazane:
             # DEV-306 — said once, on the deploy that changed the installation (ICCINT-104: a change is never silent).
             warnings.append(
-                f"NEX Studio Visual naviazalo {', '.join(naviazane)} na ostatné služby tejto inštalácie — mená týchto "
-                "služieb z nich už nevedú do iných inštalácií v spoločnej sieti."
+                information(
+                    f"NEX Studio Visual naviazalo {', '.join(naviazane)} na ostatné služby tejto inštalácie — mená "
+                    "týchto služieb z nich už nevedú do iných inštalácií v spoločnej sieti."
+                )
             )
         # DEV-377: the installation says whom it serves and where — on every deploy, also a redeploy.
         povysene = with_installation_identity(
@@ -5719,16 +5784,20 @@ def provision_uat(
         replaced = customer_settings_into_env(env_riadky, customer_values or {}, frozenset(contract.customer_keys))
         if replaced:
             warnings.append(
-                CUSTOMER_SETTINGS_RENEWED.format(
-                    what=", ".join(s.label for s in contract.settings if s.key in replaced)  # in the form's order
+                information(
+                    CUSTOMER_SETTINGS_RENEWED.format(
+                        what=", ".join(s.label for s in contract.settings if s.key in replaced)  # in the form's order
+                    )
                 )
             )
         # DEV-873 — what the customer has switched off in PROD leaves the installation; said by the form's words.
         removed = switched_off_settings_out_of_env(env_riadky, settings_switched_off)
         if removed:
             warnings.append(
-                CUSTOMER_SETTINGS_SWITCHED_OFF.format(
-                    what=", ".join(s.label for s in contract.settings if s.key in removed)
+                information(
+                    CUSTOMER_SETTINGS_SWITCHED_OFF.format(
+                        what=", ".join(s.label for s in contract.settings if s.key in removed)
+                    )
                 )
             )
         warnings.extend(
@@ -5766,7 +5835,7 @@ def provision_uat(
             if env_riadky.get(k) == v and pred_nasadenim.get(k) != v
         ]
         if prepojene:
-            warnings.append(PAIRING_RENEWED.format(what=", ".join(prepojene)))
+            warnings.append(warning(PAIRING_RENEWED.format(what=", ".join(prepojene))))
         env_content = "\n".join(f"{k}={v}" for k, v in env_riadky.items()) + "\n"
         instalacia = povysene
     else:
@@ -5827,7 +5896,7 @@ def provision_uat(
             try:
                 na_cielo[rel] = (zdroj.read_text(encoding="utf-8"), 0o644)
             except UnicodeDecodeError:
-                warnings.append(f"{rel} z projektu nie je text — na cieľový stroj ho treba dať ručne.")
+                warnings.append(warning(f"{rel} z projektu nie je text — na cieľový stroj ho treba dať ručne."))
         chyba = remote_instance.write_files(uat_dir, na_cielo, deploy_host=deploy_host)
         if chyba:
             raise ValueError(chyba)
@@ -5835,11 +5904,13 @@ def provision_uat(
     _name_base, host = _instance_naming(environment, uat_slug, customer_slug, app, deploy_host=deploy_host)
     if roles["frontend"] is None:
         warnings.append(
-            f"no frontend service detected in {project_slug}'s compose — Traefik has no default "
-            f"route for {host} (only /api would resolve)"
+            warning(
+                f"no frontend service detected in {project_slug}'s compose — Traefik has no default "
+                f"route for {host} (only /api would resolve)"
+            )
         )
     if roles["backend"] is None:
-        warnings.append(f"no backend service detected in {project_slug}'s compose — no /api Traefik route")
+        warnings.append(warning(f"no backend service detected in {project_slug}'s compose — no /api Traefik route"))
 
     return ProvisionResult(
         previous_files=predchadzajuce,

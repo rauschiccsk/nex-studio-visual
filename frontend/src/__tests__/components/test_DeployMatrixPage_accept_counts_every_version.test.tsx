@@ -56,6 +56,8 @@ const MATRIX = {
       prod_last_deploy_at: null,
       prod_last_deploy_detail: null,
       prod_last_deploy_warnings: [],
+      uat_last_deploy_information: [],
+      prod_last_deploy_information: [],
       accepted_versions: ["1.2.2"],
       uat_versions_to_test: ["1.4.0", "1.4.1"],
       uat_url: null,

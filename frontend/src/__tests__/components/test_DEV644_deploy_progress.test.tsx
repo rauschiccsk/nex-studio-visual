@@ -144,6 +144,8 @@ function matrix(seconds: number | null): DeployMatrix {
         prod_last_deploy_at: "2026-12-06T19:17:56Z",
         prod_last_deploy_detail: "OK Stavba z overeného commitu 8ece32d96a.",
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         prod_last_deploy_seconds: seconds,
         accepted_versions: ["2.1.0"],
         uat_url: null,

@@ -79,6 +79,8 @@ function matrix(): DeployMatrix {
         prod_last_deploy_at: "2026-12-20T08:00:00Z",
         prod_last_deploy_detail: "OK",
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: ["0.2.1"],
         uat_url: null,
         prod_url: null,
@@ -120,7 +122,9 @@ function taken(env: DeployEnvironment): DeployResult {
     },
     url: null,
     bumped_to: null,
-    warnings: ["NEX Studio Visual prevzalo do inštalácie nastavenie verzie 0.2.1: prepare-storage (spúšťací príkaz)."],
+    warnings: [],
+    // DEV-992 — what the taking took is information.
+    information: ["NEX Studio Visual prevzalo do inštalácie nastavenie verzie 0.2.1: prepare-storage (spúšťací príkaz)."],
   };
 }
 

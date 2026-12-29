@@ -69,6 +69,8 @@ function matrixAfterDeploy(over: Partial<DeployMatrix["rows"][0]> = {}): DeployM
         prod_last_deploy_at: null,
         prod_last_deploy_detail: null,
         prod_last_deploy_warnings: [],
+        uat_last_deploy_information: [],
+        prod_last_deploy_information: [],
         accepted_versions: [],
         uat_url: "https://uat-mager-manager.isnex.eu",
         prod_url: null,
