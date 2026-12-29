@@ -56,6 +56,8 @@ TEXT_KIND = "text"
 BINARY_KIND = "binárny súbor"
 #: A file read only in part may end inside a letter — UTF-8 writes one in at most four bytes.
 UTF8_LONGEST = 4
+#: DEV-1074 — the header a machine interface of the apps takes its key in (nex-app-kit's ``X-Api-Key``).
+API_KEY_HEADER = "X-Api-Key"
 #: The longest a step may wait on purpose (``wait``) — a longer wait is a test that waits for nothing.
 WAIT_LIMIT_MS = 10000
 #: How long a step waits for the network to calm down after it; an app that polls never calms, so it is not an error.
@@ -258,6 +260,7 @@ class Worker:
         self.text_limit = int(config["text_limit"])
         self.download_limit = int(config["download_limit"])
         self.engine = config["engine"]
+        self.step_ms = int(config["step_ms"])
         self.accept_next_dialog = False
         self.hidden = set()
         self.events = {
@@ -558,6 +561,31 @@ class Worker:
             budget -= len(item.get("text") or "")
             said.append(item)
         return {"folder": said}
+
+    def op_api(self, method, url, key=None, body=None):
+        """DEV-1074 — call the tried app's interface through the fence with the key the backend gives; the agent never
+        has the key (the backend hides it in every answer) and the request goes to the app's own addresses only — never
+        to the customer's NEX Manager the run leaves as it was. A redirect is answered as it is, not followed."""
+        parts = urlsplit(str(url))
+        if (
+            parts.scheme not in ("https", "http")
+            or parts.hostname not in self.allowed
+            or parts.hostname == self.guarded
+        ):
+            raise Refused("Rozhranie volám len na adrese skúšanej aplikácie.")
+        headers = {API_KEY_HEADER: str(key)} if key else {}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        response = self.context.request.fetch(
+            str(url), method=str(method), headers=headers, data=body, max_redirects=0, timeout=self.step_ms
+        )
+        return {
+            "api": {
+                "status": response.status,
+                "type": response.headers.get("content-type", ""),
+                "body": clip(response.text(), self.text_limit),
+            }
+        }
 
     def op_dialog(self, accept=True):
         self.accept_next_dialog = bool(accept)

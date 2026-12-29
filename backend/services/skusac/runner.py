@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -547,6 +548,8 @@ class _Context:
     #: DEV-1002 — the app's backend container, whose settings are put back after each card; ``None`` when the app's
     #: installation keeps no settings of the template (:mod:`app_settings`).
     settings_container: Optional[str] = None
+    #: DEV-1074 — the interface keys of the app's UAT installation (:func:`api_keys`), for the tool ``api``.
+    api_keys: dict[str, str] = field(default_factory=dict)
 
     @property
     def passwords(self) -> list[str]:
@@ -587,7 +590,14 @@ def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: in
 def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> tools.CardSession:
     """The card's tools: the browser, the doors and the card's files — from the test set beside the guide the card
     came from, an earlier version's for a carried card (DEV-1064)."""
-    return tools.CardSession(browser, ctx.doors, list(section.files), ctx.file_readers[section.title])
+    return tools.CardSession(
+        browser,
+        ctx.doors,
+        list(section.files),
+        ctx.file_readers[section.title],
+        api_keys=ctx.api_keys,
+        app_addresses=list(dict.fromkeys(ctx.addresses.values())),
+    )
 
 
 def _guard(project: Project, doors: list[accounts.Door], manager_address: Optional[str]) -> Optional[Guard]:
@@ -597,6 +607,28 @@ def _guard(project: Project, doors: list[accounts.Door], manager_address: Option
         return None
     door = next((d for d in doors if d.address.rstrip("/") == manager_address.rstrip("/")), None)
     return Guard(urlsplit(manager_address).hostname or "", tuple(door.ids.values()) if door else ())
+
+
+#: DEV-1074 — a setting of an installation that holds the key of a machine interface.
+API_KEY_SETTING = re.compile(r"[A-Z0-9_]*API_KEY")
+
+
+def api_keys(customer: Customer, project: Project) -> dict[str, str]:
+    """DEV-1074 — the interface keys the customer's UAT installation of *project* runs with, by their setting's name:
+    each set ``*_API_KEY`` of its ``.env``. 29.12.2026, NEX DualBook 0.8.2 at MÁGERSTAV: the card „Začiatok evidencie
+    pre NEX Inbox a NEX Finance“ calls the interfaces with the keys of NEX Inbox and NEX Finance and ended for a person
+    — the browser could not put a key in a header and had none. The values are already in the run's secret filter
+    (:func:`known_secret_values` reads the same files)."""
+    from backend.services import deploy
+
+    env_file = (
+        uat_provisioner.instance_dir_for(
+            environment="uat", customer_slug=deploy._customer_dir_slug(customer), full_project_slug=project.slug
+        )
+        / ".env"
+    )
+    env = uat_provisioner._parse_env_file(env_file) if env_file.is_file() else {}
+    return {name: value for name, value in env.items() if API_KEY_SETTING.fullmatch(name) and value}
 
 
 def _settings_container(customer: Customer, project: Project) -> Optional[str]:
@@ -650,6 +682,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
         )
         ctx.guard = _guard(project, ctx.doors, ctx.manager_address)
         ctx.settings_container = _settings_container(customer, project)
+        ctx.api_keys = api_keys(customer, project)
         run.status, run.started_at = RUNNING, _now()
         db.commit()
         return ctx, [(title, by_title.get(title)) for title in run.cards]

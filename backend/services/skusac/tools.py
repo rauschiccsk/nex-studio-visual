@@ -9,8 +9,10 @@ prompt.
 from __future__ import annotations
 
 import base64
+import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
+from urllib.parse import urlsplit
 
 from backend.config.settings import settings
 from backend.db.models.skusac import BROKEN, HUMAN, TESTED
@@ -59,6 +61,20 @@ def download_said(item: Any) -> str:
     return f"{head} — súbor sa nepodarilo prečítať"
 
 
+#: DEV-1074 — the methods an interface is called with.
+API_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+
+def api_url(path: str, addresses: list[str]) -> str:
+    """The address an interface is called on: a path on the app's main address, or a whole address of the app itself."""
+    if path.startswith("/") and addresses:
+        return addresses[0].rstrip("/") + path
+    own = {urlsplit(a).hostname for a in addresses}
+    if path.startswith(("https://", "http://")) and urlsplit(path).hostname in own:
+        return path
+    raise ToolError("Rozhranie volám len na adrese skúšanej aplikácie: " + (", ".join(addresses) or "žiadna") + ".")
+
+
 def folder_said(entries: list[dict[str, Any]]) -> str:
     """DEV-1070 — the test folders as the agent reads them: each folder, and each file like a downloaded one."""
     if not entries:
@@ -95,6 +111,10 @@ class CardSession:
     url: Optional[str] = None
     shots: list[Shot] = field(default_factory=list)
     result: Optional[CardResult] = None
+    #: DEV-1074 — the interface keys of the customer's UAT installation of the app, by their setting's name (values
+    #: never go to the agent), and the app's own addresses an interface is called on.
+    api_keys: dict[str, str] = field(default_factory=dict)
+    app_addresses: list[str] = field(default_factory=list)
 
     def count(self) -> None:
         if self.result is not None:
@@ -153,6 +173,10 @@ def said(answer: dict[str, Any]) -> str:
             lines.append(f"{label}: {answer[key]}")
     if "folder" in answer:
         lines.append(folder_said(answer["folder"]))
+    if "api" in answer:
+        reply = answer["api"]
+        kind = f" ({reply['type']})" if reply.get("type") else ""
+        lines.append(f"Odpoveď rozhrania: HTTP {reply.get('status')}{kind}\n{reply.get('body') or ''}".rstrip())
     if "accept_next_dialog" in answer:
         lines.append("Najbližší dialóg prijmem." if answer["accept_next_dialog"] else "Najbližší dialóg zatvorím.")
     if "result" in answer:
@@ -264,6 +288,24 @@ def build_tools(card: CardSession) -> list[Tool]:
             raise ToolError(f"Súbor {name} je väčší než {settings.skusac_upload_mb} MB.")
         encoded = base64.b64encode(data).decode("ascii")
         return await browse("upload", args, selector=_text(args, "selector"), name=name, data=encoded)
+
+    async def api(args: dict) -> str:
+        method = str(args.get("method") or "GET").upper()
+        if method not in API_METHODS:
+            raise ToolError("Metóda je " + ", ".join(API_METHODS) + ".")
+        url = api_url(_text(args, "path"), card.app_addresses)
+        value = None
+        if args.get("key"):
+            name = str(args["key"])
+            if name not in card.api_keys:
+                known = ", ".join(sorted(card.api_keys)) or "žiadne"
+                raise ToolError(f"Kľúč {name} inštalácia UAT nemá; jej kľúče: {known}.")
+            value = card.api_keys[name]
+            card.browser.hide(value)
+        body = args.get("body")
+        if body is not None and not isinstance(body, str):
+            body = json.dumps(body, ensure_ascii=False)
+        return await browse("api", args, method=method, url=url, key=value, body=body)
 
     async def folder(args: dict) -> str:
         if args.get("text") is None:
@@ -486,6 +528,25 @@ def build_tools(card: CardSession) -> list[Tool]:
             _selector_schema({"file": {"type": "string"}}, ("selector", "file")),
             upload,
             step_words.of("upload"),
+        ),
+        Tool(
+            "api",
+            "Zavolá rozhranie skúšanej aplikácie (napríklad rozhranie pre inú aplikáciu) s kľúčom inštalácie UAT v "
+            "hlavičke X-Api-Key. key je MENO nastavenia s kľúčom (napríklad NEX_INBOX_API_KEY) — hodnotu doplním ja a "
+            "ty ju neuvidíš; bez key volám bez kľúča. path je cesta na adrese aplikácie (/api/v1/…). Vráti kód "
+            "odpovede, jej druh a telo.",
+            {
+                "type": "object",
+                "properties": {
+                    "method": {"type": "string", "enum": list(API_METHODS)},
+                    "path": {"type": "string", "description": "/api/v1/… alebo celá adresa skúšanej aplikácie"},
+                    "key": {"type": "string", "description": "meno nastavenia s kľúčom, napríklad NEX_INBOX_API_KEY"},
+                    "body": {"description": "telo požiadavky (JSON) pre POST, PUT a PATCH"},
+                },
+                "required": ["path"],
+            },
+            api,
+            step_words.of("api"),
         ),
         Tool(
             "folder",

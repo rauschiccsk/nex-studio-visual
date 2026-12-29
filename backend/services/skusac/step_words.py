@@ -302,6 +302,14 @@ def _folder(a: dict) -> str:
     return f"pripravuje v skúšobnom priečinku súbor {name}" if name else "pripravuje súbor v skúšobnom priečinku"
 
 
+def _api(a: dict) -> str:
+    """DEV-1074 — the key by its name only; its value the tool never takes from the agent."""
+    method = str(a.get("method") or "GET").upper()
+    path = urlsplit(str(a.get("path") or "")).path or "/"
+    key = f"s kľúčom {a['key']}" if a.get("key") else "bez kľúča"
+    return f"volá rozhranie aplikácie {method} {path} {key}"
+
+
 #: Every tool of Skúšač and its sentence — the arguments in, a sentence about the screen out.
 SENTENCES: dict[str, Callable[[dict], str]] = {
     "sign_in": _sign_in,
@@ -326,6 +334,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "evaluate": _evaluate,
     "upload": _upload,
     "folder": _folder,
+    "api": _api,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"
     ),
