@@ -42,6 +42,7 @@ import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { useAuthStore } from "@/store/authStore";
 import { useSkusacRun } from "@/hooks/useSkusacRun";
+import { useWhenVisibleAgain } from "@/hooks/useWhenVisibleAgain";
 import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
 import { formatDateTime } from "@/utils/format";
 
@@ -136,6 +137,8 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
       if (path.startsWith(`/customers/${customer}/uat-checks`)) setRound((n) => n + 1);
     });
   }, [customer]);
+  // DEV-1066 — and when the page is seen again: a tab frozen in the background shows the cards as they were.
+  useWhenVisibleAgain(() => setRound((n) => n + 1));
   const runMark = run ? `${run.id} ${run.status} ${run.results.length}` : "";
   useEffect(() => {
     if (!customer || !toTryKey) return;

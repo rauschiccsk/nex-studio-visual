@@ -2,6 +2,7 @@
 // its start and stop: the UAT cards show what it found, SkusacBar runs it.
 import { useCallback, useEffect, useState } from "react";
 
+import { useWhenVisibleAgain } from "@/hooks/useWhenVisibleAgain";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { getSkusacRun, startSkusac, stopSkusac } from "@/services/api/skusac";
 import { live, SKUSAC_POLL_MS } from "@/lib/skusac";
@@ -41,6 +42,8 @@ export function useSkusacRun(customerId: string | null, version: string | null):
     const timer = setInterval(load, SKUSAC_POLL_MS);
     return () => clearInterval(timer);
   }, [running, load]);
+  // DEV-1066 — a tab the browser froze in the background shows the run as it was; asked again the moment it is seen.
+  useWhenVisibleAgain(load);
 
   const act = (what: () => Promise<SkusacRun>, phrase: string) => {
     setBusy(true);
