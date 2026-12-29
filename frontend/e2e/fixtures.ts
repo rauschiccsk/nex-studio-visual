@@ -708,6 +708,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_older_versions: [],
       uat_missing: { settings: [], admin_password: false, apps: [], said: [] },
       prod_missing: { settings: [], admin_password: false, apps: [], said: [] },
+      // DEV-1068: NEX Manager in UAT opens the app — nothing to put right.
+      uat_launch_pairing: null,
       uat_urls: [],
       prod_urls: [],
     },
@@ -741,6 +743,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_older_versions: [],
       uat_missing: { settings: [], admin_password: false, apps: [], said: [] },
       prod_missing: { settings: [], admin_password: false, apps: [], said: [] },
+      // DEV-1068: NEX Manager in UAT opens the app — nothing to put right.
+      uat_launch_pairing: null,
       uat_urls: [],
       prod_urls: [],
     },
