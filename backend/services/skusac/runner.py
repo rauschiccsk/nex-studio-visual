@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -182,6 +182,14 @@ class Cards:
     #: DEV-995 — the version each card belongs to (by its title): the run's own, or the earlier version a card was
     #: carried from — its result is recorded there, with its ticket.
     origins: dict[str, UUID] = field(default_factory=dict)
+    #: DEV-1064 — where each card's test set lies (by its title): the number and verified commit of the version whose
+    #: guide the card was read from.
+    files_at: dict[str, tuple[str, Optional[str]]] = field(default_factory=dict)
+
+    def file_reader(self, title: str) -> Callable[[str], Optional[bytes]]:
+        """The card's files for the upload tool — from the test set beside the guide the card came from."""
+        number, sha = self.files_at[title]
+        return partial(uat_guide.test_set_file, self.repo, number, sha)
 
 
 def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
@@ -208,18 +216,25 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
         ).scalars()
     )
     own = [s for s in found.guide.sections if s.title not in waiting and s.title not in postponed]
-    cards = Cards(own, sha, repo, {s.title: version.id for s in own})
-    for section, origin in _carried_cards(db, customer, project, version, repo):
+    cards = Cards(
+        own,
+        sha,
+        repo,
+        {s.title: version.id for s in own},
+        {s.title: (version.version_number, sha) for s in own},
+    )
+    for section, origin, origin_sha in _carried_cards(db, customer, project, version, repo):
         # A card of the version itself with the same title is the same change — tried once, as the version's.
         if section.title not in cards.origins:
             cards.sections.append(section)
             cards.origins[section.title] = origin.id
+            cards.files_at[section.title] = (origin.version_number, origin_sha)
     return cards
 
 
 def _carried_cards(
     db: Session, customer: Customer, project: Project, version: Version, repo: Path
-) -> list[tuple[uat_guide.Section, Version]]:
+) -> list[tuple[uat_guide.Section, Version, Optional[str]]]:
     """DEV-995 — the cards of the earlier versions the customer's UAT carries that are carried into *version* (not green
     when it came) and can be tried now — not waiting, not postponed since; the newest version's first. The UAT page
     shows them after the version's own cards (one rule, :func:`uat_checks.progress` with ``carried_since``)."""
@@ -228,7 +243,7 @@ def _carried_cards(
     numbers = deploy.uat_versions_to_test(db, project, customer.id)
     if not numbers or numbers[-1] != version.version_number:
         return []
-    out: list[tuple[uat_guide.Section, Version]] = []
+    out: list[tuple[uat_guide.Section, Version, Optional[str]]] = []
     for number in reversed(numbers[:-1]):
         earlier = db.execute(
             select(Version).where(Version.project_id == project.id, Version.version_number == number)
@@ -243,7 +258,7 @@ def _carried_cards(
         since = uat_checks.carried_since(db, customer.id, project, number)
         carried = uat_checks.progress(db, customer.id, earlier, changes, same_for_all, requires, at_deploy, since)
         out.extend(
-            (s, earlier)
+            (s, earlier, sha)
             for s in found.guide.sections
             if s.title in carried.items
             and s.title not in carried.waiting
@@ -478,6 +493,8 @@ class _Context:
     other_apps: dict[str, dict[str, str]] = field(default_factory=dict)
     #: DEV-995 — the version each card belongs to (:attr:`Cards.origins`).
     origins: dict[str, UUID] = field(default_factory=dict)
+    #: DEV-1064 — each card's files for the upload tool (:meth:`Cards.file_reader`).
+    file_readers: dict[str, Callable[[str], Optional[bytes]]] = field(default_factory=dict)
 
     @property
     def passwords(self) -> list[str]:
@@ -515,6 +532,12 @@ def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: in
 # --- the run -------------------------------------------------------------------------------------------------------
 
 
+def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> tools.CardSession:
+    """The card's tools: the browser, the doors and the card's files — from the test set beside the guide the card
+    came from, an earlier version's for a carried card (DEV-1064)."""
+    return tools.CardSession(browser, ctx.doors, list(section.files), ctx.file_readers[section.title])
+
+
 def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Section]]]]:
     from backend.services import deploy
 
@@ -538,6 +561,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
             secret_values=known_secret_values(db, project),
             other_apps=fence.other_apps(db, customer, project),
             origins=found.origins,
+            file_readers={title: found.file_reader(title) for title in found.files_at},
         )
         ctx.doors = accounts.doors(db, customer, project)
         run.status, run.started_at = RUNNING, _now()
@@ -737,12 +761,7 @@ async def _card(
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()
         browser.hide(*ctx.passwords)
-        card = tools.CardSession(
-            browser,
-            ctx.doors,
-            list(section.files),
-            partial(uat_guide.test_set_file, ctx.repo, ctx.version_number, ctx.sha),
-        )
+        card = _card_session(browser, ctx, section)
         run_path = await asyncio.to_thread(agent.prepare_run_dir, token)
 
         async def on_step(tool: str, target: str) -> None:
