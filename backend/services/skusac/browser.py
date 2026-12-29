@@ -1,4 +1,4 @@
-"""The fenced browser of Skúšač UAT (DEV-978), driven step by step from the backend.
+"""The fenced browser of Tester UAT (DEV-978), driven step by step from the backend.
 
 One run is three docker objects that share a random suffix and a label (:data:`LABEL`):
 
@@ -51,7 +51,7 @@ _WORKER_SOURCE = Path(__file__).with_name("browser_worker.py")
 CHROMIUM = "chromium"
 FIREFOX = "firefox"
 #: A card that names a browser in its words runs in it. 29.12.2026, Chat Desk at Tibor's: the card „Prehliadač bez
-#: priečinkov ponúkne stiahnutie“ wants Firefox — a browser that cannot write to a folder —, Skúšač had Chromium only.
+#: priečinkov ponúkne stiahnutie“ wants Firefox — a browser that cannot write to a folder —, Tester had Chromium only.
 #: The name as the start of a word: a card in Slovak says „vo Firefoxe“, „Firefoxu“, „Firefoxom“.
 ENGINE_NAMED = ((FIREFOX, re.compile(r"\bfirefox", re.IGNORECASE)),)
 #: The browser as the card's brief names it to the agent.
@@ -126,7 +126,7 @@ def browser_image() -> str:
 
 @dataclass(frozen=True)
 class Guard:
-    """DEV-1002 — the customer's NEX Manager, which Skúšač trying another app reads but does not change, and the ids of
+    """DEV-1002 — the customer's NEX Manager, which Tester trying another app reads but does not change, and the ids of
     its own two accounts there, which it may prepare (the worker's ``guard_allows``)."""
 
     host: str
@@ -230,40 +230,40 @@ class FencedBrowser:
                 limit=_LINE_LIMIT,
             )  # fmt: skip
         except OSError as exc:
-            raise BrowserUnavailable(f"Prehliadač Skúšača sa nespustil: {exc}") from exc
+            raise BrowserUnavailable(f"Prehliadač Testera sa nespustil: {exc}") from exc
         self._stderr_task = asyncio.create_task(self._drain_stderr(self._proc))
         ready = await self._answer(settings.skusac_browser_start_seconds, "spustenie prehliadača")
         if not ready.get("ready"):
-            raise BrowserUnavailable(f"Prehliadač Skúšača sa nepripravil: {ready.get('error') or ready}")
+            raise BrowserUnavailable(f"Prehliadač Testera sa nepripravil: {ready.get('error') or ready}")
         self.version = str(ready.get("browser") or "")
         check = await self.step("fence_check", urls=forbidden_urls())
         if check.get("reached") or not check.get("ok"):
             raise FenceBroken(
-                "Oplotenie prehliadača Skúšača nedrží — prehliadač dosiahol "
+                "Oplotenie prehliadača Testera nedrží — prehliadač dosiahol "
                 f"{', '.join(r['url'] for r in check.get('reached') or []) or check.get('error')}; skúška sa nezačne."
             )
 
     async def _must(self, *args: str) -> None:
         code, out = await _docker(*args)
         if code != 0:
-            raise BrowserUnavailable(f"Oplotenie prehliadača Skúšača sa nepostavilo (docker {args[0]}): {out[:500]}")
+            raise BrowserUnavailable(f"Oplotenie prehliadača Testera sa nepostavilo (docker {args[0]}): {out[:500]}")
 
     async def _answer(self, timeout: float, what: str) -> dict[str, Any]:
         proc = self._proc
         if proc is None or proc.stdout is None:
-            raise BrowserUnavailable("Prehliadač Skúšača nebeží.")
+            raise BrowserUnavailable("Prehliadač Testera nebeží.")
         try:
             line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
         except asyncio.TimeoutError as exc:
-            raise BrowserUnavailable(f"Prehliadač Skúšača neodpovedal na {what} do {int(timeout)} s.") from exc
+            raise BrowserUnavailable(f"Prehliadač Testera neodpovedal na {what} do {int(timeout)} s.") from exc
         if not line:
-            raise BrowserUnavailable(f"Prehliadač Skúšača skončil počas kroku {what}: {await self._stderr_tail()}")
+            raise BrowserUnavailable(f"Prehliadač Testera skončil počas kroku {what}: {await self._stderr_tail()}")
         try:
             answer = json.loads(line)
         except ValueError as exc:
-            raise BrowserUnavailable(f"Prehliadač Skúšača odpovedal nezrozumiteľne na {what}.") from exc
+            raise BrowserUnavailable(f"Prehliadač Testera odpovedal nezrozumiteľne na {what}.") from exc
         if not isinstance(answer, dict):
-            raise BrowserUnavailable(f"Prehliadač Skúšača odpovedal nezrozumiteľne na {what}.")
+            raise BrowserUnavailable(f"Prehliadač Testera odpovedal nezrozumiteľne na {what}.")
         return answer
 
     async def _drain_stderr(self, proc: asyncio.subprocess.Process) -> None:
@@ -299,12 +299,12 @@ class FencedBrowser:
         async with self._lock:
             proc = self._proc
             if proc is None or proc.stdin is None or proc.returncode is not None:
-                raise BrowserUnavailable("Prehliadač Skúšača nebeží.")
+                raise BrowserUnavailable("Prehliadač Testera nebeží.")
             proc.stdin.write((json.dumps({"op": op, **params}, ensure_ascii=False) + "\n").encode("utf-8"))
             try:
                 await proc.stdin.drain()
             except (BrokenPipeError, ConnectionResetError) as exc:
-                raise BrowserUnavailable(f"Prehliadač Skúšača skončil: {await self._stderr_tail()}") from exc
+                raise BrowserUnavailable(f"Prehliadač Testera skončil: {await self._stderr_tail()}") from exc
             return masked(await self._answer(settings.skusac_browser_step_seconds + 15, op), self._hidden)
 
     async def close(self) -> None:

@@ -352,7 +352,7 @@ def _keep_the_refusal(
 
 
 #: DEV-929 — what a UAT tester hears when it asks for a deploy to PROD.
-TESTER_UAT_ONLY = "Konto UAT testera nasadzuje len do UAT — PROD nasadzuje Manažér."
+TESTER_UAT_ONLY = "Konto s prístupom len do UAT nasadzuje iba do UAT — PROD nasadzuje Manažér."
 
 
 @router.post("/customers/{customer_id}/deploy", response_model=DeployResult)

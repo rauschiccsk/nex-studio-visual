@@ -1,4 +1,4 @@
-"""Skúšač UAT on the UAT page: start a run of a version at a customer, follow it, stop it, see its evidence (DEV-980).
+"""Tester UAT on the UAT page: start a run of a version at a customer, follow it, stop it, see its evidence (DEV-980).
 
 The run belongs to the customer's project: whoever may operate the project starts, follows and stops it (the same check
 as the acceptance). A UAT tester does not get these routes — which routes a tester may use is the Director's decision
@@ -98,7 +98,7 @@ async def start_skusac(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_shu_or_above),
 ) -> SkusacRunRead:
-    """Start Skúšač UAT over the cards of ``version_number`` in this customer's UAT."""
+    """Start Tester UAT over the cards of ``version_number`` in this customer's UAT."""
     customer = authz.assert_customer_access(db, current_user, customer_id)
     version = _version(db, customer, payload.version_number)
     try:
@@ -116,7 +116,7 @@ def latest_skusac(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Optional[SkusacRunRead]:
-    """The latest run of Skúšač UAT over ``version`` at this customer — ``null`` before the first."""
+    """The latest run of Tester UAT over ``version`` at this customer — ``null`` before the first."""
     customer = authz.assert_customer_access(db, current_user, customer_id)
     row = _version(db, customer, version)
     run = db.scalar(
@@ -131,7 +131,7 @@ def latest_skusac(
 def _run_of_customer(db: Session, user: User, run_id: UUID) -> SkusacRun:
     run = db.get(SkusacRun, run_id)
     if run is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Beh Skúšača sa nenašiel.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Beh Testera sa nenašiel.")
     authz.assert_customer_access(db, user, run.customer_id)
     return run
 
@@ -145,7 +145,7 @@ async def stop_skusac(
     """Stop a run — the card being tried ends unfinished; the results of the cards before it stay."""
     run = _run_of_customer(db, current_user, run_id)
     if not await runner.stop(run.id):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Beh Skúšača už nebeží.")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Beh Testera už nebeží.")
     db.refresh(run)
     return run_read(db, run)
 

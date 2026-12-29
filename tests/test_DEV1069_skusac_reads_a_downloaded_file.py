@@ -1,4 +1,4 @@
-"""DEV-1069 — Skúšač UAT reads a file the app gives to download: its name, size and kind, and the text of a text file;
+"""DEV-1069 — Tester UAT reads a file the app gives to download: its name, size and kind, and the text of a text file;
 any other file by its kind and size. How much it reads is a setting.
 
 29.12.2026, Chat Desk at Tibor's: the card „Stiahnutie chatu ako Markdown“ ended „Pre človeka“ — the click went

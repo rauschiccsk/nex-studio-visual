@@ -1,9 +1,9 @@
-"""DEV-998 — a deploy of NEX Studio Visual does not cut off the runs of Skúšač UAT.
+"""DEV-998 — a deploy of NEX Studio Visual does not cut off the runs of Tester UAT.
 
-A run of Skúšač is driven by the backend's own process: a restart closes it unfinished
-(``skusac_runner.interrupted``), its cards „Skúšač nedokončil“. ``scripts/deploy-prod.sh`` asked the cockpit what runs
-before the restart (DEV-193) — agents, Poradca, deploys to customers — but Skúšač, added later (DEV-978, 6.0.0), was not
-in the answer. Found 29.12.2026 when the Director started testing with Skúšač; with runs going at once (DEV-999) one
+A run of Tester is driven by the backend's own process: a restart closes it unfinished
+(``skusac_runner.interrupted``), its cards „Tester nedokončil“. ``scripts/deploy-prod.sh`` asked the cockpit what runs
+before the restart (DEV-193) — agents, Poradca, deploys to customers — but Tester, added later (DEV-978, 6.0.0), was not
+in the answer. Found 29.12.2026 when the Director started testing with Tester; with runs going at once (DEV-999) one
 deploy would cut them all off. „Nie sú to blokujúce problémy, zatiaľ stačí len založiť tiket, budeme riešiť v
 nasledujúcom balíku.“ — then „Súhlasím“ to the package 6.2.0.
 
@@ -27,8 +27,8 @@ from tests.test_a_cockpit_deploy_waits_for_work_in_flight import (  # noqa: F401
 )
 
 REFUSED = (
-    "ODMIETNUTÉ: v NEX Studio Visual práve beží Skúšač UAT u {n} — reštart by behy prerušil a ich karty by ostali "
-    "„Skúšač nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi "
+    "ODMIETNUTÉ: v NEX Studio Visual práve beží Tester UAT u {n} — reštart by behy prerušil a ich karty by ostali "
+    "„Tester nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi "
     '"dôvod".'
 )
 
@@ -53,7 +53,7 @@ def test_a_reason_lets_it_go_on_and_is_said(repo, tmp_path):  # noqa: F811
     )
 
     assert NEXT_REFUSAL.search(done.stderr), done.stderr
-    assert "⚠️  nasadzujem napriek tomu, že beží: Skúšač UAT u 1 zákazníka — dôvod: Director: oprava hneď" in done.stderr
+    assert "⚠️  nasadzujem napriek tomu, že beží: Tester UAT u 1 zákazníka — dôvod: Director: oprava hneď" in done.stderr
 
 
 def test_the_screens_alone_restart_no_backend_and_ask_nothing(repo, tmp_path):  # noqa: F811

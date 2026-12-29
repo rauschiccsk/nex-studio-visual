@@ -1,9 +1,9 @@
 /**
- * DEV-981 — a card Skúšač UAT tried shows, where a person's record is shown, that Skúšač recorded it, what the screen
- * showed, the screenshot on request and the ticket it filed; a broken card with Skúšač's ticket is not offered a second
+ * DEV-981 — a card Tester UAT tried shows, where a person's record is shown, that Tester recorded it, what the screen
+ * showed, the screenshot on request and the ticket it filed; a broken card with Tester's ticket is not offered a second
  * one, a card whose ticket could not be filed is — with why.
  *
- * 28.12.2026 the Director on the plan of Skúšač UAT, step 4 among them: „schvaľujem“.
+ * 28.12.2026 the Director on the plan of Tester UAT, step 4 among them: „schvaľujem“.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
@@ -65,7 +65,7 @@ function progress(check: Record<string, unknown>): UatProgress {
 const BY_SKUSAC = {
   status: "broken",
   note: "PDF sa neotvorilo.",
-  checked_by: "Skúšač UAT",
+  checked_by: "Tester UAT",
   skusac_result_id: "r1",
   quote: "Náhľad dokumentu sa nepodarilo načítať.",
   has_screenshot: true,
@@ -94,14 +94,14 @@ beforeEach(() => {
   vi.mocked(getUatChecks).mockReset();
 });
 
-describe("a card Skúšač UAT tried", () => {
-  it("says Skúšač recorded it, with the quote, the screenshot and its ticket — no second ticket offered", async () => {
+describe("a card Tester UAT tried", () => {
+  it("says Tester recorded it, with the quote, the screenshot and its ticket — no second ticket offered", async () => {
     vi.mocked(getUatChecks).mockResolvedValue(progress({ ...BY_SKUSAC, ticket: "DEV-12" }));
     const shown = await card();
 
-    expect(await shown.findByText("Zapísal Skúšač UAT — Manažér výsledok môže zmeniť.")).toBeInTheDocument();
-    // DEV-982: Skúšač's record says who once — not also as a person's „Zapísal … <kedy>“.
-    expect(shown.queryByText(/^Zapísal Skúšač UAT \d/)).not.toBeInTheDocument();
+    expect(await shown.findByText("Zapísal Tester UAT — Manažér výsledok môže zmeniť.")).toBeInTheDocument();
+    // DEV-982: Tester's record says who once — not also as a person's „Zapísal … <kedy>“.
+    expect(shown.queryByText(/^Zapísal Tester UAT \d/)).not.toBeInTheDocument();
     expect(shown.getByText("Na obrazovke: „Náhľad dokumentu sa nepodarilo načítať.“")).toBeInTheDocument();
     expect(shown.getByRole("button", { name: "Ukázať snímku" })).toBeInTheDocument();
     expect(shown.getByText("Tiket DEV-12 je v Plane tiketoch projektu.")).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe("a card Skúšač UAT tried", () => {
     expect(shown.getByText(/Nefunguje: PDF sa neotvorilo\./)).toBeInTheDocument();
   });
 
-  it("offers the ticket when Skúšač could not file it, and says why", async () => {
+  it("offers the ticket when Tester could not file it, and says why", async () => {
     vi.mocked(getUatChecks).mockResolvedValue(
       progress({ ...BY_SKUSAC, ticket_error: "Tiket sa nepodarilo založiť: Plane neodpovedá." }),
     );
@@ -123,17 +123,17 @@ describe("a card Skúšač UAT tried", () => {
     vi.mocked(getUatChecks).mockResolvedValue(progress({ ...BY_SKUSAC, ticket: "DEV-12" }));
     const shown = await card(true);
 
-    expect(await shown.findByText("Zapísal Skúšač UAT.")).toBeInTheDocument();
+    expect(await shown.findByText("Zapísal Tester UAT.")).toBeInTheDocument();
     expect(shown.getByText("Na obrazovke: „Náhľad dokumentu sa nepodarilo načítať.“")).toBeInTheDocument();
     expect(shown.queryByRole("button", { name: "Ukázať snímku" })).not.toBeInTheDocument();
   });
 
-  it("says nothing of Skúšač on a person's record", async () => {
+  it("says nothing of Tester on a person's record", async () => {
     vi.mocked(getUatChecks).mockResolvedValue(progress({ status: "broken", note: "Biela stránka.", checked_by: "Z" }));
     const shown = await card();
 
     expect(await shown.findByText(/Nefunguje: Biela stránka\./)).toBeInTheDocument();
-    expect(shown.queryByText(/Skúšač UAT/)).not.toBeInTheDocument();
+    expect(shown.queryByText(/Tester UAT/)).not.toBeInTheDocument();
     expect(shown.getByRole("button", { name: "Pripraviť tiket" })).toBeInTheDocument();
   });
 });

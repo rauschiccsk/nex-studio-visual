@@ -1,5 +1,5 @@
 /**
- * DEV-1037 — while Skúšač UAT runs, its steps stand in the same panel as „Živá aktivita agenta“ in Riadiace centrum, in
+ * DEV-1037 — while Tester UAT runs, its steps stand in the same panel as „Živá aktivita agenta“ in Riadiace centrum, in
  * the words the backend gives each step — never the browser command; a card's steps under its number on the UAT page.
  *
  * 29.12.2026 the bar listed „click role=row[name~='BAV-2026-01-00012'] >> role=button[name='Otvoriť']“. Director: „tam
@@ -54,11 +54,11 @@ function lines() {
   return Array.from(document.querySelectorAll("li")).map((li) => li.textContent);
 }
 
-describe("Skúšač in the live activity panel (DEV-1037)", () => {
+describe("Tester in the live activity panel (DEV-1037)", () => {
   it("says each step in human words under the card it belongs to, a run of the same step as one line", () => {
     bar(run());
 
-    expect(screen.getByText("Živá aktivita Skúšača")).toBeInTheDocument();
+    expect(screen.getByText("Živá aktivita Testera")).toBeInTheDocument();
     expect(lines()).toEqual([
       "Karta 3. „Prílohy e-mailu“",
       "prihlasuje sa ako správca",
@@ -69,20 +69,20 @@ describe("Skúšač in the live activity panel (DEV-1037)", () => {
     expect(document.body.textContent).not.toMatch(/sign_in|click|read /);
     // DEV-1037 point 4 — above the panel: the card it tries and the button that stops it.
     expect(screen.getByText(/Skúša kartu 7\. „Spotreba AI“/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Zastaviť Skúšača" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zastaviť Testera" })).toBeInTheDocument();
   });
 
-  it("before its first step the panel says Skúšač is starting", () => {
+  it("before its first step the panel says Tester is starting", () => {
     bar(run({ steps: [], current: null }));
 
-    expect(screen.getByText("Živá aktivita Skúšača")).toBeInTheDocument();
-    expect(screen.getByText("Skúšač štartuje…")).toBeInTheDocument();
+    expect(screen.getByText("Živá aktivita Testera")).toBeInTheDocument();
+    expect(screen.getByText("Tester štartuje…")).toBeInTheDocument();
   });
 
   it("a run that ended shows no panel", () => {
     bar(run({ status: "done", current: null, finished_at: "2026-12-29T18:30:00Z" }));
 
-    expect(screen.queryByText("Živá aktivita Skúšača")).not.toBeInTheDocument();
+    expect(screen.queryByText("Živá aktivita Testera")).not.toBeInTheDocument();
   });
 
   it("a card the page does not number is named by its title", () => {
@@ -113,7 +113,7 @@ describe("the live activity panel scrolls itself, never the page (DEV-1037)", ()
   });
 
   it("goes to its newest line inside its own box", () => {
-    render(<PipelineActivityFeed activity={[{ kind: "tool", line: "číta obrazovku" }]} title="Živá aktivita Skúšača" />);
+    render(<PipelineActivityFeed activity={[{ kind: "tool", line: "číta obrazovku" }]} title="Živá aktivita Testera" />);
 
     expect(scrolledTo).toHaveBeenCalledWith(480);
     expect(pageScroll).not.toHaveBeenCalled();

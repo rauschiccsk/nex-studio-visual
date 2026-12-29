@@ -1,6 +1,6 @@
-"""DEV-1037 — every step of Skúšač UAT is said as a sentence about the screen, never as the browser command.
+"""DEV-1037 — every step of Tester UAT is said as a sentence about the screen, never as the browser command.
 
-29.12.2026 the panel of Skúšač on the UAT page listed „click role=row[name~='BAV-2026-01-00012'] >> role=button[name=
+29.12.2026 the panel of Tester on the UAT page listed „click role=row[name~='BAV-2026-01-00012'] >> role=button[name=
 'Otvoriť']“ and „evaluate (()=>{const r=document.querySelector('tbody tr');…“. Director: „tam kde beží práca agenta
 chcel by som aby vyzerala tak ako máme urobenú "ŽIVÚ KOMUNIKÁCIU" agenta v Riadiacom centre.“ — approved in the
 package 6.3.0.

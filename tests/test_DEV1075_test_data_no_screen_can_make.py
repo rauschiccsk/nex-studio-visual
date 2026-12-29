@@ -1,5 +1,5 @@
 """DEV-1075 — the test data of a card that no screen can make come from a program of the version's test set, which
-NEX Studio Visual runs in the app's UAT backend before Skúšač tries the card; the agent who writes the guide is told to
+NEX Studio Visual runs in the app's UAT backend before Tester tries the card; the agent who writes the guide is told to
 write it, and a card whose state UAT cannot have says so in the guide.
 
 29.12.2026, NEX DualBook 0.8.2 at MÁGERSTAV: seven cards of the VAT closing ended „Pre človeka“ — the ledger in UAT

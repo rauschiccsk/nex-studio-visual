@@ -36,7 +36,7 @@ class ToolError(Exception):
 
 @dataclass(frozen=True)
 class ToolOutput:
-    """DEV-980 — an answer with pictures (Skúšač UAT sees the screen it tries): the text passes the secret filter and
+    """DEV-980 — an answer with pictures (Tester UAT sees the screen it tries): the text passes the secret filter and
     the cap like any answer, each picture goes as ``(mime type, base64)``."""
 
     text: str

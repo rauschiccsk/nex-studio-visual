@@ -8,8 +8,8 @@ import { afterEach, beforeEach, vi } from "vitest";
 // still fails — it only waits longer before saying so; what it asserts does not change.
 configure({ asyncUtilTimeout: 5000 });
 
-// DEV-980: the UAT page asks Skúšač UAT for its latest run of every version a customer's UAT runs. A test of the page
-// that is not about Skúšač gets this still stand-in — no request leaves the test — and a test about it mocks the module
+// DEV-980: the UAT page asks Tester UAT for its latest run of every version a customer's UAT runs. A test of the page
+// that is not about Tester gets this still stand-in — no request leaves the test — and a test about it mocks the module
 // itself, which replaces this one.
 vi.mock("@/services/api/skusac", () => import("./fixtures/skusacApi"));
 

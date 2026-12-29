@@ -1,9 +1,9 @@
-"""DEV-979 — Skúšač UAT signs in with its own accounts, and their passwords never reach a text.
+"""DEV-979 — Tester UAT signs in with its own accounts, and their passwords never reach a text.
 
 Director 28.12.2026: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu“ — step 2 of six. Every app
 keeps its people in the template's table and NEX Manager says who may open which app; the accounts are made by the
 app's own code in its UAT backend, with a password made for the run. Measured the same day on MÁGERSTAV's UAT: both
-accounts signed in to NEX Manager, the person opened NEX Inbox from it, Skúšač signed in to Orthodox Hermenia at SKIT —
+accounts signed in to NEX Manager, the person opened NEX Inbox from it, Tester signed in to Orthodox Hermenia at SKIT —
 and before the browser hid it, the accessibility tree after the login carried the typed password.
 """
 
@@ -95,7 +95,7 @@ def test_both_accounts_get_a_fresh_password_of_their_own(uat_root: Path, program
     made = accounts.ensure(folder, grant_modules=True)
     first, second = made.passwords, accounts.ensure(folder, grant_modules=True).passwords
     assert set(first) == {"skusac", "skusac-pouzivatel"}
-    # DEV-1002 — and their ids there, which tell Skúšač's own accounts from other people's.
+    # DEV-1002 — and their ids there, which tell Tester's own accounts from other people's.
     assert made.ids == {"skusac": "id-skusac", "skusac-pouzivatel": "id-skusac-pouzivatel"}
     assert first["skusac"] not in repr(made), "a password is never printed"
     assert len(set(first.values()) | set(second.values())) == 4
@@ -241,7 +241,7 @@ def test_the_program_makes_both_accounts_ready_to_sign_in(app_db, monkeypatch, c
     assert admin.password_hash.startswith("h:p-admin-123456:") and person.password_hash.startswith("h:p-person-123456:")
     for user in (admin, person):
         assert user.is_active and not user.must_change_password and user.failed_logins == 0
-        assert user.locked_until is None and user.source == "local" and user.first_name == "Skúšač"
+        assert user.locked_until is None and user.source == "local" and user.first_name == "Tester"
 
 
 def test_the_program_unlocks_a_spoilt_account_and_keeps_a_password_that_still_fits(app_db, monkeypatch, capsys) -> None:

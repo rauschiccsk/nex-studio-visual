@@ -1,4 +1,4 @@
-"""DEV-980 — Skúšač UAT tries a version's cards in a customer's UAT and keeps each result with evidence.
+"""DEV-980 — Tester UAT tries a version's cards in a customer's UAT and keeps each result with evidence.
 
 Director 28.12.2026: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu … A každý projekt bude
 testovať sám seba“ — step 3 of six. Each card is tried by its own short session of the agent with a fresh fenced
@@ -106,7 +106,7 @@ class FakeBrowser:
 
     async def start(self):
         if FakeBrowser.fail:
-            raise BrowserUnavailable("obraz prehliadača Skúšača na stroji nie je")
+            raise BrowserUnavailable("obraz prehliadača Testera na stroji nie je")
 
     def hide(self, *values):
         self.hidden.update(v for v in values if v)
@@ -376,7 +376,7 @@ def test_a_browser_that_cannot_start_fails_the_run_with_why(wired) -> None:
     _drive(run.id)
 
     wired.db.refresh(run)
-    assert (run.status, run.error) == (FAILED, "Skúšač nemôže pokračovať: obraz prehliadača Skúšača na stroji nie je")
+    assert (run.status, run.error) == (FAILED, "Tester nemôže pokračovať: obraz prehliadača Testera na stroji nie je")
     # DEV-1067 — the run's entry check meets it before any card: no card is left „unfinished“ for it.
     assert _results(wired.db, run.id) == {}
     assert wired.seen.prompts == [], "no agent without its browser"
@@ -514,8 +514,8 @@ def test_a_cards_history_names_the_person_the_ticket_and_skusacs_earlier_results
     lines = runner.history_text(db, customer.id, version.id, DETAIL, uuid.uuid4()).splitlines()
     assert lines[0].endswith(": Nefunguje — PDF chýba.")
     assert "Tiket „Nefunguje v UAT“ SUP-12" in lines[1] and lines[1].endswith(": nefunguje dodnes")
-    assert lines[2].endswith("Skúšač UAT: Nefunguje — Detail sa neotvoril. Na obrazovke: „Chyba 500“")
-    assert runner.history_text(db, customer.id, version.id, DETAIL, earlier.id).count("Skúšač UAT") == 0, (
+    assert lines[2].endswith("Tester UAT: Nefunguje — Detail sa neotvoril. Na obrazovke: „Chyba 500“")
+    assert runner.history_text(db, customer.id, version.id, DETAIL, earlier.id).count("Tester UAT") == 0, (
         "the run itself is not its own history"
     )
     assert runner.history_text(db, customer.id, version.id, ISDOC, uuid.uuid4()) == (
@@ -805,4 +805,4 @@ def test_a_finished_run_shows_its_results_and_the_screenshot_of_each(client, wir
     assert (shot.status_code, shot.headers["content-type"], shot.content) == (200, "image/png", PNG)
     assert client.get(f"/api/v1/skusac/results/{without.id}/screenshot").status_code == 404
     stopped = client.post(f"/api/v1/skusac/runs/{run.id}/stop")
-    assert (stopped.status_code, stopped.json()["detail"]) == (409, "Beh Skúšača už nebeží.")
+    assert (stopped.status_code, stopped.json()["detail"]) == (409, "Beh Testera už nebeží.")

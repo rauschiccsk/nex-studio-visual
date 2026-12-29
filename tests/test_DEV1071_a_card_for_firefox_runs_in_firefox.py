@@ -3,7 +3,7 @@ in Chromium. Firefox gets no stand-in for the window that picks a folder — the
 without folders.
 
 29.12.2026, Chat Desk at Tibor's: the card „Prehliadač bez priečinkov ponúkne stiahnutie“ („Príprava: Otvor aplikáciu
-vo Firefoxe.“) ended „Pre človeka“ — Skúšač had Chromium only. Measured 29.12.2026 in the browser image (v6.1.0): the
+vo Firefoxe.“) ended „Pre človeka“ — Tester had Chromium only. Measured 29.12.2026 in the browser image (v6.1.0): the
 worker in Firefox 146 opens the page, reads its tree, downloads, and has no window for a folder; Firefox, like
 Chromium, refuses a self-signed certificate on its own and accepts the fence's with ``ignore_https_errors``. Approved in
 the package 6.3.0.

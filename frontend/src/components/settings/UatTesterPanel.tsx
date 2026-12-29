@@ -21,7 +21,7 @@ export default function UatTesterPanel() {
       setAccounts(await listUatTestersApi());
       setError(null);
     } catch (e: unknown) {
-      setError(humanizeApiError(e, "Kontá UAT testerov sa nepodarilo načítať").message);
+      setError(humanizeApiError(e, "Kontá s prístupom len do UAT sa nepodarilo načítať").message);
     }
   }, []);
 
@@ -45,7 +45,7 @@ export default function UatTesterPanel() {
   return (
     <section className="mt-6 space-y-2" aria-labelledby="uat-tester-title">
       <h3 id="uat-tester-title" className="text-sm font-semibold text-[var(--color-text-primary)]">
-        UAT tester
+        Prístup len do UAT
       </h3>
       <p className="text-xs text-[var(--color-text-muted)]">
         Zapnuté: konto vidí len projekty, ktoré bežia v UAT — otvorí aplikáciu, prejde skúšky, pri každej zapíše, či
@@ -72,7 +72,7 @@ export default function UatTesterPanel() {
                   // Turning it off is always possible; on — only where the backend said the account can be one.
                   disabled={saving !== null || (!account.on && account.why_not !== null)}
                   onChange={() => void toggle(account)}
-                  aria-label={`UAT tester — konto ${account.username}`}
+                  aria-label={`Prístup len do UAT — konto ${account.username}`}
                 />
                 {account.on ? "zapnuté" : "vypnuté"}
               </label>

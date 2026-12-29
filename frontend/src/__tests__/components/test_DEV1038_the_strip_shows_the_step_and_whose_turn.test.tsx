@@ -1,6 +1,6 @@
 /**
  * DEV-1038 — the strip „Rozpracované“ and the board of Projekty show what happens to a project as two signs: the icon of
- * the step and, beside it, whose turn it is (an agent works — Skúšač UAT too —, the person, someone else, stopped,
+ * the step and, beside it, whose turn it is (an agent works — Tester UAT too —, the person, someone else, stopped,
  * paused); no coloured dot. Each sign says itself in words.
  *
  * 29.12.2026 the Director: „Hore na lište máme označené jednotlivé aplikácie s farebnou bodkou, a toto neodzrkadluje mi
@@ -93,8 +93,8 @@ describe("the strip says the step and whose turn it is (DEV-1038)", () => {
       ["Príprava", "zastavená"],
       ["Návrh", "pozastavená"],
       ["Nasadenie do UAT", "čaká na teba"],
-      ["Skúška v UAT", "pracuje Skúšač UAT"],
-      ["Skúška v UAT", "Skúšač UAT čaká v rade"],
+      ["Skúška v UAT", "pracuje Tester UAT"],
+      ["Skúška v UAT", "Tester UAT čaká v rade"],
       ["Skúška v UAT", "čaká na teba"],
       ["Nasadenie do PROD", "čaká na teba"],
     ]);
@@ -103,7 +103,7 @@ describe("the strip says the step and whose turn it is (DEV-1038)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("2 čaká na teba");
   });
 
-  it("an agent at work spins — Skúšač UAT too; only the turn has a colour", async () => {
+  it("an agent at work spins — Tester UAT too; only the turn has a colour", async () => {
     getStanding.mockResolvedValue({ projects: [], strip: [WORKING, SKUSAC_WORKS, ON_PERSON] });
 
     render(

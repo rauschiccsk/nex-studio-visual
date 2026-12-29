@@ -1,5 +1,5 @@
 /**
- * DEV-1039 — the Skúšač bar names the card it tries by its number on the UAT page.
+ * DEV-1039 — the Tester bar names the card it tries by its number on the UAT page.
  *
  * 29.12.2026 (NEX DualBook 0.8.2 at MÁGERSTAV) the Director: „testovací agent preskakuje niektoré testy - prečo sa to
  * deje, prečo neide v navrhnutom poradí?“ The bar said „(4 z 40)“ — the place in the run, which skips the cards that
@@ -87,7 +87,7 @@ const RUN: SkusacRun = {
   ],
 } as unknown as SkusacRun;
 
-describe("the Skúšač bar names the card by its number on the UAT page", () => {
+describe("the Tester bar names the card by its number on the UAT page", () => {
   it("says the page's number of a carried card after a card that waits, and the run's count beside it", async () => {
     vi.mocked(getUatGuide).mockImplementation(async (_slug: string, v: string) =>
       v === "0.8.2" ? guide(v, ["Uzávierka DPH", "Banka"]) : guide(v, ["Spárovanie platby", "Už zelená"]),

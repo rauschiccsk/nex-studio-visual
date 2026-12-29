@@ -11,7 +11,7 @@ import { versionToPanel } from "@/lib/versionToPanel";
 import { personName } from "@/utils/person";
 
 /** DEV-769 — what the account card says a UAT tester is. @internal — exported for its test. */
-export const TESTER_ROLE = "UAT tester";
+export const TESTER_ROLE = "Prístup len do UAT";
 
 /**
  * DEV-769 — the window of a „UAT tester“ account: the UAT tests and nothing else.

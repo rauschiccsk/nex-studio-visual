@@ -36,8 +36,8 @@ type StepKey =
   | "prod_deploy";
 
 /**
- * Whose turn it is: an agent works (Skúšač UAT too), the person, someone else (GitHub, another project, the line of
- * Skúšač), a build stopped or paused, a project in the archive.
+ * Whose turn it is: an agent works (Tester UAT too), the person, someone else (GitHub, another project, the line of
+ * Tester), a build stopped or paused, a project in the archive.
  */
 export type Turn = "working" | "person" | "waits" | "blocked" | "paused" | "archived";
 

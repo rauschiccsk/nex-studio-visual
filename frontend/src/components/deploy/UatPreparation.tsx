@@ -7,7 +7,7 @@
  * the documents were made by hand outside the cockpit. The Director: „Postup musí byť systematický a vykonateľný.“ —
  * „Nevidím šancu, že takto Nazar by vedel samostatne niečo spraviť.“
  *
- * DEV-1075 — data no screen can make are prepared by a program of the test set, which Skúšač UAT has run before the
+ * DEV-1075 — data no screen can make are prepared by a program of the test set, which Tester UAT has run before the
  * card; the card says so instead of „Návod nehovorí, ako údaje pripraviť“.
  */
 import { useState } from "react";
@@ -21,7 +21,7 @@ const fileName = (path: string) => path.split("/").pop() ?? path;
 
 /** DEV-1075 — what a person reads about the card's data program. */
 const programSaid = (programs: string[]) =>
-  `Údaje, ktoré obrazovky nevytvoria, pripraví program skúšobnej sady ${programs.map(fileName).join(", ")} — Skúšač UAT ho spustí sám pred kartou.`;
+  `Údaje, ktoré obrazovky nevytvoria, pripraví program skúšobnej sady ${programs.map(fileName).join(", ")} — Tester UAT ho spustí sám pred kartou.`;
 
 function useDownload() {
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +129,7 @@ export function PreparationOverview({ changes, slug }: { changes: VersionedChang
                   <li key={path}>{`súbor ${fileName(path)}`}</li>
                 ))}
                 {(change.programs ?? []).map((path) => (
-                  <li key={`r${path}`}>{`program ${fileName(path)} — spustí ho Skúšač UAT`}</li>
+                  <li key={`r${path}`}>{`program ${fileName(path)} — spustí ho Tester UAT`}</li>
                 ))}
               </ul>
             ) : (

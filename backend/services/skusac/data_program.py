@@ -8,7 +8,7 @@ make on the screens either.
 So a card may name a program of the version's test set (``Príprava údajov: skuska/<meno>.py``), written by the agent
 who built the change, beside the guide. Before the card, NEX Studio Visual runs it in the app's backend in the
 customer's UAT installation — the app's own code makes the state, as :mod:`app_settings` changes the app's settings —
-and Skúšač tries the card on it. The program says in its last line what it prepared; it ends with an error when it
+and Tester tries the card on it. The program says in its last line what it prepared; it ends with an error when it
 could not. Its output passes through the run's secret filter before anyone reads it.
 """
 
@@ -22,7 +22,7 @@ from backend.services.skusac import accounts
 
 #: What the card's result says when its data could not be prepared — the card was not tried.
 NOT_PREPARED = (
-    "Údaje karty sa nepodarilo pripraviť ({why}), preto ju Skúšač neskúšal — program skúšobnej sady treba opraviť vo "
+    "Údaje karty sa nepodarilo pripraviť ({why}), preto ju Tester neskúšal — program skúšobnej sady treba opraviť vo "
     "verzii, alebo kartu vyskúša človek."
 )
 #: What the agent reads about its card when the data are ready.

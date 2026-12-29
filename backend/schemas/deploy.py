@@ -471,7 +471,7 @@ class UatGuideSectionRead(BaseModel):
     #: DEV-751 — files of the version's test set the card uses (``skuska/<meno>``), offered for download.
     files: list[str] = Field(default_factory=list)
     #: DEV-1075 — programs of the version's test set (``skuska/<meno>.py``) that NEX Studio Visual runs in the app's UAT
-    #: backend before Skúšač tries the card: the data no screen can make.
+    #: backend before Tester tries the card: the data no screen can make.
     programs: list[str] = Field(default_factory=list)
     #: DEV-749 — the day from which the change can be tried (``Kedy: od …``), ISO; ``None`` any day.
     available_from: Optional[str] = None
@@ -523,12 +523,12 @@ class UatCheckRead(BaseModel):
     clear: Optional[bool] = None
     #: DEV-634 — a change the same at every customer, recorded at this customer (its name); ``None`` = recorded here.
     from_customer: Optional[str] = None
-    #: DEV-981 — recorded by Skúšač UAT (``checked_by`` is then „Skúšač UAT“): its result with the evidence — the words
+    #: DEV-981 — recorded by Tester UAT (``checked_by`` is then „Tester UAT“): its result with the evidence — the words
     #: on the screen and whether a screenshot is kept (``GET /skusac/results/{id}/screenshot``).
     skusac_result_id: Optional[UUID] = None
     quote: Optional[str] = None
     has_screenshot: Optional[bool] = None
-    #: The ticket „Nefunguje v UAT“ Skúšač filed (its identifier), or why it could not — then the Manažér files it.
+    #: The ticket „Nefunguje v UAT“ Tester filed (its identifier), or why it could not — then the Manažér files it.
     ticket: Optional[str] = None
     ticket_error: Optional[str] = None
 

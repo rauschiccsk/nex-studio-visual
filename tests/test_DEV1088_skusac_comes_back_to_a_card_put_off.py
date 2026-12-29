@@ -1,4 +1,4 @@
-"""DEV-1088 — Skúšač UAT puts the last check of a card off to a later time (the next run of a schedule, a reminder, an
+"""DEV-1088 — Tester UAT puts the last check of a card off to a later time (the next run of a schedule, a reminder, an
 expiry), tries the other cards meanwhile, comes back to it at its time and finishes it with a result; the app's
 settings the card changed stay until the card ends and then go back — also when the run ends while it waits.
 

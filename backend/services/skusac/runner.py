@@ -1,9 +1,9 @@
-"""A run of Skúšač UAT over a version's cards at one customer (DEV-980).
+"""A run of Tester UAT over a version's cards at one customer (DEV-980).
 
 28.12.2026 the Director: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu … A každý projekt bude
 testovať sám seba“. The Manažér starts a run on the UAT page; each card of the version's guide that can be tried now is
 tried by its own short session of the agent (:mod:`.agent`) with a fresh fenced browser (:mod:`.browser`), signed in
-with Skúšač's own accounts made for the run (:mod:`.accounts`). A card ends with its result and evidence
+with Tester's own accounts made for the run (:mod:`.accounts`). A card ends with its result and evidence
 (:mod:`.tools`) — or, out of its time or steps, as unfinished with the reason; the run goes on with the next card and
 stops after its own time. Akceptovať stays the Manažér's.
 """
@@ -89,34 +89,34 @@ CHARTER = Path(__file__).resolve().parents[3] / "templates" / "skusac-charter.md
 STEPS_KEPT = 300
 _STREAM_LINE_LIMIT = 16 * 1024 * 1024
 
-ALREADY_RUNNING = "Skúšač už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
+ALREADY_RUNNING = "Tester už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
 #: DEV-999 — runs go at once at different customers; one customer's UAT is one installation and takes one run at a time.
 #: DEV-1063 — whichever project the other run tries: ``{what}`` is „verziu 0.1.0“ of the same project, else
 #: „NEX DualBook 0.8.2“.
 ANOTHER_RUN_RUNNING = (
-    "Skúšač u zákazníka práve skúša {what} — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj na "
+    "Tester u zákazníka práve skúša {what} — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj na "
     "jeho koniec, alebo ho zastav."
 )
 #: DEV-998 — an announced update restarts the backend, which would cut a run off before its first card.
-UPDATING = "NEX Studio Visual sa o chvíľu aktualizuje — Skúšača spusti, keď sa aktualizácia skončí."
+UPDATING = "NEX Studio Visual sa o chvíľu aktualizuje — Testera spusti, keď sa aktualizácia skončí."
 #: DEV-999 — the setting in Nastavenia: how many runs go at once in the whole NEX Studio Visual.
 MAX_RUNS_KEY = "skusac_max_runs"
 NO_GUIDE = (
-    "Verzia {version} nemá karty skúšky (UAT_SKUSKA.md overeného commitu) — Skúšač skúša len karty; zmeny z poznámok k "
+    "Verzia {version} nemá karty skúšky (UAT_SKUSKA.md overeného commitu) — Tester skúša len karty; zmeny z poznámok k "
     "vydaniu vyskúša človek."
 )
 NOTHING_NOW = "Žiadnu kartu verzie {version} sa teraz vyskúšať nedá — každá čaká; dôvod je pri karte."
 INTERRUPTED = "Beh prerušil reštart NEX Studio Visual — výsledky kariet, ktoré stihol, ostávajú; spusti ho znovu."
 RUN_OUT_OF_TIME = "Beh prekročil strop {minutes} minút — karta sa už neskúšala."
-CARD_OUT_OF_TIME = "Karta prekročila strop {minutes} minút — Skúšač ju nedokončil."
-NO_RESULT = "Skúšač skončil bez výsledku karty."
+CARD_OUT_OF_TIME = "Karta prekročila strop {minutes} minút — Tester ju nedokončil."
+NO_RESULT = "Tester skončil bez výsledku karty."
 STOPPED_CARD = "Beh zastavil Manažér počas tejto karty."
 GONE_CARD = "Karta už v návode overeného commitu nie je."
 #: DEV-1088 — a card put off that the run could not come back to.
 LATER_OUT_OF_TIME = (
-    "Na odloženú kartu by beh musel čakať dlhšie, než je jeho strop {minutes} minút — Skúšač ju nedokončil."
+    "Na odloženú kartu by beh musel čakať dlhšie, než je jeho strop {minutes} minút — Tester ju nedokončil."
 )
-LATER_LEFT = "Beh skončil skôr, než sa Skúšač k odloženej karte vrátil."
+LATER_LEFT = "Beh skončil skôr, než sa Tester k odloženej karte vrátil."
 LATER_INTERRUPTED = (
     " Karta „{card}“ čakala na neskoršiu kontrolu — nastavenia aplikácie, ktoré zmenila, ostali zmenené: {labels}; "
     "skontroluj ich v Nastaveniach aplikácie."
@@ -126,17 +126,17 @@ NO_MANAZER = "Tiket nie je — beh už nemá Manažéra, v mene ktorého by sa z
 TICKET_FAILED = "Tiket sa nepodarilo založiť — založ ho z karty na stránke UAT."
 #: DEV-1067 — the one ticket of a run that could not get into the app: kept under this name beside the cards' tickets,
 #: never a card of the guide, so no card's record can close it — a run that gets in does (:func:`_entry_open`).
-ENTRY_ITEM = "Vstup Skúšača do aplikácie"
-ENTRY_TICKET_TITLE = "Skúšač sa do aplikácie nedostane — UAT {customer}, verzia {version}"
+ENTRY_ITEM = "Vstup Testera do aplikácie"
+ENTRY_TICKET_TITLE = "Tester sa do aplikácie nedostane — UAT {customer}, verzia {version}"
 ENTRY_TICKET_TEXT = (
-    "Skúšač UAT sa pred skúšaním kariet do aplikácie nedostal tak, ako sa do nej dostane človek.\n\n{sentence}\n\n"
-    "Keď sa do aplikácie dostane ďalší beh Skúšača, tiket sa uzavrie sám."
+    "Tester UAT sa pred skúšaním kariet do aplikácie nedostal tak, ako sa do nej dostane človek.\n\n{sentence}\n\n"
+    "Keď sa do aplikácie dostane ďalší beh Testera, tiket sa uzavrie sám."
 )
 ENTRY_TICKET_SAID = "Tiket {identifier}."
 ENTRY_TICKET_SEEN = "Tiket {identifier} je otvorený od predošlého behu."
 ENTRY_WORKS = (
     "Cancelled",
-    "Skúšač UAT sa do aplikácie u zákazníka {customer} vo verzii {version} dostal {when} — tiket je preto uzavretý.",
+    "Tester UAT sa do aplikácie u zákazníka {customer} vo verzii {version} dostal {when} — tiket je preto uzavretý.",
 )
 #: A card that does not do what its version's guide says is a fault of the delivered code: the Director 10.10.2026 —
 #: a fix of what the approved specification says is never billed („Áno, súhlasím s pravidlom pre opravy chýb“).
@@ -156,7 +156,7 @@ class SkusacRefused(ValueError):
 
 
 class EntryClosed(RuntimeError):
-    """DEV-1067 — Skúšač cannot get into the app; the run ends with this one sentence (:data:`entry.CLOSED`).
+    """DEV-1067 — Tester cannot get into the app; the run ends with this one sentence (:data:`entry.CLOSED`).
     ``usage``: what the card that met the closed door spent — the run still counts it."""
 
     def __init__(self, sentence: str, usage: Optional[UsageMetadata] = None) -> None:
@@ -175,7 +175,7 @@ _live: dict[UUID, _Live] = {}
 
 
 def max_runs() -> int:
-    """DEV-999 — how many runs may go at once now: the setting „Skúšač UAT — behy naraz“, at least one."""
+    """DEV-999 — how many runs may go at once now: the setting „Tester UAT — behy naraz“, at least one."""
     with SessionLocal() as db:
         return max(1, system_setting.get_int(db, MAX_RUNS_KEY))
 
@@ -335,7 +335,7 @@ def not_on_uat(db: Session, customer: Customer, version: Version) -> Optional[st
 def _live_run_at_installation(db: Session, customer: Customer) -> Optional[SkusacRun]:
     """DEV-1063 — a run going on (or waiting) at the customer's UAT installation, whichever project it tries. The
     cockpit keeps a customer per project, but the customer's UAT is one installation for all of them (its folder
-    ``/opt/uat/<customer>/`` and one NEX Manager, whose Skúšač accounts every run signs in with) — a second run there
+    ``/opt/uat/<customer>/`` and one NEX Manager, whose Tester accounts every run signs in with) — a second run there
     sets new passwords under the first."""
     from backend.services import deploy
 
@@ -440,8 +440,8 @@ def _placed(text: Optional[str], addresses: dict[str, str]) -> str:
 
 
 def ticket_text(customer: str, version: str, section: uat_guide.Section, result: SkusacResult) -> tuple[str, str]:
-    """DEV-981 — the name and text of the ticket „Nefunguje v UAT“ of a card Skúšač found broken: the shape of a
-    person's (``frontend/src/lib/preparedTicket.ts``), with what Skúšač saw and where its screenshot is."""
+    """DEV-981 — the name and text of the ticket „Nefunguje v UAT“ of a card Tester found broken: the shape of a
+    person's (``frontend/src/lib/preparedTicket.ts``), with what Tester saw and where its screenshot is."""
     lines = [f"V UAT u zákazníka {customer} vo verzii {version} nefunguje: {section.title}."]
     if section.steps:
         lines += ["Kroky:", *(f"{i}. {step}" for i, step in enumerate(section.steps, 1))]
@@ -451,7 +451,7 @@ def ticket_text(customer: str, version: str, section: uat_guide.Section, result:
         lines.append(f"Na obrazovke: „{result.quote}“")
     if result.url:
         lines.append(f"Adresa: {result.url}")
-    lines.append("Zistil Skúšač UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.")
+    lines.append("Zistil Tester UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.")
     lines.append("Oprav to tak, aby sa stalo očakávané.")
     return f"Nefunguje v UAT: {section.title}"[:255], "\n".join(lines)
 
@@ -491,7 +491,7 @@ def card_text(section: uat_guide.Section, addresses: dict[str, str], prepared: O
 
 
 def history_text(db: Session, customer_id: UUID, version_id: UUID, item: str, run_id: UUID) -> str:
-    """What is known about the card before this run: the person's result, its ticket, Skúšač's earlier results."""
+    """What is known about the card before this run: the person's result, its ticket, Tester's earlier results."""
     lines = []
     check = db.scalar(
         select(UatCheck).where(
@@ -527,7 +527,7 @@ def history_text(db: Session, customer_id: UUID, version_id: UUID, item: str, ru
     for result, _started in earlier:
         quote = f" Na obrazovke: „{result.quote}“" if result.quote else ""
         lines.append(
-            f"- {result.created_at:%d.%m.%Y %H:%M} Skúšač UAT: {_OUTCOME_WORDS.get(result.outcome, result.outcome)} — "
+            f"- {result.created_at:%d.%m.%Y %H:%M} Tester UAT: {_OUTCOME_WORDS.get(result.outcome, result.outcome)} — "
             f"{result.said}{quote}"
         )
     return "\n".join(lines) if lines else "Kartu v tejto verzii u zákazníka ešte nikto neskúšal."
@@ -579,7 +579,7 @@ class _Context:
     #: DEV-1075 — the app's backend container in the customer's UAT, where a card's data program runs; ``None`` when
     #: the installation has none.
     backend_container: Optional[str] = None
-    #: DEV-1017 — the e-mail addresses of Skúšač's accounts in the test mailbox of UAT for this run, by username; empty
+    #: DEV-1017 — the e-mail addresses of Tester's accounts in the test mailbox of UAT for this run, by username; empty
     #: when the mailbox is not ready, and then why (:func:`uat_mailbox.ensure`).
     mail_addresses: dict[str, str] = field(default_factory=dict)
     mailbox_problem: str = ""
@@ -606,7 +606,7 @@ def mail_text(addresses: dict[str, str], problem: str) -> str:
     if not addresses:
         why = problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
         return (
-            f"Pošta: kontá Skúšača v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, "
+            f"Pošta: kontá Testera v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, "
             "zapíš „pre_cloveka“ s týmto dôvodom."
         )
     words = {accounts.ADMIN.username: "konto správcu (admin)", accounts.PERSON.username: "konto používateľa (user)"}
@@ -651,7 +651,7 @@ def card_prompt(
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(come_back))] if come_back is not None else []),
             f"## História karty\n{history}",
-            "Vyskúšaj kartu podľa pravidiel Skúšača UAT a zapíš výsledok nástrojom record_result.",
+            "Vyskúšaj kartu podľa pravidiel Testera UAT a zapíš výsledok nástrojom record_result.",
         ]
     )
 
@@ -676,7 +676,7 @@ def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> to
 
 def _guard(project: Project, doors: list[accounts.Door], manager_address: Optional[str]) -> Optional[Guard]:
     """DEV-1002 — trying an app other than NEX Manager, the browser leaves the customer's NEX Manager as it was, but for
-    Skúšač's own two accounts (their ids there)."""
+    Tester's own two accounts (their ids there)."""
     if project.slug == launch_pairing.MANAGER_PROJECT or not manager_address:
         return None
     door = next((d for d in doors if d.address.rstrip("/") == manager_address.rstrip("/")), None)
@@ -806,7 +806,7 @@ def _save(
     put_back: str = "",
     steps_before: int = 0,
 ) -> None:
-    """Keep a card's result; *put_back* — what Skúšač put back in the app's settings after it (DEV-1002), said after
+    """Keep a card's result; *put_back* — what Tester put back in the app's settings after it (DEV-1002), said after
     the card's own words; *steps_before* — the steps of a card put off before it was finished (DEV-1088)."""
     with SessionLocal() as db:
         if result is None:
@@ -982,7 +982,7 @@ def _entry_ticket(run_id: UUID, sentence: str) -> str:
 
 
 def _entry_open(run_id: UUID) -> None:
-    """DEV-1067 — Skúšač got in: the ticket an earlier run filed because it could not is closed in Plane, with when.
+    """DEV-1067 — Tester got in: the ticket an earlier run filed because it could not is closed in Plane, with when.
     One put into a version meanwhile is that version's; one Plane cannot close now stays open for the next run."""
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
@@ -1049,12 +1049,12 @@ async def _run(run_id: UUID) -> None:
         said = await asyncio.to_thread(_entry_ticket, run_id, str(exc))
         status, error = FAILED, f"{exc} {said}"
     except (BrowserUnavailable, accounts.AccountsUnavailable, agent.AgentUnavailable, SkusacRefused) as exc:
-        status, error = FAILED, f"Skúšač nemôže pokračovať: {exc}"
+        status, error = FAILED, f"Tester nemôže pokračovať: {exc}"
     except build_db.BuildDatabaseUnavailable as exc:
-        status, error = FAILED, f"Skúšač nemôže pokračovať: sieť karty sa nedá založiť ({exc})"
+        status, error = FAILED, f"Tester nemôže pokračovať: sieť karty sa nedá založiť ({exc})"
     except Exception:  # noqa: BLE001 — a run must not stay hanging
         logger.exception("skusac: run %s failed", run_id)
-        status, error = FAILED, "Skúšač zlyhal na strane NEX Studio Visual. Podrobnosti sú v logu backendu."
+        status, error = FAILED, "Tester zlyhal na strane NEX Studio Visual. Podrobnosti sú v logu backendu."
     finally:
         if live.stop:
             status = STOPPED
@@ -1328,7 +1328,7 @@ async def _stream(argv: list[str], secret_filter: SecretFilter) -> tuple[Optiona
                 continue
             if not isinstance(evt, dict):
                 continue
-            await subscription_usage.note_event(evt)  # Skúšač spends the same subscription as the builds
+            await subscription_usage.note_event(evt)  # Tester spends the same subscription as the builds
             if evt.get("type") == "result":
                 result_text = evt.get("result")
                 is_error = bool(evt.get("is_error"))

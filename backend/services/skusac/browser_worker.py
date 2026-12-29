@@ -1,4 +1,4 @@
-"""DEV-978 — the browser of Skúšač UAT, run INSIDE its fenced container (the official Playwright image).
+"""DEV-978 — the browser of Tester UAT, run INSIDE its fenced container (the official Playwright image).
 
 The backend starts it as ``python3 -c <this source> <configuration as JSON>``, so the container needs no mount at all.
 One JSON object per line on stdin is one step; one JSON object per line on stdout is its answer, and nothing else is
@@ -11,7 +11,7 @@ app refused, errors in the console, dialogs, downloads. Selectors are Playwright
 CSS), and two of a person's words more: ``label=…`` — the field with that label — and ``placeholder=…``. A selector that
 matches several elements is refused with the candidates rather than clicked at random.
 
-DEV-983 — a **window** is a browser context of its own: its own cookies and storage, its own tabs. Each of Skúšač's
+DEV-983 — a **window** is a browser context of its own: its own cookies and storage, its own tabs. Each of Tester's
 accounts signs in in its own window (``window`` with ``fresh``), so a card that needs two people at once — the
 administrator takes an app away while the member has it open — is tried as two people, and signing in as the other
 account never meets the first one's session. Until 29.12.2026 the browser had one context: the second sign-in found the
@@ -29,13 +29,13 @@ from playwright.sync_api import sync_playwright
 
 #: How many failed requests, console errors, dialogs, downloads and new tabs one answer reports at most.
 EVENTS_LIMIT = 30
-#: DEV-1002 — Skúšač trying another app does not change the customer's NEX Manager: the browser lets through only
+#: DEV-1002 — Tester trying another app does not change the customer's NEX Manager: the browser lets through only
 #: signing in and out, opening an app, and its own two accounts put into a group or given an app (the charter's
-#: preparing of its accounts). 29.12.2026, Chat Desk at Tibor's: Skúšač registered the app in NEX Manager and granted
+#: preparing of its accounts). 29.12.2026, Chat Desk at Tibor's: Tester registered the app in NEX Manager and granted
 #: it, to get past a door that was the cockpit's to open. Any other write is answered as NEX Manager answers a refusal.
 GUARD_CODE = "SKUSAC-ENVIRONMENT"
 GUARD_REFUSED = (
-    "Skúšač v NEX Manageri zákazníka nemení prostredie — registráciu aplikácií, skupiny, oprávnenia skupín ani kontá a "
+    "Tester v NEX Manageri zákazníka nemení prostredie — registráciu aplikácií, skupiny, oprávnenia skupín ani kontá a "
     "oprávnenia iných ľudí. Karta, ktorá to potrebuje, je pre človeka."
 )
 GUARD_OPEN_WRITES = ("/api/v1/auth/login", "/api/v1/auth/logout")
@@ -96,7 +96,7 @@ SHOW = "visible => window.__skusacShow ? window.__skusacShow(visible) : null"
 #: window picks a new empty test folder in the browser's private file system (Origin Private File System) — a real
 #: folder the app reads and writes as a person's, living only in the run's fenced browser and gone with it; each pick is
 #: a new one, „Priečinok 1“, „Priečinok 2“ … 29.12.2026, Chat Desk at Tibor's: four cards about saving files ended for a
-#: person — „Pridať priečinok“ opened a window Skúšač could not answer. Measured 29.12.2026 in the browser image: the
+#: person — „Pridať priečinok“ opened a window Tester could not answer. Measured 29.12.2026 in the browser image: the
 #: folder is granted, kept in IndexedDB, created, written, appended and asked whether a file exists, as Chat Desk does.
 #: DEV-1071 — Firefox has no such window, and a card that runs in Firefox tries exactly a browser without folders: the
 #: script is given only to the browsers that have the window themselves.
@@ -233,7 +233,7 @@ def _ids_in(body, key):
 
 
 def guard_allows(method, path, body, own):
-    """May Skúšač's browser send this request to the customer's NEX Manager? (:data:`GUARD_REFUSED`) — *own* are the
+    """May Tester's browser send this request to the customer's NEX Manager? (:data:`GUARD_REFUSED`) — *own* are the
     ids of its two accounts there, lower-case."""
     if method in READS:
         return True
@@ -415,7 +415,7 @@ class Worker:
     def op_open(self, url):
         parts = urlsplit(str(url))
         if parts.scheme not in ("https", "http") or parts.hostname not in self.allowed:
-            raise Refused(f"Adresu {url} prehliadač Skúšača neotvorí; smie len {', '.join(sorted(self.allowed))}.")
+            raise Refused(f"Adresu {url} prehliadač Testera neotvorí; smie len {', '.join(sorted(self.allowed))}.")
         self.page.goto(str(url), wait_until="load")
         self._settle()
 
@@ -634,7 +634,7 @@ def main():
     config = json.loads(sys.argv[1])
     with sync_playwright() as pw:
         if config["engine"] not in ENGINE_ARGS:
-            say({"ok": False, "error": f"Prehliadač {config['engine']} Skúšač nemá."})
+            say({"ok": False, "error": f"Prehliadač {config['engine']} Tester nemá."})
             return
         browser = getattr(pw, config["engine"]).launch(args=ENGINE_ARGS[config["engine"]])
 

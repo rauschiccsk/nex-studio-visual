@@ -1,7 +1,7 @@
 /**
  * DEV-1066 — the UAT page asks again for the run and the cards the moment it is seen again.
  *
- * 29.12.2026 15:26 UTC the Director's UAT page of Chat Desk showed cards 8, 10, 11 and 12 red, though Skúšač had
+ * 29.12.2026 15:26 UTC the Director's UAT page of Chat Desk showed cards 8, 10, 11 and 12 red, though Tester had
  * passed them between 15:21 and 15:26; the cockpit's log shows one page asking every 5 s — Tibor's — and none other:
  * the Director's tab, in the background, had been frozen by the browser and showed the cards as they were.
  */

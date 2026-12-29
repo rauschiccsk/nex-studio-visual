@@ -12,7 +12,7 @@
  * aby bola absolútne jasné, že projekt v akom stave je, záložka projektu vždy bude zobrazený len raz a z horného
  * pásiku zmizne po nasadení do PROD.“
  *
- * DEV-1038 — no coloured dot: the icon of the step and beside it whose turn it is (an agent works — Skúšač UAT too —,
+ * DEV-1038 — no coloured dot: the icon of the step and beside it whose turn it is (an agent works — Tester UAT too —,
  * the person, someone else, stopped, paused), each saying itself in words on hover.
  */
 import ProjectBadge from "@/components/project/ProjectBadge";

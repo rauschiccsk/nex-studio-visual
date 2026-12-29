@@ -79,7 +79,7 @@ def test_expected_domain_tables_present() -> None:
         "agreements",  # DEV-540 dohoda Staviteľa a Poradcu
         "project_waits",  # DEV-571 stavba čaká na iný projekt
         "uat_tickets",  # DEV-624 tiket „Nefunguje v UAT“ k bodu skúšky
-        "skusac_runs",  # DEV-980 beh Skúšača UAT nad kartami verzie u zákazníka
+        "skusac_runs",  # DEV-980 beh Testera UAT nad kartami verzie u zákazníka
         "skusac_results",  # DEV-980 výsledok karty s dôkazom
         "proof_dispatches",  # DEV-627 dôkazy čakajúce na kontrolu na GitHube
         "subscription_usage",  # DEV-830 stav limitu predplatného Claude

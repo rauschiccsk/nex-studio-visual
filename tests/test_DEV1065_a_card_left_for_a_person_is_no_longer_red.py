@@ -1,4 +1,4 @@
-"""DEV-1065 — a newer result of Skúšač UAT „Pre človeka“ takes away its older „Nefunguje“ of the same card.
+"""DEV-1065 — a newer result of Tester UAT „Pre človeka“ takes away its older „Nefunguje“ of the same card.
 
 29.12.2026 at Tibor's customer the first run of Chat Desk 0.2.0 never got into the app and marked the card „Uložiť do
 súboru s prázdnou cestou“ „Nefunguje“ (14:21:18). The second run got in and left the card for a person (15:22:28) — and
@@ -23,7 +23,7 @@ def _result(wired, outcome, item=DETAIL) -> SkusacResult:  # noqa: F811
     run = SkusacRun(customer_id=wired.customer.id, version_id=wired.version.id, status=RUN_DONE, cards=[], steps=[])
     wired.db.add(run)
     wired.db.flush()
-    result = SkusacResult(run_id=run.id, item=item, outcome=outcome, said="Skúšač.")
+    result = SkusacResult(run_id=run.id, item=item, outcome=outcome, said="Tester.")
     wired.db.add(result)
     wired.db.flush()
     return result

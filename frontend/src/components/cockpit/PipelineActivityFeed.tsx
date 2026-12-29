@@ -6,7 +6,7 @@
 // — never the command (DEV-606 hid the steps and the panel stood still for whole turns: „…nič nevypisuje.“); a run of
 // the same step is one line, „prezerá kód (×5)“.
 //
-// DEV-1037: the same panel follows Skúšač UAT on the UAT page — its *title* and *starting* say whose work it is. It
+// DEV-1037: the same panel follows Tester UAT on the UAT page — its *title* and *starting* say whose work it is. It
 // scrolls itself to the newest line, never the page: on the UAT page the Manažér reads the cards below it.
 
 import { useEffect, useRef } from "react";

@@ -1,5 +1,5 @@
 /**
- * DEV-1088 — a card Skúšač UAT put off to a later time: on the UAT page it says that Skúšač comes back to it, when and
+ * DEV-1088 — a card Tester UAT put off to a later time: on the UAT page it says that Tester comes back to it, when and
  * what it checks then; the run panel, while the run waits for it, says until when and which card it then finishes.
  */
 import { describe, expect, it } from "vitest";
@@ -39,10 +39,10 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
 const earlier = { item: CARD, status: "tested", updated_at: "", skusac_result_id: "old" } as unknown as Check;
 
 describe("a card put off on the UAT page", () => {
-  it("says Skúšač comes back to it — over an earlier result too", () => {
+  it("says Tester comes back to it — over an earlier result too", () => {
     expect(cardState(undefined, undefined, run(), "0.7.0", CARD)).toBe("later");
     expect(cardState(earlier, undefined, run(), "0.7.0", CARD)).toBe("later");
-    expect(CARD_LABELS.later).toBe("Skúšač sa vráti");
+    expect(CARD_LABELS.later).toBe("Tester sa vráti");
     expect(CARD_ICONS.later).toBe("⏰");
   });
 
@@ -55,11 +55,11 @@ describe("a card put off on the UAT page", () => {
     expect(comeBackOf(run(), "0.7.0", CARD)).toEqual(COME_BACK);
   });
 
-  it("opened, says when Skúšač comes back and what it checks then", () => {
+  it("opened, says when Tester comes back and what it checks then", () => {
     expect(laterSaid(COME_BACK)).toBe(
-      "Skúšač UAT kartu odložil a vráti sa k nej o 00:05 — vtedy overí: Vyradený z Vedenia e-mail nedostal.",
+      "Tester UAT kartu odložil a vráti sa k nej o 00:05 — vtedy overí: Vyradený z Vedenia e-mail nedostal.",
     );
-    expect(laterSaid(undefined)).toBe("Skúšač UAT kartu odložil a vráti sa k nej neskôr v tomto behu.");
+    expect(laterSaid(undefined)).toBe("Tester UAT kartu odložil a vráti sa k nej neskôr v tomto behu.");
   });
 });
 

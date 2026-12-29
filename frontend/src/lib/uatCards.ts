@@ -1,5 +1,5 @@
 // DEV-982 — where one card of the version's UAT test stands, as the UAT page shows it on the card before it is opened:
-// what a person or Skúšač UAT recorded, what Skúšač is trying now or left for a person, or that it still waits.
+// what a person or Tester UAT recorded, what Tester is trying now or left for a person, or that it still waits.
 // One rule for the page and its tests.
 import type { SkusacComeBack, SkusacResult, SkusacRun, UatProgress } from "@/types/deploy";
 import { live } from "@/lib/skusac";
@@ -23,10 +23,10 @@ export const CARD_LABELS: Record<CardState, string> = {
   broken: "Nefunguje",
   postponed: "Odložené",
   waiting: "Teraz sa nedá",
-  trying: "Skúša Skúšač",
-  later: "Skúšač sa vráti",
+  trying: "Skúša Tester",
+  later: "Tester sa vráti",
   human: "Pre človeka",
-  unfinished: "Skúšač nedokončil",
+  unfinished: "Tester nedokončil",
   open: "Čaká",
 };
 
@@ -71,7 +71,7 @@ export const CARD_ICONS: Record<CardState, string> = {
   open: "⏳",
 };
 
-/** What Skúšač UAT found for the card in its latest run of the version — only a run of that very version counts. */
+/** What Tester UAT found for the card in its latest run of the version — only a run of that very version counts. */
 export function skusacResultOf(run: SkusacRun | null, version: string, title: string): SkusacResult | undefined {
   return run?.version_number === version ? run.results.find((r) => r.item === title) : undefined;
 }
@@ -81,11 +81,11 @@ export function comeBackOf(run: SkusacRun | null, version: string, title: string
   return live(run) && run?.version_number === version ? run.come_backs?.find((c) => c.card === title) : undefined;
 }
 
-/** DEV-1088 — what an opened card put off says: when Skúšač comes back to it and what it checks then. */
+/** DEV-1088 — what an opened card put off says: when Tester comes back to it and what it checks then. */
 export function laterSaid(come: SkusacComeBack | undefined): string {
   return come
-    ? `Skúšač UAT kartu odložil a vráti sa k nej o ${formatTime(come.at)} — vtedy overí: ${come.check}`
-    : "Skúšač UAT kartu odložil a vráti sa k nej neskôr v tomto behu.";
+    ? `Tester UAT kartu odložil a vráti sa k nej o ${formatTime(come.at)} — vtedy overí: ${come.check}`
+    : "Tester UAT kartu odložil a vráti sa k nej neskôr v tomto behu.";
 }
 
 /**
@@ -103,9 +103,9 @@ export function againInRun(run: SkusacRun | null, version: string, title: string
 }
 
 /**
- * The card's state. The card Skúšač is trying right now says so, whatever it had before (DEV-1084); a card the live
- * run has yet to try waits for it (DEV-1085). Otherwise a record (a person's or Skúšač's, here or at another customer
- * for a change the same for all) is what counts; a card that waits for another app cannot be tried; what Skúšač left
+ * The card's state. The card Tester is trying right now says so, whatever it had before (DEV-1084); a card the live
+ * run has yet to try waits for it (DEV-1085). Otherwise a record (a person's or Tester's, here or at another customer
+ * for a change the same for all) is what counts; a card that waits for another app cannot be tried; what Tester left
  * without a record — for a person, or not finished — is said; everything else waits.
  */
 export function cardState(

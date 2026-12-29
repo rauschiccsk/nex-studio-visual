@@ -91,7 +91,7 @@ class StripTab(BaseModel):
     #: What is tried there — ``None`` while nobody has recorded anything.
     tested: Optional[int] = None
     total: Optional[int] = None
-    #: DEV-1038 — Skúšač UAT tries the version at one of those customers (``running``: the agent works) or waits in line
+    #: DEV-1038 — Tester UAT tries the version at one of those customers (``running``: the agent works) or waits in line
     #: for its turn (``queued``); ``None`` when it does neither.
     skusac: Optional[Literal["queued", "running"]] = None
 

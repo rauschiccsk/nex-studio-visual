@@ -539,13 +539,13 @@ export interface paths {
         };
         /**
          * Latest Skusac
-         * @description The latest run of Skúšač UAT over ``version`` at this customer — ``null`` before the first.
+         * @description The latest run of Tester UAT over ``version`` at this customer — ``null`` before the first.
          */
         get: operations["latest_skusac_api_v1_customers__customer_id__skusac_get"];
         put?: never;
         /**
          * Start Skusac
-         * @description Start Skúšač UAT over the cards of ``version_number`` in this customer's UAT.
+         * @description Start Tester UAT over the cards of ``version_number`` in this customer's UAT.
          */
         post: operations["start_skusac_api_v1_customers__customer_id__skusac_post"];
         delete?: never;
@@ -4379,7 +4379,7 @@ export interface paths {
         };
         /**
          * Health Busy
-         * @description How much work is in flight — agents, Poradca, deploys, runs of Skúšač UAT; counts only, so no login (DEV-193).
+         * @description How much work is in flight — agents, Poradca, deploys, runs of Tester UAT; counts only, so no login (DEV-193).
          *
          *     Called by: ``scripts/deploy-prod.sh`` before it restarts the backend (only from the host: the screens' nginx
          *     answers ``/health`` itself).

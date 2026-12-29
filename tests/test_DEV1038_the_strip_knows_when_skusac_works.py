@@ -1,7 +1,7 @@
-"""DEV-1038 — a project's tab in the strip „Rozpracované“ says when Skúšač UAT works on its version, or waits in line.
+"""DEV-1038 — a project's tab in the strip „Rozpracované“ says when Tester UAT works on its version, or waits in line.
 
 29.12.2026 the Director: „Chcel by som aby sme na to používali radšej rôzne ikonky z ktorého je jednoznačne jasné čo
-presne sa deje s daným projektom, plus nejaký znak ak agent pracuje a nejaký znak keď čaká.“ — and Skúšač UAT is an
+presne sa deje s daným projektom, plus nejaký znak ak agent pracuje a nejaký znak keď čaká.“ — and Tester UAT is an
 agent too: while it tries the cards, the agent works. Approved in the package 6.3.0.
 """
 

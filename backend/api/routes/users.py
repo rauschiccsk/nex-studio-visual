@@ -152,9 +152,9 @@ def set_agreement(
 
 
 #: DEV-769 — the accounts that cannot be UAT testers, and why.
-TESTER_NOT_ADMIN = "Konto admin smie všetko — UAT testerom byť nemôže."
-TESTER_NOT_YOURSELF = "Seba za UAT testera neurobíš — stratil by si správu používateľov."
-TESTER_NOT_AN_OWNER = "Konto vlastní projekty — ako UAT tester by ich nemal kto viesť."
+TESTER_NOT_ADMIN = "Konto admin smie všetko — prístup len do UAT mať nemôže."
+TESTER_NOT_YOURSELF = "Sebe prístup len do UAT nezapneš — stratil by si správu používateľov."
+TESTER_NOT_AN_OWNER = "Konto vlastní projekty — s prístupom len do UAT by ich nemal kto viesť."
 
 
 def _why_not_tester(user: User, admin: User, owners: set) -> Optional[str]:

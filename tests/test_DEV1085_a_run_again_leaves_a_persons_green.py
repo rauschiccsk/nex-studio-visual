@@ -1,4 +1,4 @@
-"""DEV-1085 — a run of Skúšač UAT again leaves a card a person marked „Vyskúšané“: it does not try it and does not
+"""DEV-1085 — a run of Tester UAT again leaves a card a person marked „Vyskúšané“: it does not try it and does not
 overwrite it; every other card that is not postponed or waiting it tries — its own green and a person's „Nefunguje“
 too, so that a fix is checked.
 
@@ -49,7 +49,7 @@ def _skusac_result(db, customer, version, item, outcome=SKUSAC_TESTED):
 
 
 def _person_record(db, customer, version, item, status, at=AFTER):
-    """What a person recorded on the UAT page — the account is kept, no result of Skúšač behind it."""
+    """What a person recorded on the UAT page — the account is kept, no result of Tester behind it."""
     person = db.execute(select(User.id)).scalars().first()
     assert person is not None
     db.add(

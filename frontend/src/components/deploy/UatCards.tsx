@@ -1,10 +1,10 @@
 // DEV-982 — the UAT test of a version at a customer, under the UAT table: one card per change of the version's test
 // guide, each saying where it stands, opened by a click to the whole description and the result — who recorded it and
-// when, Skúšač's evidence and ticket — and recorded right there by a person. 28.12.2026 the Director: „UAT stránka je
+// when, Tester's evidence and ticket — and recorded right there by a person. 28.12.2026 the Director: „UAT stránka je
 // absolútne neprehľadná … Treba jednotlivé karty testovania spraviť prehľadnejšie, Tie karty majú byť rozklikateľné a v
 // nich má byť kompletný zrozumiteľný popis testu a výsledok, Dole jednotlivé vymenované testy s postupom už sú
 // bezpredmetné, Taktiež na pravej strane Poradca tiež.“ The cards replace the list „Čo otestovať vo verzii“ (DEV-90) and
-// the walkthrough „Skúška so Sprievodcom“ with Poradca (DEV-539); Skúšač UAT (DEV-980) is run from the top of them.
+// the walkthrough „Skúška so Sprievodcom“ with Poradca (DEV-539); Tester UAT (DEV-980) is run from the top of them.
 //
 // What the replaced parts held stays: every version the customer's UAT carries and has not accepted, each under its
 // number (DEV-247, DEV-693); the customer's address in the guide's sentences (DEV-340), opened as the app is entered
@@ -56,7 +56,7 @@ interface Props {
   byTicket: boolean;
   /** DEV-728: the app's name — its buttons say what they open. */
   appName: string;
-  /** DEV-769: a UAT tester records what it found under its own name; Skúšač, the postponement and the acceptance are the
+  /** DEV-769: a UAT tester records what it found under its own name; Tester, the postponement and the acceptance are the
    *  Manažér's. */
   tester?: boolean;
   /** DEV-633: the next step of a version tried through — the page asks for the acceptance. */
@@ -142,7 +142,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   }, [slug, toTryKey, guideKey]);
 
   // What was tried — read again when a record of the customer is written anywhere on the screen (DEV-633) and when
-  // Skúšač records a card or ends (DEV-981 writes its result where a person's is).
+  // Tester records a card or ends (DEV-981 writes its result where a person's is).
   const customer = row?.customer_id ?? "";
   useEffect(() => {
     if (!customer) return;
@@ -204,12 +204,12 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   const standing = uatStanding(row, progress);
   const checkOf = (v: string, title: string) => progresses[v]?.checks?.find((c) => c.item === title);
   const waitingOf = (v: string, title: string) => progresses[v]?.waiting?.[title];
-  // Skúšač UAT runs the version on UAT — over its own cards and the carried ones (DEV-995).
+  // Tester UAT runs the version on UAT — over its own cards and the carried ones (DEV-995).
   const stateOf = (v: string, title: string) => cardState(checkOf(v, title), waitingOf(v, title), run, version, title);
   const previousOf = (v: string, title: string) => progresses[v]?.previous?.find((c) => c.item === title);
   const counts = progress ? stateCounts(cards.map((c) => stateOf(c.version, c.title))) : "";
   const carriedCount = cards.filter((c) => c.version !== version).length;
-  // DEV-1039 — the number a card has on this page (below, ``i + 1``), which the Skúšač bar names.
+  // DEV-1039 — the number a card has on this page (below, ``i + 1``), which the Tester bar names.
   const numberOf = (title: string) => {
     const at = cards.findIndex((c) => c.title === title);
     return at < 0 ? undefined : at + 1;
@@ -264,7 +264,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
       return next;
     });
 
-  /** The result of a card: the record and who made it, Skúšač's evidence, or what Skúšač left without a record. */
+  /** The result of a card: the record and who made it, Tester's evidence, or what Tester left without a record. */
   function result(v: string, change: Change, state: CardState, check: Check | undefined) {
     const result = skusacResultOf(run, version, change.title);
     const waiting = waitingOf(v, change.title);
@@ -281,10 +281,10 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
           </p>
           <p className="text-[var(--color-text-secondary)]">
             {state === "trying"
-              ? "Skúšač UAT túto kartu práve skúša znova."
+              ? "Tester UAT túto kartu práve skúša znova."
               : state === "later"
                 ? laterSaid(comeBackOf(run, version, change.title))
-                : "Skúšač UAT ju v tomto behu skúša znova — výsledok dostane z neho."}
+                : "Tester UAT ju v tomto behu skúša znova — výsledok dostane z neho."}
           </p>
         </div>
       );
@@ -336,11 +336,11 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
         {waiting && !check?.status && (
           <p className="text-[var(--color-state-warning-fg)]">Teraz sa nedá vyskúšať — {waiting}.</p>
         )}
-        {state === "trying" && <p className="text-[var(--color-text-secondary)]">Skúšač UAT túto kartu práve skúša.</p>}
+        {state === "trying" && <p className="text-[var(--color-text-secondary)]">Tester UAT túto kartu práve skúša.</p>}
         {(state === "human" || state === "unfinished") && result && (
           <>
             <p className="text-[var(--color-state-warning-fg)]">
-              {state === "human" ? "Skúšač UAT ju vyskúšať nevie" : "Skúšač UAT ju nedokončil"}: {result.said}
+              {state === "human" ? "Tester UAT ju vyskúšať nevie" : "Tester UAT ju nedokončil"}: {result.said}
             </p>
             {result.quote && <p className="italic text-[var(--color-text-muted)]">Na obrazovke: „{result.quote}“</p>}
             {result.has_screenshot && <SkusacScreenshot resultId={result.id} />}
@@ -373,7 +373,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
             Vyskúšané
           </label>
           {broken ? (
-            // DEV-981: a change Skúšač UAT found broken has the ticket it filed — not a second one.
+            // DEV-981: a change Tester UAT found broken has the ticket it filed — not a second one.
             !check?.ticket && (
               <button
                 type="button"

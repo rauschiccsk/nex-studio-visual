@@ -1,6 +1,6 @@
-// DEV-981 — what Skúšač UAT found for a card, where a person's record is shown: that Skúšač recorded it, the words on
+// DEV-981 — what Tester UAT found for a card, where a person's record is shown: that Tester recorded it, the words on
 // the screen, the screenshot on request and the ticket it filed. The screenshot is the Manažér's to see — a UAT tester
-// does not get Skúšač's routes (DEV-769).
+// does not get Tester's routes (DEV-769).
 import { useEffect, useState } from "react";
 
 import { fetchBlob } from "@/services/api";
@@ -31,7 +31,7 @@ export function SkusacScreenshot({ resultId }: { resultId: string }) {
   );
 }
 
-/** The ticket a broken card has — or why Skúšač could not file it (the Manažér then files it from the card). */
+/** The ticket a broken card has — or why Tester could not file it (the Manažér then files it from the card). */
 function SkusacTicket({ ticket, ticketError }: { ticket?: string | null; ticketError?: string | null }) {
   if (ticket)
     return (
@@ -52,13 +52,13 @@ interface Props {
   tester: boolean;
 }
 
-/** Under a card whose record Skúšač made: who, what the screen showed, the screenshot and the ticket. */
+/** Under a card whose record Tester made: who, what the screen showed, the screenshot and the ticket. */
 export default function SkusacEvidence({ check, tester }: Props) {
   if (!check.skusac_result_id) return null;
   return (
     <div className="mt-1">
       <p className="text-xs text-[var(--color-text-muted)]">
-        Zapísal Skúšač UAT{tester ? "" : " — Manažér výsledok môže zmeniť"}.
+        Zapísal Tester UAT{tester ? "" : " — Manažér výsledok môže zmeniť"}.
       </p>
       {check.quote && (
         <p className="mt-1 text-xs italic text-[var(--color-text-muted)]">Na obrazovke: „{check.quote}“</p>

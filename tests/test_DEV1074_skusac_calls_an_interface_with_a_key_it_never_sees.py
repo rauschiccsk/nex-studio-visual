@@ -1,4 +1,4 @@
-"""DEV-1074 — Skúšač UAT calls the tried app's interface with a key of its UAT installation: the agent names the key's
+"""DEV-1074 — Tester UAT calls the tried app's interface with a key of its UAT installation: the agent names the key's
 setting, NEX Studio Visual puts the value in the header X-Api-Key, the request goes through the run's fence to the app
 only, and the key shows nowhere — not in the step, the answer or the record.
 

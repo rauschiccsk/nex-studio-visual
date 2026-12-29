@@ -29,7 +29,7 @@ class UatCheck(Base, UUIDMixin, TimestampMixin):
     #: asked (a broken change, or recorded before the question).
     clear = Column(Boolean, nullable=True)
     checked_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    #: DEV-981 — recorded by Skúšač UAT: the result that carries the evidence (what happened, the quote, the
+    #: DEV-981 — recorded by Tester UAT: the result that carries the evidence (what happened, the quote, the
     #: screenshot). ``None`` once a person records the change — the record is then the person's.
     skusac_result_id = Column(
         UUID(as_uuid=True), ForeignKey("skusac_results.id", ondelete="SET NULL"), nullable=True, index=True

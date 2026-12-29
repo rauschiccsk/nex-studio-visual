@@ -1,10 +1,10 @@
-"""Can Skúšač UAT get into the app at all? (DEV-1067) — asked before the first card and after every card that failed.
+"""Can Tester UAT get into the app at all? (DEV-1067) — asked before the first card and after every card that failed.
 
 29.12.2026, Chat Desk 0.2.0 at Tibor's: the first run never got into the app — „Spustiť“ in NEX Manager ended on the
 app's page „Aplikácia ešte nie je prepojená s NEX Managerom“ — and still went through all 59 cards in 45 minutes:
 52 „Nefunguje“ and 52 tickets, one of them true. A closed door is one cause, not a fault of every card.
 
-Skúšač gets in the way a person does, as each of its two accounts: it signs in where the app is signed in to — NEX
+Tester gets in the way a person does, as each of its two accounts: it signs in where the app is signed in to — NEX
 Manager of the customer for an app it opens, the app itself for one with its own password — and an app that opens
 from NEX Manager is opened from there with the ticket NEX Manager issues (the same request and form its tile sends).
 In = the template's ``/api/v1/auth/me`` answers on the app's own address with that account. The ticket stays in the
@@ -24,7 +24,7 @@ from backend.services.skusac import accounts
 WHO_PATH = "/api/v1/auth/me"
 #: Where an app takes NEX Manager's ticket (nex-app-kit ``POST /api/v1/launch``); a launch that worked leaves it (303).
 LAUNCH_PATH = "/api/v1/launch"
-#: The button of the launch form Skúšač puts into NEX Manager's page.
+#: The button of the launch form Tester puts into NEX Manager's page.
 LAUNCH_BUTTON = "skusac-entry-launch"
 #: How many times the question „who is signed in“ is asked while a page may still be loading.
 WHO_TRIES = 3
@@ -35,7 +35,7 @@ LAUNCH_PAGE_SENTENCE = "main p"
 
 #: The run's one cause — ``{why}`` ends with a full stop.
 CLOSED = (
-    "Skúšač sa do aplikácie nedostane — {why} Karty preto neskúšal (nevznikli ani falošné „Nefunguje“); keď to "
+    "Tester sa do aplikácie nedostane — {why} Karty preto neskúšal (nevznikli ani falošné „Nefunguje“); keď to "
     "opravíš, spusti ho znova."
 )
 NO_DOOR = "u zákazníka nie je v UAT NEX Manager, z ktorého sa aplikácia otvára, ani jej vlastné prihlásenie."
@@ -179,7 +179,7 @@ async def _get_in(browser: Any, way: Way, username: str) -> Optional[str]:
 
 
 async def closed(browser: Any, way: Way) -> Optional[str]:
-    """``None`` when both of Skúšač's accounts get into the app; else the run's one sentence (:data:`CLOSED`)."""
+    """``None`` when both of Tester's accounts get into the app; else the run's one sentence (:data:`CLOSED`)."""
     if way.door is None:
         return CLOSED.format(why=NO_DOOR)
     for account in accounts.ACCOUNTS:

@@ -229,7 +229,7 @@ class Settings(BaseSettings):
     deploy_step_longer_factor: float = 1.5
     deploy_step_longer_margin_seconds: int = 120
     uat_traefik_port: int = 80
-    # DEV-978 — the fenced browser of Skúšač UAT. It runs alone on an internal docker network whose only other member is
+    # DEV-978 — the fenced browser of Tester UAT. It runs alone on an internal docker network whose only other member is
     # a proxy: the proxy lets through the names of ONE customer's UAT installations to the Traefik above, nothing else —
     # no internet, no PROD, no NEX Studio Visual. EMPTY on purpose, like ``build_sandbox_image``: the browser image is
     # then ``nex-studio-visual-skusac-browser:v<app_version>``, built by the deploy from
@@ -248,7 +248,7 @@ class Settings(BaseSettings):
     skusac_browser_action_seconds: int = 15
     #: The most characters of a page's text and of its accessibility tree one answer carries.
     skusac_text_limit: int = 20000
-    #: DEV-1069 — how much of a downloaded file Skúšač reads: a text file up to this is read whole (its text then cut to
+    #: DEV-1069 — how much of a downloaded file Tester reads: a text file up to this is read whole (its text then cut to
     #: ``skusac_text_limit``), a longer one in its first part; any other file is said by its kind and size.
     skusac_download_read_kb: int = 1024
     #: DEV-1075 — the longest a program of the test set may prepare a card's data in the app's UAT backend.
@@ -270,7 +270,7 @@ class Settings(BaseSettings):
     uat_mailbox_max_messages: int = 20000
     uat_mailbox_memory: str = "256m"
     uat_mailbox_timeout_seconds: float = 15.0
-    # DEV-980 — the agent Skúšač UAT: each card is tried by its own short session of the agent (a fresh context and a
+    # DEV-980 — the agent Tester UAT: each card is tried by its own short session of the agent (a fresh context and a
     # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
     # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.
     skusac_model: str = "sonnet"
@@ -281,7 +281,7 @@ class Settings(BaseSettings):
     #: DEV-1088 — how far ahead a card may put off its last check (to what the app does at a later time, the next run
     #: of a schedule on a whole hour, say); the run tries the other cards meanwhile, then comes back to it.
     skusac_come_back_minutes: int = 75
-    #: DEV-999 — how many runs go at once is the setting „Skúšač UAT — behy naraz“ in Nastavenia
+    #: DEV-999 — how many runs go at once is the setting „Tester UAT — behy naraz“ in Nastavenia
     #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
     #: at least this often, so a change applies without a restart.
     skusac_queue_recheck_seconds: float = 10.0

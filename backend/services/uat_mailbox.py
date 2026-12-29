@@ -1,7 +1,7 @@
 """The test mailbox of UAT (DEV-1017): every e-mail an app in UAT sends is kept there and can be read, none goes on.
 
-29.12.2026 Skúšač UAT tried NEX Finance at MÁGERSTAV and marked the card „Sprievodca a skúšobný e-mail“ „Nefunguje“,
-though the app worked: Skúšač's accounts had no e-mail address, and with one there would have been nowhere to see
+29.12.2026 Tester UAT tried NEX Finance at MÁGERSTAV and marked the card „Sprievodca a skúšobný e-mail“ „Nefunguje“,
+though the app worked: Tester's accounts had no e-mail address, and with one there would have been nowhere to see
 whether the e-mail came — UAT had no mail server at all. Director: „…môj cieľ aby náš teszter v UAT-e všetko vedel
 otesztovať.“
 
@@ -12,10 +12,10 @@ So UAT on this machine has one mailbox — Mailpit, pinned in :attr:`Settings.ua
 * it passes nothing on — it is started without a relay — so nothing sent in UAT reaches a real person;
 * it is on the UAT Traefik's network under its name (:attr:`Settings.uat_mailbox_name`): an app's backend reaches it by
   that name, and people open its page at the same name, over Tailscale only like every app (DEV-658);
-* Skúšač's accounts get addresses in it, one per account, customer and run (:func:`address`), and the tool ``mail``
+* Tester's accounts get addresses in it, one per account, customer and run (:func:`address`), and the tool ``mail``
   reads what came to them (:func:`read`).
 
-NEX Studio Visual keeps it (:func:`ensure`) before every Skúšač run and after every UAT deploy: it starts it when it
+NEX Studio Visual keeps it (:func:`ensure`) before every Tester run and after every UAT deploy: it starts it when it
 does not run as this version wants it, and restarts it when certbot has renewed its certificate since it started —
 Mailpit reads the certificate once. The certificate is certbot's on this machine, renewed by certbot; only the two
 folders of this one name are mounted, read-only.
@@ -80,7 +80,7 @@ class Mail:
 
 
 def address(username: str, customer: str, run: UUID) -> str:
-    """The e-mail address of Skúšač's account ``username`` in the run ``run`` at the customer ``customer`` (its folder
+    """The e-mail address of Tester's account ``username`` in the run ``run`` at the customer ``customer`` (its folder
     in UAT) — a run's e-mail never mixes with another run's, at this customer or another."""
     return f"{username}.{customer}.{run.hex[:8]}@{settings.uat_mailbox_name}"
 

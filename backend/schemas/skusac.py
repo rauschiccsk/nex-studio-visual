@@ -1,4 +1,4 @@
-"""Skúšač UAT on the UAT page — a run over a version's cards at a customer and its results (DEV-980)."""
+"""Tester UAT on the UAT page — a run over a version's cards at a customer and its results (DEV-980)."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class SkusacRunRead(BaseModel):
     created_at: datetime
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
-    #: DEV-999 — for a run waiting in the queue: how many runs go at once (the setting „Skúšač UAT — behy naraz“).
+    #: DEV-999 — for a run waiting in the queue: how many runs go at once (the setting „Tester UAT — behy naraz“).
     runs_at_once: Optional[int] = None
     #: The latest steps of the agent, newest last.
     steps: list[SkusacStepRead]

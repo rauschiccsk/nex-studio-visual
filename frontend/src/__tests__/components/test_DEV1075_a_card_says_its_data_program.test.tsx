@@ -1,5 +1,5 @@
 /**
- * DEV-1075 — data no screen can make come from a program of the version's test set, which Skúšač UAT runs before the
+ * DEV-1075 — data no screen can make come from a program of the version's test set, which Tester UAT runs before the
  * card: the card says so, and the overview before the test no longer warns that the guide does not say how to prepare
  * them.
  *
@@ -22,7 +22,7 @@ const CLOSING = {
   expected: ["Obdobie 11/2026 je uzavreté."],
 };
 const SAID =
-  "Údaje, ktoré obrazovky nevytvoria, pripraví program skúšobnej sady skoncene-obdobie.py — Skúšač UAT ho spustí sám pred kartou.";
+  "Údaje, ktoré obrazovky nevytvoria, pripraví program skúšobnej sady skoncene-obdobie.py — Tester UAT ho spustí sám pred kartou.";
 
 describe("DEV-1075 — a card says its data program", () => {
   it("the card with only a program says who prepares its data", () => {
@@ -37,7 +37,7 @@ describe("DEV-1075 — a card says its data program", () => {
     render(<PreparationOverview changes={[{ ...CLOSING, version: "0.8.2" }]} slug="nex-dualbook" />);
 
     const list = screen.getByRole("list", { name: "Čo pripraviť" });
-    expect(within(list).getByText("program skoncene-obdobie.py — spustí ho Skúšač UAT")).toBeInTheDocument();
+    expect(within(list).getByText("program skoncene-obdobie.py — spustí ho Tester UAT")).toBeInTheDocument();
     expect(screen.queryByText("Návod nehovorí, ako údaje pripraviť.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /skúšobnú sadu/ })).not.toBeInTheDocument();
   });
@@ -46,7 +46,7 @@ describe("DEV-1075 — a card says its data program", () => {
     render(<PreparationOverview changes={[{ ...CLOSING, data: null, version: "0.8.2" }]} slug="nex-dualbook" />);
 
     expect(screen.getByText("Príprava skúšky — údaje potrebuje 1 z 1 zmien")).toBeInTheDocument();
-    expect(screen.getByText("program skoncene-obdobie.py — spustí ho Skúšač UAT")).toBeInTheDocument();
+    expect(screen.getByText("program skoncene-obdobie.py — spustí ho Tester UAT")).toBeInTheDocument();
   });
 
   it("a card without a program says nothing about one", () => {

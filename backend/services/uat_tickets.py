@@ -117,7 +117,7 @@ def due(db: Session) -> tuple[list[Working], list[object]]:
                 customer=customer,
                 version=number,
                 item=ticket.item,
-                # DEV-981: a change Skúšač UAT found working again is closed in its name.
+                # DEV-981: a change Tester UAT found working again is closed in its name.
                 who=uat_checks.SKUSAC if check.skusac_result_id is not None else plane_tickets.person(user),
                 when=local_time(check.updated_at).strftime("%d.%m.%Y o %H:%M"),
             )

@@ -257,7 +257,7 @@ def _tab(db: Session, project: Project) -> Optional[StripTab]:
 
 
 def _skusac(db: Session, version: Version, customers: list[Customer]) -> Optional[str]:
-    """DEV-1038 — whether Skúšač UAT tries the version at one of *customers* now, or waits in line to: a run that works
+    """DEV-1038 — whether Tester UAT tries the version at one of *customers* now, or waits in line to: a run that works
     outweighs one that waits."""
     statuses = set(
         db.execute(

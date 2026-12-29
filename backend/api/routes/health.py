@@ -66,7 +66,7 @@ def busy(db: Session) -> dict:
 
     An agent's turn runs as the backend's child — Verifikácia even inside its own process, with no ``nex-build-``
     container to see from outside; Poradca's answers and the deploys to customers are tracked in its memory only.
-    DEV-998: a run of Skúšač UAT is driven by this process too, and a restart closes it unfinished
+    DEV-998: a run of Tester UAT is driven by this process too, and a restart closes it unfinished
     (``skusac_runner.interrupted``) — the runs that wait in its queue as well as those trying a card.
     """
     return {

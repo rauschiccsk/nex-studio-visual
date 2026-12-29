@@ -1045,7 +1045,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
       )}
 
       {/* DEV-982: the cards of the version's UAT test under the table — where each stands, opened to its description and
-          result, recorded right there; Skúšač UAT (DEV-980) is run from the top of them. */}
+          result, recorded right there; Tester UAT (DEV-980) is run from the top of them. */}
       {environment === "uat" && slug && (
         <UatCards
           slug={slug}

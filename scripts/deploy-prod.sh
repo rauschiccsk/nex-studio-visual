@@ -32,7 +32,7 @@ PROJECT="nex-studio-visual-prod"
 CI_REPO="rauschiccsk/nex-studio-visual"
 BACKEND_IMAGE="nex-studio-visual-backend"
 FRONTEND_IMAGE="nex-studio-visual-frontend"
-# DEV-978 — the fenced browser of Skúšač UAT (backend/services/skusac/browser.py: BROWSER_IMAGE_REPO), built beside the
+# DEV-978 — the fenced browser of Tester UAT (backend/services/skusac/browser.py: BROWSER_IMAGE_REPO), built beside the
 # backend and tagged with the same version, so the backend of a version always finds its browser.
 SKUSAC_IMAGE="nex-studio-visual-skusac-browser"
 
@@ -117,7 +117,7 @@ busy_words() {
   (( agents )) && parts+=("agent pracuje na ${agents} $( (( agents == 1 )) && echo stavbe || echo stavbách)")
   (( poradca )) && parts+=("Poradca odpovedá na ${poradca} $( (( poradca == 1 )) && echo otázku || { (( poradca < 5 )) && echo otázky || echo otázok; })")
   (( deploys )) && parts+=("${deploys} $( (( deploys == 1 )) && echo nasadenie || { (( deploys < 5 )) && echo nasadenia || echo nasadení; })")
-  (( skusac )) && parts+=("Skúšač UAT u ${skusac} $( (( skusac == 1 )) && echo zákazníka || echo zákazníkov)")
+  (( skusac )) && parts+=("Tester UAT u ${skusac} $( (( skusac == 1 )) && echo zákazníka || echo zákazníkov)")
   local IFS=","; echo "${parts[*]}" | sed 's/,/, /g'
 }
 
@@ -153,14 +153,14 @@ busy_check() {
   if (( agents + poradca )); then
     echo "ℹ️  $(busy_words "$agents" "$poradca" 0) — pracujú ďalej, aktualizácia ich neprerušuje (DEV-577, DEV-578)." >&2
   fi
-  # DEV-998 — a run of Skúšač UAT lives in the backend's process: a restart closes it unfinished, its cards
-  # „Skúšač nedokončil“. A run lasts up to hours, so the update is refused rather than waited for; after the
+  # DEV-998 — a run of Tester UAT lives in the backend's process: a restart closes it unfinished, its cards
+  # „Tester nedokončil“. A run lasts up to hours, so the update is refused rather than waited for; after the
   # announcement no new run starts (runner.UPDATING), so the final question sees every run there is.
   if (( skusac )); then
     if [[ -n "$FORCE_REASON" ]]; then
       echo "⚠️  nasadzujem napriek tomu, že beží: $(busy_words 0 0 0 "$skusac") — dôvod: ${FORCE_REASON}" >&2
     else
-      die "v NEX Studio Visual práve beží $(busy_words 0 0 0 "$skusac") — reštart by behy prerušil a ich karty by ostali „Skúšač nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
+      die "v NEX Studio Visual práve beží $(busy_words 0 0 0 "$skusac") — reštart by behy prerušil a ich karty by ostali „Tester nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
     fi
   fi
   (( deploys )) || return 0

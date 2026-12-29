@@ -1,4 +1,4 @@
-"""What Skúšač UAT changed in the settings of the app it tries is put back after each card (DEV-1002).
+"""What Tester UAT changed in the settings of the app it tries is put back after each card (DEV-1002).
 
 29.12.2026, NEX Finance at MÁGERSTAV: the card „Sprievodca a skúšobný e-mail“ wrote down the empty mail server, set a
 made-up one and ended before its step „put the original back“; the next card filled in the sender too — and the UAT
@@ -7,7 +7,7 @@ limit or by a stop.
 
 So the backend does it, around every card: the app's settings (the template's ``kit.settings`` — every app NEX Studio
 Visual builds keeps them there) are read before the card and again after it, and each one that changed — unless a
-person changed it meanwhile — is set back by the app's own code, in the name of Skúšač's administrator, so the app's
+person changed it meanwhile — is set back by the app's own code, in the name of Tester's administrator, so the app's
 record of changes says who and when. The card's result then says what was put back, or what could not be. Values
 travel only between the backend and the app's container, never into a result or a log.
 """
@@ -40,7 +40,7 @@ print(json.dumps({"ok": True, "settings": [
 ]}))
 """
 
-#: Runs inside the app's backend: sets each value back through the app's own update, as Skúšač's administrator.
+#: Runs inside the app's backend: sets each value back through the app's own update, as Tester's administrator.
 PUT_BACK = r"""
 import json, sys
 from sqlalchemy import select
@@ -64,12 +64,12 @@ print(json.dumps({"ok": True, "done": done, "failed": failed}))
 #: Who may have changed a setting during a card without a person being behind it.
 NOT_A_PERSON = {None, *(a.username for a in accounts.ACCOUNTS)}
 
-PUT_BACK_SAID = "Po karte Skúšač vrátil nastavenia aplikácie na pôvodné hodnoty: {labels}."
+PUT_BACK_SAID = "Po karte Tester vrátil nastavenia aplikácie na pôvodné hodnoty: {labels}."
 NOT_PUT_BACK = (
-    "Nastavenia aplikácie {labels} Skúšač po karte vrátiť nevedel — ostali zmenené; vráť ich v nastaveniach aplikácie."
+    "Nastavenia aplikácie {labels} Tester po karte vrátiť nevedel — ostali zmenené; vráť ich v nastaveniach aplikácie."
 )
 UNREAD_AFTER = (
-    "Nastavenia aplikácie Skúšač po karte prečítať nevedel ({why}) — či ich karta zmenila, over v nastaveniach "
+    "Nastavenia aplikácie Tester po karte prečítať nevedel ({why}) — či ich karta zmenila, over v nastaveniach "
     "aplikácie."
 )
 

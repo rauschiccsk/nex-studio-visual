@@ -1,4 +1,4 @@
-"""Skúšač UAT's own accounts in a customer's UAT (DEV-979) — it signs in as itself, never as a person.
+"""Tester UAT's own accounts in a customer's UAT (DEV-979) — it signs in as itself, never as a person.
 
 Every app NEX Studio Visual builds keeps its people in the template's table (``nex_app_kit.User``, ``kit_users``) and
 hashes passwords the template's way; NEX Manager adds who may open which app (``module_grants``). So the accounts are
@@ -9,7 +9,7 @@ check of NEX Knowledge does, DEV-410), imports the app's kit and creates or refr
 * ``skusac-pouzivatel`` — a person without an administrator's rights, for the cards that need one or a colleague;
 
 active, not locked, no password change due. In NEX Manager both get every app of the customer, so an app that opens
-from it opens for Skúšač too. A password is made for one run and kept nowhere: it goes to the program over stdin, to
+from it opens for Tester too. A password is made for one run and kept nowhere: it goes to the program over stdin, to
 the browser over its stdin, and never into an answer the agent or a person reads (:func:`scrubbed`). Between runs
 nobody knows it. UAT only — a folder outside ``/opt/uat`` is refused before anything runs.
 """
@@ -42,8 +42,8 @@ class Account:
     last_name: str
 
 
-ADMIN = Account("skusac", "admin", "Skúšač", "UAT — správca")
-PERSON = Account("skusac-pouzivatel", "user", "Skúšač", "UAT — používateľ")
+ADMIN = Account("skusac", "admin", "Tester", "UAT — správca")
+PERSON = Account("skusac-pouzivatel", "user", "Tester", "UAT — používateľ")
 ACCOUNTS = (ADMIN, PERSON)
 
 #: The login form of the template (nex-app-kit) — measured on NEX Manager of MÁGERSTAV 28.12.2026.
@@ -102,7 +102,7 @@ class AccountsUnavailable(RuntimeError):
 @dataclass(frozen=True)
 class Made:
     """The accounts made for one run in one installation: their passwords (in memory, never printed) and their ids
-    there — DEV-1002: the ids tell Skúšač's own accounts from other people's in NEX Manager."""
+    there — DEV-1002: the ids tell Tester's own accounts from other people's in NEX Manager."""
 
     passwords: dict[str, str] = field(repr=False)
     ids: dict[str, str] = field(default_factory=dict)
@@ -110,7 +110,7 @@ class Made:
 
 @dataclass(frozen=True)
 class Door:
-    """Where Skúšač signs in for one run, and the passwords of its accounts there — in memory, never printed."""
+    """Where Tester signs in for one run, and the passwords of its accounts there — in memory, never printed."""
 
     address: str
     passwords: dict[str, str] = field(repr=False)
@@ -164,7 +164,7 @@ def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict
     accounts' addresses in the test mailbox of UAT for this run, by username; without them an account keeps its own."""
     uat_root = uat_provisioner.UAT_ROOT.resolve()
     if not installation_dir.resolve().is_relative_to(uat_root):
-        raise AccountsUnavailable(f"Kontá Skúšača zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
+        raise AccountsUnavailable(f"Kontá Testera zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
     container = backend_container(installation_dir)
     if container is None:
         raise AccountsUnavailable(f"V inštalácii {installation_dir} som nenašiel backend aplikácie.")
@@ -199,7 +199,7 @@ def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict
 
 
 def doors(db: Session, customer: Customer, project: Project, emails: Optional[dict[str, str]] = None) -> list[Door]:
-    """Skúšač's accounts for trying *project* at *customer*, made fresh: in the customer's UAT NEX Manager with every
+    """Tester's accounts for trying *project* at *customer*, made fresh: in the customer's UAT NEX Manager with every
     app granted (an app with sign-in by ticket opens from it), and in the app itself when it has its own password —
     with the run's e-mail addresses (``emails``, DEV-1017) in both. Nothing when neither is on UAT — the run then says
     it cannot sign in."""
@@ -232,7 +232,7 @@ async def sign_in(
     field and nowhere else (:meth:`FencedBrowser.hide` for the whole run). ``locale``: the window's browser language,
     Slovak without it."""
     if username not in passwords:
-        raise AccountsUnavailable(f"Konto {username} Skúšač v tomto behu nemá.")
+        raise AccountsUnavailable(f"Konto {username} Tester v tomto behu nemá.")
     browser.hide(*passwords.values())
     steps = [
         # DEV-983: a window of the account's own — the other account's session stays where it is and never meets it.

@@ -1,4 +1,4 @@
-"""DEV-978 — Skúšač UAT's browser opens one customer's UAT and nothing else.
+"""DEV-978 — Tester UAT's browser opens one customer's UAT and nothing else.
 
 Director 28.12.2026: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu“ — step 1 of six: a browser
 the agent drives step by step, fenced to the names of one customer's UAT installations. Measured on ANDROS the same day:
@@ -85,7 +85,7 @@ def test_the_browser_may_open_the_customers_other_apps_on_uat_and_nothing_of_ano
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """DEV-983 — a card goes across the customer's apps (NEX Legal Watch takes its areas from NEX Knowledge). 29.12.2026
-    NEX Knowledge did not even resolve behind the fence, and Skúšač took a card's real error for an app not running."""
+    NEX Knowledge did not even resolve behind the fence, and Tester took a card's real error for an app not running."""
 
     def project(slug: str, name: str) -> Project:
         return Project(id=uuid.uuid4(), slug=slug, name=name, type="standard", auth_mode="token")

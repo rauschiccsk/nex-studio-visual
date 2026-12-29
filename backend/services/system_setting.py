@@ -83,17 +83,17 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
             "Poradca čerpá z toho istého predplatného Claude ako stavby."
         ),
     ),
-    # ── Skúšač UAT (DEV-999) ─────────────────────────────────────────
+    # ── Tester UAT (DEV-999) ─────────────────────────────────────────
     # How many runs go at once in the whole cockpit — each holds a browser (2 GB, 2 CPUs) and an agent (1 GB). Director
     # 29.12.2026: „…musí to vedieť robiť paralelne ako sa robia aj ostatné úkoly.“ Eight measured on ANDROS the same
     # day: 80 CPUs and 113 GB of memory free, so eight runs take at most 24 GB and 16 CPUs.
     "skusac_max_runs": _Default(
         value="8",
         value_type="int",
-        label="Skúšač UAT — behy naraz",
+        label="Tester UAT — behy naraz",
         unit="behov",
         description=(
-            "Koľko behov Skúšača UAT smie bežať naraz v celom NEX Studio Visual, u rôznych zákazníkov — u jedného "
+            "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual, u rôznych zákazníkov — u jedného "
             "zákazníka beží vždy najviac jeden. Ďalší beh počká v rade, kým sa miesto uvoľní; zmena platí hneď. "
             "Každý beh drží prehliadač a agenta a čerpá z toho istého predplatného Claude ako stavby."
         ),

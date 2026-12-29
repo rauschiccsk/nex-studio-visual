@@ -1,7 +1,7 @@
 /**
  * DEV-995 — the UAT test shows the cards of the version on UAT, numbered from 1, then the cards of the earlier versions
  * the server says were carried into it (not green when it came): each with its version, waiting to be tried again, its
- * earlier result kept as its history; Skúšač UAT, which runs the version on UAT, tries them too.
+ * earlier result kept as its history; Tester UAT, which runs the version on UAT, tries them too.
  * DEV-993 — every row in the colour of its state, with its sign before the title.
  *
  * 29.12.2026 the Director: „Karty sú rozbité podľa verzie, ja nevidím v tom veľký zmyseľ … Ak po automatickom testovaní
@@ -138,7 +138,7 @@ describe("the cards of the version on UAT and the carried ones (DEV-995)", () =>
     ).toBeInTheDocument();
   });
 
-  it("Skúšač's run of the version on UAT gives a carried card its state", async () => {
+  it("Tester's run of the version on UAT gives a carried card its state", async () => {
     skusac.getSkusacRun.mockResolvedValue({
       id: "r1",
       version_number: "0.3.0",
@@ -150,7 +150,7 @@ describe("the cards of the version on UAT and the carried ones (DEV-995)", () =>
     } as unknown as SkusacRun);
     cards();
 
-    expect(await screen.findByRole("button", { name: new RegExp(`${ISDOC}z verzie 0.2.0Skúša Skúšač`) })).toBeVisible();
+    expect(await screen.findByRole("button", { name: new RegExp(`${ISDOC}z verzie 0.2.0Skúša Tester`) })).toBeVisible();
   });
 });
 

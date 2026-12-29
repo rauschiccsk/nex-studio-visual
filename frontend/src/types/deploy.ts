@@ -240,7 +240,7 @@ export type UatGuide = components["schemas"]["UatGuideRead"];
 /** DEV-91 — what was tried in UAT for one customer and version. */
 export type UatProgress = components["schemas"]["UatProgressRead"];
 export type UatCheckWrite = components["schemas"]["UatCheckWrite"];
-/** DEV-980 — a run of Skúšač UAT over a version's cards at one customer, and the result of each card. */
+/** DEV-980 — a run of Tester UAT over a version's cards at one customer, and the result of each card. */
 export type SkusacRun = components["schemas"]["SkusacRunRead"];
 export type SkusacResult = components["schemas"]["SkusacResultRead"];
 export type SkusacComeBack = components["schemas"]["SkusacComeBackRead"];

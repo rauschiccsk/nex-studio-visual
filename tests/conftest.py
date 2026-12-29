@@ -322,7 +322,7 @@ def _guard_prod_db_isolation(test_engine):
     #    cockpit's directory on this host — a test process has no business emptying it.
     _orig_sweep_poradca_trash = _main_module._sweep_poradca_trash
     _main_module._sweep_poradca_trash = lambda: 0
-    #    DEV-978: and the sweep of Skúšač's browsers — it would remove the containers of a run of the live cockpit.
+    #    DEV-978: and the sweep of Tester's browsers — it would remove the containers of a run of the live cockpit.
     _orig_sweep_skusac_browsers = _main_module._sweep_skusac_browsers
 
     async def _no_skusac_sweep() -> int:
@@ -643,7 +643,7 @@ def short_dir():
 
 @pytest.fixture(autouse=True)
 def _a_test_mailbox_that_runs(monkeypatch):
-    """DEV-1017: before every Skúšač run and after every UAT deploy the cockpit keeps the test mailbox of UAT running —
+    """DEV-1017: before every Tester run and after every UAT deploy the cockpit keeps the test mailbox of UAT running —
     a container on the UAT Traefik's network. By DEFAULT the suite's mailbox already runs as this version starts it,
     with its certificate older than its start — no test reaches a real Docker (on ANDROS a live one, and the CI runner
     is in the ``docker`` group). A test about the mailbox sets its own

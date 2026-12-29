@@ -30,8 +30,8 @@ from backend.services.people import person_name
 STATUSES = (TESTED, BROKEN, POSTPONED)
 
 UNKNOWN_ITEM = "Takú zmenu návod tejto verzie nemá — obnov stránku."
-#: DEV-981 — who recorded a change Skúšač UAT tried: the record names it as a person's names the person.
-SKUSAC = "Skúšač UAT"
+#: DEV-981 — who recorded a change Tester UAT tried: the record names it as a person's names the person.
+SKUSAC = "Tester UAT"
 #: DEV-690 — a change is postponed only with why: the acceptance names it, and whoever tries it later reads the reason.
 POSTPONED_WITHOUT_WHY = "Napíš, prečo sa zmena teraz vyskúšať nedá."
 #: DEV-690 — why a change waits: the app its card needs (``Predpoklad:``) does not run that version in the customer's
@@ -75,12 +75,12 @@ class Check:
     from_customer: Optional[str] = None
     #: DEV-839 — the account that recorded it; ``checked_by`` is the person's name, which is not the user name.
     checked_by_id: Optional[uuid.UUID] = None
-    #: DEV-981 — recorded by Skúšač UAT: its result, the words on the screen that show it, and whether a screenshot is
+    #: DEV-981 — recorded by Tester UAT: its result, the words on the screen that show it, and whether a screenshot is
     #: kept (``GET /skusac/results/{id}/screenshot``).
     skusac_result_id: Optional[uuid.UUID] = None
     quote: Optional[str] = None
     has_screenshot: bool = False
-    #: The ticket „Nefunguje v UAT“ Skúšač filed for the change, or why it could not.
+    #: The ticket „Nefunguje v UAT“ Tester filed for the change, or why it could not.
     ticket: Optional[str] = None
     ticket_error: Optional[str] = None
 
@@ -237,7 +237,7 @@ def _person(user: Optional[User]) -> Optional[str]:
     return person_name(user)
 
 
-#: The evidence of a record by Skúšač UAT, without the screenshot's bytes — only whether there is one.
+#: The evidence of a record by Tester UAT, without the screenshot's bytes — only whether there is one.
 _EVIDENCE = (
     SkusacResult.quote,
     SkusacResult.screenshot.isnot(None).label("has_screenshot"),
@@ -455,11 +455,11 @@ def record(
 
 
 def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result: SkusacResult) -> bool:
-    """DEV-981 — record what Skúšač UAT found for a card where a person's record goes, with its result as the evidence;
+    """DEV-981 — record what Tester UAT found for a card where a person's record goes, with its result as the evidence;
     ``False`` when it may not: only „Vyskúšané“ and „Nefunguje“ are records, and a change the Manažér postponed stays
-    postponed — Skúšač, like a tester, does not overwrite his decision.
+    postponed — Tester, like a tester, does not overwrite his decision.
 
-    DEV-1065 — a result for a person or unfinished takes away Skúšač's own older „Nefunguje“ of the card: the newer run
+    DEV-1065 — a result for a person or unfinished takes away Tester's own older „Nefunguje“ of the card: the newer run
     did not find the app broken, so the red mark from an earlier run (one that could not open the app, say) goes. His
     „Vyskúšané“ stays, and so does a person's record.
 
@@ -488,7 +488,7 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
 
 def a_persons_green(check: Check) -> bool:
     """DEV-1085 — a card a person tried and marked „Vyskúšané“ (here, or at another customer for a change the same for
-    all): a run of Skúšač UAT leaves it as the person left it and does not try it again, as it leaves a postponed one.
+    all): a run of Tester UAT leaves it as the person left it and does not try it again, as it leaves a postponed one.
     A card that is not green — a person's „Nefunguje“ too — is tried, so that a fix is checked. 29.12.2026 the Director
     agreed („Súhlasím“) that a run again skips the cards a person marked „Vyskúšané“, so who checked one stays seen."""
     return check.status == TESTED and check.skusac_result_id is None

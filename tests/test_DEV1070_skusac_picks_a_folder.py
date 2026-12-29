@@ -1,10 +1,10 @@
-"""DEV-1070 — Skúšač UAT answers the window where an app asks for a folder on the computer: the window picks a new empty
-test folder in the browser's private file system, living only in the run's fenced browser; Skúšač reads what the app
+"""DEV-1070 — Tester UAT answers the window where an app asks for a folder on the computer: the window picks a new empty
+test folder in the browser's private file system, living only in the run's fenced browser; Tester reads what the app
 wrote there and writes a file a card needs beforehand.
 
 29.12.2026, Chat Desk at Tibor's: four cards about saving files („Uložiť do súboru s prázdnou cestou“, „Claude uloží
 súbor do povoleného priečinka“, „Existujúci súbor sa bez otázky neprepíše“, „Súbor sa bez otázky prepíše len pri celej
-ceste“) ended „Pre človeka“ — „Pridať priečinok“ opened a window Skúšač could not answer. Measured 29.12.2026 in the
+ceste“) ended „Pre človeka“ — „Pridať priečinok“ opened a window Tester could not answer. Measured 29.12.2026 in the
 browser image: a folder of the private file system is granted, kept in IndexedDB, created, written, appended and asked
 whether a file exists, as Chat Desk does. Approved in the package 6.3.0.
 """

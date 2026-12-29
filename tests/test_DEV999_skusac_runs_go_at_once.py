@@ -1,11 +1,11 @@
-"""DEV-999 — runs of Skúšač UAT at different customers go at once, as many as the setting in Nastavenia says.
+"""DEV-999 — runs of Tester UAT at different customers go at once, as many as the setting in Nastavenia says.
 
-29.12.2026 the Director ran Skúšač at MÁGERSTAV (NEX Finance) while the Manažér of Chat Desk started one at his own
+29.12.2026 the Director ran Tester at MÁGERSTAV (NEX Finance) while the Manažér of Chat Desk started one at his own
 customer — and his waited: „Skúšač UAT Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.“
 The Director: „Takto nebude to dobre, musí to vedieť robiť paralelne ako sa robia aj ostatné úkoly.“ The cap was one
-run in the code (``settings.skusac_max_runs``), a cautious value from the build of Skúšač, not the Director's.
+run in the code (``settings.skusac_max_runs``), a cautious value from the build of Tester, not the Director's.
 
-Now the setting „Skúšač UAT — behy naraz“ (8, measured on ANDROS: each run takes at most 3 GB and 2 CPUs of 113 GB and
+Now the setting „Tester UAT — behy naraz“ (8, measured on ANDROS: each run takes at most 3 GB and 2 CPUs of 113 GB and
 80 CPUs free) is read whenever a waiting run looks again — a change applies without a restart. One customer's UAT is one
 installation: it takes one run at a time.
 """
@@ -35,7 +35,7 @@ def test_eight_runs_go_at_once_unless_nastavenia_say_otherwise(db_session, monke
     monkeypatch.setattr(runner, "SessionLocal", lambda: _Ctx(db_session))
     assert runner.max_runs() == 8
     read = system_setting.get_by_key(db_session, runner.MAX_RUNS_KEY)
-    assert (read.label, read.value_type, read.unit) == ("Skúšač UAT — behy naraz", "int", "behov")
+    assert (read.label, read.value_type, read.unit) == ("Tester UAT — behy naraz", "int", "behov")
 
     system_setting.upsert(db_session, runner.MAX_RUNS_KEY, "3")
     assert runner.max_runs() == 3, "a change in Nastavenia applies to the next look, without a restart"
@@ -141,7 +141,7 @@ def test_one_customer_takes_one_run_even_of_another_version(wired):  # noqa: F81
         runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     assert str(caught.value) == (
-        "Skúšač u zákazníka práve skúša verziu 0.1.0 — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj "
+        "Tester u zákazníka práve skúša verziu 0.1.0 — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj "
         "na jeho koniec, alebo ho zastav."
     )
 
@@ -166,7 +166,7 @@ def test_no_run_starts_once_an_update_is_announced(wired, monkeypatch):  # noqa:
         runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     assert (
-        str(caught.value) == "NEX Studio Visual sa o chvíľu aktualizuje — Skúšača spusti, keď sa aktualizácia skončí."
+        str(caught.value) == "NEX Studio Visual sa o chvíľu aktualizuje — Testera spusti, keď sa aktualizácia skončí."
     )
 
 

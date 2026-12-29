@@ -1,5 +1,5 @@
 /**
- * DEV-980 — Skúšač UAT on the UAT page: the Manažér starts it for the version in a customer's UAT, follows the card it
+ * DEV-980 — Tester UAT on the UAT page: the Manažér starts it for the version in a customer's UAT, follows the card it
  * tries and stops it. DEV-982 — what it found stands on the cards: the card it tries now, a card it left for a person
  * with why, and what it recorded (read again as it records).
  *
@@ -98,7 +98,7 @@ const RESULT = {
   created_at: "2026-12-28T21:02:00Z",
 };
 
-/** The record Skúšač's broken result made (DEV-981). */
+/** The record Tester's broken result made (DEV-981). */
 const RECORDED = {
   ...PROGRESS,
   checks: [
@@ -106,7 +106,7 @@ const RECORDED = {
       item: "Prílohy e-mailu",
       status: "broken",
       note: "Pri CSV chýba veta.",
-      checked_by: "Skúšač UAT",
+      checked_by: "Tester UAT",
       updated_at: "2026-12-28T21:02:00Z",
       skusac_result_id: "res-1",
       quote: "FAKT.csv CSV",
@@ -141,13 +141,13 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-describe("Skúšač UAT on the UAT page", () => {
+describe("Tester UAT on the UAT page", () => {
   it("offers a start for the customer whose UAT runs a version and starts it", async () => {
     skusac.getSkusacRun.mockResolvedValue(null);
     skusac.startSkusac.mockResolvedValue(run({ status: "queued", current: null, steps: [] }));
     render(cards([MAGER, NONE]));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Spustiť Skúšača" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Spustiť Testera" }));
 
     expect(skusac.getSkusacRun).toHaveBeenCalledWith("mager", "2.5.1");
     expect(skusac.getSkusacRun).toHaveBeenCalledTimes(1);
@@ -170,9 +170,9 @@ describe("Skúšač UAT on the UAT page", () => {
     expect(await screen.findByText("Skúša kartu 1. „Prílohy e-mailu“ — 1. z 2 v tomto behu.")).toBeInTheDocument();
     expect(screen.getByText("prihlasuje sa ako správca")).toBeInTheDocument();
     expect(screen.queryByText(/sign_in/)).not.toBeInTheDocument();
-    await waitFor(() => expect(badge("Prílohy e-mailu")).toHaveTextContent("Skúša Skúšač"));
+    await waitFor(() => expect(badge("Prílohy e-mailu")).toHaveTextContent("Skúša Tester"));
     expect(badge("Spotreba AI")).toHaveTextContent("Čaká");
-    fireEvent.click(screen.getByRole("button", { name: "Zastaviť Skúšača" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zastaviť Testera" }));
     await waitFor(() => expect(skusac.stopSkusac).toHaveBeenCalledWith("run-1"));
 
     vi.mocked(getUatChecks).mockResolvedValue(RECORDED);
@@ -180,11 +180,11 @@ describe("Skúšač UAT on the UAT page", () => {
       await vi.advanceTimersByTimeAsync(SKUSAC_POLL_MS);
     });
     expect(await screen.findByText(/^Hotovo .*: nefunguje 1\.$/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Spustiť Skúšača znova" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Spustiť Testera znova" })).toBeInTheDocument();
     await waitFor(() => expect(badge("Prílohy e-mailu")).toHaveTextContent("Nefunguje"));
   });
 
-  it("shows on the card what Skúšač recorded, with the quote, the screenshot on request and the ticket", async () => {
+  it("shows on the card what Tester recorded, with the quote, the screenshot on request and the ticket", async () => {
     skusac.getSkusacRun.mockResolvedValue(run({ status: "done", current: null, results: [RESULT] }));
     vi.mocked(getUatChecks).mockResolvedValue(RECORDED);
     api.fetchBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
@@ -196,7 +196,7 @@ describe("Skúšač UAT on the UAT page", () => {
     fireEvent.click(badge("Prílohy e-mailu"));
     const card = within(badge("Prílohy e-mailu").closest("li") as HTMLElement);
     expect(card.getByText(/Nefunguje: Pri CSV chýba veta\./)).toBeInTheDocument();
-    expect(card.getByText("Zapísal Skúšač UAT — Manažér výsledok môže zmeniť.")).toBeInTheDocument();
+    expect(card.getByText("Zapísal Tester UAT — Manažér výsledok môže zmeniť.")).toBeInTheDocument();
     expect(card.getByText("Na obrazovke: „FAKT.csv CSV“")).toBeInTheDocument();
     fireEvent.click(card.getByRole("button", { name: "Ukázať snímku" }));
     expect(await card.findByRole("img", { name: "Snímka obrazovky — dôkaz výsledku" })).toHaveAttribute(
@@ -207,7 +207,7 @@ describe("Skúšač UAT on the UAT page", () => {
     expect(card.getByText("Tiket DEV-12 je v Plane tiketoch projektu.")).toBeInTheDocument();
   });
 
-  it("says on a card Skúšač left for a person why, and on one it did not finish what it got to", async () => {
+  it("says on a card Tester left for a person why, and on one it did not finish what it got to", async () => {
     skusac.getSkusacRun.mockResolvedValue(
       run({
         status: "done",
@@ -237,27 +237,27 @@ describe("Skúšač UAT on the UAT page", () => {
     render(cards([MAGER]));
 
     await waitFor(() => expect(badge("Prílohy e-mailu")).toHaveTextContent("Pre človeka"));
-    expect(badge("Spotreba AI")).toHaveTextContent("Skúšač nedokončil");
-    expect(await screen.findByText("Pre človeka 1 · Skúšač nedokončil 1")).toBeInTheDocument();
+    expect(badge("Spotreba AI")).toHaveTextContent("Tester nedokončil");
+    expect(await screen.findByText("Pre človeka 1 · Tester nedokončil 1")).toBeInTheDocument();
     fireEvent.click(badge("Prílohy e-mailu"));
-    expect(screen.getByText("Skúšač UAT ju vyskúšať nevie: Karta platí až od 1. 1. 2027.")).toBeInTheDocument();
+    expect(screen.getByText("Tester UAT ju vyskúšať nevie: Karta platí až od 1. 1. 2027.")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Vyskúšané" })).toBeInTheDocument();
     fireEvent.click(badge("Spotreba AI"));
-    expect(screen.getByText("Skúšač UAT ju nedokončil: Došiel čas.")).toBeInTheDocument();
+    expect(screen.getByText("Tester UAT ju nedokončil: Došiel čas.")).toBeInTheDocument();
   });
 
-  it("is not shown to a UAT tester, and a tester's cards ask nothing of Skúšač", async () => {
+  it("is not shown to a UAT tester, and a tester's cards ask nothing of Tester", async () => {
     render(cards([MAGER], true));
 
     expect(await screen.findByRole("button", { name: /Prílohy e-mailu/ })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Skúšač UAT" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Spustiť Skúšača" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Tester UAT" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Spustiť Testera" })).not.toBeInTheDocument();
     expect(skusac.getSkusacRun).not.toHaveBeenCalled();
   });
 
   it("says why a run failed or was stopped", () => {
-    expect(runSummary(run({ status: "failed", error: "Skúšač nemôže pokračovať: obraz chýba" }))).toBe(
-      "Nepodaril sa: Skúšač nemôže pokračovať: obraz chýba",
+    expect(runSummary(run({ status: "failed", error: "Tester nemôže pokračovať: obraz chýba" }))).toBe(
+      "Nepodaril sa: Tester nemôže pokračovať: obraz chýba",
     );
     expect(
       runSummary(run({ status: "stopped", finished_at: null, results: [{ ...RESULT, outcome: "unfinished" }] })),

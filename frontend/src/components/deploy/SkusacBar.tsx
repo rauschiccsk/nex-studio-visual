@@ -1,4 +1,4 @@
-// DEV-980 — Skúšač UAT for the version in a customer's UAT: the Manažér starts it, follows the card it tries and stops
+// DEV-980 — Tester UAT for the version in a customer's UAT: the Manažér starts it, follows the card it tries and stops
 // it. 28.12.2026 the Director: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu … A každý projekt
 // bude testovať sám seba“. DEV-982 — what it found stands on the cards of the UAT page; this bar only runs it.
 //
@@ -27,24 +27,24 @@ export default function SkusacBar({
   const { run, error, busy, start, stop } = control;
   const running = live(run);
   return (
-    <div aria-label="Skúšač UAT" role="group" className="rounded-lg border border-[var(--color-border-default)] p-3">
+    <div aria-label="Tester UAT" role="group" className="rounded-lg border border-[var(--color-border-default)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-[var(--color-text-secondary)]">
-          <span className="font-semibold text-[var(--color-text-primary)]">Skúšač UAT</span>{" "}
+          <span className="font-semibold text-[var(--color-text-primary)]">Tester UAT</span>{" "}
           {run
             ? runSummary(run, numberOf)
             : "vyskúša karty v UAT zákazníka sám — v prehliadači, vlastnými kontami — a pri každej zapíše výsledok so snímkou."}
         </p>
         <button type="button" className={BUTTON} disabled={busy} onClick={running ? stop : start}>
-          {running ? "Zastaviť Skúšača" : run ? "Spustiť Skúšača znova" : "Spustiť Skúšača"}
+          {running ? "Zastaviť Testera" : run ? "Spustiť Testera znova" : "Spustiť Testera"}
         </button>
       </div>
       {running && run && (
         <div className="mt-2 overflow-hidden rounded-md border border-[var(--color-border-default)]">
           <PipelineActivityFeed
             activity={activityOf(run, numberOf)}
-            title="Živá aktivita Skúšača"
-            starting="Skúšač štartuje…"
+            title="Živá aktivita Testera"
+            starting="Tester štartuje…"
           />
         </div>
       )}

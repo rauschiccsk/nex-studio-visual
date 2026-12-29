@@ -235,7 +235,7 @@ def update_customer(
 
 #: DEV-929 — what a UAT tester hears when its edit reaches past the UAT values of the plain settings.
 TESTER_SETTINGS_ONLY = (
-    "Konto UAT testera mení v karte zákazníka len hodnoty nastavení pre UAT — tajné kódy, hodnoty pre PROD "
+    "Konto s prístupom len do UAT mení v karte zákazníka len hodnoty nastavení pre UAT — tajné kódy, hodnoty pre PROD "
     "a údaje zákazníka mení Manažér."
 )
 
@@ -256,7 +256,7 @@ def _update_uat_settings_as_tester(
         raise http_error(exc) from exc
     # Who changed what — the variables, never their values.
     logger.info(
-        "customer UAT settings changed by a UAT tester: customer=%s user=%s variables=%s",
+        "customer UAT settings changed by a UAT-only account: customer=%s user=%s variables=%s",
         customer.id,
         current_user.username,
         ",".join(changed) or "-",

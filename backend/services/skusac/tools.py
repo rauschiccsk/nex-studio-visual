@@ -1,4 +1,4 @@
-"""The tools of Skúšač UAT for one card: the fenced browser, signing in and the card's result (DEV-980).
+"""The tools of Tester UAT for one card: the fenced browser, signing in and the card's result (DEV-980).
 
 The backend serves them on the card's unix socket (:class:`backend.services.poradca.mcp_server.McpServer`); every answer
 passes the secret filter, and the browser has already masked the passwords (:mod:`.browser`). A card has a cap of
@@ -160,7 +160,7 @@ class CardSession:
     #: never go to the agent), and the app's own addresses an interface is called on.
     api_keys: dict[str, str] = field(default_factory=dict)
     app_addresses: list[str] = field(default_factory=list)
-    #: DEV-1017 — the e-mail addresses of Skúšač's accounts in the test mailbox of UAT, by username; empty when the
+    #: DEV-1017 — the e-mail addresses of Tester's accounts in the test mailbox of UAT, by username; empty when the
     #: mailbox is not ready, and then why.
     mail_addresses: dict[str, str] = field(default_factory=dict)
     mailbox_problem: str = ""
@@ -247,15 +247,15 @@ def said(answer: dict[str, Any]) -> str:
 
 
 def mail_said(mails: list[uat_mailbox.Mail], addresses: dict[str, str]) -> str:
-    """DEV-1017 — the e-mails that came to Skúšač's accounts as the agent reads them: who sent them, to whom, the
+    """DEV-1017 — the e-mails that came to Tester's accounts as the agent reads them: who sent them, to whom, the
     subject, the attachments, where they lead and the text."""
     whose = ", ".join(f"{WINDOW_ACCOUNTS.get(name, name)} {address}" for name, address in addresses.items())
     if not mails:
         return (
-            f"Na adresy kont Skúšača ({whose}) zatiaľ neprišiel žiadny e-mail. Aplikácia ho môže posielať chvíľu — "
+            f"Na adresy kont Testera ({whose}) zatiaľ neprišiel žiadny e-mail. Aplikácia ho môže posielať chvíľu — "
             "pozri sa znova o pár sekúnd."
         )
-    lines = [f"E-maily na adresy kont Skúšača ({whose}), najnovší prvý — {len(mails)}:"]
+    lines = [f"E-maily na adresy kont Testera ({whose}), najnovší prvý — {len(mails)}:"]
     for number, mail in enumerate(mails, 1):
         copy = f" · kópia: {', '.join(mail.cc)}" if mail.cc else ""
         lines.append(f"{number}. {mail.at} · od: {mail.sender or '—'} · komu: {', '.join(mail.to) or '—'}{copy}")
@@ -400,7 +400,7 @@ def build_tools(card: CardSession) -> list[Tool]:
         if not card.mail_addresses:
             why = card.mailbox_problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
             raise ToolError(
-                f"Kontá Skúšača v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, zapíš "
+                f"Kontá Testera v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, zapíš "
                 "„pre_cloveka“ s týmto dôvodom."
             )
         wanted = {
@@ -429,7 +429,7 @@ def build_tools(card: CardSession) -> list[Tool]:
         if account not in ACCOUNT_NAMES:
             raise ToolError("Konto je „admin“ (správca) alebo „user“ (bežný používateľ).")
         if not card.doors:
-            raise ToolError("Skúšač v tomto behu nemá kde sa prihlásiť — u zákazníka nie je NEX Manager v UAT.")
+            raise ToolError("Tester v tomto behu nemá kde sa prihlásiť — u zákazníka nie je NEX Manager v UAT.")
         address = args.get("address") or card.doors[0].address
         door = next((d for d in card.doors if d.address.rstrip("/") == str(address).rstrip("/")), None)
         if door is None:
@@ -494,7 +494,7 @@ def build_tools(card: CardSession) -> list[Tool]:
     return [
         Tool(
             "sign_in",
-            "Prihlási Skúšača jeho kontom cez prihlasovací formulár aplikácie (heslo nikdy neuvidíš), v novom okne "
+            "Prihlási Testera jeho kontom cez prihlasovací formulár aplikácie (heslo nikdy neuvidíš), v novom okne "
             "toho konta — okno, ktoré konto malo, sa zavrie. Bez adresy na prvú z adries prihlásenia v zadaní karty — "
             "v NEX Manageri zákazníka, odkiaľ sa aplikácie spúšťajú tlačidlom „Spustiť“.",
             {
@@ -687,7 +687,7 @@ def build_tools(card: CardSession) -> list[Tool]:
         ),
         Tool(
             "mail",
-            "Prečíta e-maily, ktoré prišli na adresy kont Skúšača do skúšobnej schránky pošty UAT — od koho, komu, "
+            "Prečíta e-maily, ktoré prišli na adresy kont Testera do skúšobnej schránky pošty UAT — od koho, komu, "
             "predmet, prílohy, odkazy a text, najnovší prvý. account = „admin“ alebo „user“ len pre jedno konto; bez "
             "neho oboch.",
             {

@@ -1,7 +1,7 @@
-"""DEV-1063 — two runs of Skúšač UAT at one customer do not go at once, whichever projects they try.
+"""DEV-1063 — two runs of Tester UAT at one customer do not go at once, whichever projects they try.
 
 29.12.2026 at MÁGERSTAV a run of NEX Inbox 2.5.1 (start 14:06:42) and a run of NEX DualBook 0.8.2 (start 14:07:31) went
-at once. Both sign in with the same Skúšač accounts in the customer's one NEX Manager; the DualBook run set new
+at once. Both sign in with the same Tester accounts in the customer's one NEX Manager; the DualBook run set new
 passwords at its start (14:07:30), and the Inbox run failed every card after the first on „Nesprávne meno alebo
 heslo.“. The cockpit keeps a customer per project, and the DEV-999 rule looked only at the customer of the same
 project — but the customer's UAT (``/opt/uat/<customer>/``) is one installation for all its projects.
@@ -55,7 +55,7 @@ def test_a_run_of_another_project_at_the_same_customer_keeps_a_second_one_out(wi
         runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     assert str(caught.value) == (
-        "Skúšač u zákazníka práve skúša NEX DualBook 0.8.2 — jedna skúšobná inštalácia znesie naraz len jeden beh; "
+        "Tester u zákazníka práve skúša NEX DualBook 0.8.2 — jedna skúšobná inštalácia znesie naraz len jeden beh; "
         "počkaj na jeho koniec, alebo ho zastav."
     )
 

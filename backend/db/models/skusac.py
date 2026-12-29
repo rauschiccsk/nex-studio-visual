@@ -1,4 +1,4 @@
-"""Skúšač UAT — a run of the agent that tries a version's cards in a customer's UAT, and what it found (DEV-980).
+"""Tester UAT — a run of the agent that tries a version's cards in a customer's UAT, and what it found (DEV-980).
 
 28.12.2026 the Director: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu“. A run belongs to one
 version at one customer; each card it tried has one result with the evidence — what happened, a quote from the screen
@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 from backend.db.models.uat_check import BROKEN, TESTED
 
-#: The run waits for a free place (DEV-999: the setting „Skúšač UAT — behy naraz“ in Nastavenia).
+#: The run waits for a free place (DEV-999: the setting „Tester UAT — behy naraz“ in Nastavenia).
 QUEUED = "queued"
 RUNNING = "running"
 DONE = "done"
@@ -39,7 +39,7 @@ LIVE = (QUEUED, RUNNING)
 # (BROKEN): the words of a person's record (:mod:`backend.db.models.uat_check`), so a result is recorded as one.
 #: A machine cannot try the card (a day still ahead, a telephone, the customer's live system) — ``said`` says why.
 HUMAN = "human"
-#: Skúšač did not finish the card — out of its time or steps, or the agent failed; ``said`` says which.
+#: Tester did not finish the card — out of its time or steps, or the agent failed; ``said`` says which.
 UNFINISHED = "unfinished"
 OUTCOMES = (TESTED, BROKEN, HUMAN, UNFINISHED)
 

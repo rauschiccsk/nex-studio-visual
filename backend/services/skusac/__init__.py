@@ -1,4 +1,4 @@
-"""Skúšač UAT — the agent that tries a version deployed on a customer's UAT, card by card (DEV-974).
+"""Tester UAT — the agent that tries a version deployed on a customer's UAT, card by card (DEV-974).
 
 Director 28.12.2026: „Skúšky UAT robíš ty … chcel by som aby sme to zabudovali do kokpitu … A každý projekt bude
 testovať sám seba.“ This package holds what the agent works with:

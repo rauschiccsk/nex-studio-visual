@@ -1,6 +1,6 @@
-"""What Skúšač UAT does at each step, said as a sentence about the screen — never as the browser command (DEV-1037).
+"""What Tester UAT does at each step, said as a sentence about the screen — never as the browser command (DEV-1037).
 
-29.12.2026 the panel of Skúšač on the UAT page listed its steps as it sent them to the browser — „click role=row[name~=
+29.12.2026 the panel of Tester on the UAT page listed its steps as it sent them to the browser — „click role=row[name~=
 'BAV-2026-01-00012'] >> role=button[name='Otvoriť']“, „evaluate (()=>{const r=document.querySelector('tbody tr');…“.
 Director: „tam kde beží práca agenta chcel by som aby vyzerala tak ako máme urobenú "ŽIVÚ KOMUNIKÁCIU" agenta
 v Riadiacom centre.“ Each tool of :mod:`.tools` has its sentence here, in one place: a tool without one is not built
@@ -320,7 +320,7 @@ def _api(a: dict) -> str:
 _MAIL = {"admin": "číta poštu konta správcu", "user": "číta poštu konta bežného používateľa"}
 
 
-#: Every tool of Skúšač and its sentence — the arguments in, a sentence about the screen out.
+#: Every tool of Tester and its sentence — the arguments in, a sentence about the screen out.
 SENTENCES: dict[str, Callable[[dict], str]] = {
     "sign_in": _sign_in,
     "open": lambda a: f"otvára {_address(a.get('url'))}",
@@ -345,7 +345,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "upload": _upload,
     "folder": _folder,
     "api": _api,
-    "mail": lambda a: _MAIL.get(str(a.get("account")), "číta poštu kont Skúšača"),
+    "mail": lambda a: _MAIL.get(str(a.get("account")), "číta poštu kont Testera"),
     "come_back": _come_back,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"

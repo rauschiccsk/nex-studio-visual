@@ -1,4 +1,4 @@
-// DEV-980 — what the UAT page says about a run of Skúšač UAT: one rule for the panel and its tests.
+// DEV-980 — what the UAT page says about a run of Tester UAT: one rule for the panel and its tests.
 import type { SkusacResult, SkusacRun } from "@/types/deploy";
 import { formatDateTime, formatTime } from "@/utils/format";
 import { countNoun, countWords } from "@/lib/slovakCount";
@@ -38,7 +38,7 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
   switch (run.status) {
     case "queued":
       return run.runs_at_once
-        ? `Čaká v rade — naraz ${atOnce(run.runs_at_once)} Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).`
+        ? `Čaká v rade — naraz ${atOnce(run.runs_at_once)} Testera (Nastavenia → „Tester UAT — behy naraz“).`
         : "Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.";
     case "running": {
       if (!run.current) {
@@ -65,7 +65,7 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
   }
 }
 
-/** DEV-1037 — a line of the live activity panel: a card begins (text), or a step of Skúšač on it (tool). */
+/** DEV-1037 — a line of the live activity panel: a card begins (text), or a step of Tester on it (tool). */
 export interface SkusacActivity {
   kind: "text" | "tool";
   line: string;

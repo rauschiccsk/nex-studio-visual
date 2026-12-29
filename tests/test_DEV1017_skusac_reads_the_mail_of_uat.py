@@ -1,7 +1,7 @@
-"""DEV-1017 — Skúšač UAT reads the e-mail an app in UAT sends: a test mailbox that passes nothing on, addresses of its
+"""DEV-1017 — Tester UAT reads the e-mail an app in UAT sends: a test mailbox that passes nothing on, addresses of its
 accounts in it, and the tool ``mail``.
 
-29.12.2026 Skúšač UAT tried NEX Finance at MÁGERSTAV and marked the card „Sprievodca a skúšobný e-mail“ „Nefunguje“,
+29.12.2026 Tester UAT tried NEX Finance at MÁGERSTAV and marked the card „Sprievodca a skúšobný e-mail“ „Nefunguje“,
 though the app worked: its accounts had no e-mail address, and there was nowhere to see whether an e-mail came — UAT had
 no mail server. Director: „…môj cieľ aby náš teszter v UAT-e všetko vedel otesztovať.“
 """
@@ -234,7 +234,7 @@ MESSAGES = [
         HTML='<p>Dobrý deň,</p><p>toto je <b>skúšobný</b> e-mail.</p><a href="https://uat-mager-finance.icc.sk/potvrd?a=1&amp;b=2">Potvrdiť</a>',
         Attachments=[{"FileName": "vykaz.pdf", "ContentType": "application/pdf", "Size": 2048}],
     ),
-    _message("elsewhere", "niekto@uat.invalid", "Cudzí", "2026-12-29T12:00:00Z", Text="nie pre Skúšača"),
+    _message("elsewhere", "niekto@uat.invalid", "Cudzí", "2026-12-29T12:00:00Z", Text="nie pre Testera"),
 ]
 
 
@@ -330,7 +330,7 @@ def test_the_tool_reads_the_mail_of_the_runs_accounts(monkeypatch) -> None:
 
     assert asked == [[ADMIN_MAIL, PERSON_MAIL]]
     assert said.splitlines() == [
-        f"E-maily na adresy kont Skúšača (admin {ADMIN_MAIL}, user {PERSON_MAIL}), najnovší prvý — 1:",
+        f"E-maily na adresy kont Testera (admin {ADMIN_MAIL}, user {PERSON_MAIL}), najnovší prvý — 1:",
         f"1. 2026-12-29T11:00:00Z · od: NEX Finance <finance@uat.invalid> · komu: {PERSON_MAIL}",
         "   Predmet: Skúšobný e-mail",
         "   Prílohy: vykaz.pdf (application/pdf, 2048 B)",
@@ -354,7 +354,7 @@ def test_the_tool_reads_one_account_when_asked(monkeypatch) -> None:
     said = asyncio.run(named["mail"].handler({"account": "admin"}))
 
     assert asked == [[ADMIN_MAIL]]
-    assert said.startswith(f"Na adresy kont Skúšača (admin {ADMIN_MAIL}) zatiaľ neprišiel žiadny e-mail.")
+    assert said.startswith(f"Na adresy kont Testera (admin {ADMIN_MAIL}) zatiaľ neprišiel žiadny e-mail.")
 
 
 def test_without_the_mailbox_the_tool_says_why() -> None:
@@ -364,7 +364,7 @@ def test_without_the_mailbox_the_tool_says_why() -> None:
         asyncio.run(named["mail"].handler({}))
 
     assert str(said.value) == (
-        "Kontá Skúšača v tomto behu e-mailovú adresu nemajú — Skúšobná schránka pošty UAT sa nespustila: docker: "
+        "Kontá Testera v tomto behu e-mailovú adresu nemajú — Skúšobná schránka pošty UAT sa nespustila: docker: "
         "chyba. Kartu, ktorá chce overiť e-mail, zapíš „pre_cloveka“ s týmto dôvodom."
     )
 
@@ -384,7 +384,7 @@ def test_the_live_step_says_whose_mail_is_read() -> None:
     sentence = step_words.of("mail")
 
     assert [sentence({}), sentence({"account": "admin"}), sentence({"account": "user"})] == [
-        "číta poštu kont Skúšača",
+        "číta poštu kont Testera",
         "číta poštu konta správcu",
         "číta poštu konta bežného používateľa",
     ]
@@ -438,7 +438,7 @@ def test_the_card_brief_says_the_addresses_and_the_server() -> None:
         f"{settings.uat_mailbox_smtp_port}, zabezpečenie STARTTLS, prihlasovacie meno a heslo ľubovoľné alebo žiadne",
     ]
     assert runner.mail_text({}, "Schránka nebeží.") == (
-        "Pošta: kontá Skúšača v tomto behu e-mailovú adresu nemajú — Schránka nebeží. Kartu, ktorá chce overiť e-mail, "
+        "Pošta: kontá Testera v tomto behu e-mailovú adresu nemajú — Schránka nebeží. Kartu, ktorá chce overiť e-mail, "
         "zapíš „pre_cloveka“ s týmto dôvodom."
     )
 

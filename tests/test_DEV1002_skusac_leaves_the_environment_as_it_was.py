@@ -1,7 +1,7 @@
-"""DEV-1002 — Skúšač puts back what a card changed in the app's settings and does not change the customer's NEX Manager.
+"""DEV-1002 — Tester puts back what a card changed in the app's settings and does not change the customer's NEX Manager.
 
 29.12.2026: at MÁGERSTAV, two cards of NEX Finance left a made-up mail server and sender in its UAT settings — the card
-ended before its own step „put the original back“; at Tibor's, Skúšač registered Chat Desk in the customer's NEX
+ended before its own step „put the original back“; at Tibor's, Tester registered Chat Desk in the customer's NEX
 Manager and granted it, to get past a door that was the cockpit's to open. Director, approving the package 6.3.0:
 „Súhlasím“.
 """
@@ -74,7 +74,7 @@ def test_what_skusac_may_send_to_nex_manager(worker_module, method, path, body) 
         ("POST", f"/api/v1/groups/{GROUP}/members", {"user_ids": []}),
         ("POST", f"/api/v1/groups/{GROUP}/members", None),
         ("DELETE", f"/api/v1/groups/{GROUP}/owners/{OTHER}", None),
-        ("POST", "/api/v1/groups", {"name": "Skúšač"}),  # the customer's groups
+        ("POST", "/api/v1/groups", {"name": "Tester"}),  # the customer's groups
         ("POST", f"/api/v1/groups/{GROUP}/archive", None),
         ("PATCH", "/api/v1/system-settings/auth_session_hours", {"value": "1"}),  # NEX Manager's settings
         ("POST", "/api/v1/users", {"username": "novy"}),  # another person's account

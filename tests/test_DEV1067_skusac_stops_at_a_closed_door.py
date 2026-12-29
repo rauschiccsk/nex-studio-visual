@@ -1,4 +1,4 @@
-"""DEV-1067 — Skúšač first gets into the app the way a person does; at a closed door it stops with one cause.
+"""DEV-1067 — Tester first gets into the app the way a person does; at a closed door it stops with one cause.
 
 29.12.2026, Chat Desk 0.2.0 at Tibor's: the first run never got into the app — „Spustiť“ in NEX Manager ended on the
 app's page „Aplikácia ešte nie je prepojená s NEX Managerom“ — and still went through all 59 cards in 45 minutes: 52
@@ -100,7 +100,7 @@ def test_a_run_that_gets_in_closes_the_ticket_of_the_closed_door(wired, plane) -
     [issue] = plane.issues.values()
     assert issue["state"] == "s-cancelled"
     [comment] = [c["comment_html"] for c in plane.comments[issue["id"]]]
-    assert "Skúšač UAT sa do aplikácie u zákazníka MÁGERSTAV vo verzii 0.2.0 dostal " in comment
+    assert "Tester UAT sa do aplikácie u zákazníka MÁGERSTAV vo verzii 0.2.0 dostal " in comment
     assert len(_results(wired.db, run)) == 2, "and then it tried the cards"
 
 

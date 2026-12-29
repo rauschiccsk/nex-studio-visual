@@ -36,7 +36,7 @@ from fastapi import HTTPException, status
 #: The mark :func:`tester_may` leaves on an endpoint.
 ATTRIBUTE = "uat_tester_may"
 
-REFUSED = "Konto UAT testera smie len skúšať v UAT — ostatné robí Manažér."
+REFUSED = "Konto s prístupom len do UAT smie len skúšať v UAT — ostatné robí Manažér."
 
 _Endpoint = TypeVar("_Endpoint", bound=Callable[..., Any])
 

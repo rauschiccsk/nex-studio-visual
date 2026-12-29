@@ -1,5 +1,5 @@
 /**
- * DEV-1084, DEV-1085 — on the UAT page, while Skúšač UAT runs the cards again: the card it tries is marked over its
+ * DEV-1084, DEV-1085 — on the UAT page, while Tester UAT runs the cards again: the card it tries is marked over its
  * earlier result, the cards it has yet to try wait, and a card a person marked „Vyskúšané“ (the run leaves it) stays
  * green. An opened card that waits says what it had as its earlier result, not as its result.
  *
@@ -47,14 +47,14 @@ const GUIDE = {
   logins: [],
 } as unknown as UatGuide;
 
-/** An earlier run of Skúšač found EXPORT working and SEARCH broken; a person tried PRINT and marked it green. */
+/** An earlier run of Tester found EXPORT working and SEARCH broken; a person tried PRINT and marked it green. */
 const PROGRESS = {
   version_number: "0.3.0",
   items: [EXPORT, SEARCH, PRINT],
   checks: [
-    { item: EXPORT, status: "tested", note: "Súbor sa stiahol.", checked_by: "Skúšač UAT", skusac_result_id: "e",
+    { item: EXPORT, status: "tested", note: "Súbor sa stiahol.", checked_by: "Tester UAT", skusac_result_id: "e",
       updated_at: "2026-12-29T12:00:00Z" },
-    { item: SEARCH, status: "broken", note: "Pomalé.", checked_by: "Skúšač UAT", skusac_result_id: "s",
+    { item: SEARCH, status: "broken", note: "Pomalé.", checked_by: "Tester UAT", skusac_result_id: "s",
       updated_at: "2026-12-29T12:00:00Z" },
     { item: PRINT, status: "tested", note: null, checked_by: "Mária", skusac_result_id: null,
       updated_at: "2026-12-29T12:30:00Z" },
@@ -106,15 +106,15 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
   it("marks the card it tries, lets the others wait and leaves a person's green", async () => {
     cards();
 
-    await screen.findByRole("button", { name: new RegExp(`Skúša Skúšač`) });
+    await screen.findByRole("button", { name: new RegExp(`Skúša Tester`) });
     expect(screen.getAllByRole("button", { expanded: false }).map((b) => b.textContent)).toEqual([
-      `🔄1. ${EXPORT}Skúša Skúšač`,
+      `🔄1. ${EXPORT}Skúša Tester`,
       `⏳2. ${SEARCH}Čaká`,
       `✅3. ${PRINT}Vyskúšané`,
     ]);
     expect(row(EXPORT)).toHaveAttribute("data-state", "trying");
     expect(row(SEARCH)).toHaveAttribute("data-state", "open");
-    expect(screen.getByText("Vyskúšané 1 · Skúša Skúšač 1 · Čaká 1")).toBeInTheDocument();
+    expect(screen.getByText("Vyskúšané 1 · Skúša Tester 1 · Čaká 1")).toBeInTheDocument();
   });
 
   it("an opened card that waits says its earlier result and that this run gives the result", async () => {
@@ -124,8 +124,8 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
     fireEvent.click(button);
 
     const card = row(SEARCH);
-    expect(within(card).getByText(/^Predošlý výsledok: Nefunguje — Pomalé \(zapísal Skúšač UAT .+\)\.$/)).toBeInTheDocument();
-    expect(within(card).getByText("Skúšač UAT ju v tomto behu skúša znova — výsledok dostane z neho.")).toBeInTheDocument();
+    expect(within(card).getByText(/^Predošlý výsledok: Nefunguje — Pomalé \(zapísal Tester UAT .+\)\.$/)).toBeInTheDocument();
+    expect(within(card).getByText("Tester UAT ju v tomto behu skúša znova — výsledok dostane z neho.")).toBeInTheDocument();
     expect(within(card).queryByText(/^Nefunguje: /)).not.toBeInTheDocument();
     expect(within(card).queryByText("Ešte nikto nevyskúšal.")).not.toBeInTheDocument();
   });
@@ -133,11 +133,11 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
   it("the card it tries says so too, with its earlier result", async () => {
     cards();
 
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`${EXPORT}Skúša Skúšač`) }));
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`${EXPORT}Skúša Tester`) }));
 
     const card = row(EXPORT);
-    expect(within(card).getByText(/^Predošlý výsledok: Vyskúšané — Súbor sa stiahol \(zapísal Skúšač UAT .+\)\.$/)).toBeInTheDocument();
-    expect(within(card).getByText("Skúšač UAT túto kartu práve skúša znova.")).toBeInTheDocument();
+    expect(within(card).getByText(/^Predošlý výsledok: Vyskúšané — Súbor sa stiahol \(zapísal Tester UAT .+\)\.$/)).toBeInTheDocument();
+    expect(within(card).getByText("Tester UAT túto kartu práve skúša znova.")).toBeInTheDocument();
   });
 
   it("when the run has a result for the card, the card shows it as its result again", async () => {
@@ -149,7 +149,7 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
     });
     cards();
 
-    await screen.findByRole("button", { name: new RegExp(`${SEARCH}Skúša Skúšač`) });
+    await screen.findByRole("button", { name: new RegExp(`${SEARCH}Skúša Tester`) });
     expect(row(EXPORT)).toHaveAttribute("data-state", "tested");
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`${EXPORT}Vyskúšané`) }));
     expect(within(row(EXPORT)).getByText("✓ Vyskúšané")).toBeInTheDocument();
@@ -158,20 +158,20 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
 });
 
 describe("a card put off on the UAT page (DEV-1088)", () => {
-  it("shows that Skúšač comes back to it, and opened says when and what it checks then", async () => {
+  it("shows that Tester comes back to it, and opened says when and what it checks then", async () => {
     const at = new Date(2026, 11, 30, 0, 5).toISOString();
     skusac.getSkusacRun.mockResolvedValue({ ...RUN, come_backs: [{ card: SEARCH, at, check: "Výsledky do 2 s." }] });
     cards();
 
-    const button = await screen.findByRole("button", { name: new RegExp(`${SEARCH}Skúšač sa vráti`) });
-    expect(button.textContent).toBe(`⏰2. ${SEARCH}Skúšač sa vráti`);
+    const button = await screen.findByRole("button", { name: new RegExp(`${SEARCH}Tester sa vráti`) });
+    expect(button.textContent).toBe(`⏰2. ${SEARCH}Tester sa vráti`);
     expect(row(SEARCH)).toHaveAttribute("data-state", "later");
     fireEvent.click(button);
 
     const card = row(SEARCH);
     expect(within(card).getByText(/^Predošlý výsledok: Nefunguje — Pomalé/)).toBeInTheDocument();
     expect(
-      within(card).getByText("Skúšač UAT kartu odložil a vráti sa k nej o 00:05 — vtedy overí: Výsledky do 2 s."),
+      within(card).getByText("Tester UAT kartu odložil a vráti sa k nej o 00:05 — vtedy overí: Výsledky do 2 s."),
     ).toBeInTheDocument();
   });
 });

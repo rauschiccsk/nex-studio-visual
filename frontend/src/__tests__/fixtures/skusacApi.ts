@@ -1,4 +1,4 @@
-// DEV-980 — Skúšač UAT standing still in every test of a screen that is not about it (`setup.ts`).
+// DEV-980 — Tester UAT standing still in every test of a screen that is not about it (`setup.ts`).
 import { vi } from "vitest";
 
 import type { SkusacRun } from "@/types/deploy";

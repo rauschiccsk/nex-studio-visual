@@ -1,5 +1,5 @@
 /**
- * DEV-1084 — the card Skúšač UAT is trying right now says so, even when it has a result from an earlier run.
+ * DEV-1084 — the card Tester UAT is trying right now says so, even when it has a result from an earlier run.
  * DEV-1085 — a card the live run tries again waits for it: it takes its colour only from this run's result.
  *
  * 29.12.2026 the Director: „Nevidím ktorú kartu agent práve robí, dá sa to zistiť len z textu hore.“ — „Bolo by dobre
@@ -51,13 +51,13 @@ const result = (outcome: SkusacResult["outcome"], item = CARD): SkusacResult => 
   created_at: "2026-12-29T21:50:00Z",
 });
 
-/** A record of an earlier run of Skúšač (it points at its result) or of a person (it does not). */
+/** A record of an earlier run of Tester (it points at its result) or of a person (it does not). */
 const skusacCheck = (status: string) =>
   ({ item: CARD, status, updated_at: "2026-12-29T13:00:00Z", skusac_result_id: "old" }) as unknown as Check;
 const personCheck = (status: string) =>
   ({ item: CARD, status, updated_at: "2026-12-29T13:00:00Z", skusac_result_id: null }) as unknown as Check;
 
-describe("the card Skúšač is trying right now (DEV-1084)", () => {
+describe("the card Tester is trying right now (DEV-1084)", () => {
   it("says so over a result from an earlier run — green, red or none", () => {
     const trying = run({ current: CARD });
     expect(cardState(skusacCheck("tested"), undefined, trying, "2.5.1", CARD)).toBe("trying");

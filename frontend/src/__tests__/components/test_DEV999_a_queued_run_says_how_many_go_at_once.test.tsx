@@ -1,8 +1,8 @@
 /**
- * DEV-999 — a run of Skúšač UAT waiting in the queue says how many runs go at once and where that is set.
+ * DEV-999 — a run of Tester UAT waiting in the queue says how many runs go at once and where that is set.
  *
  * 29.12.2026 the Manažér of Chat Desk read „Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.“
- * — it did not say how many, nor where to change it. Runs now go at once, as many as the setting „Skúšač UAT — behy
+ * — it did not say how many, nor where to change it. Runs now go at once, as many as the setting „Tester UAT — behy
  * naraz“ in Nastavenia says; a queued run carries that number.
  */
 
@@ -31,12 +31,12 @@ function queued(runs_at_once: number | null): SkusacRun {
   };
 }
 
-describe("a queued run of Skúšač says how many go at once (DEV-999)", () => {
+describe("a queued run of Tester says how many go at once (DEV-999)", () => {
   it("names the number in its Slovak form and the setting", () => {
     expect([1, 3, 8].map((n) => runSummary(queued(n)))).toEqual([
-      "Čaká v rade — naraz beží najviac 1 beh Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).",
-      "Čaká v rade — naraz bežia najviac 3 behy Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).",
-      "Čaká v rade — naraz beží najviac 8 behov Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).",
+      "Čaká v rade — naraz beží najviac 1 beh Testera (Nastavenia → „Tester UAT — behy naraz“).",
+      "Čaká v rade — naraz bežia najviac 3 behy Testera (Nastavenia → „Tester UAT — behy naraz“).",
+      "Čaká v rade — naraz beží najviac 8 behov Testera (Nastavenia → „Tester UAT — behy naraz“).",
     ]);
   });
 

@@ -1,4 +1,4 @@
-// DEV-980 / DEV-982 — the latest run of Skúšač UAT for the version in a customer's UAT, read again while it runs, with
+// DEV-980 / DEV-982 — the latest run of Tester UAT for the version in a customer's UAT, read again while it runs, with
 // its start and stop: the UAT cards show what it found, SkusacBar runs it.
 import { useCallback, useEffect, useState } from "react";
 
@@ -16,8 +16,8 @@ export interface SkusacControl {
   stop: () => void;
 }
 
-/** The latest run of Skúšač for the customer's version, read again while it runs; nothing is asked without a customer
- *  (a UAT tester does not get Skúšač's routes — DEV-769). */
+/** The latest run of Tester for the customer's version, read again while it runs; nothing is asked without a customer
+ *  (a UAT tester does not get Tester's routes — DEV-769). */
 export function useSkusacRun(customerId: string | null, version: string | null): SkusacControl {
   const [run, setRun] = useState<SkusacRun | null>(null);
   const [error, setError] = useState<HumanError | null>(null);
@@ -27,7 +27,7 @@ export function useSkusacRun(customerId: string | null, version: string | null):
     if (!customerId || !version) return;
     getSkusacRun(customerId, version)
       .then((found) => setRun(found))
-      .catch((e: unknown) => setError(humanizeApiError(e, "Beh Skúšača sa nepodarilo načítať")));
+      .catch((e: unknown) => setError(humanizeApiError(e, "Beh Testera sa nepodarilo načítať")));
   }, [customerId, version]);
 
   useEffect(() => {
@@ -59,10 +59,10 @@ export function useSkusacRun(customerId: string | null, version: string | null):
     error,
     busy,
     start: () => {
-      if (customerId && version) act(() => startSkusac(customerId, version), "Skúšača sa nepodarilo spustiť");
+      if (customerId && version) act(() => startSkusac(customerId, version), "Testera sa nepodarilo spustiť");
     },
     stop: () => {
-      if (run) act(() => stopSkusac(run.id), "Skúšača sa nepodarilo zastaviť");
+      if (run) act(() => stopSkusac(run.id), "Testera sa nepodarilo zastaviť");
     },
   };
 }

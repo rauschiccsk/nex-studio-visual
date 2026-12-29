@@ -1,4 +1,4 @@
-"""The fence of Skúšač UAT's browser (DEV-978): which names it may open, and the proxy that is its only way out.
+"""The fence of Tester UAT's browser (DEV-978): which names it may open, and the proxy that is its only way out.
 
 Measured on ANDROS 28.12.2026: every UAT name (``uat-*.icc.sk``) leads to this machine; from the machine it answers
 200, from a container 403 — the private zone's nginx lets in Tailscale only. A container on ``nex-proxy-net`` does reach
@@ -45,7 +45,7 @@ def checked_hosts(hosts: Iterable[str]) -> list[str]:
     would make a browser that opens nothing, and a malformed name would write into the proxy's configuration."""
     found = sorted({h.strip().lower() for h in hosts if h and h.strip()})
     if not found:
-        raise FenceError("Prehliadač Skúšača nemá ani jednu adresu UAT, ktorú by smel otvoriť.")
+        raise FenceError("Prehliadač Testera nemá ani jednu adresu UAT, ktorú by smel otvoriť.")
     wrong = [h for h in found if not _HOSTNAME.match(h)]
     if wrong:
         raise FenceError(f"Adresa {wrong[0]!r} nie je meno stroja — do oplotenia prehliadača ju nepustím.")
@@ -58,8 +58,8 @@ def other_apps(db: Session, customer: Customer, project: Project) -> dict[str, d
     The customer is one across projects (:func:`deploy._customer_dir_slug`); the NEX Manager has its own place
     (:func:`deploy.manager_urls`).
 
-    29.12.2026, comparing Skúšač with Dedo's results: the fence let in only the project's own frontends and the NEX
-    Manager, NEX Knowledge did not even resolve, and Skúšač read a card's real error as „NEX Knowledge v UAT nie je
+    29.12.2026, comparing Tester with Dedo's results: the fence let in only the project's own frontends and the NEX
+    Manager, NEX Knowledge did not even resolve, and Tester read a card's real error as „NEX Knowledge v UAT nie je
     dostupný“."""
     from backend.services import deploy, launch_pairing
 
@@ -79,7 +79,7 @@ def other_apps(db: Session, customer: Customer, project: Project) -> dict[str, d
 
 
 def allowed_hosts(db: Session, customer: Customer, project: Project) -> list[str]:
-    """The names Skúšač may open while it tries *project* at *customer*: every frontend of the customer's UAT
+    """The names Tester may open while it tries *project* at *customer*: every frontend of the customer's UAT
     installation (:func:`deploy.uat_addresses`), the customer's UAT NEX Manager — an app with sign-in by ticket is
     opened from it, and many cards begin there (DEV-391, DEV-728) — and the customer's other apps on UAT
     (:func:`other_apps`, DEV-983). The customer's UAT and nothing else: no other customer, no PROD."""

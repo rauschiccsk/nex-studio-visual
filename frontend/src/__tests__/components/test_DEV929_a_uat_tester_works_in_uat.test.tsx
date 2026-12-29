@@ -106,7 +106,7 @@ describe("the UAT settings of a tester", () => {
 
   it("says why the server refused and stays open", async () => {
     customers.updateCustomer.mockRejectedValue(
-      new ApiError(403, "Forbidden", { detail: "Konto UAT testera mení v karte zákazníka len hodnoty nastavení pre UAT." }),
+      new ApiError(403, "Forbidden", { detail: "Konto s prístupom len do UAT mení v karte zákazníka len hodnoty nastavení pre UAT." }),
     );
     const { onSaved } = open();
 

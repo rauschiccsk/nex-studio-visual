@@ -1,7 +1,7 @@
-"""DEV-1039 — Skúšač UAT tries the cards in the order the UAT page numbers them.
+"""DEV-1039 — Tester UAT tries the cards in the order the UAT page numbers them.
 
 29.12.2026 (NEX DualBook 0.8.2 at MÁGERSTAV) the Director: „testovací agent preskakuje niektoré testy - prečo sa to
-deje, prečo neide v navrhnutom poradí?“ Skúšač did not skip: after the version's own cards it took the carried ones
+deje, prečo neide v navrhnutom poradí?“ Tester did not skip: after the version's own cards it took the carried ones
 from the NEWEST earlier version, while the page (``UatCards.tsx``, DEV-995) lists them from the OLDEST — so on the
 page it seemed to jump. One rule now: the version's own cards, then the carried ones from the oldest version on, each
 version in its guide's order.

@@ -141,7 +141,7 @@ def _sweep_poradca_trash() -> int:
 
 
 async def _sweep_skusac_browsers() -> int:
-    """DEV-978 — removes the fenced browsers of Skúšač UAT a restart cut off: a run is driven over the stdin of THIS
+    """DEV-978 — removes the fenced browsers of Tester UAT a restart cut off: a run is driven over the stdin of THIS
     process, so after a restart nobody can drive it or close it. A hook like :func:`_sweep_poradca_trash`."""
     return await skusac_browser.sweep()
 
@@ -472,12 +472,12 @@ async def lifespan(app: FastAPI):
             logger.info("Release check: removed %d scratch folder(s) left by interrupted runs", swept_smoke)
         swept_skusac = await _sweep_skusac_browsers()
         if swept_skusac:
-            logger.info("Skúšač UAT: removed %d docker object(s) of browsers cut off by the restart", swept_skusac)
+            logger.info("Tester UAT: removed %d docker object(s) of browsers cut off by the restart", swept_skusac)
         # DEV-980: a run is driven by THIS process — one a restart cut off ends with why; its agents' containers went
         # with ``_reap_build_orphans`` above (their owner label), its results stay.
         cut_off = skusac_runner.interrupted(db)
         if cut_off:
-            logger.info("Skúšač UAT: %d run(s) cut off by the restart are closed with the reason", cut_off)
+            logger.info("Tester UAT: %d run(s) cut off by the restart are closed with the reason", cut_off)
     finally:
         db.close()
 
@@ -650,7 +650,7 @@ def health_check() -> dict:
 
 @app.get("/health/busy")
 def health_busy(db: Session = Depends(get_db)) -> dict:
-    """How much work is in flight — agents, Poradca, deploys, runs of Skúšač UAT; counts only, so no login (DEV-193).
+    """How much work is in flight — agents, Poradca, deploys, runs of Tester UAT; counts only, so no login (DEV-193).
 
     Called by: ``scripts/deploy-prod.sh`` before it restarts the backend (only from the host: the screens' nginx
     answers ``/health`` itself).

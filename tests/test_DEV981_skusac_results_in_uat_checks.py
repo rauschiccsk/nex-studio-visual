@@ -1,12 +1,12 @@
-"""DEV-981 — Skúšač UAT's result is recorded where a person's is, with its evidence, and a broken card has its ticket.
+"""DEV-981 — Tester UAT's result is recorded where a person's is, with its evidence, and a broken card has its ticket.
 
-Step 4 of six of NEX Studio Visual 6.0.0 (the Director 28.12.2026 on the plan: „schvaľujem“). A card Skúšač tried is
+Step 4 of six of NEX Studio Visual 6.0.0 (the Director 28.12.2026 on the plan: „schvaľujem“). A card Tester tried is
 „Vyskúšané“ or „Nefunguje“ in the record of UAT checks — the acceptance, the strips and the board read it as they read
-a person's — named „Skúšač UAT“ and carrying what happened, the quote and the screenshot. A broken card files the ticket
+a person's — named „Tester UAT“ and carrying what happened, the quote and the screenshot. A broken card files the ticket
 „Nefunguje v UAT“ in the name of the Manažér who started the run, a fix of the delivered code (the Director 10.10.2026:
 a fix of what the approved specification says is never billed), once per card; when the card works again, the ticket is
-closed as a person's is (DEV-624). The Manažér may change Skúšač's result — the record is then his. A card he postponed
-is his decision: Skúšač neither tries it nor overwrites it.
+closed as a person's is (DEV-624). The Manažér may change Tester's result — the record is then his. A card he postponed
+is his decision: Tester neither tries it nor overwrites it.
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ def test_a_broken_card_is_skusacs_record_with_its_evidence_and_files_its_ticket(
             None,
             result.id,
         )
-        assert record.note == f"PDF sa neotvorilo, kód {REDACTED}", "the record says what Skúšač saw, filtered"
+        assert record.note == f"PDF sa neotvorilo, kód {REDACTED}", "the record says what Tester saw, filtered"
     found = _progress(wired)
     assert found.broken == [DETAIL, ISDOC] and found.tested == 0, "the acceptance counts it as a person's record"
     check = found.checks[DETAIL]
@@ -113,7 +113,7 @@ def test_a_broken_card_is_skusacs_record_with_its_evidence_and_files_its_ticket(
         f"Čo sa stalo: PDF sa neotvorilo, kód {REDACTED}",
         "Na obrazovke: „Chyba 500“",
         f"Adresa: {APP}/faktury",
-        "Zistil Skúšač UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.",
+        "Zistil Tester UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.",
         "Zoltán Rausch cez NEX Studio Visual (zo skúšky na UAT)",
     ):
         assert line in text, line
@@ -150,7 +150,7 @@ def test_a_card_that_works_again_closes_its_ticket_in_skusacs_name(wired, plane)
 
     assert asyncio.run(uat_tickets.follow_once(wired.db)) == []
     comments = [c["comment_html"] for issue in plane.issues.values() for c in plane.comments.get(issue["id"], [])]
-    assert len(comments) == 2 and all("— označil ho Skúšač UAT " in c for c in comments)
+    assert len(comments) == 2 and all("— označil ho Tester UAT " in c for c in comments)
     assert {i["state"] for i in plane.issues.values()} == {"s-cancelled"}
 
 
@@ -180,7 +180,7 @@ def test_a_card_the_manazer_postponed_is_neither_tried_nor_overwritten(wired, pl
     assert run.cards == [ISDOC]
     assert set(_results(wired.db, run)) == {ISDOC}
     assert (_records(wired.db)[DETAIL].status, _records(wired.db)[DETAIL].note) == (POSTPONED, "Až po uzávierke.")
-    # Postponed while the card was being tried: the result stays Skúšač's, the record the Manažér's.
+    # Postponed while the card was being tried: the result stays Tester's, the record the Manažér's.
     late = SkusacResult(run_id=run.id, item=DETAIL, outcome=BROKEN, said="Nefunguje.", quote="Chyba")
     wired.db.add(late)
     wired.db.flush()
@@ -252,7 +252,7 @@ def test_the_tickets_text_is_a_persons_with_what_skusac_saw() -> None:
         "Čo sa stalo: Uložiť nič nespravilo.",
         "Na obrazovke: „Chyba 500“",
         "Adresa: https://uat-x.icc.sk/a",
-        "Zistil Skúšač UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.",
+        "Zistil Tester UAT; snímka obrazovky je pri výsledku karty na stránke UAT v NEX Studio Visual.",
         "Oprav to tak, aby sa stalo očakávané.",
     ]
     assert len(runner.ticket_text("S", "1", uat_guide.Section(title="x" * 300), result)[0]) == 255
@@ -271,7 +271,7 @@ def test_the_uat_page_reads_skusacs_record_and_the_ticket(client, wired, plane) 
         detail["has_screenshot"],
         detail["ticket"],
         detail["ticket_error"],
-    ) == ("Skúšač UAT", str(result.id), "Chyba 500", True, result.ticket, None)
+    ) == ("Tester UAT", str(result.id), "Chyba 500", True, result.ticket, None)
     assert result.ticket.startswith("DEV-")
     body = client.get(f"/api/v1/customers/{wired.customer.id}/skusac", params={"version": "0.2.0"}).json()
     shown = next(r for r in body["results"] if r["item"] == DETAIL)

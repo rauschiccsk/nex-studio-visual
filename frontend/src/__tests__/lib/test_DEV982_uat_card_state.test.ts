@@ -1,6 +1,6 @@
 /**
- * DEV-982 — where a card of the UAT test stands, before it is opened: a record counts first, then the card Skúšač UAT
- * tries right now, a card that waits for another app, and what Skúšač left without a record — only from its run of the
+ * DEV-982 — where a card of the UAT test stands, before it is opened: a record counts first, then the card Tester UAT
+ * tries right now, a card that waits for another app, and what Tester left without a record — only from its run of the
  * very version of the card.
  */
 import { describe, expect, it } from "vitest";
@@ -50,8 +50,8 @@ const result = (outcome: "human" | "unfinished" | "tested") => ({
 const check = (status: string) => ({ item: CARD, status, updated_at: "" }) as unknown as Check;
 
 describe("cardState", () => {
-  // DEV-1084 — the card Skúšač tries right now says so over its record (the Director 29.12.2026, test_DEV1084_DEV1085).
-  it("a record counts first — over what Skúšač left and over a card waiting for another app", () => {
+  // DEV-1084 — the card Tester tries right now says so over its record (the Director 29.12.2026, test_DEV1084_DEV1085).
+  it("a record counts first — over what Tester left and over a card waiting for another app", () => {
     expect(cardState(check("tested"), undefined, run({ results: [result("human")] }), "2.5.1", CARD)).toBe("tested");
     expect(cardState(check("broken"), "čaká na NEX DualBook", null, "2.5.1", CARD)).toBe("broken");
     expect(cardState(check("postponed"), undefined, null, "2.5.1", CARD)).toBe("postponed");
@@ -65,17 +65,17 @@ describe("cardState", () => {
     expect(cardState(undefined, undefined, run({ status: "running", current: CARD }), "2.5.0", CARD)).toBe("open");
   });
 
-  it("a card waiting for another app, over what Skúšač left", () => {
+  it("a card waiting for another app, over what Tester left", () => {
     expect(cardState(undefined, "čaká na NEX DualBook", run({ results: [result("human")] }), "2.5.1", CARD)).toBe(
       "waiting",
     );
   });
 
-  it("what Skúšač left without a record — only from its run of the card's version", () => {
+  it("what Tester left without a record — only from its run of the card's version", () => {
     expect(cardState(undefined, undefined, run({ results: [result("human")] }), "2.5.1", CARD)).toBe("human");
     expect(cardState(undefined, undefined, run({ results: [result("unfinished")] }), "2.5.1", CARD)).toBe("unfinished");
     expect(cardState(undefined, undefined, run({ results: [result("human")] }), "2.5.0", CARD)).toBe("open");
-    // a result Skúšač recorded is in the record — without the record it is still to try
+    // a result Tester recorded is in the record — without the record it is still to try
     expect(cardState(undefined, undefined, run({ results: [result("tested")] }), "2.5.1", CARD)).toBe("open");
     expect(cardState(undefined, undefined, null, "2.5.1", CARD)).toBe("open");
   });

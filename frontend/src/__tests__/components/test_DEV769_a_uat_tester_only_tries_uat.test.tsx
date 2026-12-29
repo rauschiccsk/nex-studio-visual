@@ -4,7 +4,7 @@
  * Director 16.12.2026: „Chcel by som však aby sme opravili kokpit tak, aby si mohol plnohodnotne otestovať celý UAT.“ —
  * „Súhlasím, založ tikety a začni rolou UAT tester.“ The backend refuses a tester everything but the UAT tests
  * (tests/test_DEV769_a_uat_tester_only_tries_uat.py); these hold that its window offers nothing else either: its own
- * window, the projects running in UAT, no adoption, postponement, Skúšač UAT or acceptance — and „Nefunguje“ goes
+ * window, the projects running in UAT, no adoption, postponement, Tester UAT or acceptance — and „Nefunguje“ goes
  * straight to the ticket „Nefunguje v UAT“. DEV-982 — on the cards that replaced Sprievodca and the list of the guide.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -248,7 +248,7 @@ function card(title: string): HTMLElement {
 }
 
 describe("the cards of a tester", () => {
-  it("offer what it found — no postponement and no Skúšač", async () => {
+  it("offer what it found — no postponement and no Tester", async () => {
     deploy.getUatChecks.mockResolvedValue(progress([]));
     render(cards(true));
     await openAll();
@@ -257,7 +257,7 @@ describe("the cards of a tester", () => {
     expect(await first.findByRole("checkbox", { name: "Vyskúšané" })).toBeInTheDocument();
     expect(first.getByRole("button", { name: "Nefunguje" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Teraz sa nedá vyskúšať" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Skúšač UAT" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Tester UAT" })).toBeNull();
   });
 
   it("„Nefunguje“ records what happened and prepares the ticket „Nefunguje v UAT“ of that change", async () => {
@@ -412,19 +412,19 @@ describe("the admin's switch per account", () => {
     users.setUatTesterApi.mockResolvedValue({ ...DEDO, on: true });
     render(<UatTesterPanel />);
 
-    const admin = await screen.findByRole("checkbox", { name: "UAT tester — konto admin" });
+    const admin = await screen.findByRole("checkbox", { name: "Prístup len do UAT — konto admin" });
     expect(admin).toBeDisabled();
     expect(screen.getByText(ADMIN.why_not)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "UAT tester — konto dedo" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Prístup len do UAT — konto dedo" }));
 
     expect(users.setUatTesterApi).toHaveBeenCalledWith("u2", true);
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: "UAT tester — konto dedo" })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Prístup len do UAT — konto dedo" })).toBeChecked());
   });
 
   it("a tester is always switched off, whatever would keep it from being one", async () => {
     users.listUatTestersApi.mockResolvedValue([{ ...DEDO, on: true, why_not: "Konto vlastní projekty." }]);
     render(<UatTesterPanel />);
 
-    expect(await screen.findByRole("checkbox", { name: "UAT tester — konto dedo" })).toBeEnabled();
+    expect(await screen.findByRole("checkbox", { name: "Prístup len do UAT — konto dedo" })).toBeEnabled();
   });
 });

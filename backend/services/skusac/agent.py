@@ -1,6 +1,6 @@
-"""The container of one card's session of Skúšač UAT — the list of what it gets IS the guarantee (DEV-980).
+"""The container of one card's session of Tester UAT — the list of what it gets IS the guarantee (DEV-980).
 
-Skúšač tries a card the way a person does: by the screen. So its container has less than Poradca's (:mod:`backend.
+Tester tries a card the way a person does: by the screen. So its container has less than Poradca's (:mod:`backend.
 services.poradca.sandbox`), from which it takes the pattern:
 
   * **no project, no files** — Claude Code runs in restricted mode with no built-in tool at all (``--tools ""``); what
@@ -129,7 +129,7 @@ def claude_argv(call: CardCall) -> list[str]:
 
 
 def run_argv(*, token: str, network: str, call: CardCall) -> list[str]:
-    """The whole ``docker run`` of one card's session. What is not here, Skúšač does not have."""
+    """The whole ``docker run`` of one card's session. What is not here, Tester does not have."""
     run_dir = str(poradca_sandbox.run_dir(token))
     argv = [
         "docker",
