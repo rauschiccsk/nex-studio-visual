@@ -479,6 +479,7 @@ class _Page:
         self.typed: list[str] = []
         self.url = "about:blank"
         self.handlers: dict[str, object] = {}
+        self.shown: list[object] = []
 
     def on(self, event: str, handler: object) -> None:
         self.handlers[event] = handler
@@ -514,10 +515,15 @@ class _Page:
     def screenshot(self, type: str, full_page: bool) -> bytes:
         return b"PNG"
 
-    def evaluate(self, expression: str) -> str:
+    def evaluate(self, expression: str, arg: object = None) -> str:
+        if arg is not None:
+            self.shown.append(arg)
         return "Tajne-heslo-42 v titulku"
 
     def bring_to_front(self) -> None: ...
+
+    def is_closed(self) -> bool:
+        return False
 
 
 class _Request:
@@ -536,6 +542,9 @@ class _Context:
         page = _Page()
         self.pages.append(page)
         return page
+
+    def add_init_script(self, script: str) -> None:
+        self.init_scripts = [*getattr(self, "init_scripts", []), script]
 
     def on(self, event: str, handler: object) -> None:
         self.on_page = handler
@@ -690,6 +699,79 @@ def test_each_account_signs_in_in_a_window_of_its_own_and_the_others_stay(worker
     with pytest.raises(worker_module.Refused, match="Viac ako 4 okien"):
         worker.op_window("piate", fresh=True)
     assert "windows" not in _worker(worker_module).state(with_tree=False)
+
+
+def test_only_the_page_the_steps_go_to_is_visible_and_going_elsewhere_hides_the_one_left(worker_module) -> None:
+    """DEV-983 — a browser without a screen never hides a tab, so an app that checks access again when its tab comes
+    back never asked: 29.12.2026 NEX Legal Watch kept a report open for a member taken out of Vedenie — a false
+    „Nefunguje“. Every window's pages get the visibility script before their own; going to a tab or a window hides the
+    page left and shows the page gone to — once, not again on the next step."""
+    worker = _worker(worker_module)
+    first = worker.page
+    assert worker_module.context.init_scripts == [worker_module.VISIBILITY_SCRIPT]
+    assert first.shown == [True]
+
+    second = worker.context.new_page()
+    worker_module.context.on_page(second)  # a link opened a new tab: the steps go to it
+    worker.state(with_tree=False)
+    assert (first.shown, second.shown) == ([True, False], [True])
+
+    worker.op_tab(0)
+    assert (first.shown, second.shown) == ([True, False, True], [True, False])
+    worker.state(with_tree=False)
+    worker.op_tab(0)
+    assert (first.shown, second.shown) == ([True, False, True], [True, False]), "the faced page is not shown again"
+
+    worker.op_window("skusac", fresh=True)
+    admin = worker.page
+    assert worker_module.contexts[1].init_scripts == [worker_module.VISIBILITY_SCRIPT]
+    assert (first.shown[-1], admin.shown) == (False, [True])
+    worker.op_window("úvod")
+    assert (admin.shown, second.shown[-1]) == ([True, False], True), "a window comes back at its last tab"
+
+
+VISIBILITY_RUN = """
+const fired = [];
+class Event { constructor(type) { this.type = type; } }
+class Document { dispatchEvent(e) { fired.push("document:" + e.type); } }
+Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => "visible" });
+globalThis.Event = Event;
+globalThis.Document = Document;
+globalThis.document = new Document();
+globalThis.window = globalThis;
+window.dispatchEvent = (e) => fired.push("window:" + e.type);
+const show = new Function("SCRIPT", "eval(SCRIPT)");
+show(process.argv[1]);
+show(process.argv[1]);  // a second frame of the same page, or the script run twice, changes nothing
+const seen = () => [document.visibilityState, document.hidden];
+const out = { start: seen() };
+out.hide = [window.__skusacShow(false), ...seen()];
+out.hideAgain = window.__skusacShow(false);
+out.show = [window.__skusacShow(true), ...seen()];
+out.fired = fired;
+console.log(JSON.stringify(out));
+"""
+
+
+def test_the_visibility_script_hides_and_shows_the_document_as_a_tab_switch_does(worker_module) -> None:
+    """The script itself, run: visibilityState and hidden follow the switch; visibilitychange and blur or focus fire on
+    a change only — the events an app listens to when its tab goes away and comes back."""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    assert node, "node runs the page's script here — CI's test job installs it"
+    done = subprocess.run(
+        [node, "-e", VISIBILITY_RUN, worker_module.VISIBILITY_SCRIPT], capture_output=True, text=True, timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == {
+        "start": ["visible", False],
+        "hide": [True, "hidden", True],
+        "hideAgain": False,
+        "show": [True, "visible", False],
+        "fired": ["document:visibilitychange", "window:blur", "document:visibilitychange", "window:focus"],
+    }
 
 
 def test_a_fresh_window_speaks_the_language_a_card_asks_for_and_no_other(worker_module) -> None:

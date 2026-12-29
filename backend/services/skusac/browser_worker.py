@@ -41,6 +41,27 @@ HEIGHT_RANGE = (480, 2400)
 #: garble every word they occur in.
 HIDDEN_MIN_LENGTH = 6
 MASK = "••••••"
+#: A browser without a screen shows every page at once: no tab is ever hidden and ``visibilitychange`` never fires, so
+#: an app that checks again when its tab comes back (NEX Legal Watch's access, DEV-983) would never be asked. Each page
+#: of a window gets this before its first script: the page the steps go to is the one visible page, as on a person's
+#: screen — going to another tab or window hides the one left and shows the one gone to.
+VISIBILITY_SCRIPT = """(() => {
+  if (window.__skusacShow) return;
+  let state = "visible";
+  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => state });
+  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => state !== "visible" });
+  Object.defineProperty(window, "__skusacShow", {
+    value: (visible) => {
+      const next = visible ? "visible" : "hidden";
+      if (next === state) return false;
+      state = next;
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event(visible ? "focus" : "blur"));
+      return true;
+    },
+  });
+})();"""
+SHOW = "visible => window.__skusacShow ? window.__skusacShow(visible) : null"
 #: Operations after which the answer carries the page's accessibility tree — the ones that change what is on it.
 TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "window", "read", "upload"}
 #: The window the browser starts in, before any account signs in.
@@ -91,7 +112,9 @@ class Worker:
         self.events = {"failed_requests": [], "console_errors": [], "dialogs": [], "downloads": [], "new_tabs": []}
         self.windows = {}
         self.window = FIRST_WINDOW
+        self._facing = None
         self._open_window(FIRST_WINDOW)
+        self._face()
 
     @property
     def context(self):
@@ -99,6 +122,7 @@ class Worker:
 
     def _open_window(self, name, locale=LOCALES[0]):
         context = self._open_context(locale)
+        context.add_init_script(script=VISIBILITY_SCRIPT)
         self.windows[name] = context
         self.window = name
         self.page = context.new_page()
@@ -150,6 +174,24 @@ class Worker:
             size = None
         return {"file": download.suggested_filename, "bytes": size, "url": download.url[:200]}
 
+    def _face(self):
+        """Make the page the steps go to the one visible page: the page faced before is hidden, this one shown."""
+        page = self.page
+        if self._facing is page:
+            return
+        if self._facing is not None:
+            self._show(self._facing, False)
+        self._show(page, True)
+        self._facing = page
+
+    @staticmethod
+    def _show(page, visible):
+        try:
+            if not page.is_closed():
+                page.evaluate(SHOW, visible)
+        except PlaywrightError:
+            pass
+
     def _settle(self):
         try:
             self.page.wait_for_load_state("networkidle", timeout=SETTLE_MS)
@@ -157,6 +199,7 @@ class Worker:
             pass
 
     def state(self, with_tree):
+        self._face()  # a link may have opened a new tab: the browser goes to it and the tab left behind is hidden
         page = self.page
         pages = self.context.pages
         answer = {"url": page.url, "tabs": [p.url[:200] for p in pages], "window": self.window}
@@ -268,6 +311,7 @@ class Worker:
             raise Refused(f"Karta {index} neexistuje; otvorených je {len(pages)}.")
         self.page = pages[index]
         self.page.bring_to_front()
+        self._face()
 
     def op_window(self, name, fresh=False, locale=None):
         """Go to the window ``name``. ``fresh`` opens it anew — a window of its own, closing one of that name first, so
@@ -285,6 +329,7 @@ class Worker:
             elif len(self.windows) >= WINDOWS_LIMIT:
                 raise Refused(f"Viac ako {WINDOWS_LIMIT} okien karta neotvorí.")
             self._open_window(name, locale)
+            self._face()
             return
         if name not in self.windows:
             raise Refused(f"Okno {name} nie je otvorené; otvorené sú {', '.join(self.windows)}.")
@@ -292,6 +337,7 @@ class Worker:
         pages = self.context.pages
         self.page = pages[-1] if pages else self.context.new_page()
         self.page.bring_to_front()
+        self._face()
 
     def op_upload(self, selector=None, name="", data=""):
         """Put a file of the version's test set into a file field — the backend sends its bytes; the name is only a
