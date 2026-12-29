@@ -338,6 +338,9 @@ class Settings(BaseSettings):
     # log volume: the record of a failed check carries only the lines that tell what failed, and the Auditor reads the
     # rest here instead of running a check that may take hours once more just to see its output.
     release_acceptance_log_dir: str = str(TERMINAL_LOG_DIR / "release-acceptance")
+    # DEV-990 — when the ceiling of the Auditor's Verifikácia turn cuts it off, the same session is woken once to give
+    # its verdict from what it found: the silence limit of that short turn (its ceiling is the usual multiple).
+    auditor_verdict_after_ceiling_seconds: int = 180
     # DEV-413 — the copy of the other projects' documentation a sandboxed build turn gets read-only
     # (``backend/services/project_docs.py``): mounted into the cockpit's backend in the PROD compose at THE SAME path,
     # like ``poradca_data_dir``, because the sandbox's ``--mount`` source is resolved by docker on the host.

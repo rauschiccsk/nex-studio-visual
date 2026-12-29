@@ -3238,6 +3238,19 @@ def _audit_docker_rule(browser: str) -> str:
     )
 
 
+def _turn_time_rule(stage: str) -> str:
+    """DEV-990 — the agent is told how long its turn may run. 29.12.2026 the Auditor of Shopping Assistant did not know:
+    he started a release check of ~108 min in a turn the ceiling ends after 120, and lost all he had found."""
+    idle = _timeout_for(stage)
+    ceiling = claude_agent.turn_ceiling_seconds(idle)
+    return (
+        f"   ČAS: tento ťah smie bežať najviac {round(ceiling / 60)} min — potom ho NEX Studio Visual ukončí, aj keď "
+        f"niečo práve beží; ukončí ho aj ticho dlhšie než {round(idle / 60)} min. Celú skúšku vydania ani inú dlhú "
+        "prácu nespúšťaj, keď by zabrala viac než polovicu času, ktorý ti ostáva (koľko trvá, ukáže jej posledný "
+        "beh v CI projektu) — pusti len časť, ktorá zlyhala.\n"
+    )
+
+
 def _verifikacia_directive(
     db: Session,
     version_id: uuid.UUID,
@@ -3319,6 +3332,7 @@ def _verifikacia_directive(
             "   b) ŽIADNA REGRESIA — nerozbila oprava nič susedné? Engine spustil release smoke (interné "
             "fixtúry) — výsledok je nižšie; zohľadni ho.\n"
             + smoke_block
+            + _turn_time_rule("verifikacia")
             + rychle_pokrytie
             + "3. §4 HARD-SECURITY (rýchla, ale POVINNÁ kontrola): žiadny credential pridaný do zdrojáku / "
             "commitnutý / v logoch; secrets len v `.env`/runtime; `VITE_*` len public. Únik = FAIL.\n"
@@ -3364,6 +3378,7 @@ def _verifikacia_directive(
         "spustil aplikáciu proti INTERNÝM FIXTÚRAM (nie zákazníckej inštancii — deploy je mimo pipeline; "
         "„Hotovo“ = overené, nie nasadené) — výsledok je nižšie. Zohľadni ho v synthéze.\n"
         + smoke_block
+        + _turn_time_rule("verifikacia")
         + vizual_block
         + "3. REFUTUJ, NEPOTVRDZUJ (rovnaká PLNÁ hĺbka VŽDY — nezávisle od Miery autonómie): predpokladaj, že "
         "build je CHYBNÝ, kým sám nedokážeš opak. NEDÔVERUJ zeleným testom Staviteľa — over ich SÁM oproti "
@@ -14808,6 +14823,55 @@ async def _settle_release_download_failed(
     return state
 
 
+#: DEV-990 — what the Auditor is told when the ceiling has cut his Verifikácia turn off, in the session he worked in.
+VERDICT_AFTER_CEILING_PROMPT = (
+    "Čas tvojho ťahu Verifikácie vypršal a NEX Studio Visual ho ukončilo — čo práve bežalo, je zastavené. Nič ďalšie "
+    "nespúšťaj ani nečítaj. Daj teraz verdikt Verifikácie z toho, čo si doteraz zistil: čo si overil a s akým "
+    "výsledkom. Čo si overiť nestihol, je nález — napíš, čo ostalo neoverené a prečo; nie je to dôvod verdikt nedať. "
+    "PASS daj len vtedy, keď to, čo ostalo neoverené, nie je podstatné pre to, čo verzia sľubuje."
+)
+
+
+async def _verdict_after_the_ceiling(
+    db: Session,
+    version_id: uuid.UUID,
+    *,
+    on_event: Optional[claude_agent.EventCallback],
+    on_message: Optional[MessageCallback],
+    metrics: "_DispatchMetrics",
+) -> PipelineStatusBlock | ParseFailure:
+    """DEV-990 — the ceiling cut the Auditor's verdict turn off: wake the same session once, briefly, for the verdict
+    from what he found. What a killed turn found lives only in its session; before this it was thrown away and the
+    build was blocked with a button that ran the same hours again. Without a verdict from this turn either, the
+    build is blocked as before."""
+    note = _record_message(
+        db,
+        version_id=version_id,
+        stage="verifikacia",
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content=(
+            "Auditorovi vypršal čas na overenie. NEX Studio Visual ho požiadalo, aby dal verdikt z toho, čo stihol "
+            "zistiť; čo overiť nestihol, uvedie ako nález."
+        ),
+    )
+    if on_message is not None:
+        await on_message(note)
+    return await invoke_agent_with_parse_retry(
+        db,
+        version_id=version_id,
+        role=AUDITOR_ROLE,
+        stage="verifikacia",
+        prompt=VERDICT_AFTER_CEILING_PROMPT,
+        timeout=settings.auditor_verdict_after_ceiling_seconds,
+        on_event=on_event,
+        recipient="manazer",
+        on_message=on_message,
+        metrics=metrics,
+    )
+
+
 def _release_output_line(slug: str) -> str:
     """The line of the Auditor's brief naming the file with the whole output of the release check that just ran
     (DEV-989) — empty when it could not be kept. The record carries only the telling lines of a failed check; the
@@ -15030,6 +15094,8 @@ async def _run_verifikacia_round(
         db.execute(select(func.max(PipelineMessage.seq)).where(PipelineMessage.version_id == version_id)).scalar() or 0
     )
     await cockpit_steps(on_event)(SMOKE_STEP_AUDITOR)
+    # DEV-990: one accumulator for the turn and its short verdict turn after the ceiling — both spend tokens.
+    turn_metrics = _DispatchMetrics()
     review = await invoke_agent_with_parse_retry(
         db,
         version_id=version_id,
@@ -15041,7 +15107,12 @@ async def _run_verifikacia_round(
         on_event=on_event,
         recipient="manazer",
         on_message=on_message,
+        metrics=turn_metrics,
     )
+    if isinstance(review, ParseFailure) and review.envelope_loss_kind == "timeout":
+        review = await _verdict_after_the_ceiling(
+            db, version_id, on_event=on_event, on_message=on_message, metrics=turn_metrics
+        )
     if isinstance(review, ParseFailure):
         # Fail-CLOSED at the release gate: an unparseable verdict must NEVER reach Hotovo (unlike the upfront
         # review's fail-open early net). Record it visibly + metered (system → manazer) and settle blocked.

@@ -60,6 +60,14 @@ CLAUDE_INVOKE_TIMEOUT = settings.claude_invoke_timeout
 #: be the only limit.
 #: The multiplier is deliberately generous: it exists so a turn cannot run forever, NOT to size the work.
 TURN_CEILING_MULTIPLIER = 6
+
+
+def turn_ceiling_seconds(idle_limit: float) -> float:
+    """The hard ceiling of a turn whose silence limit is *idle_limit* — the one formula, the watchdog and what the
+    agent is told about its time (DEV-990) read it alike."""
+    return max(idle_limit, idle_limit * TURN_CEILING_MULTIPLIER)
+
+
 #: How often the silence watchdog wakes. Short enough to be responsive, long enough to cost nothing.
 _SILENCE_POLL_SECONDS = 5
 
@@ -1145,7 +1153,7 @@ async def _invoke_streaming(
         return None
 
     idle_limit = float(timeout)
-    ceiling = max(idle_limit, idle_limit * TURN_CEILING_MULTIPLIER)
+    ceiling = turn_ceiling_seconds(idle_limit)
     consume_task: "asyncio.Task[Any]" = asyncio.ensure_future(_consume())
     watchdog = asyncio.ensure_future(_watch_for_silence(consume_task, idle_limit, ceiling))
     try:

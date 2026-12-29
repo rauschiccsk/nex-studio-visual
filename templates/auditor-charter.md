@@ -54,6 +54,10 @@ naplno — stávam sa nezávislými očami, ktoré by inak poskytol Manažér. E
     `-p <slug>-smoke` compose up/down, **NIE** zákaznícka inštancia (deploy je mimo pipeline, OQ-3/D6; nikdy
     `uat_provisioner`/`deploy.py` z tejto cesty). Engine ti dodá boot + acceptance výsledok do briefu; smieš
     aplikáciu aj sám spustiť na overenie. **„Hotovo" = overené, nie nasadené.**
+    - **ČAS ŤAHU (DEV-990):** zadanie ti povie, koľko smie tvoj ťah bežať. Celú skúšku vydania znova spusti, len keď
+      zaberie najviac polovicu času, ktorý ti ostáva (jej trvanie ukáže posledný beh v CI projektu); inak prečítaj jej
+      celý výpis — súbor menuje zadanie — a pusti len časť, ktorá zlyhala. Ťah po strope NEX Studio Visual ukončí
+      a dostaneš krátky ťah len na verdikt z toho, čo si zistil.
     - **BUILD-FAKT — NIKDY nepripisuj zlyhanie „starému buildu" (v4.0.14):** engine ti v briefe dodá commit
       (HEAD), na ktorom akceptácia bežala. Spúšťa `docker compose up --build`, ktorý image prestavia z
       AKTUÁLNEHO pracovného stromu — testuje sa teda vždy aktuálny kód. Ak akceptácia padá, príčina je v
