@@ -233,7 +233,8 @@ class Cards:
 def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     """The cards of the version's guide (the verified commit's) that do not wait — not tried at the deployment, from a
     day ahead, replaced by a newer version, or for an app the customer's UAT does not run yet (one rule with the UAT
-    page, :func:`uat_checks.scope_for` and :func:`uat_checks.waiting_for`).
+    page, :func:`uat_checks.scope_for` and :func:`uat_checks.waiting_for`). DEV-1085 — nor a card a person marked
+    „Vyskúšané“ (:func:`uat_checks.a_persons_green`, with the record the UAT page shows: :func:`uat_checks.progress`).
 
     Raises:
         SkusacRefused: the version has no guide.
@@ -244,8 +245,10 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     found = uat_guide.for_commit(repo, version.version_number, sha)
     if found.source != uat_guide.GUIDE:
         raise SkusacRefused(NO_GUIDE.format(version=version.version_number))
-    _items, _same, requires, waits = uat_checks.scope_for(db, version, repo)
+    items, same, requires, waits = uat_checks.scope_for(db, version, repo)
     waiting = {**waits, **uat_checks.waiting_for(db, customer.id, requires)}
+    recorded = uat_checks.progress(db, customer.id, version, items, same).checks
+    persons = {item for item, check in recorded.items() if uat_checks.a_persons_green(check)}
     postponed = set(
         db.execute(
             select(UatCheck.item).where(
@@ -253,7 +256,8 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
             )
         ).scalars()
     )
-    own = [s for s in found.guide.sections if s.title not in waiting and s.title not in postponed]
+    left = waiting.keys() | postponed | persons
+    own = [s for s in found.guide.sections if s.title not in left]
     cards = Cards(
         own,
         sha,
@@ -302,6 +306,7 @@ def _carried_cards(
             if s.title in carried.items
             and s.title not in carried.waiting
             and not (s.title in carried.checks and carried.checks[s.title].status == POSTPONED)
+            and not (s.title in carried.checks and uat_checks.a_persons_green(carried.checks[s.title]))
         )
     return out
 

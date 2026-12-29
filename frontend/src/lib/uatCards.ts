@@ -63,9 +63,24 @@ export function skusacResultOf(run: SkusacRun | null, version: string, title: st
 }
 
 /**
- * The card's state. A record (a person's or Skúšač's, here or at another customer for a change the same for all) is
- * what counts; the card Skúšač is trying right now says so; a card that waits for another app cannot be tried; what
- * Skúšač left without a record — for a person, or not finished — is said; everything else waits.
+ * DEV-1085 — a card the live run of the version tries again and has not given a result yet: whatever it had before is
+ * only its earlier result, and the card waits for this run. 29.12.2026 the Director: „Bolo by dobre pri opakovanom
+ * teste najprv vynulovať (odstrániť farebné označenie) kariet a nastaviť stav na "čaká" lebo takto je to mätúce“.
+ */
+export function againInRun(run: SkusacRun | null, version: string, title: string): boolean {
+  return (
+    live(run) &&
+    run?.version_number === version &&
+    run.cards.includes(title) &&
+    skusacResultOf(run, version, title) === undefined
+  );
+}
+
+/**
+ * The card's state. The card Skúšač is trying right now says so, whatever it had before (DEV-1084); a card the live
+ * run has yet to try waits for it (DEV-1085). Otherwise a record (a person's or Skúšač's, here or at another customer
+ * for a change the same for all) is what counts; a card that waits for another app cannot be tried; what Skúšač left
+ * without a record — for a person, or not finished — is said; everything else waits.
  */
 export function cardState(
   check: Check | undefined,
@@ -74,8 +89,10 @@ export function cardState(
   version: string,
   title: string,
 ): CardState {
-  if (check?.status === "tested" || check?.status === "broken" || check?.status === "postponed") return check.status;
+  // DEV-1084 — 29.12.2026 the Director: „Nevidím ktorú kartu agent práve robí, dá sa to zistiť len z textu hore.“
   if (live(run) && run?.version_number === version && run.current === title) return "trying";
+  if (againInRun(run, version, title)) return "open";
+  if (check?.status === "tested" || check?.status === "broken" || check?.status === "postponed") return check.status;
   if (waiting) return "waiting";
   const result = skusacResultOf(run, version, title);
   if (result?.outcome === "human" || result?.outcome === "unfinished") return result.outcome;

@@ -461,7 +461,10 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
 
     DEV-1065 — a result for a person or unfinished takes away Skúšač's own older „Nefunguje“ of the card: the newer run
     did not find the app broken, so the red mark from an earlier run (one that could not open the app, say) goes. His
-    „Vyskúšané“ stays, and so does a person's record."""
+    „Vyskúšané“ stays, and so does a person's record.
+
+    DEV-1085 — a card a person marked „Vyskúšané“ stays so (:func:`a_persons_green`): a run that tried it anyway — one
+    started before the person recorded it — does not overwrite it."""
     row = db.execute(
         select(UatCheck).where(
             UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == result.item
@@ -472,7 +475,7 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
             db.delete(row)
             db.flush()
         return False
-    if row is not None and row.status == POSTPONED:
+    if row is not None and (row.status == POSTPONED or _a_persons_green_row(row)):
         return False
     if row is None:
         row = UatCheck(customer_id=customer_id, version_id=version.id, item=result.item)
@@ -481,6 +484,19 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
     row.skusac_result_id = result.id
     db.flush()
     return True
+
+
+def a_persons_green(check: Check) -> bool:
+    """DEV-1085 — a card a person tried and marked „Vyskúšané“ (here, or at another customer for a change the same for
+    all): a run of Skúšač UAT leaves it as the person left it and does not try it again, as it leaves a postponed one.
+    A card that is not green — a person's „Nefunguje“ too — is tried, so that a fix is checked. 29.12.2026 the Director
+    agreed („Súhlasím“) that a run again skips the cards a person marked „Vyskúšané“, so who checked one stays seen."""
+    return check.status == TESTED and check.skusac_result_id is None
+
+
+def _a_persons_green_row(row: UatCheck) -> bool:
+    """:func:`a_persons_green` on the stored record."""
+    return row.status == TESTED and row.skusac_result_id is None
 
 
 def combine(per_version: list[tuple[str, Progress]]) -> Progress:

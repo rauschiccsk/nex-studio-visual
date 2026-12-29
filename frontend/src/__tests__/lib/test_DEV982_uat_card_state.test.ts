@@ -49,9 +49,9 @@ const result = (outcome: "human" | "unfinished" | "tested") => ({
 const check = (status: string) => ({ item: CARD, status, updated_at: "" }) as unknown as Check;
 
 describe("cardState", () => {
-  it("a record counts first — over the card Skúšač tries now and over what it left", () => {
-    const trying = run({ status: "running", current: CARD, results: [result("human")] });
-    expect(cardState(check("tested"), undefined, trying, "2.5.1", CARD)).toBe("tested");
+  // DEV-1084 — the card Skúšač tries right now says so over its record (the Director 29.12.2026, test_DEV1084_DEV1085).
+  it("a record counts first — over what Skúšač left and over a card waiting for another app", () => {
+    expect(cardState(check("tested"), undefined, run({ results: [result("human")] }), "2.5.1", CARD)).toBe("tested");
     expect(cardState(check("broken"), "čaká na NEX DualBook", null, "2.5.1", CARD)).toBe("broken");
     expect(cardState(check("postponed"), undefined, null, "2.5.1", CARD)).toBe("postponed");
   });

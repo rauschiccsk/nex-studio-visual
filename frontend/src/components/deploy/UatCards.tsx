@@ -29,6 +29,7 @@ import {
   CARD_LABELS,
   CARD_ROWS,
   CARD_TONES,
+  againInRun,
   cardState,
   skusacResultOf,
   stateCounts,
@@ -267,6 +268,23 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     const waiting = waitingOf(v, change.title);
     const by = check && !check.skusac_result_id && check.checked_by;
     const before = check ? undefined : previousOf(v, change.title);
+    // DEV-1085 — the live run tries the card again: what it had is only its earlier result.
+    if (check && againInRun(run, version, change.title)) {
+      return (
+        <div className="mt-3 space-y-1 border-t border-[var(--color-border-default)] pt-2 text-xs">
+          <p className="text-[var(--color-text-secondary)]">
+            Predošlý výsledok: {CARD_LABELS[check.status as CardState] ?? check.status}
+            {check.note ? ` — ${withoutStop(check.note)}` : ""} (zapísal {check.checked_by ?? "neznámy"}
+            {check.updated_at ? ` ${formatDateTime(check.updated_at)}` : ""}).
+          </p>
+          <p className="text-[var(--color-text-secondary)]">
+            {state === "trying"
+              ? "Skúšač UAT túto kartu práve skúša znova."
+              : "Skúšač UAT ju v tomto behu skúša znova — výsledok dostane z neho."}
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="mt-3 space-y-1 border-t border-[var(--color-border-default)] pt-2 text-xs">
         {before && (
