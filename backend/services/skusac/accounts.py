@@ -75,6 +75,8 @@ with kit._session_factory() as db:
         user.first_name, user.last_name = account["first_name"], account["last_name"]
         user.is_active, user.must_change_password, user.source = True, False, "local"
         user.failed_logins, user.locked_until, user.updated_at = 0, None, now
+        if "email" in account:
+            user.email = account["email"]
         names.append(account["username"])
     db.flush()
     if wanted["grant_modules"]:
@@ -156,9 +158,10 @@ def _run_program(container: str, payload: dict[str, Any]) -> str:
     return run_in_container(container, PROGRAM, payload)
 
 
-def ensure(installation_dir: Path, *, grant_modules: bool) -> Made:
+def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict[str, str]] = None) -> Made:
     """Create or refresh :data:`ACCOUNTS` in the UAT installation at ``installation_dir`` with fresh passwords for this
-    run, and their ids there. ``grant_modules`` — NEX Manager: give both accounts every app."""
+    run, and their ids there. ``grant_modules`` — NEX Manager: give both accounts every app. ``emails`` — DEV-1017: the
+    accounts' addresses in the test mailbox of UAT for this run, by username; without them an account keeps its own."""
     uat_root = uat_provisioner.UAT_ROOT.resolve()
     if not installation_dir.resolve().is_relative_to(uat_root):
         raise AccountsUnavailable(f"Kontá Skúšača zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
@@ -175,6 +178,7 @@ def ensure(installation_dir: Path, *, grant_modules: bool) -> Made:
                 "first_name": a.first_name,
                 "last_name": a.last_name,
                 "password": passwords[a.username],
+                **({"email": emails[a.username]} if emails and a.username in emails else {}),
             }
             for a in ACCOUNTS
         ],
@@ -194,10 +198,11 @@ def ensure(installation_dir: Path, *, grant_modules: bool) -> Made:
     return Made(passwords, {name: str(ids[name]) for name in names if ids.get(name)})
 
 
-def doors(db: Session, customer: Customer, project: Project) -> list[Door]:
+def doors(db: Session, customer: Customer, project: Project, emails: Optional[dict[str, str]] = None) -> list[Door]:
     """Skúšač's accounts for trying *project* at *customer*, made fresh: in the customer's UAT NEX Manager with every
-    app granted (an app with sign-in by ticket opens from it), and in the app itself when it has its own password.
-    Nothing when neither is on UAT — the run then says it cannot sign in."""
+    app granted (an app with sign-in by ticket opens from it), and in the app itself when it has its own password —
+    with the run's e-mail addresses (``emails``, DEV-1017) in both. Nothing when neither is on UAT — the run then says
+    it cannot sign in."""
     from backend.services import deploy
 
     customer_dir = deploy._customer_dir_slug(customer)
@@ -207,13 +212,13 @@ def doors(db: Session, customer: Customer, project: Project) -> list[Door]:
         environment="uat", customer_slug=customer_dir, full_project_slug=launch_pairing.MANAGER_PROJECT
     )
     if manager_address and manager_dir.is_dir():
-        made = ensure(manager_dir, grant_modules=True)
+        made = ensure(manager_dir, grant_modules=True, emails=emails)
         found.append(Door(manager_address, made.passwords, made.ids))
     if project.auth_mode == "password" and project.slug != launch_pairing.MANAGER_PROJECT:
         app_dir = uat_provisioner.instance_dir_for(
             environment="uat", customer_slug=customer_dir, full_project_slug=project.slug
         )
-        made = ensure(app_dir, grant_modules=False)
+        made = ensure(app_dir, grant_modules=False, emails=emails)
         found.append(Door(deploy.uat_addresses(customer, project)[""], made.passwords, made.ids))
     return found
 

@@ -310,6 +310,10 @@ def _api(a: dict) -> str:
     return f"volá rozhranie aplikácie {method} {path} {key}"
 
 
+#: DEV-1017 — whose mail the tool ``mail`` reads.
+_MAIL = {"admin": "číta poštu konta správcu", "user": "číta poštu konta bežného používateľa"}
+
+
 #: Every tool of Skúšač and its sentence — the arguments in, a sentence about the screen out.
 SENTENCES: dict[str, Callable[[dict], str]] = {
     "sign_in": _sign_in,
@@ -335,6 +339,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "upload": _upload,
     "folder": _folder,
     "api": _api,
+    "mail": lambda a: _MAIL.get(str(a.get("account")), "číta poštu kont Skúšača"),
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"
     ),

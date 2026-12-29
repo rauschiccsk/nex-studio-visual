@@ -102,7 +102,7 @@ def test_the_run_hands_each_card_its_own_files(project, monkeypatch):  # noqa: F
     monkeypatch.setattr(fence, "other_apps", lambda db, c, p: {})
     monkeypatch.setattr(deploy, "uat_addresses", lambda c, p: {})
     monkeypatch.setattr(deploy, "manager_urls", lambda db, env: {})
-    monkeypatch.setattr(accounts, "doors", lambda db, c, p: [])
+    monkeypatch.setattr(accounts, "doors", lambda db, c, p, emails=None: [])
     run = SkusacRun(customer_id=customer.id, version_id=v030.id, status="queued", cards=[EXPORT, ISDOC], steps=[])
     db.add(run)
     db.flush()

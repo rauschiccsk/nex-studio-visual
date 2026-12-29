@@ -292,7 +292,7 @@ def _project(slug: str, auth_mode: str) -> Project:
 def made(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple[str, bool]] = []
 
-    def fake_ensure(folder: Path, *, grant_modules: bool) -> accounts.Made:
+    def fake_ensure(folder: Path, *, grant_modules: bool, emails: dict | None = None) -> accounts.Made:
         calls.append((f"{folder.parent.name}/{folder.name}", grant_modules))
         return accounts.Made({"skusac": "x" * 32, "skusac-pouzivatel": "y" * 32}, {"skusac": "id-1"})
 

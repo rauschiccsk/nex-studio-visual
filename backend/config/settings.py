@@ -253,6 +253,23 @@ class Settings(BaseSettings):
     skusac_download_read_kb: int = 1024
     #: DEV-1075 — the longest a program of the test set may prepare a card's data in the app's UAT backend.
     skusac_data_program_seconds: int = 300
+    #: DEV-1017 — how many e-mails one answer of the tool ``mail`` carries (the newest), and how much of each text.
+    skusac_mail_count: int = 6
+    skusac_mail_text_chars: int = 3000
+    # DEV-1017 — the test mailbox of UAT on this machine (:mod:`backend.services.uat_mailbox`): it takes every e-mail an
+    # app in UAT sends and passes none on. Its name is its address for apps (an alias on the UAT Traefik's network), the
+    # name of its certificate (certbot's, under ``uat_mailbox_certificates``) and of its page for people. The image is
+    # pinned; NEX Studio Visual reads it by its container's name, on the same network.
+    uat_mailbox_image: str = "axllent/mailpit:v1.35.1"
+    uat_mailbox_name: str = "uat-mailbox.icc.sk"
+    uat_mailbox_smtp_port: int = 1025
+    uat_mailbox_web_port: int = 8025
+    uat_mailbox_container: str = "uat-mailbox"
+    uat_mailbox_certificates: str = "/etc/letsencrypt"
+    uat_mailbox_keep_days: int = 30
+    uat_mailbox_max_messages: int = 20000
+    uat_mailbox_memory: str = "256m"
+    uat_mailbox_timeout_seconds: float = 15.0
     # DEV-980 — the agent Skúšač UAT: each card is tried by its own short session of the agent (a fresh context and a
     # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
     # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.

@@ -168,7 +168,7 @@ def wired(project, monkeypatch, short_dir, tmp_path):  # noqa: F811
     monkeypatch.setattr(runner, "FencedBrowser", FakeBrowser)
     monkeypatch.setattr(runner, "_gate", runner._Gate())  # DEV-999 — a fresh gate on this test's event loop
     monkeypatch.setattr(runner, "known_secret_values", lambda db, p: [CUSTOMERS_VALUE])
-    monkeypatch.setattr(accounts, "doors", lambda db, c, p: [accounts.Door(MANAGER, dict(PASSWORDS))])
+    monkeypatch.setattr(accounts, "doors", lambda db, c, p, emails=None: [accounts.Door(MANAGER, dict(PASSWORDS))])
     monkeypatch.setattr(
         fence, "allowed_hosts", lambda db, c, p: ["uat-magerstav-manager.icc.sk", "uat-magerstav-supis.icc.sk"]
     )

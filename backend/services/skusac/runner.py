@@ -61,6 +61,7 @@ from backend.services import (
     system_setting,
     uat_checks,
     uat_guide,
+    uat_mailbox,
     uat_provisioner,
     uat_tickets,
     version_tickets,
@@ -556,6 +557,10 @@ class _Context:
     #: DEV-1075 — the app's backend container in the customer's UAT, where a card's data program runs; ``None`` when
     #: the installation has none.
     backend_container: Optional[str] = None
+    #: DEV-1017 — the e-mail addresses of Skúšač's accounts in the test mailbox of UAT for this run, by username; empty
+    #: when the mailbox is not ready, and then why (:func:`uat_mailbox.ensure`).
+    mail_addresses: dict[str, str] = field(default_factory=dict)
+    mailbox_problem: str = ""
 
     @property
     def passwords(self) -> list[str]:
@@ -569,6 +574,22 @@ def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
         "Ďalšie aplikácie zákazníka v UAT — karta ich môže potrebovať; aplikáciu so spúšťaním z NEX Managera otvoríš "
         "v ňom tlačidlom „Spustiť“:\n" + "\n".join(lines)
     )
+
+
+def mail_text(addresses: dict[str, str], problem: str) -> str:
+    """DEV-1017 — the e-mail of the run as the agent reads it: its accounts' addresses in the test mailbox of UAT and
+    how an app is pointed at it; or why there is none."""
+    if not addresses:
+        why = problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
+        return (
+            f"Pošta: kontá Skúšača v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, "
+            "zapíš „pre_cloveka“ s týmto dôvodom."
+        )
+    words = {accounts.ADMIN.username: "konto správcu (admin)", accounts.PERSON.username: "konto používateľa (user)"}
+    lines = ["Pošta (nástroj mail) — e-maily z UAT chodia do skúšobnej schránky pošty UAT, nikomu inému:"]
+    lines += [f"- {words.get(name, name)}: {address}" for name, address in addresses.items()]
+    lines.append(f"- server pošty UAT, keď ho karta v aplikácii nastavuje: {uat_mailbox.server_said()}")
+    return "\n".join(lines)
 
 
 def card_prompt(
@@ -585,6 +606,7 @@ def card_prompt(
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
+            mail_text(ctx.mail_addresses, ctx.mailbox_problem),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             f"## História karty\n{history}",
             "Vyskúšaj kartu podľa pravidiel Skúšača UAT a zapíš výsledok nástrojom record_result.",
@@ -605,6 +627,8 @@ def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> to
         ctx.file_readers[section.title],
         api_keys=ctx.api_keys,
         app_addresses=list(dict.fromkeys(ctx.addresses.values())),
+        mail_addresses=ctx.mail_addresses,
+        mailbox_problem=ctx.mailbox_problem,
     )
 
 
@@ -661,6 +685,8 @@ def _settings_container(customer: Customer, project: Project) -> Optional[str]:
 def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Section]]]]:
     from backend.services import deploy
 
+    # DEV-1017 — before the accounts: their addresses are in the mailbox only when it takes e-mail.
+    mailbox_ready, mailbox_problem = uat_mailbox.ensure()
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
         customer = db.get(Customer, run.customer_id)
@@ -683,7 +709,14 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
             origins=found.origins,
             file_readers={title: found.file_reader(title) for title in found.files_at},
         )
-        ctx.doors = accounts.doors(db, customer, project)
+        if mailbox_ready:
+            folder = deploy._customer_dir_slug(customer)
+            ctx.mail_addresses = {
+                a.username: uat_mailbox.address(a.username, folder, run_id) for a in accounts.ACCOUNTS
+            }
+        else:
+            ctx.mailbox_problem = mailbox_problem
+        ctx.doors = accounts.doors(db, customer, project, ctx.mail_addresses or None)
         ctx.entry = entry.way(
             project.name, project.slug, project.auth_mode, ctx.doors, ctx.addresses.get("", ""), ctx.manager_address
         )

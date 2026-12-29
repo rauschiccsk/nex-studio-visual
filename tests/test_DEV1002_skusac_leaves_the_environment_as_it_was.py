@@ -280,7 +280,7 @@ def test_a_card_puts_back_what_it_changed_and_its_result_says_so(wired, monkeypa
     monkeypatch.setattr(app_settings, "_run", run)
     monkeypatch.setattr(accounts, "backend_container", lambda folder: "uat-magerstav-supis-backend")
     door = accounts.Door(MANAGER, dict(PASSWORDS), {"skusac": OWN[0], "skusac-pouzivatel": OWN[1]})
-    monkeypatch.setattr(accounts, "doors", lambda db, c, p: [door])
+    monkeypatch.setattr(accounts, "doors", lambda db, c, p, emails=None: [door])
     run_row = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     _drive(run_row.id)

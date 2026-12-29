@@ -287,6 +287,11 @@ class FencedBrowser:
         typed into a password field by itself; this is the second wall, for what the backend knows is secret."""
         self._hidden.update(v for v in values if v)
 
+    def mask(self, value: Any) -> Any:
+        """``value`` with this run's hidden values masked — for what reaches the agent other than as a step's answer
+        (DEV-1017: an e-mail)."""
+        return masked(value, self._hidden)
+
     async def step(self, op: str, **params: Any) -> dict[str, Any]:
         """One step of the browser (:mod:`.browser_worker` names them); its answer as the browser gave it, hidden
         values masked. A step the page refuses comes back with ``ok`` false and the reason; a browser that stopped

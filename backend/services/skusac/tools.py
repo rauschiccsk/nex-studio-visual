@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import base64
 import json
+import textwrap
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 from urllib.parse import urlsplit
 
 from backend.config.settings import settings
 from backend.db.models.skusac import BROKEN, HUMAN, TESTED
+from backend.services import uat_mailbox
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
 from backend.services.skusac import accounts, step_words
 
@@ -115,6 +117,10 @@ class CardSession:
     #: never go to the agent), and the app's own addresses an interface is called on.
     api_keys: dict[str, str] = field(default_factory=dict)
     app_addresses: list[str] = field(default_factory=list)
+    #: DEV-1017 — the e-mail addresses of Skúšač's accounts in the test mailbox of UAT, by username; empty when the
+    #: mailbox is not ready, and then why.
+    mail_addresses: dict[str, str] = field(default_factory=dict)
+    mailbox_problem: str = ""
 
     def count(self) -> None:
         if self.result is not None:
@@ -188,6 +194,29 @@ def said(answer: dict[str, Any]) -> str:
     if answer.get("tree_error"):
         lines.append(f"Strom obrazovky sa nepodarilo prečítať: {answer['tree_error']}")
     return "\n".join(lines) or "Hotovo."
+
+
+def mail_said(mails: list[uat_mailbox.Mail], addresses: dict[str, str]) -> str:
+    """DEV-1017 — the e-mails that came to Skúšač's accounts as the agent reads them: who sent them, to whom, the
+    subject, the attachments, where they lead and the text."""
+    whose = ", ".join(f"{WINDOW_ACCOUNTS.get(name, name)} {address}" for name, address in addresses.items())
+    if not mails:
+        return (
+            f"Na adresy kont Skúšača ({whose}) zatiaľ neprišiel žiadny e-mail. Aplikácia ho môže posielať chvíľu — "
+            "pozri sa znova o pár sekúnd."
+        )
+    lines = [f"E-maily na adresy kont Skúšača ({whose}), najnovší prvý — {len(mails)}:"]
+    for number, mail in enumerate(mails, 1):
+        copy = f" · kópia: {', '.join(mail.cc)}" if mail.cc else ""
+        lines.append(f"{number}. {mail.at} · od: {mail.sender or '—'} · komu: {', '.join(mail.to) or '—'}{copy}")
+        lines.append(f"   Predmet: {mail.subject or '(bez predmetu)'}")
+        if mail.attachments:
+            listed = "; ".join(f"{a.name or '(bez mena)'} ({a.kind}, {a.size} B)" for a in mail.attachments)
+            lines.append(f"   Prílohy: {listed}")
+        if mail.links:
+            lines.append("   Odkazy: " + " ".join(mail.links))
+        lines.append("   Text:\n" + textwrap.indent(mail.text or "(prázdny)", "   "))
+    return "\n".join(lines)
 
 
 def _text(args: dict, key: str, *, required: bool = True) -> Optional[str]:
@@ -313,6 +342,28 @@ def build_tools(card: CardSession) -> list[Tool]:
         return await browse(
             "folder", args, folder=_text(args, "folder"), path=_text(args, "path"), text=str(args["text"])
         )
+
+    async def mail(args: dict) -> str:
+        account = args.get("account")
+        if account is not None and account not in ACCOUNT_NAMES:
+            raise ToolError("Konto je „admin“ (správca) alebo „user“ (bežný používateľ); bez neho čítam poštu oboch.")
+        if not card.mail_addresses:
+            why = card.mailbox_problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
+            raise ToolError(
+                f"Kontá Skúšača v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, zapíš "
+                "„pre_cloveka“ s týmto dôvodom."
+            )
+        wanted = {
+            name: address
+            for name, address in card.mail_addresses.items()
+            if account is None or name == ACCOUNT_NAMES[account]
+        }
+        card.count()
+        try:
+            mails = await uat_mailbox.read(list(wanted.values()))
+        except uat_mailbox.MailboxUnavailable as exc:
+            raise ToolError(str(exc)) from exc
+        return str(card.browser.mask(mail_said(mails, wanted)))
 
     async def screenshot(args: dict) -> "str | ToolOutput":
         number, answer = await card.shot(
@@ -564,6 +615,19 @@ def build_tools(card: CardSession) -> list[Tool]:
             },
             folder,
             step_words.of("folder"),
+        ),
+        Tool(
+            "mail",
+            "Prečíta e-maily, ktoré prišli na adresy kont Skúšača do skúšobnej schránky pošty UAT — od koho, komu, "
+            "predmet, prílohy, odkazy a text, najnovší prvý. account = „admin“ alebo „user“ len pre jedno konto; bez "
+            "neho oboch.",
+            {
+                "type": "object",
+                "properties": {"account": {"type": "string", "enum": list(ACCOUNT_NAMES)}},
+                "additionalProperties": False,
+            },
+            mail,
+            step_words.of("mail"),
         ),
         Tool(
             "record_result",

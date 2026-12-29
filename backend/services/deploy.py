@@ -109,6 +109,7 @@ from backend.services import (
     project_surfaces,
     public_ingress,
     remote_instance,
+    uat_mailbox,
     uat_provisioner,
 )
 from backend.services.version import number_order_key
@@ -1817,6 +1818,13 @@ async def _deploy_from(
     started = bool(getattr(outcome, "new_version_started", False))
     if ci_warning:
         warnings.append(deploy_notices.warning(ci_warning))
+
+    # DEV-1017 — the test mailbox of UAT runs for every app deployed there: an app pointed at it sends its e-mail there,
+    # never to a real person. Reported, never fatal — the app IS deployed and running.
+    if ok and environment == "uat":
+        _ready, mailbox_problem = await asyncio.to_thread(uat_mailbox.ensure)
+        if mailbox_problem and mailbox_problem not in warnings:
+            warnings.append(deploy_notices.warning(mailbox_problem))
 
     # v4.0.58 — prove the UAT instance is actually OPENABLE, i.e. that a launch ticket can be minted for it.
     # Runs only where the cockpit's "Spustiť" applies (UAT + token), and only on an otherwise-successful

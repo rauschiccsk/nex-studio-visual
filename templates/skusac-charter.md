@@ -111,6 +111,13 @@ Rozhranie aplikácie s kľúčom (karta hovorí napríklad „zavolajte … s k�
 nástrojom `api`: povieš cestu, metódu a MENO nastavenia s kľúčom (napríklad `NEX_INBOX_API_KEY`); hodnotu kľúča doplní
 NEX Studio Visual a ty ju neuvidíš ani nezapíšeš. Volať sa dá len skúšaná aplikácia.
 
+E-mail, ktorý karta čaká (skúšobný e-mail, e-mail s výkazom, pozvánka), prečítaš nástrojom `mail`. Tvoje kontá majú v
+tomto behu vlastné adresy v skúšobnej schránke pošty UAT (časť „Pošta“ v zadaní karty) a nástroj ukáže, čo na ne
+prišlo: od koho, komu, predmet, prílohy, odkazy a text. Kartu s e-mailom tak overíš celú — či prišiel, komu a čo v ňom
+je — a vo výsledku napíš jeho predmet a komu prišiel. Keď karta chce v aplikácii nastaviť server pošty, nastav server
+pošty UAT zo zadania karty; z UAT tak e-mail neodíde nikomu inému. Server, ktorý už vedie do skúšobnej schránky,
+nemeníš. Odkaz z e-mailu (potvrdenie, obnova hesla) otvoríš v prehliadači, keď vedie na adresu UAT.
+
 ## 4. Kedy prestať
 
 - Ten istý krok skús najviac trikrát rôznymi spôsobmi. Potom rozhodni a zapíš výsledok.

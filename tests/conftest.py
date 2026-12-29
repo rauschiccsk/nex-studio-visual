@@ -639,3 +639,23 @@ def short_dir():
     path = Path(tempfile.mkdtemp(prefix="nsv-", dir="/tmp"))
     yield path
     shutil.rmtree(path, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _a_test_mailbox_that_runs(monkeypatch):
+    """DEV-1017: before every Skúšač run and after every UAT deploy the cockpit keeps the test mailbox of UAT running —
+    a container on the UAT Traefik's network. By DEFAULT the suite's mailbox already runs as this version starts it,
+    with its certificate older than its start — no test reaches a real Docker (on ANDROS a live one, and the CI runner
+    is in the ``docker`` group). A test about the mailbox sets its own
+    (``tests/test_DEV1017_skusac_reads_the_mail_of_uat.py``)."""
+    from backend.services import uat_mailbox
+
+    def _docker(*args: str, timeout: float = 0) -> tuple[int, str]:
+        if args[0] == "inspect":
+            return 0, f"{uat_mailbox.spec()}|true|2026-12-29T08:00:00.123456789Z"
+        if args[0] == "exec":
+            return 0, "1798000000"
+        return 1, "Docker v skúškach nebeží."
+
+    monkeypatch.setattr(uat_mailbox, "_docker", _docker)
+    monkeypatch.setattr(uat_mailbox, "_name", lambda: (True, ""))
