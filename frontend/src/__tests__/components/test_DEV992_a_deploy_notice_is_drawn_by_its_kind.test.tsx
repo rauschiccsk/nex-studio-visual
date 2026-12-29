@@ -119,8 +119,11 @@ beforeEach(() => {
   vi.mocked(deployCustomer).mockReset();
 });
 
+/** DEV-997 — the sign of information in its emoji form (U+FE0F): alone, the page's font draws U+2139 as the letter „i“. */
+const ICON = "\u2139\uFE0F";
+
 describe("a deploy's sentences drawn by their kind (DEV-992)", () => {
-  it("the row says the warning first and in yellow, then the information with ℹ, neutral", async () => {
+  it("the row says the warning first and in yellow, then the information with its icon, neutral", async () => {
     vi.mocked(getDeployMatrix).mockResolvedValue(matrix());
 
     render(<DeployMatrixPage environment="uat" />);
@@ -128,8 +131,8 @@ describe("a deploy's sentences drawn by their kind (DEV-992)", () => {
     await screen.findByText(new RegExp(TOOK.slice(0, 40)));
     expect(lines()).toEqual([
       ["warning", `⚠ ${ACT}`, "yellow"],
-      ["information", `ℹ ${TOOK}`, "neutral"],
-      ["information", `ℹ ${LEFT}`, "neutral"],
+      ["information", `${ICON} ${TOOK}`, "neutral"],
+      ["information", `${ICON} ${LEFT}`, "neutral"],
     ]);
   });
 
@@ -155,7 +158,7 @@ describe("a deploy's sentences drawn by their kind (DEV-992)", () => {
     await screen.findByText(/Nasadenie zlyhalo/);
     expect(lines()).toEqual([
       ["warning", `⚠ ${FAILED}`, "yellow"],
-      ["information", `ℹ ${TOOK}`, "neutral"],
+      ["information", `${ICON} ${TOOK}`, "neutral"],
     ]);
   });
 });
