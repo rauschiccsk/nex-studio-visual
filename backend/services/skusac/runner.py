@@ -357,10 +357,21 @@ class _Context:
     secret_values: list[str]
     doors: list[accounts.Door] = field(default_factory=list)
     secret_filter: SecretFilter = field(default_factory=SecretFilter)
+    #: DEV-983 — the customer's other apps on UAT (:func:`fence.other_apps`), which the fence lets the browser open.
+    other_apps: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @property
     def passwords(self) -> list[str]:
         return [p for door in self.doors for p in door.passwords.values()]
+
+
+def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
+    """DEV-983 — the customer's other apps on UAT as the agent reads them: a card that goes across apps opens them."""
+    lines = [f"- {name}: {', '.join(sorted(set(addresses.values())))}" for name, addresses in apps.items()]
+    return (
+        "Ďalšie aplikácie zákazníka v UAT — karta ich môže potrebovať; aplikáciu so spúšťaním z NEX Managera otvoríš "
+        "v ňom tlačidlom „Spustiť“:\n" + "\n".join(lines)
+    )
 
 
 def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: int, history: str) -> str:
@@ -373,6 +384,7 @@ def card_prompt(ctx: _Context, section: uat_guide.Section, index: int, total: in
             f"Projekt {ctx.project_name} · verzia {ctx.version_number} · zákazník {ctx.customer_name} · karta {index} "
             f"z {total} · dnes {_now():%d.%m.%Y}",
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
+            *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
             card_text(section, ctx.addresses),
             f"## História karty\n{history}",
@@ -405,6 +417,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
             repo=found.repo,
             sha=found.sha,
             secret_values=known_secret_values(db, project),
+            other_apps=fence.other_apps(db, customer, project),
         )
         ctx.doors = accounts.doors(db, customer, project)
         run.status, run.started_at = RUNNING, _now()

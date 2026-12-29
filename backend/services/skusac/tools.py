@@ -21,6 +21,10 @@ from backend.services.skusac import accounts
 RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
 #: The accounts the agent asks for, by the role they have in the app.
 ACCOUNT_NAMES = {"admin": accounts.ADMIN.username, "user": accounts.PERSON.username}
+#: DEV-983 — the account a window belongs to, as the agent names it (each account signs in in its own window).
+WINDOW_ACCOUNTS = {username: account for account, username in ACCOUNT_NAMES.items()}
+#: DEV-983 — the browser language a sign-in's window may speak, as the agent names it.
+LANGUAGES = {"sk": "sk-SK", "en": "en-US"}
 _EVENTS = {
     "failed_requests": "Neúspešné požiadavky",
     "console_errors": "Chyby v konzole",
@@ -96,6 +100,11 @@ def said(answer: dict[str, Any]) -> str:
         lines.append(f"Adresa: {answer['url']}")
     if answer.get("title"):
         lines.append(f"Nadpis stránky: {answer['title']}")
+    windows = answer.get("windows") or []
+    if len(windows) > 1:
+        current = answer.get("window")
+        listed = ", ".join(f"{WINDOW_ACCOUNTS.get(w, w)}{' (toto)' if w == current else ''}" for w in windows)
+        lines.append(f"Okná prehliadača (každé konto má svoje): {listed}")
     tabs = answer.get("tabs") or []
     if len(tabs) > 1:
         current = answer.get("tab", 0)
@@ -191,6 +200,12 @@ def build_tools(card: CardSession) -> list[Tool]:
     async def tab(args: dict) -> str:
         return await browse("tab", args, index=args.get("index", 0))
 
+    async def window(args: dict) -> str:
+        account = args.get("account")
+        if account not in ACCOUNT_NAMES:
+            raise ToolError("Okno je „admin“ (správca) alebo „user“ (bežný používateľ).")
+        return await browse("window", args, name=ACCOUNT_NAMES[account])
+
     async def dialog(args: dict) -> str:
         return await browse("dialog", args, accept=bool(args.get("accept", True)))
 
@@ -232,8 +247,13 @@ def build_tools(card: CardSession) -> list[Tool]:
         door = next((d for d in card.doors if d.address.rstrip("/") == str(address).rstrip("/")), None)
         if door is None:
             raise ToolError("Prihlásiť sa dá len na " + ", ".join(d.address for d in card.doors) + ".")
+        language = args.get("language") or "sk"
+        if language not in LANGUAGES:
+            raise ToolError("Jazyk prehliadača je „sk“ alebo „en“.")
         card.count()
-        answer = await accounts.sign_in(card.browser, door.address, ACCOUNT_NAMES[account], door.passwords)
+        answer = await accounts.sign_in(
+            card.browser, door.address, ACCOUNT_NAMES[account], door.passwords, LANGUAGES[language]
+        )
         if answer.get("url"):
             card.url = str(answer["url"])
         return said(answer)
@@ -268,14 +288,20 @@ def build_tools(card: CardSession) -> list[Tool]:
     return [
         Tool(
             "sign_in",
-            "Prihlási Skúšača jeho kontom cez prihlasovací formulár aplikácie (heslo nikdy neuvidíš). Bez adresy na "
-            "prvú z adries prihlásenia v zadaní karty — v NEX Manageri zákazníka, odkiaľ sa aplikácie spúšťajú "
-            "tlačidlom „Spustiť“.",
+            "Prihlási Skúšača jeho kontom cez prihlasovací formulár aplikácie (heslo nikdy neuvidíš), v novom okne "
+            "toho konta — okno, ktoré konto malo, sa zavrie. Bez adresy na prvú z adries prihlásenia v zadaní karty — "
+            "v NEX Manageri zákazníka, odkiaľ sa aplikácie spúšťajú tlačidlom „Spustiť“.",
             {
                 "type": "object",
                 "properties": {
                     "account": {"type": "string", "enum": list(ACCOUNT_NAMES), "description": "admin = správca"},
                     "address": {"type": "string", "description": "Adresa prihlásenia zo zadania karty."},
+                    "language": {
+                        "type": "string",
+                        "enum": list(LANGUAGES),
+                        "description": "Jazyk prehliadača v novom okne: sk (predvolený) alebo en — karta pre "
+                        "anglický prehliadač.",
+                    },
                 },
                 "required": ["account"],
                 "additionalProperties": False,
@@ -373,6 +399,21 @@ def build_tools(card: CardSession) -> list[Tool]:
             {"type": "object", "properties": {"index": {"type": "integer"}}, "required": ["index"]},
             tab,
             lambda a: str(a.get("index", "")),
+        ),
+        Tool(
+            "window",
+            "Prepne do okna konta. Každé konto má vlastné okno so svojím prihlásením a kartami — otvorí ho sign_in; "
+            "v druhom okne ostane prvé konto prihlásené, takže kartu pre dvoch ľudí naraz vyskúšaš oboma.",
+            {
+                "type": "object",
+                "properties": {
+                    "account": {"type": "string", "enum": list(ACCOUNT_NAMES), "description": "admin = správca"}
+                },
+                "required": ["account"],
+                "additionalProperties": False,
+            },
+            window,
+            lambda a: str(a.get("account", "")),
         ),
         Tool(
             "dialog",

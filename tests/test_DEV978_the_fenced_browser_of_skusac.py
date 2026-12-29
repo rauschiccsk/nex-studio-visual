@@ -16,6 +16,7 @@ import io
 import json
 import sys
 import types
+import uuid
 from pathlib import Path
 
 import pytest
@@ -55,16 +56,71 @@ def test_the_browser_may_open_the_installation_and_the_customers_manager(monkeyp
         "manager_urls",
         lambda db, env: {"mager": "https://uat-mager-manager.icc.sk", "icc": "https://uat-icc-manager.icc.sk"},
     )
-    assert fence.allowed_hosts(None, customer, project) == HOSTS  # type: ignore[arg-type]
+    assert fence.allowed_hosts(_Rows([]), customer, project) == HOSTS  # type: ignore[arg-type]
 
 
 def test_without_a_manager_on_uat_only_the_installation(monkeypatch: pytest.MonkeyPatch) -> None:
     customer = Customer(slug="icc", subdomain=None, name="ICC s.r.o.")
     project = Project(slug="nex-archive", type="web", auth_mode="email", frontend_port=9100, web_port=9101)
     monkeypatch.setattr(deploy, "manager_urls", lambda db, env: {"mager": "https://uat-mager-manager.icc.sk"})
-    found = fence.allowed_hosts(None, customer, project)  # type: ignore[arg-type]
+    found = fence.allowed_hosts(_Rows([]), customer, project)  # type: ignore[arg-type]
     assert found == sorted({h.split("//")[1] for h in deploy.uat_addresses(customer, project).values()})
     assert len(found) == 2 and all(h.startswith("uat-icc-archive") for h in found)
+
+
+class _Rows:
+    """A stand-in session: every query answers the given rows."""
+
+    def __init__(self, rows: list) -> None:
+        self.rows = rows
+
+    def execute(self, statement: object) -> "_Rows":
+        return self
+
+    def all(self) -> list:
+        return self.rows
+
+
+def test_the_browser_may_open_the_customers_other_apps_on_uat_and_nothing_of_another_customer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEV-983 — a card goes across the customer's apps (NEX Legal Watch takes its areas from NEX Knowledge). 29.12.2026
+    NEX Knowledge did not even resolve behind the fence, and Skúšač took a card's real error for an app not running."""
+
+    def project(slug: str, name: str) -> Project:
+        return Project(id=uuid.uuid4(), slug=slug, name=name, type="standard", auth_mode="token")
+
+    legal, knowledge, archive, manager = (
+        project("nex-legal-watch", "NEX Legal Watch"),
+        project("nex-knowledge", "NEX Knowledge"),
+        project("nex-archive", "NEX Archive"),
+        project("nex-manager", "NEX Manager"),
+    )
+    me = Customer(id=uuid.uuid4(), slug="icc", subdomain=None, name="ICC s.r.o.")
+    knowledge_at_icc = Customer(id=uuid.uuid4(), slug="ICC", subdomain=None, name="ICC s.r.o.")
+    knowledge_at_mager = Customer(id=uuid.uuid4(), slug="MAGER", subdomain=None, name="MÁGERSTAV s.r.o.")
+    archive_at_icc = Customer(id=uuid.uuid4(), slug="icc", subdomain=None, name="ICC s.r.o.")
+    manager_at_icc = Customer(id=uuid.uuid4(), slug="icc", subdomain=None, name="ICC s.r.o.")
+    rows = [
+        (me, legal),
+        (knowledge_at_icc, knowledge),
+        (knowledge_at_mager, knowledge),
+        (archive_at_icc, archive),
+        (manager_at_icc, manager),
+    ]
+    on_uat = {me.id, knowledge_at_icc.id, knowledge_at_mager.id, manager_at_icc.id}
+    monkeypatch.setattr(
+        deploy, "current_version", lambda db, cid, env: "1.0" if env == "uat" and cid in on_uat else None
+    )
+    monkeypatch.setattr(deploy, "manager_urls", lambda db, env: {"icc": "https://uat-icc-manager.icc.sk"})
+    db = _Rows(rows)
+
+    assert fence.other_apps(db, me, legal) == {"NEX Knowledge": deploy.uat_addresses(knowledge_at_icc, knowledge)}  # type: ignore[arg-type]
+    hosts = fence.allowed_hosts(db, me, legal)  # type: ignore[arg-type]
+    own = {h.split("//")[1] for h in deploy.uat_addresses(me, legal).values()}
+    knowledge_hosts = {h.split("//")[1] for h in deploy.uat_addresses(knowledge_at_icc, knowledge).values()}
+    assert hosts == sorted(own | knowledge_hosts | {"uat-icc-manager.icc.sk"})
+    assert not any("mager" in h or "archive" in h for h in hosts)
 
 
 # --- the proxy ------------------------------------------------------------------------------------------------------
@@ -490,7 +546,8 @@ class _Context:
     def set_default_navigation_timeout(self, ms: int) -> None:
         self.step_ms = ms
 
-    def close(self) -> None: ...
+    def close(self) -> None:
+        self.closed = True
 
 
 @pytest.fixture
@@ -531,7 +588,16 @@ CONFIG = {"allowed": HOSTS, "width": 1440, "height": 900, "step_ms": 1000, "acti
 
 
 def _worker(module):
-    return module.Worker(module.context, CONFIG)
+    """The worker on the stand-in: its first window is ``module.context``, each next one a new stand-in context."""
+    first = iter([module.context])
+    module.contexts = []
+
+    def open_context(locale: str) -> _Context:
+        context = next(first, None) or _Context()
+        module.contexts.append(context)
+        return context
+
+    return module.Worker(open_context, CONFIG)
 
 
 def test_the_script_opens_only_an_allowed_name(worker_module) -> None:
@@ -594,6 +660,52 @@ def test_a_new_tab_becomes_the_page_the_steps_go_to(worker_module) -> None:
     assert worker.page is first
     with pytest.raises(worker_module.Refused):
         worker.op_tab(2)
+
+
+def test_each_account_signs_in_in_a_window_of_its_own_and_the_others_stay(worker_module) -> None:
+    """DEV-983 — a window is a browser context of its own. 29.12.2026 the user's sign-in found the administrator still
+    signed in and failed, and a card for two people at once ended as a false „Nefunguje“."""
+    worker = _worker(worker_module)
+    first = worker.page
+    worker.op_window("skusac", fresh=True)
+    admin_page = worker.page
+    worker.op_window("skusac-pouzivatel", fresh=True)
+    assert len(worker_module.contexts) == 3 and worker.context is worker_module.contexts[2]
+    assert worker.page is worker_module.contexts[2].pages[0] and worker.page is not admin_page
+
+    worker.op_window("skusac")
+    assert worker.page is admin_page and worker.context is worker_module.contexts[1]
+    state = worker.state(with_tree=False)
+    assert state["window"] == "skusac" and state["windows"] == ["úvod", "skusac", "skusac-pouzivatel"]
+
+    old = worker_module.contexts[1]
+    worker.op_window("skusac", fresh=True)
+    assert getattr(old, "closed", False) and worker.page is worker_module.contexts[3].pages[0]
+    assert list(worker.windows) == ["úvod", "skusac-pouzivatel", "skusac"]
+    assert worker_module.contexts[0].pages == [first] and not getattr(worker_module.contexts[2], "closed", False)
+
+    with pytest.raises(worker_module.Refused, match="nie je otvorené"):
+        worker.op_window("nikto")
+    worker.op_window("štvrté", fresh=True)
+    with pytest.raises(worker_module.Refused, match="Viac ako 4 okien"):
+        worker.op_window("piate", fresh=True)
+    assert "windows" not in _worker(worker_module).state(with_tree=False)
+
+
+def test_a_fresh_window_speaks_the_language_a_card_asks_for_and_no_other(worker_module) -> None:
+    """DEV-983 — a card checks the date field in an English browser; the browser spoke only Slovak until 29.12.2026."""
+    spoken: list[str] = []
+
+    def open_context(locale: str) -> _Context:
+        spoken.append(locale)
+        return _Context()
+
+    worker = worker_module.Worker(open_context, CONFIG)
+    worker.op_window("skusac", fresh=True, locale="en-US")
+    worker.op_window("skusac-pouzivatel", fresh=True)
+    with pytest.raises(worker_module.Refused, match="Jazyk"):
+        worker.op_window("skusac", fresh=True, locale="de-DE")
+    assert spoken == ["sk-SK", "en-US", "sk-SK"]
 
 
 def test_a_field_is_found_by_its_label_or_placeholder_as_a_person_names_it(worker_module) -> None:

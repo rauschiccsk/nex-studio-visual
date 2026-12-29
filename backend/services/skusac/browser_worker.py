@@ -10,6 +10,12 @@ what the page looks like after it: address, title, the tabs, and what went wrong
 app refused, errors in the console, dialogs, downloads. Selectors are Playwright's (``text=…``, ``role=…[name=…]``,
 CSS), and two of a person's words more: ``label=…`` — the field with that label — and ``placeholder=…``. A selector that
 matches several elements is refused with the candidates rather than clicked at random.
+
+DEV-983 — a **window** is a browser context of its own: its own cookies and storage, its own tabs. Each of Skúšač's
+accounts signs in in its own window (``window`` with ``fresh``), so a card that needs two people at once — the
+administrator takes an app away while the member has it open — is tried as two people, and signing in as the other
+account never meets the first one's session. Until 29.12.2026 the browser had one context: the second sign-in found the
+administrator still signed in and failed, and a card for two people ended as a false „Nefunguje“.
 """
 
 import base64
@@ -36,7 +42,14 @@ HEIGHT_RANGE = (480, 2400)
 HIDDEN_MIN_LENGTH = 6
 MASK = "••••••"
 #: Operations after which the answer carries the page's accessibility tree — the ones that change what is on it.
-TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "read", "upload"}
+TREE_AFTER = {"open", "click", "press", "select", "check", "back", "reload", "tab", "window", "read", "upload"}
+#: The window the browser starts in, before any account signs in.
+FIRST_WINDOW = "úvod"
+#: How many windows one card may open — one per account and the first one.
+WINDOWS_LIMIT = 4
+#: The languages a window's browser may speak (``Accept-Language``, ``navigator.language``, the date fields): Slovak as
+#: the people at the customers, English for a card that checks an app in an English browser (DEV-983).
+LOCALES = ("sk-SK", "en-US")
 #: Where a file of the version's test set is put before a form takes it — the container's own /tmp.
 UPLOAD_DIR = "/tmp/skusac-upload"
 
@@ -69,13 +82,25 @@ def clip(text, limit):
 
 
 class Worker:
-    def __init__(self, context, config):
-        self.context = context
+    def __init__(self, open_context, config):
+        self._open_context = open_context
         self.allowed = set(config["allowed"])
         self.text_limit = int(config["text_limit"])
         self.accept_next_dialog = False
         self.hidden = set()
         self.events = {"failed_requests": [], "console_errors": [], "dialogs": [], "downloads": [], "new_tabs": []}
+        self.windows = {}
+        self.window = FIRST_WINDOW
+        self._open_window(FIRST_WINDOW)
+
+    @property
+    def context(self):
+        return self.windows[self.window]
+
+    def _open_window(self, name, locale=LOCALES[0]):
+        context = self._open_context(locale)
+        self.windows[name] = context
+        self.window = name
         self.page = context.new_page()
         self._watch(self.page)
         # After the first page on purpose: the event fires for every page, the first one included.
@@ -134,7 +159,9 @@ class Worker:
     def state(self, with_tree):
         page = self.page
         pages = self.context.pages
-        answer = {"url": page.url, "tabs": [p.url[:200] for p in pages]}
+        answer = {"url": page.url, "tabs": [p.url[:200] for p in pages], "window": self.window}
+        if len(self.windows) > 1:
+            answer["windows"] = list(self.windows)
         answer["tab"] = pages.index(page) if page in pages else 0
         try:
             answer["title"] = page.title()
@@ -242,6 +269,30 @@ class Worker:
         self.page = pages[index]
         self.page.bring_to_front()
 
+    def op_window(self, name, fresh=False, locale=None):
+        """Go to the window ``name``. ``fresh`` opens it anew — a window of its own, closing one of that name first, so
+        an account signs in where nobody is signed in yet — in the browser language ``locale``; without it the window
+        must be open already."""
+        name = str(name or "").strip()
+        if not name or len(name) > 60:
+            raise Refused("Okno potrebuje meno.")
+        locale = locale or LOCALES[0]
+        if locale not in LOCALES:
+            raise Refused(f"Jazyk prehliadača je jeden z {', '.join(LOCALES)}.")
+        if fresh:
+            if name in self.windows:
+                self.windows.pop(name).close()
+            elif len(self.windows) >= WINDOWS_LIMIT:
+                raise Refused(f"Viac ako {WINDOWS_LIMIT} okien karta neotvorí.")
+            self._open_window(name, locale)
+            return
+        if name not in self.windows:
+            raise Refused(f"Okno {name} nie je otvorené; otvorené sú {', '.join(self.windows)}.")
+        self.window = name
+        pages = self.context.pages
+        self.page = pages[-1] if pages else self.context.new_page()
+        self.page.bring_to_front()
+
     def op_upload(self, selector=None, name="", data=""):
         """Put a file of the version's test set into a file field — the backend sends its bytes; the name is only a
         name (a wrong base64 is a ValueError, said to the agent)."""
@@ -289,6 +340,7 @@ OPERATIONS = {
     "back": Worker.op_back,
     "reload": Worker.op_reload,
     "tab": Worker.op_tab,
+    "window": Worker.op_window,
     "dialog": Worker.op_dialog,
     "upload": Worker.op_upload,
     "fence_check": Worker.op_fence_check,
@@ -299,19 +351,23 @@ def main():
     config = json.loads(sys.argv[1])
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--disable-dev-shm-usage"])
-        context = browser.new_context(
-            ignore_https_errors=True,
-            service_workers="block",
-            accept_downloads=True,
-            viewport={"width": int(config["width"]), "height": int(config["height"])},
-            locale="sk-SK",
-            timezone_id="Europe/Bratislava",
-        )
-        # An action waits for its element only so long — a button that stays disabled is an answer, not a reason to wait
-        # out the whole step; loading a page may take the whole step.
-        context.set_default_timeout(int(config["action_ms"]))
-        context.set_default_navigation_timeout(int(config["step_ms"]))
-        worker = Worker(context, config)
+
+        def open_context(locale):
+            context = browser.new_context(
+                ignore_https_errors=True,
+                service_workers="block",
+                accept_downloads=True,
+                viewport={"width": int(config["width"]), "height": int(config["height"])},
+                locale=locale,
+                timezone_id="Europe/Bratislava",
+            )
+            # An action waits for its element only so long — a button that stays disabled is an answer, not a reason to
+            # wait out the whole step; loading a page may take the whole step.
+            context.set_default_timeout(int(config["action_ms"]))
+            context.set_default_navigation_timeout(int(config["step_ms"]))
+            return context
+
+        worker = Worker(open_context, config)
         say({"ok": True, "ready": True, "browser": browser.version})
         for line in sys.stdin:
             if not line.strip():
@@ -338,7 +394,8 @@ def main():
             if op not in ("screenshot", "fence_check", "evaluate"):
                 answer.update(worker.state(with_tree=op in TREE_AFTER and answer["ok"]))
             say(masked(answer, worker.hidden))
-        context.close()
+        for context in worker.windows.values():
+            context.close()
         browser.close()
 
 

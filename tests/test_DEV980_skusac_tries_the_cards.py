@@ -259,6 +259,24 @@ def test_a_cards_session_is_told_the_card_its_addresses_and_history_and_never_a_
     assert not any(p in call.prompt for call in (first, second) for p in PASSWORDS.values())
 
 
+def test_a_run_tells_each_card_the_customers_other_apps_on_uat(wired, monkeypatch) -> None:
+    """DEV-983 — what the fence lets the browser open beyond the app is named in the brief of every card of the run."""
+    knowledge = "https://uat-magerstav-knowledge.icc.sk"
+    asked = []
+
+    def other_apps(db, customer, of_project):
+        asked.append((customer.id, of_project.id))
+        return {"NEX Knowledge": {"": knowledge}}
+
+    monkeypatch.setattr(fence, "other_apps", other_apps)
+    run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
+    _drive(run.id)
+
+    assert asked == [(wired.customer.id, wired.customer.project_id)]
+    assert all(f"- NEX Knowledge: {knowledge}" in call.prompt for call in wired.seen.prompts)
+    assert len(wired.seen.prompts) == 2
+
+
 def test_a_card_out_of_time_ends_unfinished_and_the_run_goes_on(wired, monkeypatch) -> None:
     monkeypatch.setattr(settings, "skusac_card_seconds", 1)
     wired.seen.mode = "slow"
@@ -387,6 +405,31 @@ def test_cards_that_wait_are_not_tried_and_with_all_waiting_nothing_starts(wired
 
 
 # --- what a card's session reads -----------------------------------------------------------------------------------
+
+
+def test_the_brief_names_the_customers_other_apps_on_uat() -> None:
+    """DEV-983 — a card that goes across apps knows where the others are; without them the brief says nothing."""
+    section = uat_guide.Section(title="Oblasti NEX Knowledge", screen="Nástroje správcu", steps=["Klikni Oblasti."])
+    ctx = runner._Context(
+        run_id=uuid.uuid4(),
+        project_name="NEX Legal Watch",
+        version_number="0.2.1",
+        customer_name="ICC s.r.o.",
+        hosts=[],
+        addresses={"": "https://uat-icc-legal-watch.icc.sk"},
+        manager_address="https://uat-icc-manager.icc.sk",
+        repo=Path("/nikde"),
+        sha=None,
+        secret_values=[],
+        other_apps={"NEX Knowledge": {"": "https://uat-icc-knowledge.icc.sk"}},
+    )
+    prompt = runner.card_prompt(ctx, section, 1, 1, "Kartu ešte nikto neskúšal.")
+    assert (
+        "Ďalšie aplikácie zákazníka v UAT — karta ich môže potrebovať; aplikáciu so spúšťaním z NEX Managera otvoríš "
+        "v ňom tlačidlom „Spustiť“:\n- NEX Knowledge: https://uat-icc-knowledge.icc.sk"
+    ) in prompt
+    ctx.other_apps = {}
+    assert "Ďalšie aplikácie" not in runner.card_prompt(ctx, section, 1, 1, "Kartu ešte nikto neskúšal.")
 
 
 def test_the_guides_placeholders_become_the_customers_addresses() -> None:
@@ -604,6 +647,20 @@ def test_signing_in_takes_skusacs_account_at_the_runs_door_only() -> None:
         _call(nowhere["sign_in"], account="admin")
 
 
+def test_a_sign_in_opens_its_window_in_the_browser_language_the_card_needs() -> None:
+    """DEV-983 — Slovak by default; English for a card that checks an app in an English browser."""
+    card, browser, by_name = _card()
+    _call(by_name["sign_in"], account="user")
+    _call(by_name["sign_in"], account="admin", language="en")
+    windows = [p for op, p in browser.steps if op == "window"]
+    assert windows == [
+        {"name": "skusac-pouzivatel", "fresh": True, "locale": "sk-SK"},
+        {"name": "skusac", "fresh": True, "locale": "en-US"},
+    ]
+    with pytest.raises(ToolError, match="Jazyk"):
+        _call(by_name["sign_in"], account="admin", language="de")
+
+
 def test_the_browsers_answer_reads_as_a_page() -> None:
     answer = {
         "ok": False,
@@ -624,6 +681,21 @@ def test_the_browsers_answer_reads_as_a_page() -> None:
         "Obrazovka (strom prístupnosti):",
         '- button "Uložiť"',
     ]
+
+
+def test_the_answer_names_the_windows_by_account_and_the_window_tool_goes_to_one() -> None:
+    """DEV-983 — each account has its window; the agent names them admin and user, as it names the accounts."""
+    answer = {"ok": True, "url": MANAGER, "window": "skusac", "windows": ["úvod", "skusac", "skusac-pouzivatel"]}
+    assert tools.said(answer).splitlines()[:2] == [
+        f"Adresa: {MANAGER}",
+        "Okná prehliadača (každé konto má svoje): úvod, admin (toto), user",
+    ]
+    assert "Okná" not in tools.said({"ok": True, "url": MANAGER, "window": "úvod"})
+    _card_, browser, by_name = _card()
+    _call(by_name["window"], account="user")
+    assert browser.steps[-1] == ("window", {"name": "skusac-pouzivatel"})
+    with pytest.raises(ToolError, match="admin"):
+        _call(by_name["window"], account="skusac")
 
 
 def test_a_tools_picture_goes_to_the_agent_beside_the_filtered_text() -> None:

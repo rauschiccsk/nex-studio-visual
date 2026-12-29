@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from typing import Optional
 from urllib.parse import urlsplit
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.db.models.customers import Customer
@@ -51,16 +52,45 @@ def checked_hosts(hosts: Iterable[str]) -> list[str]:
     return found
 
 
+def other_apps(db: Session, customer: Customer, project: Project) -> dict[str, dict[str, str]]:
+    """DEV-983 — the customer's other apps running on UAT, by name, each with its frontends' addresses
+    (:func:`deploy.uat_addresses`): a card often goes across them — NEX Legal Watch takes its areas from NEX Knowledge.
+    The customer is one across projects (:func:`deploy._customer_dir_slug`); the NEX Manager has its own place
+    (:func:`deploy.manager_urls`).
+
+    29.12.2026, comparing Skúšač with Dedo's results: the fence let in only the project's own frontends and the NEX
+    Manager, NEX Knowledge did not even resolve, and Skúšač read a card's real error as „NEX Knowledge v UAT nie je
+    dostupný“."""
+    from backend.services import deploy, launch_pairing
+
+    me = deploy._customer_dir_slug(customer)
+    rows = db.execute(
+        select(Customer, Project).join(Project, Project.id == Customer.project_id).where(Project.id != project.id)
+    ).all()
+    found = {}
+    for other, other_project in sorted(rows, key=lambda row: row[1].name):
+        if other_project.id == project.id or other_project.slug == launch_pairing.MANAGER_PROJECT:
+            continue
+        if deploy._customer_dir_slug(other) != me:
+            continue
+        if deploy.current_version(db, other.id, "uat"):
+            found[other_project.name] = deploy.uat_addresses(other, other_project)
+    return found
+
+
 def allowed_hosts(db: Session, customer: Customer, project: Project) -> list[str]:
     """The names Skúšač may open while it tries *project* at *customer*: every frontend of the customer's UAT
-    installation (:func:`deploy.uat_addresses`) and the customer's UAT NEX Manager — an app with sign-in by ticket is
-    opened from it, and many cards begin there (DEV-391, DEV-728)."""
+    installation (:func:`deploy.uat_addresses`), the customer's UAT NEX Manager — an app with sign-in by ticket is
+    opened from it, and many cards begin there (DEV-391, DEV-728) — and the customer's other apps on UAT
+    (:func:`other_apps`, DEV-983). The customer's UAT and nothing else: no other customer, no PROD."""
     from backend.services import deploy
 
     urls = list(deploy.uat_addresses(customer, project).values())
     manager = deploy.manager_urls(db, "uat").get(deploy._customer_dir_slug(customer))
     if manager:
         urls.append(manager)
+    for addresses in other_apps(db, customer, project).values():
+        urls += addresses.values()
     return checked_hosts(urlsplit(url).hostname or "" for url in urls)
 
 

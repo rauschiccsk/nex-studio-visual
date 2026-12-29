@@ -353,10 +353,21 @@ def test_signing_in_types_the_password_into_its_field_only(monkeypatch) -> None:
     answer = asyncio.run(accounts.sign_in(b, "https://uat-mager-manager.icc.sk/", "skusac", PASSWORDS))
     assert answer["signed_in"] is True and answer["ok"] is True
     assert b.hidden == set(PASSWORDS.values())
-    assert [op for op, _ in b.steps] == ["open", "fill", "fill", "click", "wait", "read"]
+    assert [op for op, _ in b.steps] == ["window", "open", "fill", "fill", "click", "wait", "read"]
     with_password = [(op, p) for op, p in b.steps if "A" * 32 in json.dumps(p)]
     assert with_password == [("fill", {"selector": accounts.PASSWORD_FIELD, "value": "A" * 32})]
-    assert b.steps[4] == ("wait", {"selector": accounts.PASSWORD_FIELD, "state": "detached"})
+    assert b.steps[5] == ("wait", {"selector": accounts.PASSWORD_FIELD, "state": "detached"})
+
+
+def test_each_account_signs_in_in_a_new_window_of_its_own() -> None:
+    """DEV-983 — the other account's session stays in its window and never meets this sign-in (29.12.2026: the user's
+    sign-in found the administrator still signed in to NEX Manager and failed)."""
+    b = _Browser()
+    asyncio.run(accounts.sign_in(b, "https://uat-mager-manager.icc.sk/", "skusac-pouzivatel", PASSWORDS))
+    assert b.steps[0] == ("window", {"name": "skusac-pouzivatel", "fresh": True})
+    english = _Browser()
+    asyncio.run(accounts.sign_in(english, "https://uat-mager-manager.icc.sk/", "skusac", PASSWORDS, "en-US"))
+    assert english.steps[0] == ("window", {"name": "skusac", "fresh": True, "locale": "en-US"})
 
 
 def test_a_refused_sign_in_says_where_it_stopped_and_what_the_page_shows() -> None:
