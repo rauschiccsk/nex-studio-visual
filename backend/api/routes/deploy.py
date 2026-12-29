@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import mimetypes
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
@@ -840,6 +841,12 @@ def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required:
     return customer, version, changes, same_for_all, requires, at_deploy
 
 
+def _carried_since(db: Session, customer: Optional[Customer], version_number: str) -> Optional[datetime]:
+    """DEV-995 — when the version on the customer's UAT came there, for an earlier version it carries."""
+    project = db.get(Project, customer.project_id) if customer is not None else None
+    return uat_checks.carried_since(db, customer.id, project, version_number) if project is not None else None
+
+
 def _not_on_uat(db: Session, customer: Customer, version_number: str) -> Optional[str]:
     """DEV-595 — why a check of *version_number* is not recorded for this customer: its UAT does not run the version
     (nor carry it, DEV-247); ``None`` when it does."""
@@ -862,34 +869,37 @@ def _acceptance_detail(db: Session, customer_id: UUID, version_number: str) -> O
     for number in numbers:
         scope = _uat_scope(db, customer_id, number, required=False)
         if scope is not None:
+            since = _carried_since(db, customer, number)
             found.append(
-                (number, uat_checks.progress(db, customer_id, scope[1], scope[2], scope[3], scope[4], scope[5]))
+                (number, uat_checks.progress(db, customer_id, scope[1], scope[2], scope[3], scope[4], scope[5], since))
             )
     return uat_checks.acceptance_detail(uat_checks.combine(found)) if found else None
+
+
+def _check_read(c: uat_checks.Check) -> UatCheckRead:
+    return UatCheckRead(
+        item=c.item,
+        status=c.status,
+        note=c.note,
+        checked_by=c.checked_by,
+        checked_by_id=c.checked_by_id,
+        updated_at=c.updated_at,
+        clear=c.clear,
+        from_customer=c.from_customer,
+        skusac_result_id=c.skusac_result_id,
+        quote=c.quote,
+        has_screenshot=c.has_screenshot,
+        ticket=c.ticket,
+        ticket_error=c.ticket_error,
+    )
 
 
 def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressRead:
     return UatProgressRead(
         version_number=version.version_number,
         items=found.items,
-        checks=[
-            UatCheckRead(
-                item=c.item,
-                status=c.status,
-                note=c.note,
-                checked_by=c.checked_by,
-                checked_by_id=c.checked_by_id,
-                updated_at=c.updated_at,
-                clear=c.clear,
-                from_customer=c.from_customer,
-                skusac_result_id=c.skusac_result_id,
-                quote=c.quote,
-                has_screenshot=c.has_screenshot,
-                ticket=c.ticket,
-                ticket_error=c.ticket_error,
-            )
-            for c in found.checks.values()
-        ],
+        checks=[_check_read(c) for c in found.checks.values()],
+        previous=[_check_read(c) for c in found.previous.values()],
         tested=found.tested,
         total=len(found.items),
         untested=found.untested,
@@ -910,8 +920,11 @@ def get_uat_checks(
 ) -> UatProgressRead:
     """DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each."""
     authz.assert_customer_access(db, current_user, customer_id)
-    _customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, version)
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy))
+    customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, version)
+    since = _carried_since(db, customer, version)
+    return _progress_read(
+        row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy, since)
+    )
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
@@ -955,7 +968,10 @@ def put_uat_check(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     db.commit()
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy))
+    since = _carried_since(db, customer, payload.version_number)
+    return _progress_read(
+        row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy, since)
+    )
 
 
 @router.post("/customers/{customer_id}/accept", response_model=DeployEventRead)

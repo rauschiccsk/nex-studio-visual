@@ -133,6 +133,9 @@ class Cards:
     sections: list[uat_guide.Section]
     sha: Optional[str]
     repo: Path
+    #: DEV-995 — the version each card belongs to (by its title): the run's own, or the earlier version a card was
+    #: carried from — its result is recorded there, with its ticket.
+    origins: dict[str, UUID] = field(default_factory=dict)
 
 
 def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
@@ -158,7 +161,49 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
             )
         ).scalars()
     )
-    return Cards([s for s in found.guide.sections if s.title not in waiting and s.title not in postponed], sha, repo)
+    own = [s for s in found.guide.sections if s.title not in waiting and s.title not in postponed]
+    cards = Cards(own, sha, repo, {s.title: version.id for s in own})
+    for section, origin in _carried_cards(db, customer, project, version, repo):
+        # A card of the version itself with the same title is the same change — tried once, as the version's.
+        if section.title not in cards.origins:
+            cards.sections.append(section)
+            cards.origins[section.title] = origin.id
+    return cards
+
+
+def _carried_cards(
+    db: Session, customer: Customer, project: Project, version: Version, repo: Path
+) -> list[tuple[uat_guide.Section, Version]]:
+    """DEV-995 — the cards of the earlier versions the customer's UAT carries that are carried into *version* (not green
+    when it came) and can be tried now — not waiting, not postponed since; the newest version's first. The UAT page
+    shows them after the version's own cards (one rule, :func:`uat_checks.progress` with ``carried_since``)."""
+    from backend.services import deploy
+
+    numbers = deploy.uat_versions_to_test(db, project, customer.id)
+    if not numbers or numbers[-1] != version.version_number:
+        return []
+    out: list[tuple[uat_guide.Section, Version]] = []
+    for number in reversed(numbers[:-1]):
+        earlier = db.execute(
+            select(Version).where(Version.project_id == project.id, Version.version_number == number)
+        ).scalar_one_or_none()
+        if earlier is None:
+            continue
+        sha, _source = delivery_statement.delivered_commit(db, earlier, repo)
+        found = uat_guide.for_commit(repo, number, sha)
+        if found.source != uat_guide.GUIDE:
+            continue
+        changes, same_for_all, requires, at_deploy = uat_checks.scope_for(db, earlier, repo)
+        since = uat_checks.carried_since(db, customer.id, project, number)
+        carried = uat_checks.progress(db, customer.id, earlier, changes, same_for_all, requires, at_deploy, since)
+        out.extend(
+            (s, earlier)
+            for s in found.guide.sections
+            if s.title in carried.items
+            and s.title not in carried.waiting
+            and not (s.title in carried.checks and carried.checks[s.title].status == POSTPONED)
+        )
+    return out
 
 
 def not_on_uat(db: Session, customer: Customer, version: Version) -> Optional[str]:
@@ -359,6 +404,8 @@ class _Context:
     secret_filter: SecretFilter = field(default_factory=SecretFilter)
     #: DEV-983 — the customer's other apps on UAT (:func:`fence.other_apps`), which the fence lets the browser open.
     other_apps: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: DEV-995 — the version each card belongs to (:attr:`Cards.origins`).
+    origins: dict[str, UUID] = field(default_factory=dict)
 
     @property
     def passwords(self) -> list[str]:
@@ -418,6 +465,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
             sha=found.sha,
             secret_values=known_secret_values(db, project),
             other_apps=fence.other_apps(db, customer, project),
+            origins=found.origins,
         )
         ctx.doors = accounts.doors(db, customer, project)
         run.status, run.started_at = RUNNING, _now()
@@ -428,7 +476,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
 def _history(ctx: _Context, item: str) -> str:
     with SessionLocal() as db:
         run = db.get(SkusacRun, ctx.run_id)
-        return history_text(db, run.customer_id, run.version_id, item, ctx.run_id)
+        return history_text(db, run.customer_id, ctx.origins.get(item, run.version_id), item, ctx.run_id)
 
 
 def _set_current(run_id: UUID, item: Optional[str]) -> None:
@@ -456,6 +504,7 @@ def _save(
     usage: Optional[UsageMetadata],
     secret_filter: SecretFilter,
     section: Optional[uat_guide.Section] = None,
+    origin: Optional[UUID] = None,
 ) -> None:
     with SessionLocal() as db:
         if result is None:
@@ -478,7 +527,7 @@ def _save(
         if section is None:
             return
         try:
-            _into_uat(db, run_id, row, section)
+            _into_uat(db, run_id, row, section, origin)
         except Exception:  # noqa: BLE001 — the result is kept; what failed after it is said beside it
             logger.exception("skusac: the result of %r could not be recorded in the UAT checks", item)
             db.rollback()
@@ -486,18 +535,21 @@ def _save(
         db.commit()
 
 
-def _into_uat(db: Session, run_id: UUID, row: SkusacResult, section: uat_guide.Section) -> None:
+def _into_uat(
+    db: Session, run_id: UUID, row: SkusacResult, section: uat_guide.Section, origin: Optional[UUID] = None
+) -> None:
     """DEV-981 — the card's result where a person's goes (:func:`uat_checks.record_skusac`); a broken card files the
     ticket „Nefunguje v UAT“ in the name of the Manažér who started the run — unless the card has one open — and the
-    ticket is followed like a person's: once the card works, it is closed (DEV-624)."""
+    ticket is followed like a person's: once the card works, it is closed (DEV-624). DEV-995 — a card carried from an
+    earlier version is recorded at that version (*origin*), where its earlier record and ticket are."""
     run = db.get(SkusacRun, run_id)
-    version = db.get(Version, run.version_id)
+    version = db.get(Version, origin or run.version_id)
     if not uat_checks.record_skusac(db, run.customer_id, version, row) or row.outcome != BROKEN:
         return
     open_ticket = db.execute(
         select(UatTicket.plane_identifier).where(
             UatTicket.customer_id == run.customer_id,
-            UatTicket.version_id == run.version_id,
+            UatTicket.version_id == version.id,
             UatTicket.item == row.item,
             UatTicket.followed_at.is_(None),
         )
@@ -673,6 +725,7 @@ async def _card(
                 usage,
                 ctx.secret_filter,
                 section,
+                ctx.origins.get(section.title),
             )
         )
     return usage

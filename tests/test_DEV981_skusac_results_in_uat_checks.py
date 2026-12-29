@@ -215,9 +215,10 @@ def test_a_ticket_plane_refuses_is_said_beside_the_result(wired, plane) -> None:
 def test_a_run_whose_manazer_is_gone_files_no_ticket_and_says_why(wired, plane, monkeypatch) -> None:  # noqa: F811
     real = runner._into_uat
 
-    def without_manazer(db, run_id, row, section):
+    # DEV-995: the result goes with the version its card belongs to (a card carried from an earlier version).
+    def without_manazer(db, run_id, row, section, origin=None):
         db.get(SkusacRun, run_id).started_by = None
-        return real(db, run_id, row, section)
+        return real(db, run_id, row, section, origin)
 
     monkeypatch.setattr(runner, "_into_uat", without_manazer)
     results = _results(wired.db, _run(wired, "result"))

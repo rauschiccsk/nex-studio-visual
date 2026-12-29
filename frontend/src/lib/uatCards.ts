@@ -30,6 +30,33 @@ export const CARD_TONES: Record<CardState, string> = {
   open: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
 };
 
+/**
+ * DEV-993 — the whole row of a card in the colour of its state, with a small sign before its title, so the list reads
+ * without looking at its end. 29.12.2026 the Director: „Chcel by som aby celý riadok mal príslušnú farbu v akom stave
+ * sa nachádza. Okrem toho chcel by som malé ikonky pred tiež intuitívne ukazujú stav danej karty, napríklad ✅, ⚠️…“
+ */
+export const CARD_ROWS: Record<CardState, string> = {
+  tested: "border-l-[var(--color-state-success-fg)] bg-[var(--color-state-success-bg)]",
+  broken: "border-l-[var(--color-state-error-fg)] bg-[var(--color-state-error-bg)]",
+  postponed: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
+  waiting: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
+  trying: "border-l-[var(--color-state-info-fg)] bg-[var(--color-state-info-bg)]",
+  human: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
+  unfinished: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
+  open: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-surface)]",
+};
+
+export const CARD_ICONS: Record<CardState, string> = {
+  tested: "✅",
+  broken: "❌",
+  postponed: "⏸️",
+  waiting: "⚠️",
+  trying: "🔄",
+  human: "👤",
+  unfinished: "⏹️",
+  open: "⏳",
+};
+
 /** What Skúšač UAT found for the card in its latest run of the version — only a run of that very version counts. */
 export function skusacResultOf(run: SkusacRun | null, version: string, title: string): SkusacResult | undefined {
   return run?.version_number === version ? run.results.find((r) => r.item === title) : undefined;

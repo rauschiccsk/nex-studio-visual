@@ -24,7 +24,16 @@ import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { Linked } from "@/components/deploy/UatLinked";
 import { AsAnotherPerson, UatOpenButtons } from "@/components/deploy/UatOpenLinks";
 import { CardPreparation, PreparationOverview } from "@/components/deploy/UatPreparation";
-import { CARD_LABELS, CARD_TONES, cardState, skusacResultOf, stateCounts, type CardState } from "@/lib/uatCards";
+import {
+  CARD_ICONS,
+  CARD_LABELS,
+  CARD_ROWS,
+  CARD_TONES,
+  cardState,
+  skusacResultOf,
+  stateCounts,
+  type CardState,
+} from "@/lib/uatCards";
 import { rememberUatCustomer, rememberedUatCustomer } from "@/lib/uatCustomerMemory";
 import { uatTicket } from "@/lib/preparedTicket";
 import { addressesOf } from "@/lib/uatAddresses";
@@ -142,11 +151,25 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
 
   const guideOf = guides?.key === guideKey ? guides.all : null;
   const progresses = useMemo(() => (known?.key === loadKey ? known.all : {}), [known, loadKey]);
+  // DEV-995 — the cards of the version on UAT, numbered from 1, then the cards of the earlier versions it carries that
+  // were not green when it came (the server says which, ``items`` of their progress) — the others are done. 29.12.2026
+  // the Director: „Vždy ukazáť len karty poslednej nasadenej verzie. Pre každú verziu chcem číslovať testovacie karty
+  // od 1.“
   const cards = useMemo(
-    () => toTry.flatMap((v) => changesOf(guideOf?.[v]).map((change) => ({ ...change, version: v }))),
+    () => [
+      ...changesOf(guideOf?.[version]).map((change) => ({ ...change, version })),
+      ...toTry
+        .filter((v) => v !== version)
+        .flatMap((v) => {
+          const carried = progresses[v]?.items ?? [];
+          return changesOf(guideOf?.[v])
+            .filter((change) => carried.includes(change.title))
+            .map((change) => ({ ...change, version: v }));
+        }),
+    ],
     // toTryKey stands for toTry, which is built anew on every draw.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [guideOf, toTryKey],
+    [guideOf, progresses, toTryKey, version],
   );
 
   if (!row) return null;
@@ -155,9 +178,12 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   const standing = uatStanding(row, progress);
   const checkOf = (v: string, title: string) => progresses[v]?.checks?.find((c) => c.item === title);
   const waitingOf = (v: string, title: string) => progresses[v]?.waiting?.[title];
-  const stateOf = (v: string, title: string) => cardState(checkOf(v, title), waitingOf(v, title), run, v, title);
+  // Skúšač UAT runs the version on UAT — over its own cards and the carried ones (DEV-995).
+  const stateOf = (v: string, title: string) => cardState(checkOf(v, title), waitingOf(v, title), run, version, title);
+  const previousOf = (v: string, title: string) => progresses[v]?.previous?.find((c) => c.item === title);
   const counts = progress ? stateCounts(cards.map((c) => stateOf(c.version, c.title))) : "";
-  const earlier = toTry.slice(0, -1);
+  const carriedCount = cards.filter((c) => c.version !== version).length;
+  const own = guideOf?.[version];
   const login = guideOf?.[version]?.logins?.find((l) => l.customer_id === row.customer_id)?.login;
   const opening: UatOpening = { slug, customerId: row.customer_id, byTicket, onSaid: setLaunchSaid };
   const who = <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>;
@@ -209,11 +235,20 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
 
   /** The result of a card: the record and who made it, Skúšač's evidence, or what Skúšač left without a record. */
   function result(v: string, change: Change, state: CardState, check: Check | undefined) {
-    const result = skusacResultOf(run, v, change.title);
+    const result = skusacResultOf(run, version, change.title);
     const waiting = waitingOf(v, change.title);
     const by = check && !check.skusac_result_id && check.checked_by;
+    const before = check ? undefined : previousOf(v, change.title);
     return (
       <div className="mt-3 space-y-1 border-t border-[var(--color-border-default)] pt-2 text-xs">
+        {before && (
+          <p className="text-[var(--color-text-secondary)]">
+            Predošlý výsledok, pred nasadením verzie {version}: {CARD_LABELS[before.status as CardState] ?? before.status}
+            {before.note ? ` — ${withoutStop(before.note)}` : ""}
+            {before.checked_by ? ` (zapísal ${before.checked_by} ${formatDateTime(before.updated_at)})` : ""}. Nová verzia
+            ju mohla zmeniť — skúša sa znova.
+          </p>
+        )}
         {check?.from_customer ? (
           <p
             className={
@@ -398,29 +433,42 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     const check = checkOf(v, change.title);
     const state = stateOf(v, change.title);
     const addresses = addressesOf(guideOf?.[v], row!.customer_id, Boolean(row!.uat_url));
+    // DEV-993: the whole row in the colour of its state, its sign before the title; DEV-994: as low as it can be.
     return (
-      <li key={k} className="rounded-lg border border-[var(--color-border-default)]">
+      <li
+        key={k}
+        data-state={state}
+        className={`rounded-md border border-l-4 border-[var(--color-border-default)] ${CARD_ROWS[state]}`}
+      >
         <h3 className="text-sm">
           <button
             type="button"
             aria-expanded={open}
             onClick={() => toggle(k)}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--color-surface-hover)]"
+            className="flex w-full items-center gap-1.5 px-2 py-0.5 text-left leading-5 hover:bg-[color-mix(in_srgb,var(--color-text-primary)_6%,transparent)]"
           >
             <ChevronRight
               className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${open ? "rotate-90" : ""}`}
               aria-hidden
             />
+            <span className="w-5 shrink-0 text-center text-sm leading-5" aria-hidden>
+              {CARD_ICONS[state]}
+            </span>
             <span className="min-w-0 flex-1 font-semibold text-[var(--color-text-primary)]">
               {number}. {change.title}
             </span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CARD_TONES[state]}`}>
+            {v !== version && (
+              <span className="shrink-0 rounded border border-[var(--color-border-default)] px-1.5 text-[11px] leading-4 text-[var(--color-text-secondary)]">
+                z verzie {v}
+              </span>
+            )}
+            <span className={`shrink-0 rounded-full px-2 text-[11px] font-semibold leading-5 ${CARD_TONES[state]}`}>
               {CARD_LABELS[state]}
             </span>
           </button>
         </h3>
         {open && (
-          <div className="px-3 pb-3 pl-9">
+          <div className="px-3 pb-3 pl-14">
             {change.same_for_all === true && (
               <p className="text-xs text-[var(--color-text-muted)]">
                 Rovnaké pre všetkých zákazníkov — stačí vyskúšať u jedného.
@@ -469,7 +517,6 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     );
   }
 
-  let number = 0;
   return (
     <section
       aria-labelledby="uat-cards-heading"
@@ -560,55 +607,42 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
         </p>
       )}
       <ErrorNote error={error} />
-      {earlier.length > 0 && (
+      {carriedCount > 0 && (
         <p className="text-sm text-[var(--color-role-name,var(--color-text-secondary))]">
-          {`Na UAT je verzia ${version} a nesie aj ${earlier.length === 1 ? "verziu" : "verzie"} ${earlier.join(", ")}, ${
-            earlier.length === 1 ? "ktorú" : "ktoré"
-          } ${row.customer_name} ešte neakceptoval — vyskúšaj všetky.`}
+          {carriedCount === 1
+            ? `Za kartami verzie ${version} je karta prenesená z predošlej verzie — nebola zelená, keď verzia ${version} prišla do UAT, a skúša sa s ňou znova.`
+            : `Za kartami verzie ${version} sú karty prenesené z predošlých verzií (${carriedCount}) — neboli zelené, keď verzia ${version} prišla do UAT, a skúšajú sa s ňou znova.`}
         </p>
       )}
       {!tester && <SkusacBar control={skusac} />}
       <PreparationOverview changes={cards} slug={slug} />
 
       {!guideOf && !error && <p className="text-xs text-[var(--color-text-muted)]">Načítavam návod…</p>}
-      {toTry.map((v) => {
-        const g = guideOf?.[v];
-        const changes = changesOf(g);
-        return (
-          <div key={v}>
-            {toTry.length > 1 && (
-              <h3 className="mb-2 border-b border-[var(--color-border-default)] pb-1 text-sm font-semibold text-[var(--color-text-primary)]">
-                Verzia {v}
-              </h3>
-            )}
-            {g?.source === "guide" && g.nothing_to_test && changes.length === 0 && (
-              <p className="text-sm text-[var(--color-text-secondary)]">
-                Nie je čo skúšať:{" "}
-                <Linked
-                  text={g.nothing_to_test}
-                  addresses={addressesOf(g, row.customer_id, Boolean(row.uat_url))}
-                  opening={opening}
-                />
-              </p>
-            )}
-            {g?.source === "release_notes" && (
-              <p className="mb-2 text-xs text-[var(--color-text-muted)]">
-                Návod na skúšku pre túto verziu nevznikol — toto sú zmeny z jej poznámok k vydaniu:
-              </p>
-            )}
-            {g?.source === "none" && (
-              <p className="text-sm text-[var(--color-text-secondary)]">
-                Pre túto verziu nie je čo ukázať — nemá návod na skúšku ani poznámky k vydaniu.
-              </p>
-            )}
-            {changes.length > 0 && (
-              <ol aria-label={`Karty skúšky verzie ${v}`} className="space-y-2">
-                {changes.map((change) => card(v, change, ++number))}
-              </ol>
-            )}
-          </div>
-        );
-      })}
+      {own?.source === "guide" && own.nothing_to_test && changesOf(own).length === 0 && (
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          Nie je čo skúšať:{" "}
+          <Linked
+            text={own.nothing_to_test}
+            addresses={addressesOf(own, row.customer_id, Boolean(row.uat_url))}
+            opening={opening}
+          />
+        </p>
+      )}
+      {own?.source === "release_notes" && (
+        <p className="mb-2 text-xs text-[var(--color-text-muted)]">
+          Návod na skúšku pre túto verziu nevznikol — toto sú zmeny z jej poznámok k vydaniu:
+        </p>
+      )}
+      {own?.source === "none" && (
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          Pre túto verziu nie je čo ukázať — nemá návod na skúšku ani poznámky k vydaniu.
+        </p>
+      )}
+      {cards.length > 0 && (
+        <ol aria-label={`Karty skúšky verzie ${version}`} className="space-y-1">
+          {cards.map((change, i) => card(change.version, change, i + 1))}
+        </ol>
+      )}
       {filing && <PreparedTicketDialog slug={slug} prepared={filing} onClose={() => setFiling(null)} />}
     </section>
   );

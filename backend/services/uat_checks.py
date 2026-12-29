@@ -93,6 +93,9 @@ class Progress:
     checks: dict[str, Check] = field(default_factory=dict)
     #: DEV-690 — the changes without a record that wait for the app their card needs, and why.
     waiting: dict[str, str] = field(default_factory=dict)
+    #: DEV-995 — a card carried into a newer version: what was recorded for it before that version came to UAT. The
+    #: card waits to be tried again; the record is its history, not its result.
+    previous: dict[str, Check] = field(default_factory=dict)
 
     @property
     def tested(self) -> int:
@@ -278,10 +281,16 @@ def progress(
     same_for_all: Collection[str] = (),
     requires: Mapping[str, tuple[str, str]] | None = None,
     at_deploy: Collection[str] | Mapping[str, str] = (),
+    carried_since: Optional[datetime] = None,
 ) -> Progress:
     """What was tried at the customer. DEV-634 — a change ``same_for_all`` not recorded here takes the record of
     another customer of the same version: „Nefunguje“ anywhere before „Vyskúšané“, then the newest. DEV-690 — a change
-    without a record whose card needs an app the customer's UAT does not run yet waits (:func:`waiting_for`)."""
+    without a record whose card needs an app the customer's UAT does not run yet waits (:func:`waiting_for`).
+
+    DEV-995 — *carried_since*: the version is an earlier one the customer's UAT carries under a newer version, which
+    came there at that moment (:func:`carried_since`). Only its cards that were not green by then are carried into the
+    newer version — the others are done and leave; a record a carried card got before that moment is its history
+    (``previous``) and the card waits to be tried again, since the newer version may have changed it."""
     rows = db.execute(
         select(UatCheck, User, *_EVIDENCE)
         .outerjoin(User, User.id == UatCheck.checked_by)
@@ -294,6 +303,11 @@ def progress(
     firm = {k: v for k, v in own.items() if v.status != POSTPONED}
     elsewhere = _elsewhere(db, customer_id, version, changes, same_for_all, firm)
     recorded = {**own, **elsewhere}
+    previous: dict[str, Check] = {}
+    if carried_since is not None:
+        changes = [i for i in changes if not (i in recorded and _green_before(recorded[i], carried_since))]
+        previous = {i: c for i, c in recorded.items() if i in changes and _ensure_aware(c.updated_at) < carried_since}
+        recorded = {i: c for i, c in recorded.items() if i in changes and i not in previous}
     needs = {item: need for item, need in (requires or {}).items() if item in changes and item not in recorded}
     waiting = waiting_for(db, customer_id, needs)
     # DEV-727: a change tried at a deployment waits for the deployment to PROD — never counted as not tried in UAT.
@@ -301,7 +315,30 @@ def progress(
     # *at_deploy* then carries why (``scope_for``), a plain collection is tried at the deployment.
     why = at_deploy if isinstance(at_deploy, Mapping) else {item: AT_DEPLOY_WAITS for item in at_deploy}
     waiting.update({item: reason for item, reason in why.items() if item in changes and item not in recorded})
-    return Progress(items=list(changes), checks=recorded, waiting=waiting)
+    return Progress(items=list(changes), checks=recorded, waiting=waiting, previous=previous)
+
+
+def _ensure_aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+def _green_before(check: Check, moment: datetime) -> bool:
+    """DEV-995 — the card was tried and works since before *moment* — it is done and not carried."""
+    return check.status == TESTED and _ensure_aware(check.updated_at) < moment
+
+
+def carried_since(db: Session, customer_id: uuid.UUID, project: Project, version_number: str) -> Optional[datetime]:
+    """DEV-995 — when the version on the customer's UAT came there, for an earlier version it carries (whose not green
+    cards are carried into it); ``None`` for the version on UAT itself and for one its UAT does not carry. 29.12.2026
+    the Director: „…ak ja nasadím verziu napríklad 1.6.0 tak ma už nezaujímajú nedokončené karty z verzie 1.2.0 … Ak po
+    automatickom testovaní zostanú nejaké nezelené karty, tie treba prenášať do ďaľšej verzie. Vždy ukazáť len karty
+    poslednej nasadenej verzie.“"""
+    from backend.services import deploy
+
+    carried = deploy.uat_versions_to_test(db, project, customer_id)
+    if version_number not in carried[:-1]:
+        return None
+    return deploy.arrived_at(db, customer_id, "uat")
 
 
 def _elsewhere(
@@ -448,6 +485,7 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
     items: list[str] = []
     checks: dict[str, Check] = {}
     waiting: dict[str, str] = {}
+    previous: dict[str, Check] = {}
     for number, found in per_version:
         for item in found.items:
             named = f"{number}: {item}"
@@ -456,7 +494,9 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
                 checks[named] = replace(found.checks[item], item=named)
             if item in found.waiting:
                 waiting[named] = found.waiting[item]
-    return Progress(items=items, checks=checks, waiting=waiting)
+            if item in found.previous:
+                previous[named] = replace(found.previous[item], item=named)
+    return Progress(items=items, checks=checks, waiting=waiting, previous=previous)
 
 
 def acceptance_detail(found: Progress) -> str:

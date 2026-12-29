@@ -6,6 +6,9 @@
  * 09.12.2026 NEX Finance 0.2.0 at MÁGERSTAV carried 0.1.0 and 0.1.1: „Čo otestovať“ had 25 changes, Sprievodca 5.
  * Director: „…je tam ich 25, sprievodca však má len 5. Prečo je ten nesúľad?“ — „Súhlasím, založ tiket do balíka a začni
  * implementovať. Počkam s testovaním, chcem vyskúšať už opravené testovanie.“
+ *
+ * DEV-995 — the version on UAT first, numbered from 1; the carried cards of the earlier versions after it, each with
+ * its version, no longer under each version's number.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -99,18 +102,17 @@ async function works(title: string) {
 }
 
 describe("the UAT test tries every version the UAT carries (DEV-693)", () => {
-  it("all four changes of the three versions, the oldest first, under each version's number", async () => {
+  it("all four changes of the three versions: the version on UAT from 1, the carried ones after it", async () => {
     cards();
 
-    await screen.findByRole("button", { name: /Priebeh načítania/ });
+    await screen.findByRole("button", { name: /Dynamický výkaz/ });
     expect(screen.getAllByRole("button", { expanded: false }).map((b) => b.textContent)).toEqual([
-      "1. Dynamický výkazČaká",
-      "2. Archív výkazovČaká",
-      "3. Prepojenie s NEX DualBookČaká",
-      "4. Priebeh načítaniaČaká",
+      "⏳1. Priebeh načítaniaČaká",
+      "⏳2. Dynamický výkazz verzie 0.1.0Čaká",
+      "⏳3. Archív výkazovz verzie 0.1.0Čaká",
+      "⏳4. Prepojenie s NEX DualBookz verzie 0.1.1Čaká",
     ]);
-    expect(screen.getByRole("heading", { name: "Verzia 0.1.0" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Verzia 0.2.0" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^Verzia / })).not.toBeInTheDocument();
   });
 
   it("a result is written to the version the change belongs to", async () => {

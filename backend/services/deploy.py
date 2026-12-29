@@ -310,6 +310,31 @@ def previous_version(db: Session, customer_id: UUID, environment: str) -> Option
     return db.execute(stmt).scalar_one_or_none()
 
 
+def arrived_at(db: Session, customer_id: UUID, environment: str) -> Optional[datetime]:
+    """DEV-995 — when the version the customer runs in ``environment`` came there: the end of its first deployment after
+    the last one of another version (its start for a record that kept no end); a deployment of the same version again
+    („Nasadiť znova“) is no arrival. ``None`` before any version runs there."""
+    current = current_version(db, customer_id, environment)
+    if current is None:
+        return None
+    started = (
+        DeployEvent.customer_id == customer_id,
+        DeployEvent.environment == environment,
+        DeployEvent.event_type == "deploy",
+        DeployEvent.status.in_(RUNNING_STATUSES),
+    )
+    other = db.execute(
+        select(DeployEvent.seq).where(*started, DeployEvent.version_number != current).order_by(DeployEvent.seq.desc())
+    ).scalar()
+    first = db.execute(
+        select(DeployEvent.finished_at, DeployEvent.created_at)
+        .where(*started, DeployEvent.version_number == current, DeployEvent.seq > (other or 0))
+        .order_by(DeployEvent.seq)
+        .limit(1)
+    ).first()
+    return None if first is None else (first.finished_at or first.created_at)
+
+
 def covered_by_acceptance(db: Session, customer_id: UUID, version_number: str) -> bool:
     """DEV-941 — whether *version_number* is at most the newest version the customer accepted or runs on PROD: an
     acceptance of 1.3.0 carries the 1.2.0 before it, so a change of 1.2.0 tried at the deployment is recorded for it."""

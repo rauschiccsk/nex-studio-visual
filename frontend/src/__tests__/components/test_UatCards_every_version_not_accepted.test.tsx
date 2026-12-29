@@ -4,6 +4,10 @@
  *
  * 28.10.2026 NEX Manager for MÁGERSTAV: PROD on 1.2.2, UAT on 1.4.1 — a fast fix carrying the never-accepted 1.3.0 and
  * 1.4.0 (groups). The guide showed 1.4.1 alone: „Nie je čo skúšať“. Director: „Áno, súhlasím, založ tiket a oprav to“.
+ *
+ * DEV-995 — no longer under each version's number: the cards of the version on UAT from 1, then the cards of the earlier
+ * versions the server says were carried into it (not green when it came), each with its version. 29.12.2026 the
+ * Director: „Vždy ukazáť len karty poslednej nasadenej verzie. Pre každú verziu chcem číslovať testovacie karty od 1.“
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,36 +85,38 @@ beforeEach(() => {
 });
 
 describe("UatCards — every version not accepted (DEV-247)", () => {
-  it("shows the cards of each version under its number, oldest first, numbered through", async () => {
+  it("shows the carried cards of the earlier versions after the version's own, numbered through, with their version", async () => {
     render();
 
-    const headings = await screen.findAllByRole("heading", { level: 3, name: /^Verzia / });
-    expect(headings.map((h) => h.textContent)).toEqual(["Verzia 1.3.0", "Verzia 1.4.0", "Verzia 1.4.1"]);
+    await screen.findByRole("button", { name: /Pridelenie aplikácie skupine/ });
+    expect(screen.queryByRole("heading", { level: 3, name: /^Verzia / })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { expanded: false }).map((b) => b.textContent)).toEqual([
-      "1. Ikona aplikácieVyskúšané",
-      "2. Založenie skupiny s vlastníkomČaká",
-      "3. Pridelenie aplikácie skupineČaká",
+      "✅1. Ikona aplikáciez verzie 1.3.0Vyskúšané",
+      "⏳2. Založenie skupiny s vlastníkomz verzie 1.4.0Čaká",
+      "⏳3. Pridelenie aplikácie skupinez verzie 1.4.0Čaká",
     ]);
     expect(screen.getByText(/Nie je čo skúšať: na obrazovkách NEX Managera sa nič nemení/)).toBeInTheDocument();
   });
 
-  it("says why the older versions are there", async () => {
+  it("says why cards of the earlier versions are there", async () => {
     render();
 
     expect(
       await screen.findByText(
-        "Na UAT je verzia 1.4.1 a nesie aj verzie 1.3.0, 1.4.0, ktoré MÁGERSTAV ešte neakceptoval — vyskúšaj všetky.",
+        "Za kartami verzie 1.4.1 sú karty prenesené z predošlých verzií (3) — neboli zelené, keď verzia 1.4.1 prišla do " +
+          "UAT, a skúšajú sa s ňou znova.",
       ),
     ).toBeInTheDocument();
   });
 
-  it("one older version is said in the singular (DEV-723)", async () => {
-    const two = [{ ...ROWS[0], uat_versions_to_test: ["1.4.0", "1.4.1"] }] as unknown as DeployMatrixRow[];
+  it("one carried card is said in the singular (DEV-723)", async () => {
+    const two = [{ ...ROWS[0], uat_versions_to_test: ["1.3.0", "1.4.1"] }] as unknown as DeployMatrixRow[];
     render(two);
 
     expect(
       await screen.findByText(
-        "Na UAT je verzia 1.4.1 a nesie aj verziu 1.4.0, ktorú MÁGERSTAV ešte neakceptoval — vyskúšaj všetky.",
+        "Za kartami verzie 1.4.1 je karta prenesená z predošlej verzie — nebola zelená, keď verzia 1.4.1 prišla do UAT, " +
+          "a skúša sa s ňou znova.",
       ),
     ).toBeInTheDocument();
   });
@@ -152,7 +158,7 @@ describe("UatCards — every version not accepted (DEV-247)", () => {
 
     expect(await screen.findByText(/Nie je čo skúšať/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: /^Verzia / })).not.toBeInTheDocument();
-    expect(screen.queryByText(/nesie aj verzie/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/prenesen/)).not.toBeInTheDocument();
   });
 });
 

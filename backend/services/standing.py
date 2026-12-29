@@ -160,8 +160,10 @@ def _tried_at(db: Session, project: Project, customer: Customer) -> Optional[_Tr
         changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
             db, version, claude_agent.PROJECTS_ROOT / project.slug
         )
+        # DEV-995: of an earlier version only the cards carried into the version on UAT count — as the page shows.
+        since = uat_checks.carried_since(db, customer.id, project, number)
         found.append(
-            (number, uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy))
+            (number, uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy, since))
         )
     combined = uat_checks.combine(found)
     tried = [i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)]

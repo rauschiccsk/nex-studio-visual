@@ -527,6 +527,10 @@ class UatProgressRead(BaseModel):
     postponed: list[str] = Field(default_factory=list)
     #: DEV-690 — the changes waiting for the app their card needs in the customer's UAT: {change: why}.
     waiting: dict[str, str] = Field(default_factory=dict)
+    #: DEV-995 — of an earlier version the customer's UAT carries under a newer one: ``items`` are only its cards that
+    #: were not green when the newer version came, and here is what each had recorded before then — its history; the
+    #: card waits to be tried again.
+    previous: list[UatCheckRead] = Field(default_factory=list)
 
 
 class UatCheckWrite(BaseModel):
