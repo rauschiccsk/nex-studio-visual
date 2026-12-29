@@ -25,6 +25,7 @@ from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
 from backend.db.models.pipeline import PipelineState, waits_on_checks
 from backend.db.models.projects import Project
+from backend.db.models.skusac import LIVE, RUNNING, SkusacRun
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
 from backend.db.models.versions import Version
@@ -245,6 +246,7 @@ def _tab(db: Session, project: Project) -> Optional[StripTab]:
     tab.customers_on_uat = len(on_uat)
     tab.customers_accepted = len(accepted)
     tab.step = STEP_PROD_DEPLOY if len(accepted) == len(on_uat) else STEP_UAT_TEST
+    tab.skusac = _skusac(db, version, on_uat)
     if len(on_uat) == 1:
         [customer] = on_uat
         tab.customer_id, tab.customer_name = customer.id, customer.name
@@ -252,6 +254,21 @@ def _tab(db: Session, project: Project) -> Optional[StripTab]:
         if found is not None:
             tab.tested, tab.total = found.tested, found.total
     return tab
+
+
+def _skusac(db: Session, version: Version, customers: list[Customer]) -> Optional[str]:
+    """DEV-1038 — whether Skúšač UAT tries the version at one of *customers* now, or waits in line to: a run that works
+    outweighs one that waits."""
+    statuses = set(
+        db.execute(
+            select(SkusacRun.status).where(
+                SkusacRun.version_id == version.id,
+                SkusacRun.customer_id.in_([c.id for c in customers]),
+                SkusacRun.status.in_(LIVE),
+            )
+        ).scalars()
+    )
+    return RUNNING if RUNNING in statuses else next(iter(statuses), None)
 
 
 def _waits_on_person(build: OpenVersionStanding) -> bool:

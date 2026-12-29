@@ -2,15 +2,26 @@
 // on its way to PROD. 28.12.2026 the Director: „projekt nemôže mať súčasne niekoľko stavov … záložka projektu vždy bude
 // zobrazený len raz a z horného pásiku zmizne po nasadení do PROD.“
 import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
-import { lightOf, waitsOnPerson } from "@/lib/buildLight";
+import { lightOf, waitsOnPerson, type Light } from "@/lib/buildLight";
 import type { StripTab } from "@/services/api/standing";
 
-/** On UAT or on its way to PROD — the cockpit waits on a deploy or a test, not on the build. */
-const ON_ITS_WAY = "bg-[var(--color-status-info)]";
+/** DEV-1038 — Skúšač UAT is an agent too: while it tries the cards the agent works; in line for its turn, it waits. */
+const SKUSAC: Record<"queued" | "running", Light> = {
+  running: { label: "pracuje Skúšač UAT", turn: "working" },
+  queued: { label: "Skúšač UAT čaká v rade", turn: "waits" },
+};
+/** On UAT or on its way to PROD with no agent at work — the deploy, the test or the acceptance is the person's. */
+const PERSON: Light = { label: "čaká na teba", turn: "person" };
 
-/** The tab's light — the build's own while it is built. */
-export function tabDot(tab: StripTab): string {
-  return tab.build ? lightOf(tab.build).dot : ON_ITS_WAY;
+/** DEV-1038 — the tab's step: its build's stage while it is built, else the step after the build. */
+export function tabStep(tab: StripTab): string {
+  return tab.build ? tab.build.stage : tab.step;
+}
+
+/** DEV-1038 — whose turn it is at the tab's step, in words. */
+export function tabTurn(tab: StripTab): Light {
+  if (tab.build) return lightOf(tab.build);
+  return tab.skusac ? SKUSAC[tab.skusac] : PERSON;
 }
 
 /** The tab's second line: the one step the project stands at. */

@@ -9913,6 +9913,8 @@ export interface components {
             project_name: string;
             /** Project Slug */
             project_slug: string;
+            /** Skusac */
+            skusac?: ("queued" | "running") | null;
             /**
              * Step
              * @enum {string}

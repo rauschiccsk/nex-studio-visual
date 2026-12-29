@@ -11,15 +11,20 @@
  * Director, NEX Manager 1.12.1 twice in the strip: „projekt nemôže mať súčasne niekoľko stavov, treba to prerobiť tak
  * aby bola absolútne jasné, že projekt v akom stave je, záložka projektu vždy bude zobrazený len raz a z horného
  * pásiku zmizne po nasadení do PROD.“
+ *
+ * DEV-1038 — no coloured dot: the icon of the step and beside it whose turn it is (an agent works — Skúšač UAT too —,
+ * the person, someone else, stopped, paused), each saying itself in words on hover.
  */
 import ProjectBadge from "@/components/project/ProjectBadge";
+import ProjectSigns from "@/components/project/ProjectSigns";
+import { BellRing, Compass } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
 import { listJourneysApi, type Journey } from "@/services/api/journeys";
 import { getStandingApi, type StripTab } from "@/services/api/standing";
-import { tabDot, tabLine, tabWaitsOnPerson } from "@/lib/stripTab";
+import { tabLine, tabStep, tabTurn, tabWaitsOnPerson } from "@/lib/stripTab";
 import { rememberUatCustomer } from "@/lib/uatCustomerMemory";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
@@ -119,7 +124,9 @@ export default function OpenVersionsStrip() {
       onClick={() => openJourney(journey)}
       className={`${CHIP} border-dashed ${activeJourney === journey.id ? CHIP_ACTIVE : CHIP_IDLE}`}
     >
-      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-text-muted)]" aria-hidden="true" />
+      <span role="img" aria-label="Sprievodca pripravuje" title="Sprievodca pripravuje" className="shrink-0 text-[var(--color-text-muted)]">
+        <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+      </span>
       <span className="flex flex-col leading-tight">
         <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
           {tab ? (
@@ -147,6 +154,7 @@ export default function OpenVersionsStrip() {
         const journey = preparing(tab);
         if (journey) return journeyChip(journey, tab);
         const active = selectedVersion?.versionId === tab.version_id;
+        const turn = tabTurn(tab);
         return (
           <button
             key={tab.project_id}
@@ -155,7 +163,7 @@ export default function OpenVersionsStrip() {
             onClick={() => openTab(tab)}
             className={`${CHIP} ${tab.step === "build" ? "" : "border-dashed "}${active ? CHIP_ACTIVE : CHIP_IDLE}`}
           >
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${tabDot(tab)}`} aria-hidden="true" />
+            <ProjectSigns step={tabStep(tab)} turn={turn.turn} turnLabel={turn.label} />
             <span className="flex flex-col leading-tight">
               <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
                 <ProjectBadge slug={tab.project_slug} name={tab.project_name} size="xs" className="mr-1 align-middle" />
@@ -174,7 +182,7 @@ export default function OpenVersionsStrip() {
           role="status"
           className="flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-state-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-state-warning-fg)]"
         >
-          <span className="h-2 w-2 rounded-full bg-[var(--color-status-warning)]" aria-hidden="true" />
+          <BellRing className="h-3.5 w-3.5 text-[var(--color-status-warning)]" aria-hidden="true" />
           {waiting} čaká na teba
         </span>
       )}

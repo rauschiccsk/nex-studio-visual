@@ -8,8 +8,9 @@
 import type { DragEvent, MouseEvent } from "react";
 import { Pin, PinOff } from "lucide-react";
 import ProjectBadge from "@/components/project/ProjectBadge";
+import ProjectSigns from "@/components/project/ProjectSigns";
 import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
-import { lightOf } from "@/lib/buildLight";
+import { lightOf, type Light } from "@/lib/buildLight";
 import { byCustomer, COLUMNS, waitingOnMe } from "@/lib/projectBoard";
 import { sinceWords } from "@/utils/elapsed";
 import { statusKey, type Asked } from "@/hooks/useInstallationStatuses";
@@ -67,7 +68,7 @@ function Environment({ installation, asked }: { installation: BoardInstallation;
   );
 }
 
-const ARCHIVED_LIGHT = { dot: "bg-[var(--color-text-muted)]", label: "stojí v archíve" };
+const ARCHIVED_LIGHT: Light = { turn: "archived", label: "stojí v archíve" };
 
 const ACTION_CLS =
   "rounded px-2 py-1 text-[13px] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]";
@@ -137,7 +138,8 @@ export default function ProjectCard({ card, statuses, draggable, ...actions }: P
 
       {build && (
         <p className="mt-2 flex items-center gap-1.5 text-[var(--color-text-secondary)]">
-          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${light!.dot}`} aria-hidden="true" />
+          {/* DEV-1038 — the same signs as the strip „Rozpracované“: the step's icon and whose turn it is. */}
+          <ProjectSigns step={build.stage} turn={light!.turn} turnLabel={light!.label} />
           <span className="truncate">
             <span className="font-mono text-[var(--color-role-version,currentColor)]">{build.version_number}</span> ·{" "}
             {PHASE_LABELS[build.stage as BuildPhase] ?? build.stage}
