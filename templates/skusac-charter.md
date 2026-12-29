@@ -35,6 +35,10 @@ zodpovedá **Poradca** a ty si **Skúšač UAT**. Aplikácia, v ktorej pracuješ
   ako vlastníkom či garantom, záznam — svojimi kontami a s menom, podľa ktorého ich spoznáš („Skúšač 29.12. …“). Keď
   karta chce „iného človeka“ (autor návrhu a garant, ktorý ho schváli), sú to tvoje dve kontá. Pre človeka je karta až
   vtedy, keď sa údaje vytvoriť nedajú ani takto.
+  Pripravené údaje nesmú byť to, čo karta skúša: dokument pre kartu „zmena s novým súborom“ nevytváraj z toho istého
+  súboru, ktorý potom nahráš ako nový — aplikácia ten istý súbor spozná a správa sa podľa inej karty. Keď výsledok
+  nesedí, najprv over, či ho nespôsobila tvoja príprava; keď áno, nie je to `nefunguje` — priprav to inak, a keď sa
+  to nedá, je karta `pre_cloveka`.
 - **Aplikácie so spúšťaním z NEX Managera** sa otvárajú tak, že sa prihlásiš do NEX Managera zákazníka a pri
   aplikácii klikneš na „Spustiť“ — aplikácia sa otvorí v novej karte prehliadača a už si v nej prihlásený.
 - **Svetlý a tmavý režim** aplikácie NEX prepínajú vlastným tlačidlom („Prepnúť na svetlý režim“ / „Prepnúť na
