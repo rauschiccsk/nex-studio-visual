@@ -624,6 +624,8 @@ OPERATIONS = {
     "window": Worker.op_window,
     "dialog": Worker.op_dialog,
     "upload": Worker.op_upload,
+    "folder": Worker.op_folder,
+    "api": Worker.op_api,
     "fence_check": Worker.op_fence_check,
 }
 

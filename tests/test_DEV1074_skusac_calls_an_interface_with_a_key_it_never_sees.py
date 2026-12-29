@@ -195,3 +195,15 @@ def test_the_charter_says_the_agent_never_sees_the_key() -> None:
 
     assert "zavoláš nástrojom `api`" in text
     assert "hodnotu kľúča doplní NEX Studio Visual a ty ju neuvidíš ani nezapíšeš" in text
+
+
+# -- the protocol ---------------------------------------------------------------------------------------------------
+
+
+def test_every_step_of_the_worker_is_in_its_protocol(worker_module) -> None:  # noqa: F811
+    """DEV-1070, DEV-1074 — the worker answers a step only by its table; a step method missing from it is refused as
+    unknown in a real run. The steps „folder“ and „api“ were committed without it — the dead-code guard found them."""
+    steps = {name.removeprefix("op_") for name in vars(worker_module.Worker) if name.startswith("op_")}
+
+    assert set(worker_module.OPERATIONS) == steps
+    assert {"folder", "api"} <= steps
