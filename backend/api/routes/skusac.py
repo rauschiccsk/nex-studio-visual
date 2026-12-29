@@ -19,10 +19,11 @@ from backend.core.offload import run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
-from backend.db.models.skusac import SkusacResult, SkusacRun
+from backend.db.models.skusac import QUEUED, SkusacResult, SkusacRun
 from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.schemas.skusac import SkusacResultRead, SkusacRunRead, SkusacStart, SkusacStepRead
+from backend.services import system_setting
 from backend.services.people import person_name
 from backend.services.skusac import runner
 
@@ -74,6 +75,7 @@ def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,
+        runs_at_once=system_setting.get_int(db, runner.MAX_RUNS_KEY) if run.status == QUEUED else None,  # DEV-999
         steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
         results=[SkusacResultRead(**row._mapping) for row in results],
     )

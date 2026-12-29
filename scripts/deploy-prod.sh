@@ -106,17 +106,18 @@ busy_counts() {
   python3 - "$body" <<'PY' || { rm -f "$body"; echo "ODMIETNUTÉ: kokpit odpovedal na otázku, či niečo beží, nečitateľne." >&2; return 2; }
 import json, sys
 n = json.load(open(sys.argv[1], encoding="utf-8"))
-print(*(int(n.get(k) or 0) for k in ("agents_working", "poradca_answering", "deploys_running")))
+print(*(int(n.get(k) or 0) for k in ("agents_working", "poradca_answering", "deploys_running", "skusac_running")))
 PY
   rm -f "$body"
 }
 
 # What runs, in a sentence: "agent pracuje na 1 stavbe, 2 nasadenia".
 busy_words() {
-  local agents="$1" poradca="$2" deploys="$3" parts=()
+  local agents="$1" poradca="$2" deploys="$3" skusac="${4:-0}" parts=()
   (( agents )) && parts+=("agent pracuje na ${agents} $( (( agents == 1 )) && echo stavbe || echo stavbách)")
   (( poradca )) && parts+=("Poradca odpovedá na ${poradca} $( (( poradca == 1 )) && echo otázku || { (( poradca < 5 )) && echo otázky || echo otázok; })")
   (( deploys )) && parts+=("${deploys} $( (( deploys == 1 )) && echo nasadenie || { (( deploys < 5 )) && echo nasadenia || echo nasadení; })")
+  (( skusac )) && parts+=("Skúšač UAT u ${skusac} $( (( skusac == 1 )) && echo zákazníka || echo zákazníkov)")
   local IFS=","; echo "${parts[*]}" | sed 's/,/, /g'
 }
 
@@ -135,12 +136,12 @@ trap withdraw_update EXIT
 
 # ``first`` before the build — it only says; ``final`` right before the restart — it announces and waits.
 busy_check() {
-  local phase="$1" counts agents poradca deploys said waited=0
+  local phase="$1" counts agents poradca deploys skusac said waited=0
   [[ "$TARGET" == "frontend" ]] && return 0
   [[ "$phase" == "final" ]] && announce_update
   counts="$(busy_counts)" || { (( $? == 2 )) && exit 1; return 0; }
-  read -r agents poradca deploys <<<"$counts"
-  said="$(busy_words "$agents" "$poradca" "$deploys")"
+  read -r agents poradca deploys skusac <<<"$counts"
+  said="$(busy_words "$agents" "$poradca" "$deploys" "$skusac")"
   if [[ -n "$VERSION" && -f "docs/specs/versions/v${VERSION}/WAIT_FOR_AGENTS.md" ]]; then
     [[ -z "$said" ]] && return 0
     if [[ -n "$FORCE_REASON" ]]; then
@@ -151,6 +152,16 @@ busy_check() {
   fi
   if (( agents + poradca )); then
     echo "ℹ️  $(busy_words "$agents" "$poradca" 0) — pracujú ďalej, aktualizácia ich neprerušuje (DEV-577, DEV-578)." >&2
+  fi
+  # DEV-998 — a run of Skúšač UAT lives in the backend's process: a restart closes it unfinished, its cards
+  # „Skúšač nedokončil“. A run lasts up to hours, so the update is refused rather than waited for; after the
+  # announcement no new run starts (runner.UPDATING), so the final question sees every run there is.
+  if (( skusac )); then
+    if [[ -n "$FORCE_REASON" ]]; then
+      echo "⚠️  nasadzujem napriek tomu, že beží: $(busy_words 0 0 0 "$skusac") — dôvod: ${FORCE_REASON}" >&2
+    else
+      die "v NEX Studio Visual práve beží $(busy_words 0 0 0 "$skusac") — reštart by behy prerušil a ich karty by ostali „Skúšač nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
+    fi
   fi
   (( deploys )) || return 0
   if [[ "$phase" == "first" ]]; then
@@ -168,7 +179,7 @@ busy_check() {
     sleep "$DEPLOY_WAIT_STEP"
     waited=$((waited + DEPLOY_WAIT_STEP))
     counts="$(busy_counts)" || { (( $? == 2 )) && exit 1; return 0; }
-    read -r agents poradca deploys <<<"$counts"
+    read -r agents poradca deploys skusac <<<"$counts"
   done
 }
 busy_check first

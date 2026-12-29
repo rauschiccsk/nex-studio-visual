@@ -136,7 +136,7 @@ def wired(project, monkeypatch, short_dir, tmp_path):  # noqa: F811
     seen = types.SimpleNamespace(prompts=[], networks=[], removed=[], reaped=[], run_dirs=[], mode="result")
     monkeypatch.setattr(runner, "SessionLocal", lambda: _Ctx(db))
     monkeypatch.setattr(runner, "FencedBrowser", FakeBrowser)
-    monkeypatch.setattr(runner, "_slots", None)
+    monkeypatch.setattr(runner, "_gate", runner._Gate())  # DEV-999 — a fresh gate on this test's event loop
     monkeypatch.setattr(runner, "known_secret_values", lambda db, p: [CUSTOMERS_VALUE])
     monkeypatch.setattr(accounts, "doors", lambda db, c, p: [accounts.Door(MANAGER, dict(PASSWORDS))])
     monkeypatch.setattr(

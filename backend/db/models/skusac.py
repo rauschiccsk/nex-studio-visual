@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 from backend.db.models.uat_check import BROKEN, TESTED
 
-#: The run waits for a free place (``settings.skusac_max_runs``).
+#: The run waits for a free place (DEV-999: the setting „Skúšač UAT — behy naraz“ in Nastavenia).
 QUEUED = "queued"
 RUNNING = "running"
 DONE = "done"

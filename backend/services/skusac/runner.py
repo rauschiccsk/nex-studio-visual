@@ -48,10 +48,12 @@ from backend.services import (
     build_db,
     build_sandbox,
     claude_agent,
+    cockpit_update,
     delivery_statement,
     plane_tickets,
     prepared_tickets,
     subscription_usage,
+    system_setting,
     uat_checks,
     uat_guide,
     uat_tickets,
@@ -73,6 +75,15 @@ STEPS_KEPT = 300
 _STREAM_LINE_LIMIT = 16 * 1024 * 1024
 
 ALREADY_RUNNING = "Skúšač už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
+#: DEV-999 — runs go at once at different customers; one customer's UAT is one installation and takes one run at a time.
+ANOTHER_VERSION_RUNNING = (
+    "Skúšač u zákazníka práve skúša verziu {version} — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj na "
+    "jeho koniec, alebo ho zastav."
+)
+#: DEV-998 — an announced update restarts the backend, which would cut a run off before its first card.
+UPDATING = "NEX Studio Visual sa o chvíľu aktualizuje — Skúšača spusti, keď sa aktualizácia skončí."
+#: DEV-999 — the setting in Nastavenia: how many runs go at once in the whole NEX Studio Visual.
+MAX_RUNS_KEY = "skusac_max_runs"
 NO_GUIDE = (
     "Verzia {version} nemá karty skúšky (UAT_SKUSKA.md overeného commitu) — Skúšač skúša len karty; zmeny z poznámok k "
     "vydaniu vyskúša človek."
@@ -112,14 +123,47 @@ class _Live:
 
 
 _live: dict[UUID, _Live] = {}
-_slots: Optional[asyncio.Semaphore] = None
 
 
-def _semaphore() -> asyncio.Semaphore:
-    global _slots
-    if _slots is None:
-        _slots = asyncio.Semaphore(max(1, settings.skusac_max_runs))
-    return _slots
+def max_runs() -> int:
+    """DEV-999 — how many runs may go at once now: the setting „Skúšač UAT — behy naraz“, at least one."""
+    with SessionLocal() as db:
+        return max(1, system_setting.get_int(db, MAX_RUNS_KEY))
+
+
+class _Gate:
+    """DEV-999 — the runs going at once in the whole cockpit, at most :func:`max_runs`. Director 29.12.2026: „…musí to
+    vedieť robiť paralelne ako sa robia aj ostatné úkoly.“ A waiting run asks the setting again whenever a run ends and
+    every ``skusac_queue_recheck_seconds`` — a change in Nastavenia applies without a restart, also to waiting runs.
+    """
+
+    def __init__(self) -> None:
+        self.active = 0
+        self._cond: Optional[asyncio.Condition] = None
+
+    def _condition(self) -> asyncio.Condition:
+        if self._cond is None:
+            self._cond = asyncio.Condition()
+        return self._cond
+
+    async def enter(self) -> None:
+        cond = self._condition()
+        async with cond:
+            while self.active >= await asyncio.to_thread(max_runs):
+                try:
+                    await asyncio.wait_for(cond.wait(), timeout=settings.skusac_queue_recheck_seconds)
+                except asyncio.TimeoutError:
+                    pass
+            self.active += 1
+
+    async def leave(self) -> None:
+        cond = self._condition()
+        async with cond:
+            self.active = max(0, self.active - 1)
+            cond.notify_all()
+
+
+_gate = _Gate()
 
 
 def _now() -> datetime:
@@ -226,16 +270,18 @@ def prepare(db: Session, customer: Customer, version: Version, user: User) -> Sk
         SkusacRefused: the version does not run in the customer's UAT, a run of it is going on, it has no guide, or
             every card waits.
     """
+    if cockpit_update.announced():  # DEV-998
+        raise SkusacRefused(UPDATING)
     refused = not_on_uat(db, customer, version)
     if refused is not None:
         raise SkusacRefused(refused)
     going = db.scalar(
-        select(SkusacRun.id).where(
-            SkusacRun.customer_id == customer.id, SkusacRun.version_id == version.id, SkusacRun.status.in_(LIVE)
-        )
+        select(SkusacRun.version_id).where(SkusacRun.customer_id == customer.id, SkusacRun.status.in_(LIVE)).limit(1)
     )
-    if going is not None:
+    if going == version.id:
         raise SkusacRefused(ALREADY_RUNNING)
+    if going is not None:  # DEV-999 — the customer's one UAT takes one run at a time
+        raise SkusacRefused(ANOTHER_VERSION_RUNNING.format(version=db.get(Version, going).version_number))
     found = cards_to_try(db, customer, version)
     if not found.sections:
         raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
@@ -612,7 +658,8 @@ async def _run(run_id: UUID) -> None:
     live = _live[run_id]
     status, error, usage = FAILED, None, None
     try:
-        async with _semaphore():
+        await _gate.enter()
+        try:
             ctx, cards = await asyncio.to_thread(_load, run_id)
             ctx.secret_filter = SecretFilter([*ctx.secret_values, *ctx.passwords])
             deadline = time.monotonic() + settings.skusac_run_seconds
@@ -627,6 +674,8 @@ async def _run(run_id: UUID) -> None:
                 await asyncio.to_thread(_set_current, run_id, item)
                 spent = await _card(ctx, live, section, index, len(cards))
                 usage = merge_usage(usage, spent)
+        finally:
+            await _gate.leave()
         status = RUN_DONE
     except asyncio.CancelledError:
         status = STOPPED

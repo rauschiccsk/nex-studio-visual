@@ -4379,7 +4379,7 @@ export interface paths {
         };
         /**
          * Health Busy
-         * @description How much work is in flight — agents, Poradca, deploys; counts only, so no login (DEV-193).
+         * @description How much work is in flight — agents, Poradca, deploys, runs of Skúšač UAT; counts only, so no login (DEV-193).
          *
          *     Called by: ``scripts/deploy-prod.sh`` before it restarts the backend (only from the host: the screens' nginx
          *     answers ``/health`` itself).
@@ -5566,7 +5566,7 @@ export interface components {
             notes?: string | null;
             /**
              * Prod Host
-             * @description DEV-274: the machine the customer's PROD runs on — an ssh name from the cockpit's list of machines (settings.prod_machines); empty = this machine. Omitted = unchanged.
+             * @description DEV-274: the machine the customer's PROD runs on — an ssh name from the cockpit's list of machines (settings.prod_machines); empty or omitted = this machine. DEV-1000: the form offers the default machine (settings.default_prod_machine, marked in /prod-machines) and sends it.
              */
             prod_host?: string | null;
             /**
@@ -8842,6 +8842,11 @@ export interface components {
          * @description DEV-274: one machine a customer's PROD may run on — ``value`` is what ``prod_host`` stores ("" = this one).
          */
         ProdMachineRead: {
+            /**
+             * Default
+             * @default false
+             */
+            default: boolean;
             /** Label */
             label: string;
             /** Value */
@@ -9623,6 +9628,8 @@ export interface components {
             id: string;
             /** Results */
             results: components["schemas"]["SkusacResultRead"][];
+            /** Runs At Once */
+            runs_at_once?: number | null;
             /** Started At */
             started_at?: string | null;
             /** Started By */

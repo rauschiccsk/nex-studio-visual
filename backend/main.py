@@ -650,7 +650,7 @@ def health_check() -> dict:
 
 @app.get("/health/busy")
 def health_busy(db: Session = Depends(get_db)) -> dict:
-    """How much work is in flight — agents, Poradca, deploys; counts only, so no login (DEV-193).
+    """How much work is in flight — agents, Poradca, deploys, runs of Skúšač UAT; counts only, so no login (DEV-193).
 
     Called by: ``scripts/deploy-prod.sh`` before it restarts the backend (only from the host: the screens' nginx
     answers ``/health`` itself).

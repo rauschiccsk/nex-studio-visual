@@ -1,6 +1,7 @@
 // DEV-980 — what the UAT page says about a run of Skúšač UAT: one rule for the panel and its tests.
 import type { SkusacResult, SkusacRun } from "@/types/deploy";
 import { formatDateTime } from "@/utils/format";
+import { countNoun, countWords } from "@/lib/slovakCount";
 
 /** How often a running run is read again. */
 export const SKUSAC_POLL_MS = 5000;
@@ -19,6 +20,11 @@ function when(at: string | null | undefined): string {
   return at ? ` ${formatDateTime(at)}` : "";
 }
 
+/** DEV-999 — "bežia najviac 3 behy": how many runs go at once, the verb and the noun in their Slovak forms. */
+function atOnce(n: number): string {
+  return `${countNoun(n, "beží", "bežia", "beží")} najviac ${countWords(n, "beh", "behy", "behov")}`;
+}
+
 /** One sentence about where the run stands — what a Manažér reads first. */
 export function runSummary(run: SkusacRun): string {
   const counts = (["tested", "broken", "human", "unfinished"] as const)
@@ -28,7 +34,9 @@ export function runSummary(run: SkusacRun): string {
     .join(" · ");
   switch (run.status) {
     case "queued":
-      return "Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.";
+      return run.runs_at_once
+        ? `Čaká v rade — naraz ${atOnce(run.runs_at_once)} Skúšača (Nastavenia → „Skúšač UAT — behy naraz“).`
+        : "Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.";
     case "running":
       return run.current
         ? `Skúša kartu „${run.current}“ (${Math.min(run.results.length + 1, run.cards.length)} z ${run.cards.length}).`

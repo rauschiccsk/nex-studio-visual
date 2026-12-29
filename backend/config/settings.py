@@ -252,8 +252,10 @@ class Settings(BaseSettings):
     skusac_card_seconds: int = 900
     skusac_card_steps: int = 150
     skusac_run_seconds: int = 4 * 3600
-    #: Runs at once on this machine — each holds a browser and an agent; more wait in a queue.
-    skusac_max_runs: int = 1
+    #: DEV-999 — how many runs go at once is the setting „Skúšač UAT — behy naraz“ in Nastavenia
+    #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
+    #: at least this often, so a change applies without a restart.
+    skusac_queue_recheck_seconds: float = 10.0
     skusac_agent_memory: str = "1g"
     skusac_agent_pids: int = 256
     #: The largest file of a version's test set the browser uploads into a form.

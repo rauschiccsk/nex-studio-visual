@@ -54,7 +54,12 @@ def test_the_cockpit_counts_the_work_in_flight(db_session, monkeypatch, tmp_path
     monkeypatch.setattr(runner._slots, "_active", 1)
     deploy_progress.zacni(tmp_path / "inbox")
     try:
-        assert health.busy(db_session) == {"agents_working": 1, "poradca_answering": 1, "deploys_running": 1}
+        assert health.busy(db_session) == {
+            "agents_working": 1,
+            "poradca_answering": 1,
+            "deploys_running": 1,
+            "skusac_running": 0,  # DEV-998 — its own test: test_DEV998_a_cockpit_deploy_does_not_cut_skusac_off.py
+        }
     finally:
         deploy_progress.skonci(tmp_path / "inbox")
     monkeypatch.setattr(runner._slots, "_active", 0)

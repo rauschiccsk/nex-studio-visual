@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
 from backend.db.models.pipeline import PipelineState
+from backend.db.models.skusac import LIVE as SKUSAC_LIVE
+from backend.db.models.skusac import SkusacRun
 from backend.db.session import engine
 from backend.services import deploy_progress, notify
 from backend.services.poradca import readiness as poradca_readiness
@@ -64,6 +66,8 @@ def busy(db: Session) -> dict:
 
     An agent's turn runs as the backend's child — Verifikácia even inside its own process, with no ``nex-build-``
     container to see from outside; Poradca's answers and the deploys to customers are tracked in its memory only.
+    DEV-998: a run of Skúšač UAT is driven by this process too, and a restart closes it unfinished
+    (``skusac_runner.interrupted``) — the runs that wait in its queue as well as those trying a card.
     """
     return {
         "agents_working": db.scalar(
@@ -72,4 +76,8 @@ def busy(db: Session) -> dict:
         or 0,
         "poradca_answering": poradca_runner._slots.active,
         "deploys_running": deploy_progress.kolko_bezi(),
+        "skusac_running": db.scalar(
+            select(func.count()).select_from(SkusacRun).where(SkusacRun.status.in_(SKUSAC_LIVE))
+        )
+        or 0,
     }
