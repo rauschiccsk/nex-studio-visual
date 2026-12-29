@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -46,6 +47,20 @@ _DOCKER_TIMEOUT = 60.0
 #: How much of the browser's stderr is kept for the reason of a failure.
 _STDERR_KEPT = 8192
 _WORKER_SOURCE = Path(__file__).with_name("browser_worker.py")
+#: DEV-1071 — the browsers of the image a card runs in (Playwright's names); Chromium unless the card names another.
+CHROMIUM = "chromium"
+FIREFOX = "firefox"
+#: A card that names a browser in its words runs in it. 29.12.2026, Chat Desk at Tibor's: the card „Prehliadač bez
+#: priečinkov ponúkne stiahnutie“ wants Firefox — a browser that cannot write to a folder —, Skúšač had Chromium only.
+#: The name as the start of a word: a card in Slovak says „vo Firefoxe“, „Firefoxu“, „Firefoxom“.
+ENGINE_NAMED = ((FIREFOX, re.compile(r"\bfirefox", re.IGNORECASE)),)
+#: The browser as the card's brief names it to the agent.
+ENGINE_WORDS = {CHROMIUM: "Chromium (ako Chrome)", FIREFOX: "Firefox"}
+
+
+def engine_for(words: str) -> str:
+    """The browser a card runs in, from its words: the first of :data:`ENGINE_NAMED` it names, else Chromium."""
+    return next((engine for engine, named in ENGINE_NAMED if named.search(words)), CHROMIUM)
 
 
 class BrowserUnavailable(RuntimeError):
@@ -118,9 +133,12 @@ class Guard:
     own: tuple[str, ...] = ()
 
 
-def browser_argv(name: str, run: str, network: str, hosts: Sequence[str], guard: Optional[Guard] = None) -> list[str]:
+def browser_argv(
+    name: str, run: str, network: str, hosts: Sequence[str], guard: Optional[Guard] = None, engine: str = CHROMIUM
+) -> list[str]:
     """``docker run -i`` of the browser — on the internal network only, unprivileged, nothing mounted."""
     config: dict[str, Any] = {
+        "engine": engine,
         "allowed": list(hosts),
         "width": START_VIEWPORT[0],
         "height": START_VIEWPORT[1],
@@ -166,10 +184,13 @@ class FencedBrowser:
         page = await browser.step("open", url="https://uat-…/")
     """
 
-    def __init__(self, hosts: Sequence[str], run: Optional[str] = None, guard: Optional[Guard] = None) -> None:
+    def __init__(
+        self, hosts: Sequence[str], run: Optional[str] = None, guard: Optional[Guard] = None, engine: str = CHROMIUM
+    ) -> None:
         self.hosts = fence.checked_hosts(hosts)
         self.run = run or secrets.token_hex(4)
         self.guard = guard
+        self.engine = engine
         self.network = f"skusac-{self.run}"
         self.proxy = f"skusac-{self.run}-proxy"
         self.browser = f"skusac-{self.run}-browser"
@@ -204,7 +225,7 @@ class FencedBrowser:
         await self._must("network", "connect", *aliases, self.network, self.proxy)
         try:
             self._proc = await asyncio.create_subprocess_exec(
-                "docker", *browser_argv(self.browser, self.run, self.network, self.hosts, self.guard),
+                "docker", *browser_argv(self.browser, self.run, self.network, self.hosts, self.guard, self.engine),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 limit=_LINE_LIMIT,
             )  # fmt: skip

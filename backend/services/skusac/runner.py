@@ -70,7 +70,14 @@ from backend.services.poradca.context import known_secret_values
 from backend.services.poradca.mcp_server import McpServer
 from backend.services.poradca.secrets_filter import SecretFilter
 from backend.services.skusac import accounts, agent, app_settings, entry, fence, tools
-from backend.services.skusac.browser import BrowserUnavailable, FencedBrowser, Guard
+from backend.services.skusac.browser import (
+    CHROMIUM,
+    ENGINE_WORDS,
+    BrowserUnavailable,
+    FencedBrowser,
+    Guard,
+    engine_for,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -424,8 +431,17 @@ def ticket_text(customer: str, version: str, section: uat_guide.Section, result:
     return f"Nefunguje v UAT: {section.title}"[:255], "\n".join(lines)
 
 
+def card_words(section: uat_guide.Section) -> str:
+    """DEV-1071 — every word of a card, the ones that may name the browser it is for."""
+    lines = [section.title, section.screen, section.data, section.when, section.requires]
+    return " ".join(filter(None, [*lines, *section.preparation, *section.steps, *section.expected]))
+
+
 def card_text(section: uat_guide.Section, addresses: dict[str, str]) -> str:
     lines = [f"## Karta: {section.title}"]
+    engine = engine_for(card_words(section))
+    if engine != CHROMIUM:
+        lines.append(f"Prehliadač karty: {ENGINE_WORDS[engine]} — karta ho menuje, preto skúšaš v ňom.")
     for label, value in (("Obrazovka", section.screen), ("Údaje", section.data), ("Kedy", section.when)):
         if value:
             lines.append(f"{label}: {_placed(value, addresses)}")
@@ -927,7 +943,7 @@ async def _card(
     """Try one card and save its result — a card cut off is saved unfinished with why. Returns what it spent."""
     started = time.monotonic()
     token = build_sandbox.turn_token()
-    browser = FencedBrowser(ctx.hosts, run=token, guard=ctx.guard)
+    browser = FencedBrowser(ctx.hosts, run=token, guard=ctx.guard, engine=engine_for(card_words(section)))
     card: Optional[tools.CardSession] = None
     usage: Optional[UsageMetadata] = None
     reason = NO_RESULT

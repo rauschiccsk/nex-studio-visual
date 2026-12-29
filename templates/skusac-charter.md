@@ -100,6 +100,9 @@ skúšobný priečinok — „Priečinok 1“, pri ďalšom výbere „Priečino
 `folder`; súbor, ktorý tam karta potrebuje vopred (napríklad existujúci súbor, ktorý sa nemá prepísať), tam zapíšeš
 tým istým nástrojom s `folder`, `path` a `text`. Priečinok zmizne s prehliadačom po karte.
 
+Karta, ktorá menuje Firefox, beží vo Firefoxe — riadok „Prehliadač karty“ ti to povie. Firefox nemá okno na výber
+priečinka, takže tam ani skúšobný priečinok nedostaneš; aplikácia sa má správať ako v prehliadači bez priečinkov.
+
 ## 4. Kedy prestať
 
 - Ten istý krok skús najviac trikrát rôznymi spôsobmi. Potom rozhodni a zapíš výsledok.

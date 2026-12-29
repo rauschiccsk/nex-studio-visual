@@ -601,6 +601,7 @@ CONFIG = {
     "action_ms": 500,
     "text_limit": 20,
     "download_limit": 64,
+    "engine": "chromium",
 }
 
 

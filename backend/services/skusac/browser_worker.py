@@ -96,6 +96,11 @@ SHOW = "visible => window.__skusacShow ? window.__skusacShow(visible) : null"
 #: a new one, „Priečinok 1“, „Priečinok 2“ … 29.12.2026, Chat Desk at Tibor's: four cards about saving files ended for a
 #: person — „Pridať priečinok“ opened a window Skúšač could not answer. Measured 29.12.2026 in the browser image: the
 #: folder is granted, kept in IndexedDB, created, written, appended and asked whether a file exists, as Chat Desk does.
+#: DEV-1071 — Firefox has no such window, and a card that runs in Firefox tries exactly a browser without folders: the
+#: script is given only to the browsers that have the window themselves.
+FOLDER_ENGINES = ("chromium",)
+#: How each browser of the image is launched (DEV-1071): Chromium in a container wants its shared memory off /dev/shm.
+ENGINE_ARGS = {"chromium": ["--disable-dev-shm-usage"], "firefox": []}
 FOLDER_ROOT = "skusac"
 FOLDER_NAME = "Priečinok"
 FOLDER_SCRIPT = """(() => {
@@ -252,6 +257,7 @@ class Worker:
         self.allowed = set(config["allowed"])
         self.text_limit = int(config["text_limit"])
         self.download_limit = int(config["download_limit"])
+        self.engine = config["engine"]
         self.accept_next_dialog = False
         self.hidden = set()
         self.events = {
@@ -278,7 +284,8 @@ class Worker:
     def _open_window(self, name, locale=LOCALES[0]):
         context = self._open_context(locale)
         context.add_init_script(script=VISIBILITY_SCRIPT)
-        context.add_init_script(script=FOLDER_SCRIPT)
+        if self.engine in FOLDER_ENGINES:
+            context.add_init_script(script=FOLDER_SCRIPT)
         if self.guarded:
             context.route(lambda url: urlsplit(url).hostname == self.guarded, self._guard)
         self.windows[name] = context
@@ -596,7 +603,10 @@ OPERATIONS = {
 def main():
     config = json.loads(sys.argv[1])
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=["--disable-dev-shm-usage"])
+        if config["engine"] not in ENGINE_ARGS:
+            say({"ok": False, "error": f"Prehliadač {config['engine']} Skúšač nemá."})
+            return
+        browser = getattr(pw, config["engine"]).launch(args=ENGINE_ARGS[config["engine"]])
 
         def open_context(locale):
             context = browser.new_context(
