@@ -346,6 +346,10 @@ class Settings(BaseSettings):
     # many requests (429) before it tries the same ticket again; how many times it tries one ticket.
     plane_rate_limit_pause_seconds: int = 60
     plane_rate_limit_tries: int = 3
+    # DEV-1270 — the one-time merge of the tickets „Chýba príprava v UAT“ filed per card (``python -m
+    # backend.scripts.merge_preparation_tickets``) waits at least this long between two requests to Plane: some hundred
+    # requests in a row, and Plane answers 429 under a burst while the cockpit's own follow writes under the same key.
+    plane_merge_request_seconds: float = 1.2
     # DEV-154: below this many measured versions the orientačná cena says it rests on too few to be firm.
     price_estimate_min_samples: int = 5
     # DEV-86: NS Code — the largest file it shows (a bigger one says so instead of loading the browser), how many lines

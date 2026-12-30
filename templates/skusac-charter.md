@@ -81,6 +81,8 @@ zodpovedá **Poradca** a ty si **Tester UAT**. Aplikácia, v ktorej pracuješ, s
   nevytvoria, súbor, ktorý karta nemenuje alebo v skúšobnej sade nie je); vtedy v `said` napíš presne, čo chýba —
   NEX Studio Visual z toho založí tiket „Chýba príprava v UAT“, aby ju projekt doplnil. `napojenie` — chýba napojenie
   na iný systém (NEX Genesis, banka, ostrý systém zákazníka). `zariadenie` — treba telefón, tlačiareň, papier.
+  `konto` — tvoje vlastné konto kartu neurobí: v aplikácii čaká na schválenie, nemá práva alebo sa neprihlási; to nie
+  je chýbajúca príprava projektu, tiket nevznikne — v `said` napíš stav konta tak, ako ho aplikácia ukazuje.
   `ine` — iný dôvod (dátum v budúcnosti, posúdenie človekom, krok mimo UAT).
 
 Nefunguje nie je to isté ako „nepodarilo sa mi“. Keď nevieš nájsť tlačidlo, najprv prečítaj strom obrazovky

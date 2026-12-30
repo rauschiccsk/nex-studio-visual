@@ -53,7 +53,11 @@ REASON_DATA = "data"
 REASON_CONNECTION = "connection"
 REASON_DEVICE = "device"
 REASON_OTHER = "other"
-REASONS = (REASON_DATA, REASON_CONNECTION, REASON_DEVICE, REASON_OTHER)
+#: DEV-1270 — Tester's own account cannot do the card: it waits for approval in the app, has no rights there, or cannot
+#: sign in. Not the project's missing preparation, so no ticket. 30.12.2026 Orthodox Register: Tester's accounts waited
+#: for the eparchy's approval, it saw only the overview and recorded 83 cards as missing data — 83 tickets.
+REASON_ACCOUNT = "account"
+REASONS = (REASON_DATA, REASON_CONNECTION, REASON_DEVICE, REASON_ACCOUNT, REASON_OTHER)
 
 
 class SkusacRun(Base, UUIDMixin, TimestampMixin):

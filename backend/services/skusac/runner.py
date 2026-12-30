@@ -78,6 +78,7 @@ from backend.services import (
     uat_guide,
     uat_mail_server,
     uat_mailbox,
+    uat_preparation_tickets,
     uat_provisioner,
     uat_tickets,
     version_tickets,
@@ -877,37 +878,6 @@ def ticket_text(
     return f"Nefunguje v UAT: {section.title}"[:255], "\n".join(lines)
 
 
-def preparation_text(
-    customer: str, version: str, section: uat_guide.Section, result: SkusacResult, origin: Optional[str] = None
-) -> tuple[str, str]:
-    """DEV-1129 — the name and text of the ticket „Chýba príprava v UAT“ of a card Tester could not try for its missing
-    test data or file: what is missing, how the card prepares it now, and how the project prepares it — by a program
-    or a file of the version's test set, in the lines the guide's brief asks for (:data:`uat_guide.BRIEF_RULE`)."""
-    guide = uat_guide.relative_path(origin or version)
-    folder = uat_guide.TEST_SET_DIR
-    lines = [
-        f"V UAT u zákazníka {customer} {tried_in(version, origin)} Tester UAT kartu „{section.title}“ nevyskúšal — "
-        "chýbajú jej údaje či súbor.",
-        f"Čo chýba: {result.said}",
-    ]
-    if section.data:
-        lines.append(f"Testovacie údaje karty: {section.data}")
-    lines += [f"{uat_guide.PREPARATION_PREFIX} {line}" for line in section.preparation]
-    lines += [f"{uat_guide.FILE_PREFIX} {path}" for path in section.files]
-    lines += [f"{uat_guide.PROGRAM_PREFIX} {path}" for path in section.programs]
-    lines.append(
-        f"Čo pripraviť: v karte návodu {guide} priprav stav, ktorý obrazovky nevytvoria, riadkom "
-        f"„{uat_guide.PROGRAM_PREFIX} {folder}/<meno>{uat_guide.PROGRAM_SUFFIX}“ (program skúšobnej sady, ktorý ho "
-        "pripraví kódom aplikácie v backende inštalácie UAT); súbor, ktorý karta potrebuje, ulož do skúšobnej sady a "
-        f"pomenuj riadkom „{uat_guide.FILE_PREFIX} {folder}/<meno súboru>“."
-    )
-    if section.programs:
-        lines.append("Program, ktorý karta už menuje, treba doplniť alebo opraviť, aby pripravil, čo chýba.")
-    lines.append("Zistil Tester UAT; jeho výsledok je pri karte na stránke UAT v NEX Studio Visual.")
-    lines.append("Keď bude karta v UAT zelená, tiket sa uzavrie sám.")
-    return f"Chýba príprava v UAT: {section.title}"[:255], "\n".join(lines)
-
-
 def card_words(section: uat_guide.Section) -> str:
     """DEV-1071 — every word of a card, the ones that may name the browser it is for."""
     lines = [section.title, section.screen, section.data, section.when, section.requires]
@@ -1358,12 +1328,16 @@ def _into_uat(
     ticket's sentence still names the version tried in UAT, and the guide the card comes from. DEV-1129 — a card for a
     person whose test data or file is missing files the ticket „Chýba príprava v UAT“ the same way
     (:func:`_ticket_kind`), so that the preparation gets into the project's fast fix; one of each kind may be open for
-    a card."""
+    a card. DEV-1270 — one ticket „Chýba príprava v UAT“ per installation and version: the card joins the open one, the
+    first card files it (:func:`uat_preparation_tickets.add`)."""
     run = db.get(SkusacRun, run_id)
     version = db.get(Version, origin or run.version_id)
     recorded = uat_checks.record_skusac(db, run.customer_id, version, row)
     kind = _ticket_kind(db, run.customer_id, version, row, recorded)
     if kind is None:
+        return
+    if kind == TICKET_PREPARATION:
+        uat_preparation_tickets.add(db, run, row, section, version, work_kind=TICKET_WORK_KIND, nobody=NO_MANAZER)
         return
     open_ticket = db.execute(
         select(UatTicket.plane_identifier).where(
@@ -1384,8 +1358,7 @@ def _into_uat(
     customer = db.get(Customer, run.customer_id)
     project = db.get(Project, customer.project_id)
     tried = db.get(Version, run.version_id)
-    texts = ticket_text if kind == TICKET_BROKEN else preparation_text
-    title, text = texts(customer.name, tried.version_number, section, row, version.version_number)
+    title, text = ticket_text(customer.name, tried.version_number, section, row, version.version_number)
     try:
         ref = prepared_tickets.file(
             db,
@@ -1417,7 +1390,8 @@ def _ticket_kind(db: Session, customer_id: UUID, version: Version, row: SkusacRe
     """The kind of ticket the card's result files, ``None`` for none: a broken card recorded as Tester's (DEV-981)
     „Nefunguje v UAT“; DEV-1129 — a card for a person whose test data or file is missing „Chýba príprava v UAT“, unless
     the card is green already (the follow would close the ticket at once) or the Manažér's postponement stands (his
-    decision, which Tester does not overwrite either). Any other kind of reason is not the project's to prepare."""
+    decision, which Tester does not overwrite either). Any other kind of reason is not the project's to prepare —
+    DEV-1270: nor is Tester's own account that cannot do the card (:data:`backend.db.models.skusac.REASON_ACCOUNT`)."""
     if row.outcome == BROKEN:
         return TICKET_BROKEN if recorded else None
     if row.outcome != HUMAN or row.reason != REASON_DATA:

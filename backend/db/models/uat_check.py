@@ -50,7 +50,10 @@ class UatCheck(Base, UUIDMixin, TimestampMixin):
 class UatTicket(Base, UUIDMixin, TimestampMixin):
     """DEV-624 — a ticket „Nefunguje v UAT“ filed from a change of the test guide that did not work: which customer,
     version and change it reports. Once that change is tried again and works, the ticket is closed — apart from the
-    check's own row, which taking the record back deletes."""
+    check's own row, which taking the record back deletes.
+
+    DEV-1270 — a ticket „Chýba príprava v UAT“ is one per installation and version: one row per card it lists, all of
+    them with the same Plane ticket (:mod:`backend.services.uat_preparation_tickets`)."""
 
     __tablename__ = "uat_tickets"
 
@@ -65,8 +68,16 @@ class UatTicket(Base, UUIDMixin, TimestampMixin):
     #: DEV-1129 — what the ticket reports (:data:`TICKET_KINDS`): a change that does not work, or one whose preparation
     #: is missing. One of each may be open for a change at a time; both close once the change works.
     kind = Column(String(12), nullable=False, default=TICKET_BROKEN, server_default=TICKET_BROKEN)
+    #: DEV-1270 — of a card in a ticket „Chýba príprava v UAT“: the version on UAT whose run of Tester found it
+    #: unprepared — the ticket is that version's at the customer; a card carried from an earlier guide (DEV-995) keeps
+    #: its own version in ``version_id``. ``None`` for any other ticket, and for one filed per card before DEV-1270
+    #: (``python -m backend.scripts.merge_preparation_tickets`` merges those).
+    tried_version_id = Column(UUID(as_uuid=True), ForeignKey("versions.id", ondelete="CASCADE"), nullable=True)
+    #: DEV-1270 — what the card lacks, as the ticket's text lists it under the card.
+    lacks = Column(Text, nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("plane_issue_id", name="uq_uat_tickets_plane_issue_id"),
+        # DEV-1270 — a ticket „Chýba príprava v UAT“ lists many cards, each once.
+        UniqueConstraint("plane_issue_id", "item", name="uq_uat_tickets_issue_item"),
         CheckConstraint("kind IN (" + ", ".join(f"'{k}'" for k in TICKET_KINDS) + ")", name="ck_uat_tickets_kind"),
     )

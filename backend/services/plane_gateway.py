@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -122,13 +123,18 @@ class PlaneGateway:
         workspace: Optional[str] = None,
         project_identifier: Optional[str] = None,
         client: Optional[httpx.Client] = None,
+        spacing: float = 0.0,
     ) -> None:
+        """*spacing* — DEV-1270: at least this many seconds between two requests, for a run over many tickets (Plane
+        answers 429 under a burst); none by default."""
         self.base_url = (base_url if base_url is not None else settings.plane_url).rstrip("/")
         self._token = token if token is not None else settings.plane_api_token
         self.workspace = workspace or settings.plane_workspace
         self.project_identifier = project_identifier or settings.plane_dev_project
         self._client = client
         self._cache = _Cache()
+        self._spacing = spacing
+        self._last_request: Optional[float] = None
 
     # --- transport ---------------------------------------------------------------------------------------------
 
@@ -139,6 +145,7 @@ class PlaneGateway:
                 "(PLANE_URL, PLANE_API_TOKEN v nastavení NEX Studio Visual)."
             )
         url = f"{self.base_url}/api/v1/workspaces/{self.workspace}/{path.lstrip('/')}"
+        self._keep_spacing()
         client = self._client or httpx.Client(timeout=30)
         try:
             response = client.request(
@@ -171,6 +178,15 @@ class PlaneGateway:
             return response.json()
         except ValueError as exc:
             raise PlaneError("Plane odpovedal niečím, čo nie je JSON.") from exc
+
+    def _keep_spacing(self) -> None:
+        if self._spacing <= 0:
+            return
+        if self._last_request is not None:
+            wait = self._last_request + self._spacing - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+        self._last_request = time.monotonic()
 
     @staticmethod
     def _results(body: Any) -> list[dict]:
@@ -374,6 +390,14 @@ class PlaneGateway:
         comments = self._results(self._request("GET", self._project_path(f"issues/{issue_id}/comments/")))
         if not any(_html_to_text(c.get("comment_html", "")) == _html_to_text(body) for c in comments):
             raise PlaneMismatch("Komentár sa po zápise medzi komentármi tiketu nenašiel.")
+
+    def set_description(self, issue_id: str, text: str) -> None:
+        """DEV-1270 — the ticket's text, all of it, read back: a ticket „Chýba príprava v UAT“ lists every card of its
+        installation and version, and its text is what the fast fix gets (DEV-122)."""
+        body = text_to_html(text)
+        self._request("PATCH", self._project_path(f"issues/{issue_id}/"), {"description_html": body})
+        if _html_to_text(self.get_ticket(issue_id).get("description_html", "")) != _html_to_text(body):
+            raise PlaneMismatch("Text tiketu sa v Plane nezmenil.")
 
     def set_labels(self, issue_id: str, label_ids: list[str]) -> None:
         """The ticket's labels, all of them — Plane replaces the whole set — read back (DEV-935)."""

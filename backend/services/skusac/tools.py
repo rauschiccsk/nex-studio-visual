@@ -23,6 +23,7 @@ from backend.core.local_time import local_time
 from backend.db.models.skusac import (
     BROKEN,
     HUMAN,
+    REASON_ACCOUNT,
     REASON_CONNECTION,
     REASON_DATA,
     REASON_DEVICE,
@@ -35,13 +36,21 @@ from backend.services.skusac import accounts, step_words
 
 #: What the agent writes as a result, and what it records.
 RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
-#: DEV-1129 — the kind of reason of a card for a person, as the agent writes it, and what it records.
-REASONS = {"udaje": REASON_DATA, "napojenie": REASON_CONNECTION, "zariadenie": REASON_DEVICE, "ine": REASON_OTHER}
+#: DEV-1129 — the kind of reason of a card for a person, as the agent writes it, and what it records. DEV-1270 —
+#: „konto“: Tester's own account cannot do the card (it waits for approval, has no rights, cannot sign in) — no ticket.
+REASONS = {
+    "udaje": REASON_DATA,
+    "napojenie": REASON_CONNECTION,
+    "zariadenie": REASON_DEVICE,
+    "konto": REASON_ACCOUNT,
+    "ine": REASON_OTHER,
+}
 #: DEV-1129 — the kind of reason as the Manažér reads it beside the result on the UAT page.
 REASON_SAID = {
     REASON_DATA: "chýbajú údaje či súbor",
     REASON_CONNECTION: "chýba napojenie",
     REASON_DEVICE: "chýba zariadenie",
+    REASON_ACCOUNT: "konto Testera nemá prístup",
     REASON_OTHER: "iný dôvod",
 }
 NO_REASON = (
@@ -874,6 +883,7 @@ def build_tools(card: CardSession) -> list[Tool]:
             "nefunguje (said: čo si urobil a čo sa stalo, quote: doslovné slová z obrazovky); pre_cloveka = stroj to "
             "vyskúšať nevie (said: prečo, reason: druh dôvodu — udaje = v UAT chýbajú údaje či súbor, ktoré karta "
             "potrebuje; napojenie = chýba napojenie na iný systém; zariadenie = treba telefón, tlačiareň či papier; "
+            "konto = tvoje konto kartu neurobí — v aplikácii čaká na schválenie, nemá práva alebo sa neprihlási; "
             "ine = iný dôvod). screenshot = číslo snímky na dôkaz; bez neho urobím snímku teraz.",
             {
                 "type": "object",

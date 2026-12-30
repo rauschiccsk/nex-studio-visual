@@ -121,12 +121,30 @@ def file_ticket(
     if work_kind is not None:
         labels = (*labels, WORK_KIND_LABELS[work_kind])
     module = gateway.ensure_module(module_name) if module_name else module_for(db, project, gateway)
-    text = (
-        f"Robí: {doer}\n\n{description.strip()}\n\n"
-        f"Založil: {person(user)} cez NEX Studio Visual ({SOURCES.get(source, source)}), "
-        + (f"projekt {project.name}." if project is not None else "Projektant (projekt zatiaľ neexistuje).")
-    )
+    text = ticket_description(doer, description, person(user), source, project.name if project is not None else None)
     return gateway.create_ticket(title=title, description=text, module=module, labels=labels)
+
+
+def ticket_description(
+    doer: Optional[str], description: str, founder: str, source: str, project_name: Optional[str]
+) -> str:
+    """The whole text of a ticket founded through the cockpit: who works on it (``Robí:``), what it says, who founded it
+    and from where (:func:`file_ticket`)."""
+    head = f"Robí: {doer}\n\n" if doer else ""
+    return (
+        f"{head}{description.strip()}\n\n"
+        f"Založil: {founder} cez NEX Studio Visual ({SOURCES.get(source, source)}), "
+        + (f"projekt {project_name}." if project_name is not None else "Projektant (projekt zatiaľ neexistuje).")
+    )
+
+
+def retell(
+    gateway: PlaneGateway, issue_id: str, *, description: str, founder: str, source: str, project_name: str
+) -> None:
+    """DEV-1270 — a ticket founded through the cockpit says *description* from now on; who works on it stays as Plane
+    has it now (a person may have changed the ``Robí:`` line), and so does who founded it and from where."""
+    doer = _doer(gateway.get_ticket(issue_id).get("description_html", ""))
+    gateway.set_description(issue_id, ticket_description(doer, description, founder, source, project_name))
 
 
 # --- the „Plane tikety" tab (DEV-120) ---------------------------------------------------------------------------------

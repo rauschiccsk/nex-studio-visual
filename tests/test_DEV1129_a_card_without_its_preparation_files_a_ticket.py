@@ -5,7 +5,8 @@ the ticket „Chýba príprava v UAT“ in the project's Plane, so the preparati
 makes, a file the card does not name, a connection. A broken card files „Nefunguje v UAT“ (DEV-981); these kept their
 reason in the result's text only. Director: „Poďme analyzovať čo máme a ideme implementovať pretože čas ide a my nejako
 stojíme na mieste.“ The ticket goes in the name of the Manažér who started the run, once while it is open, and closes
-by itself once the card is green (DEV-624); any other kind of reason files nothing.
+by itself once the card is green (DEV-624); any other kind of reason files nothing. DEV-1270 — the ticket is one per
+installation and version and lists its cards (``test_DEV1270_one_preparation_ticket_per_installation_and_version.py``).
 """
 
 from __future__ import annotations
@@ -99,24 +100,23 @@ def test_a_card_for_a_person_without_its_data_files_one_ticket_saying_what_to_pr
     runner._into_uat(db, run.id, row, SECTION, v030.id)
 
     issue = _one(fake)
-    assert issue["name"] == f"Chýba príprava v UAT: {EXPORT}"
+    # DEV-1270 — the ticket is the installation's and version's, the card is listed in it.
+    assert issue["name"] == "Chýba príprava v UAT — MÁGERSTAV, verzia 0.3.0"
     assert WORK_KIND_BUG in _label_names(fake, issue), "a card of the delivered guide that cannot be tried is a fix"
     text = issue["description_html"]
     for line in (
-        f"V UAT u zákazníka MÁGERSTAV vo verzii 0.3.0 Tester UAT kartu „{EXPORT}“ nevyskúšal — chýbajú jej údaje či "
-        "súbor.",
-        f"Čo chýba: {MISSING}",
+        "V UAT u zákazníka MÁGERSTAV vo verzii 0.3.0 Tester UAT nevyskúšal tieto karty — chýbajú im údaje či súbor.",
+        f"1. Karta „{EXPORT}“<br>Návod: {uat_guide.relative_path('0.3.0')}<br>Čo chýba: {MISSING}",
         "Testovacie údaje karty: faktúra so skončeným obdobím DPH",
         "Príprava: Na obrazovke „Faktúry“ nájdi skúšobnú faktúru.",
         "Súbor: skuska/01-faktura.xml",
-        f"v karte návodu {uat_guide.relative_path('0.3.0')}",
         "„Príprava údajov: skuska/&lt;meno&gt;.py“",
         "„Súbor: skuska/&lt;meno súboru&gt;“",
-        "Keď bude karta v UAT zelená, tiket sa uzavrie sám.",
+        "keď budú zelené všetky karty, tiket sa uzavrie sám.",
         "Zoltán Rausch cez NEX Studio Visual (zo skúšky na UAT)",
     ):
         assert line in text, line
-    assert "už menuje" not in text, "the card names no program to correct"
+    assert "karta zo sprievodcu" not in text, "the card is the version's own"
     assert row.ticket == issue_identifier(fake, issue) and row.ticket_error is None
     assert _links(db) == [(EXPORT, TICKET_PREPARATION, v030.id)]
 
@@ -129,8 +129,8 @@ def test_a_carried_cards_ticket_names_the_version_tried_and_the_guide_the_card_i
     runner._into_uat(db, run.id, row, section, v020.id)
 
     text = _one(fake)["description_html"]
-    assert "vo verzii 0.3.0 (karta zo sprievodcu verzie 0.2.0) Tester UAT kartu" in text
-    assert f"v karte návodu {uat_guide.relative_path('0.2.0')}" in text
+    assert "vo verzii 0.3.0 Tester UAT nevyskúšal tieto karty" in text
+    assert f"Návod: {uat_guide.relative_path('0.2.0')} (karta zo sprievodcu verzie 0.2.0)" in text
     assert "Príprava údajov: skuska/kod.py" in text
     assert "Program, ktorý karta už menuje, treba doplniť alebo opraviť, aby pripravil, čo chýba." in text
     assert _links(db) == [(ISDOC, TICKET_PREPARATION, v020.id)], "recorded at the version the card comes from"
@@ -174,7 +174,10 @@ def test_a_broken_ticket_and_a_preparation_ticket_of_a_card_are_kept_apart(world
 
     runner._into_uat(db, broken_run.id, broken_again, SECTION, v030.id)
 
-    assert [i["name"] for i in _issues(fake)] == [f"Nefunguje v UAT: {EXPORT}", f"Chýba príprava v UAT: {EXPORT}"]
+    assert [i["name"] for i in _issues(fake)] == [
+        f"Nefunguje v UAT: {EXPORT}",
+        "Chýba príprava v UAT — MÁGERSTAV, verzia 0.3.0",
+    ]
     assert human.ticket != broken.ticket, "an open broken ticket does not stand for the missing preparation"
     assert broken_again.ticket == broken.ticket, "an open preparation ticket does not stand for the broken card"
     assert [kind for _item, kind, _v in _links(db)] == [TICKET_BROKEN, TICKET_PREPARATION]
@@ -193,7 +196,7 @@ def test_a_preparation_ticket_closes_by_itself_once_the_card_is_green(world) -> 
     issue = _one(fake)
     [comment] = [c["comment_html"] for c in fake.comments.get(issue["id"], [])]
     assert f"karta „{EXPORT}“ prešla — označil ju Tester UAT " in comment
-    assert "Príprava už nechýba, tiket je preto uzavretý." in comment
+    assert "Zelené sú všetky karty tiketu, príprava už nechýba, tiket je preto uzavretý." in comment
     assert issue["state"] == "s-cancelled"
 
 
@@ -281,7 +284,8 @@ def test_a_data_program_that_failed_files_the_preparation_ticket(wired, staged, 
     [result] = wired.db.query(SkusacResult).filter(SkusacResult.run_id == run.id).all()
     assert (result.outcome, result.reason) == (HUMAN, REASON_DATA)
     issue = _one(plane)
-    assert issue["name"] == f"Chýba príprava v UAT: {PROGRAM_CARD}"
+    assert issue["name"] == "Chýba príprava v UAT — MÁGERSTAV, verzia 0.2.0"
+    assert f"1. Karta „{PROGRAM_CARD}“" in issue["description_html"]
     assert f"Príprava údajov: {PROGRAM}" in issue["description_html"]
     assert result.ticket == f"DEV-{issue['sequence_id']}"
 

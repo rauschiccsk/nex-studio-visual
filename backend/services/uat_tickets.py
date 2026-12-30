@@ -11,12 +11,14 @@ closes at its PROD. Plane is told apart from the click, so marking a change neve
 
 DEV-1129 — the ticket „Chýba príprava v UAT“ Tester UAT files for a card it could not try for its missing test data or
 file is followed the same way: once the card works, it is closed with a sentence that the preparation is there.
+DEV-1270 — such a ticket lists every card of its installation and version (:mod:`uat_preparation_tickets`): a card that
+works is marked done in the ticket's text, and the ticket closes only once every one of its cards works.
 """
 
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -29,7 +31,7 @@ from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.uat_check import TESTED, TICKET_BROKEN, TICKET_PREPARATION, UatCheck, UatTicket
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, uat_checks, version_tickets
+from backend.services import plane_tickets, uat_checks, uat_preparation_tickets, version_tickets
 from backend.services.plane_gateway import PlaneError, PlaneNotFound, TicketRef
 
 #: Where the ticket goes once its change works, and what its comment says.
@@ -38,11 +40,12 @@ WORKS = (
     "Pri opakovanej skúške v UAT u zákazníka {customer} vo verzii {version} bod „{item}“ funguje — označil ho {who} "
     "{when}. Nebolo čo opraviť, tiket je preto uzavretý.",
 )
-#: DEV-1129 — where a ticket „Chýba príprava v UAT“ goes once its card works, and what its comment says.
+#: DEV-1129 — where a ticket „Chýba príprava v UAT“ goes once its card works, and what its comment says; DEV-1270 — once
+#: the last of its cards works, all of them do.
 PREPARED = (
     "Cancelled",
     "Pri opakovanej skúške v UAT u zákazníka {customer} vo verzii {version} karta „{item}“ prešla — označil ju {who} "
-    "{when}. Príprava už nechýba, tiket je preto uzavretý.",
+    "{when}. Zelené sú všetky karty tiketu, príprava už nechýba, tiket je preto uzavretý.",
 )
 CLOSED_AS = {TICKET_BROKEN: WORKS, TICKET_PREPARATION: PREPARED}
 
@@ -86,7 +89,8 @@ def link(
 class Working:
     """A ticket whose change works now — plain data, safe to hand to a thread."""
 
-    link_id: object
+    #: The rows the ticket's follow settles — DEV-1270: of a ticket „Chýba príprava v UAT“, every card of it that works.
+    link_ids: tuple[object, ...]
     issue_id: str
     identifier: str
     customer: str
@@ -96,6 +100,9 @@ class Working:
     when: str
     #: DEV-1129 — what the ticket reports (``TICKET_*``), which its closing comment says.
     kind: str = TICKET_BROKEN
+    #: DEV-1270 — a ticket „Chýba príprava v UAT“ with a card still not working is not closed: its text is told anew,
+    #: the cards that work marked done.
+    retold: Optional[uat_preparation_tickets.Told] = None
 
 
 def due(db: Session) -> tuple[list[Working], list[object]]:
@@ -119,25 +126,41 @@ def due(db: Session) -> tuple[list[Working], list[object]]:
     ).all()
     working: list[Working] = []
     settled: list[object] = []
+    prepared: dict[str, list[Working]] = {}
     for ticket, check, customer, number, user in rows:
         if version_tickets.of_issue(db, ticket.plane_issue_id) is not None:
             settled.append(ticket.id)
             continue
-        working.append(
-            Working(
-                link_id=ticket.id,
-                issue_id=ticket.plane_issue_id,
-                identifier=ticket.plane_identifier,
-                customer=customer,
-                version=number,
-                item=ticket.item,
-                # DEV-981: a change Tester UAT found working again is closed in its name.
-                who=uat_checks.SKUSAC if check.skusac_result_id is not None else plane_tickets.person(user),
-                when=local_time(check.updated_at).strftime("%d.%m.%Y o %H:%M"),
-                kind=ticket.kind,
-            )
+        found = Working(
+            link_ids=(ticket.id,),
+            issue_id=ticket.plane_issue_id,
+            identifier=ticket.plane_identifier,
+            customer=customer,
+            version=number,
+            item=ticket.item,
+            # DEV-981: a change Tester UAT found working again is closed in its name.
+            who=uat_checks.SKUSAC if check.skusac_result_id is not None else plane_tickets.person(user),
+            when=local_time(check.updated_at).strftime("%d.%m.%Y o %H:%M"),
+            kind=ticket.kind,
         )
+        if ticket.kind == TICKET_PREPARATION:
+            prepared.setdefault(ticket.plane_issue_id, []).append(found)
+        else:
+            working.append(found)
+    for issue_id, works in prepared.items():
+        working.append(_prepared(db, issue_id, works))
     return working, settled
+
+
+def _prepared(db: Session, issue_id: str, works: list[Working]) -> Working:
+    """DEV-1270 — the cards of a ticket „Chýba príprava v UAT“ that work now (*works*): the ticket closes when every
+    card of it works, in the name of the last one found working; else its text is told anew with them marked done."""
+    said = uat_preparation_tickets.told(db, issue_id)
+    last = works[-1]
+    together = replace(last, link_ids=tuple(link for w in works for link in w.link_ids), version=said.version)
+    if all(entry.done for entry in said.entries):
+        return together
+    return replace(together, retold=said)
 
 
 def close_working(plane_factory, working: list[Working]) -> tuple[list[object], list[str]]:
@@ -156,20 +179,31 @@ def close_working(plane_factory, working: list[Working]) -> tuple[list[object], 
     for w in working:
         try:
             if not version_tickets.closed_in_plane(plane, w.issue_id, groups):
-                state, sentence = CLOSED_AS[w.kind]
-                plane.comment(
-                    w.issue_id,
-                    sentence.format(customer=w.customer, version=w.version, item=w.item, who=w.who, when=w.when),
-                )
-                plane.set_state(w.issue_id, state)
+                _tell(plane, w)
         except PlaneNotFound:
             warnings.append(f"Tiket {w.identifier} z UAT v Plane už nie je.")
-            followed.append(w.link_id)
+            followed.extend(w.link_ids)
         except PlaneError as exc:
-            warnings.append(f"Tiket {w.identifier} z UAT sa neuzavrel, hoci bod „{w.item}“ funguje: {exc}")
+            if w.retold is not None:
+                warnings.append(f"V tikete {w.identifier} z UAT sa karta „{w.item}“ neoznačila ako hotová: {exc}")
+            else:
+                warnings.append(f"Tiket {w.identifier} z UAT sa neuzavrel, hoci bod „{w.item}“ funguje: {exc}")
         else:
-            followed.append(w.link_id)
+            followed.extend(w.link_ids)
     return followed, warnings
+
+
+def _tell(plane, w: Working) -> None:
+    """Close the ticket with who found its change working and when — DEV-1270: or, of a ticket „Chýba príprava v UAT“
+    with a card still not working, tell its text anew."""
+    if w.retold is not None:
+        uat_preparation_tickets.retell(plane, w.issue_id, w.retold)
+        return
+    state, sentence = CLOSED_AS[w.kind]
+    plane.comment(
+        w.issue_id, sentence.format(customer=w.customer, version=w.version, item=w.item, who=w.who, when=w.when)
+    )
+    plane.set_state(w.issue_id, state)
 
 
 def mark_followed(db: Session, link_ids: list[object]) -> None:
