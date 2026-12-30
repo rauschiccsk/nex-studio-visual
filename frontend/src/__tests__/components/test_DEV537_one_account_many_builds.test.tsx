@@ -81,7 +81,12 @@ afterEach(() => vi.useRealTimers());
 describe("the strip of open versions", () => {
   it("shows each project's build with its phase and light, and counts the ones waiting on the person", async () => {
     getStanding.mockResolvedValue(STANDING);
-    useActiveContextStore.setState({ selectedVersion: { versionId: "v3", versionNumber: "1.12.1" } });
+    // DEV-1091 (the Director 30.12.2026): the selected PROJECT marks its tab, not the selected version — opening a build
+    // selects both, as here.
+    useActiveContextStore.setState({
+      selectedProject: { slug: "nex-inbox", name: "NEX Inbox" },
+      selectedVersion: { versionId: "v3", versionNumber: "1.12.1" },
+    });
     render(<OpenVersionsStrip />);
 
     const strip = await screen.findByRole("navigation", { name: "Rozpracované verzie" });

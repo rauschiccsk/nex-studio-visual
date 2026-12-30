@@ -14,11 +14,16 @@
  *
  * DEV-1038 — no coloured dot: the icon of the step and beside it whose turn it is (an agent works — Tester UAT too —,
  * the person, someone else, stopped, paused), each saying itself in words on hover.
+ *
+ * DEV-1091 — the selected project's tab stands out at first sight: marked by the selected project (not the selected
+ * version — a project picked with another of its versions marked nothing), filled with the accent colour with its words
+ * white, and scrolled into view once per selection. 30.12.2026 the Director: „chcel by som aby vybraný projekt bol
+ * zretelne farebne označený, to som už prosil aj predtým ale nie je to tak“.
  */
 import ProjectBadge from "@/components/project/ProjectBadge";
 import ProjectSigns from "@/components/project/ProjectSigns";
 import { BellRing, Compass } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
@@ -33,7 +38,9 @@ import { useJourneyStore } from "@/store/journeyStore";
 const STRIP_POLL_MS = 15000;
 
 const CHIP = "flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-left";
-const CHIP_ACTIVE = "border-primary-600 bg-primary-600/10";
+/** DEV-1091 — filled with the accent and ringed off the strip, in every theme; the ring takes no room, nothing moves. */
+const CHIP_ACTIVE =
+  "border-[var(--color-accent-primary)] bg-[var(--color-accent-primary)] ring-2 ring-[var(--color-accent-primary)] ring-offset-2 ring-offset-[var(--color-surface)]";
 const CHIP_IDLE = "border-[var(--color-border-default)] bg-[var(--color-canvas)] hover:bg-[var(--color-surface-hover)]";
 /**
  * DEV-996 — the tab's second line wraps into two lines at most, as wide as the project's name or 12rem, whichever is
@@ -41,15 +48,21 @@ const CHIP_IDLE = "border-[var(--color-border-default)] bg-[var(--color-canvas)]
  * máme roztiahnuté záložky, radšej dajme ten popis do dvoch riadkov aby som mal na obrazovke zobrazené čo najviac
  * projektov.“
  */
-const CHIP_LINE = "line-clamp-2 w-48 min-w-full text-[11px] text-[var(--color-text-secondary)]";
+const CHIP_LINE = "line-clamp-2 w-48 min-w-full text-[11px]";
+
+/** DEV-1091 — the words of a tab: white on the selected one's accent fill, the usual roles' colours on the others. */
+const words = (selected: boolean, usual: string) => (selected ? "text-white" : usual);
+const TITLE = "text-[var(--color-text-primary)]";
+const NAME = "text-[var(--color-role-name,currentColor)]";
+const VERSION = "text-[var(--color-role-version,currentColor)]";
 
 /** The journey's step as the strip says it. */
 const journeyStep = (journey: Journey): string => journey.steps.find((step) => step.state === "current")?.label ?? "";
 
-/** The tab's second line — two lines at most, the whole sentence on hover (DEV-996). */
-function ChipLine({ text }: { text: string }) {
+/** The tab's second line — two lines at most, the whole sentence on hover (DEV-996); white on the selected tab. */
+function ChipLine({ text, selected }: { text: string; selected: boolean }) {
   return (
-    <span className={CHIP_LINE} title={text}>
+    <span className={`${CHIP_LINE} ${selected ? "text-white" : "text-[var(--color-text-secondary)]"}`} title={text}>
       {text}
     </span>
   );
@@ -59,12 +72,16 @@ export default function OpenVersionsStrip() {
   const [tabs, setTabs] = useState<StripTab[]>([]);
   // DEV-538: Sprievodca's journeys that are no version yet (an idea, a change before its new version).
   const [journeys, setJourneys] = useState<Journey[]>([]);
-  const selectedVersion = useActiveContextStore((s) => s.selectedVersion);
+  const selectedSlug = useActiveContextStore((s) => s.selectedProject?.slug ?? null);
   const setSelectedProject = useActiveContextStore((s) => s.setSelectedProject);
   const activeJourney = useJourneyStore((s) => s.activeId);
   const follow = useJourneyStore((s) => s.follow);
   const openVersion = useOpenVersionCockpit();
   const navigate = useNavigate();
+  // DEV-1091: the selected tab and the selection it was last scrolled into view for — once per selection, so a poll
+  // never pulls the strip back from where the person scrolled it.
+  const selectedChip = useRef<HTMLButtonElement | null>(null);
+  const scrolledFor = useRef<string | null>(null);
 
   const read = useCallback(() => {
     getStandingApi()
@@ -107,6 +124,17 @@ export default function OpenVersionsStrip() {
     navigate(tab.step === "prod_deploy" ? "/prod" : "/uat");
   };
 
+  useEffect(() => {
+    const chip = selectedChip.current;
+    if (!chip) {
+      scrolledFor.current = null;
+      return;
+    }
+    if (scrolledFor.current === selectedSlug) return;
+    chip.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    scrolledFor.current = selectedSlug;
+  }, [selectedSlug, tabs, journeys]);
+
   const early = journeys.filter((journey) => !journey.version_id);
   /** A change Sprievodca prepares for the project — its step, unless a build of it waits on the person. */
   const preparing = (tab: StripTab) =>
@@ -115,33 +143,54 @@ export default function OpenVersionsStrip() {
 
   if (tabs.length === 0 && alone.length === 0) return null;
   const waiting = tabs.filter(tabWaitsOnPerson).length;
+  const isSelected = (tab: StripTab) => selectedSlug !== null && tab.project_slug === selectedSlug;
+  /** A journey of no project in the strip is marked while followed — unless the selected project's tab is marked. */
+  const projectMarked = tabs.some(isSelected);
+  const chipRef = (selected: boolean) =>
+    selected
+      ? (el: HTMLButtonElement | null) => {
+          selectedChip.current = el;
+        }
+      : undefined;
 
-  const journeyChip = (journey: Journey, tab?: StripTab) => (
+  const journeyChip = (journey: Journey, tab?: StripTab) => {
+    const selected = tab ? isSelected(tab) : !projectMarked && activeJourney === journey.id;
+    return (
     <button
       key={tab ? tab.project_id : journey.id}
+      ref={chipRef(selected)}
       type="button"
-      aria-current={activeJourney === journey.id ? "true" : undefined}
+      aria-current={selected ? "true" : undefined}
       onClick={() => openJourney(journey)}
-      className={`${CHIP} border-dashed ${activeJourney === journey.id ? CHIP_ACTIVE : CHIP_IDLE}`}
+      className={`${CHIP} border-dashed ${selected ? CHIP_ACTIVE : CHIP_IDLE}`}
     >
-      <span role="img" aria-label="Sprievodca pripravuje" title="Sprievodca pripravuje" className="shrink-0 text-[var(--color-text-muted)]">
+      <span
+        role="img"
+        aria-label="Sprievodca pripravuje"
+        title="Sprievodca pripravuje"
+        className={`shrink-0 ${words(selected, "text-[var(--color-text-muted)]")}`}
+      >
         <Compass className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
       <span className="flex flex-col leading-tight">
-        <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
+        <span className={`whitespace-nowrap text-xs font-semibold ${words(selected, TITLE)}`}>
           {tab ? (
             <>
               <ProjectBadge slug={tab.project_slug} name={tab.project_name} size="xs" className="mr-1 align-middle" />
-              <span className="text-[var(--color-role-name,currentColor)]">{tab.project_name}</span>
+              <span className={words(selected, NAME)}>{tab.project_name}</span>
             </>
           ) : (
             journey.title
           )}
         </span>
-        <ChipLine text={tab ? `Sprievodca · ${journeyStep(journey)}` : `${journeyStep(journey)} · rozpracovaný`} />
+        <ChipLine
+          text={tab ? `Sprievodca · ${journeyStep(journey)}` : `${journeyStep(journey)} · rozpracovaný`}
+          selected={selected}
+        />
       </span>
     </button>
-  );
+    );
+  };
 
   return (
     <nav
@@ -153,24 +202,25 @@ export default function OpenVersionsStrip() {
       {tabs.map((tab) => {
         const journey = preparing(tab);
         if (journey) return journeyChip(journey, tab);
-        const active = selectedVersion?.versionId === tab.version_id;
+        const selected = isSelected(tab);
         const turn = tabTurn(tab);
         return (
           <button
             key={tab.project_id}
+            ref={chipRef(selected)}
             type="button"
-            aria-current={active ? "true" : undefined}
+            aria-current={selected ? "true" : undefined}
             onClick={() => openTab(tab)}
-            className={`${CHIP} ${tab.step === "build" ? "" : "border-dashed "}${active ? CHIP_ACTIVE : CHIP_IDLE}`}
+            className={`${CHIP} ${tab.step === "build" ? "" : "border-dashed "}${selected ? CHIP_ACTIVE : CHIP_IDLE}`}
           >
             <ProjectSigns step={tabStep(tab)} turn={turn.turn} turnLabel={turn.label} />
             <span className="flex flex-col leading-tight">
-              <span className="whitespace-nowrap text-xs font-semibold text-[var(--color-text-primary)]">
+              <span className={`whitespace-nowrap text-xs font-semibold ${words(selected, TITLE)}`}>
                 <ProjectBadge slug={tab.project_slug} name={tab.project_name} size="xs" className="mr-1 align-middle" />
-                <span className="text-[var(--color-role-name,currentColor)]">{tab.project_name}</span>{" "}
-                <span className="text-[var(--color-role-version,currentColor)]">{tab.version_number}</span>
+                <span className={words(selected, NAME)}>{tab.project_name}</span>{" "}
+                <span className={words(selected, VERSION)}>{tab.version_number}</span>
               </span>
-              <ChipLine text={tabLine(tab)} />
+              <ChipLine text={tabLine(tab)} selected={selected} />
             </span>
           </button>
         );
