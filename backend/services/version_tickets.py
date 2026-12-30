@@ -160,12 +160,37 @@ def assign(
         ValueError: the ticket is not in the project's module.
         PlaneError: Plane did not answer when the ticket was read.
     """
+    link, new = _link(db, plane, project, version, issue_id, user)
+    return link, (_announce(plane, project, version, link, user) if new else None)
+
+
+def assign_all(
+    db: Session, plane: PlaneGateway, project: Project, version: Version, issue_ids: list[str], user: User
+) -> list[tuple[VersionTicket, Optional[str]]]:
+    """DEV-1109 — the tickets the Manažér picked on „Nová verzia“ go into the version founded there, by the path of
+    :func:`assign` — ``[(link, warning)]`` in the order picked, each ticket once.
+
+    Director 30.12.2026: „Pri zakladaní novej verzie, je nepohodlné skákať z Verzie do Plane tiketov zaradiť tam
+    tikety a potom naspäť do Verzie.“ Every ticket is linked before any moves in Plane: a refused one raises before
+    Plane heard of the others, so the caller rolls the founding back whole and no ticket says it is in a version that
+    is not there.
+
+    Raises: as :func:`assign`.
+    """
+    linked = [_link(db, plane, project, version, issue_id, user) for issue_id in dict.fromkeys(issue_ids)]
+    return [(link, _announce(plane, project, version, link, user) if new else None) for link, new in linked]
+
+
+def _link(
+    db: Session, plane: PlaneGateway, project: Project, version: Version, issue_id: str, user: User
+) -> tuple[VersionTicket, bool]:
+    """The link of the ticket to the version, checked and saved — ``(link, new)``; Plane is only read here."""
     if version.project_id != project.id:
         raise TicketRefused(f"Verzia {version.version_number} patrí inému projektu.")
     db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
     existing = of_issue(db, issue_id)
     if existing is not None and existing.version_id == version.id:
-        return existing, None
+        return existing, False
     if existing is not None:
         taken = db.get(Version, existing.version_id)
         raise TicketRefused(
@@ -189,6 +214,13 @@ def assign(
     )
     db.add(link)
     db.flush()
+    return link, True
+
+
+def _announce(
+    plane: PlaneGateway, project: Project, version: Version, link: VersionTicket, user: User
+) -> Optional[str]:
+    """The linked ticket moves in Plane with its comment and carries the version's label — the warning, if any."""
     warning = _follow(
         plane,
         link,
@@ -201,7 +233,7 @@ def assign(
     labelled = version_labels.follow_assigned(
         plane, link.plane_identifier, link.plane_issue_id, version_labels.label_of(project.name, version.version_number)
     )
-    return link, " ".join(w for w in (warning, labelled) if w) or None
+    return " ".join(w for w in (warning, labelled) if w) or None
 
 
 def removal_refusal(link: VersionTicket, version: Version, *, in_prod: bool) -> Optional[str]:

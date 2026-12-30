@@ -16,6 +16,7 @@ import {
   type PlaneTicket,
   type ProjectPlaneTickets,
 } from "@/services/api/planeTickets";
+import { goesIntoAVersion } from "@/lib/versionTickets";
 import { humanizeApiError } from "@/services/apiError";
 import { formatShortDateTime } from "@/utils/format";
 
@@ -216,7 +217,7 @@ export default function PlaneTicketsPage() {
                   {n.text}
                 </div>
               ))}
-              {!t.closed && !t.fix_version && !t.in_version && (
+              {goesIntoAVersion(t) && (
                 <div className="flex flex-wrap items-center gap-2 mt-2">
                   {data.open_versions.length > 0 ? (
                     <>

@@ -2578,7 +2578,8 @@ export interface paths {
          * Found Fast Fix
          * @description DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts.
          *
-         *     The Manažér puts tickets into it on the „Plane tikety“ tab and starts it from its page — their text is its brief.
+         *     DEV-1109: the tickets picked on the same screen go in with it; more are put in on its page (or the „Plane tikety“
+         *     tab) and it starts from its page — their text is its brief.
          */
         post: operations["found_fast_fix_api_v1_projects__project_id__fast_fixes_post"];
         delete?: never;
@@ -2884,6 +2885,10 @@ export interface paths {
          *     v4.0.35: any authenticated user may create a version, but only for a
          *     project they own (``created_by`` == self); ri/ha may create on any
          *     project — enforced by the ownership check below.
+         *
+         *     DEV-1109: the open tickets picked on „Nová verzia“ (``ticket_ids``) go into the version as it is founded, by the
+         *     path of „Zaradiť do verzie“; a refused ticket founds nothing (409/400/502 with the sentence why), a ticket Plane did
+         *     not move is said in ``tickets[].plane_warning``.
          */
         post: operations["create_version_api_v1_projects__project_id__versions_post"];
         delete?: never;
@@ -6954,6 +6959,11 @@ export interface components {
          * @description DEV-492 — „Nová verzia“ → „Rýchla oprava“: founded, not started; the cockpit numbers it (the next patch).
          */
         FastFixCreate: {
+            /**
+             * Ticket Ids
+             * @description DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.
+             */
+            ticket_ids?: string[];
             /** Work Kind */
             work_kind?: ("fix" | "change" | "gift") | null;
         };
@@ -10797,19 +10807,77 @@ export interface components {
             version_number: string;
         };
         /**
-         * VersionCreate
-         * @description Payload for creating a new version.
-         *
-         *     ``id``, ``status``, ``release_date``, ``created_at`` and
-         *     ``updated_at`` are server-managed and therefore excluded:
-         *     ``status`` defaults to ``planned`` via the DB-level
-         *     ``server_default`` and transitions through ``active`` / ``released``
-         *     via explicit endpoints (see DESIGN.md §2.6 ``POST
-         *     /versions/{id}/release``); ``release_date`` is set by the service
-         *     layer when the version is released.  ``project_id`` is supplied by
-         *     the route path, not the body, so it is also excluded here.
+         * VersionFounded
+         * @description DEV-1109 — the founded version and the tickets put into it, each with the sentence when Plane did not move it.
          */
-        VersionCreate: {
+        VersionFounded: {
+            /** Cancel Refusal */
+            cancel_refusal?: string | null;
+            /**
+             * Cancellable
+             * @default false
+             */
+            cancellable: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Epic Count
+             * @description Number of Epics assigned to this version.
+             * @default 0
+             */
+            epic_count: number;
+            /**
+             * Epics Done
+             * @description Number of Epics in this version with status='done'.
+             * @default 0
+             */
+            epics_done: number;
+            /**
+             * Fast Fix
+             * @default false
+             */
+            fast_fix: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Release Date */
+            release_date?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "active" | "done" | "released";
+            /** Target Date */
+            target_date?: string | null;
+            /** Tickets */
+            tickets?: components["schemas"]["VersionTicketRead"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version Number */
+            version_number: string;
+        };
+        /**
+         * VersionFounding
+         * @description ``POST /projects/{id}/versions`` — a new version and the tickets it solves (DEV-1109).
+         */
+        VersionFounding: {
             /**
              * Description
              * @description Release notes / scope description.
@@ -10825,6 +10893,11 @@ export interface components {
              * @description Planned release date.
              */
             target_date?: string | null;
+            /**
+             * Ticket Ids
+             * @description DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.
+             */
+            ticket_ids?: string[];
             /**
              * Version Number
              * @description Semver-style version string, e.g. '1.0.0' or '1.1.0'.
@@ -15635,7 +15708,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VersionRead"];
+                    "application/json": components["schemas"]["VersionFounded"];
                 };
             };
             /** @description Validation Error */
@@ -16087,7 +16160,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionCreate"];
+                "application/json": components["schemas"]["VersionFounding"];
             };
         };
         responses: {
@@ -16097,7 +16170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VersionRead"];
+                    "application/json": components["schemas"]["VersionFounded"];
                 };
             };
             /** @description Validation Error */

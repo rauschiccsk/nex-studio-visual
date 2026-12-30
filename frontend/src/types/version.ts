@@ -53,6 +53,8 @@ export interface VersionCreate {
   target_date?: string;
   /** DEV-50 — a fix of our own error (never billed), a change (billed); DEV-118 — or a gift. */
   work_kind?: WorkKind;
+  /** DEV-1109 — the Plane ids of the open tickets picked on „Nová verzia“; they go in as the version is founded. */
+  ticket_ids?: string[];
 }
 
 /** Partial update for an existing version (``PATCH /versions/{id}``). */

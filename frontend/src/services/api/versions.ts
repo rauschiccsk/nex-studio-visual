@@ -4,7 +4,7 @@
  * Maps to the backend routes defined in ``backend.api.routes.versions``:
  *
  *   - ``GET    /projects/{projectId}/versions``        → listVersions
- *   - ``POST   /projects/{projectId}/versions``        → createVersion
+ *   - ``POST   /projects/{projectId}/versions``        → createVersion (DEV-1109: with the tickets picked there)
  *   - ``GET    /versions/{id}``                        → getVersion
  *   - ``GET    /projects/{projectId}/zadanie-na-disku`` → peekZadanieOnDisk
  *   - ``GET    /versions/{id}/nastavenia``             → getVersionSettings
@@ -19,8 +19,11 @@ import type { Version, VersionCreate, VersionUpdate } from "../../types/version"
 import type { TaskPlanResponse } from "../../types/task-plan";
 import type { WorkKind } from "../../lib/workKind";
 import type { components } from "./pipeline.generated";
+import type { VersionTicket } from "./planeTickets";
 
 export type VersionTicketItem = components["schemas"]["VersionTicketItem"];
+/** DEV-1109 — a founded version with the tickets put into it, each with the sentence when Plane did not move it. */
+export type VersionFounded = Version & { tickets?: VersionTicket[] };
 export type VersionCancelled = components["schemas"]["VersionCancelled"];
 
 /**
@@ -41,17 +44,18 @@ export function getVersion(id: string): Promise<Version> {
   return api.get<Version>(`/versions/${id}`);
 }
 
-/** Create a new version scoped to the given project. */
+/** Create a new version scoped to the given project — DEV-1109: and put the picked tickets into it, or found nothing. */
 export function createVersion(
   projectId: string,
   data: VersionCreate,
-): Promise<Version> {
-  return api.post<Version>(`/projects/${projectId}/versions`, data);
+): Promise<VersionFounded> {
+  return api.post<VersionFounded>(`/projects/${projectId}/versions`, data);
 }
 
-/** DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts. */
-export function foundFastFixApi(projectId: string, workKind: WorkKind): Promise<Version> {
-  return api.post<Version>(`/projects/${projectId}/fast-fixes`, { work_kind: workKind });
+/** DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts. DEV-1109: the
+ * tickets picked on the same screen go in with it. */
+export function foundFastFixApi(projectId: string, workKind: WorkKind, ticketIds: string[] = []): Promise<VersionFounded> {
+  return api.post<VersionFounded>(`/projects/${projectId}/fast-fixes`, { work_kind: workKind, ticket_ids: ticketIds });
 }
 
 /** DEV-492 — the tickets the version solves, in the order they were put in (a fast fix starts from them). */

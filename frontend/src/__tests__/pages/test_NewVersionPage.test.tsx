@@ -9,11 +9,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 
 import { ApiError } from "@/services/api";
+import type { PlaneTicket } from "@/services/api/planeTickets";
 import type { AppKitStatus, GitStatus, NexsharedStatus } from "@/services/api/projects";
 import type { ProjectRead } from "@/types";
 
@@ -40,8 +41,10 @@ const {
   getNextVersionNumberApiMock,
   getUpgradeBriefApiMock,
   foundFastFixApiMock,
+  listPlaneTicketsMock,
   searchMock,
 } = vi.hoisted(() => ({
+  listPlaneTicketsMock: vi.fn(),
   navigateMock: vi.fn(),
   foundFastFixApiMock: vi.fn(),
   searchMock: { value: "" },
@@ -99,6 +102,8 @@ vi.mock("@/services/api/versions", () => ({
   foundFastFixApi: foundFastFixApiMock,
 }));
 vi.mock("@/services/api/pipeline", () => ({ postPipelineActionApi: postPipelineActionApiMock }));
+// DEV-1109: the open tickets of the project, from the source of the „Plane tikety“ tab.
+vi.mock("@/services/api/planeTickets", () => ({ listProjectPlaneTicketsApi: listPlaneTicketsMock }));
 vi.mock("@/store/activeContextStore", () => ({
   useActiveContextStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({ setSelectedProject: vi.fn(), setSelectedVersion: vi.fn() }),
@@ -182,7 +187,29 @@ beforeEach(() => {
   getNextVersionNumberApiMock.mockResolvedValue({ version_number: "0.1.0" });
   // DEV-440: no upgrade since the previous version unless a test brings one — the box stays empty.
   getUpgradeBriefApiMock.mockResolvedValue({ text: null });
+  // DEV-1109: no open ticket unless a test brings one.
+  listPlaneTicketsMock.mockResolvedValue(planeAnswer([]));
 });
+
+function planeTicket(n: number, over: Partial<PlaneTicket> = {}): PlaneTicket {
+  return {
+    issue_id: `x${n}`,
+    identifier: `DEV-${n}`,
+    title: `Tiket ${n}`,
+    state: "Todo",
+    closed: false,
+    doer: null,
+    url: `http://plane.test/${n}`,
+    text: "",
+    fix_version: null,
+    in_version: null,
+    ...over,
+  };
+}
+
+function planeAnswer(tickets: PlaneTicket[]) {
+  return { project_id: "p1", project_name: "Demo", module: "Demo", tickets, open_versions: [] };
+}
 
 async function renderPage() {
   const NewVersionPage = (await import("@/pages/NewVersionPage")).default;
@@ -902,7 +929,7 @@ describe("NewVersionPage — a fast fix is founded here and waits for its ticket
     await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
     await userEvent.click(found);
 
-    await waitFor(() => expect(foundFastFixApiMock).toHaveBeenCalledWith("p1", "fix"));
+    await waitFor(() => expect(foundFastFixApiMock).toHaveBeenCalledWith("p1", "fix", []));
     expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix");
     expect(createVersionMock).not.toHaveBeenCalled();
     expect(postPipelineActionApiMock).not.toHaveBeenCalled();
@@ -935,5 +962,124 @@ describe("NewVersionPage — a fast fix is founded here and waits for its ticket
 
     expect(screen.getByRole("button", { name: /Založiť rýchlu opravu/ })).toBeDisabled();
     expect(await screen.findByRole("button", { name: /uložiť ich/i })).toBeInTheDocument();
+  });
+});
+
+// DEV-1109 — Director 30.12.2026: „Pri zakladaní novej verzie, je nepohodlné skákať z Verzie do Plane tiketov zaradiť
+// tam tikety a potom naspäť do Verzie. Spravme to tak, že kokpit na obrazovke, kde zakladáme novú verziu ponúkne
+// nezaradené tikety, ktoré je možné zaradiť do danej verzie“.
+describe("NewVersionPage — the open tickets no version solves yet are picked where it is founded (DEV-1109)", () => {
+  const released = { id: "v-150", version_number: "1.5.0", status: "released" };
+  const free = planeTicket(12, { title: "Faktúra sa nespracuje", state: "Todo", doer: "Andros Dedo" });
+  const PLANE_DID_NOT_MOVE = "Zmena je uložená, ale tiket DEV-12 v Plane sa neposunul: Plane neodpovedá.";
+  const list = () => screen.findByRole("region", { name: "Nezaradené tikety projektu" });
+
+  beforeEach(() => {
+    listPlaneTicketsMock.mockResolvedValue(
+      planeAnswer([free, planeTicket(11, { in_version: "v1.4.0" }), planeTicket(10, { fix_version: "v1.3.1" })]),
+    );
+    writeZadanieMock.mockResolvedValue({ relative_path: "x", status: "saved" });
+  });
+
+  it("lists every open ticket no version solves yet — its identifier, title, column and who does it", async () => {
+    await renderPage();
+
+    const offered = await list();
+    expect(await within(offered).findByRole("link", { name: /DEV-12/ })).toHaveAttribute("href", "http://plane.test/12");
+    expect(within(offered).getByRole("checkbox", { name: /DEV-12/ })).not.toBeChecked();
+    expect(within(offered).getByText("Faktúra sa nespracuje")).toBeInTheDocument();
+    expect(within(offered).getByText("Todo")).toBeInTheDocument();
+    expect(within(offered).getByText("Andros Dedo")).toBeInTheDocument();
+    // In a version already, or a fast fix started from it — „Plane tikety“ offers no „Zaradiť do verzie“ either.
+    expect(within(offered).queryByText(/DEV-11/)).not.toBeInTheDocument();
+    expect(within(offered).queryByText(/DEV-10/)).not.toBeInTheDocument();
+    expect(listPlaneTicketsMock).toHaveBeenCalledWith("demo", false);
+  });
+
+  it("founds the version with the picked tickets in it and says what became of them — Plane's refusal too", async () => {
+    createVersionMock.mockResolvedValue({
+      ...version,
+      id: "v-1",
+      description: "Jedna veta.",
+      tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "0.1.0", plane_warning: PLANE_DID_NOT_MOVE }],
+    });
+    await renderPage();
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: /DEV-12/ }));
+    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
+    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
+
+    await waitFor(() =>
+      expect(createVersionMock).toHaveBeenCalledWith("p1", expect.objectContaining({ ticket_ids: ["x12"] })),
+    );
+    expect(
+      await screen.findByText(
+        "Zaradené tikety: DEV-12 — Príprava ich dostane v úvodnom zadaní a po nasadení do PROD ich NEX Studio Visual uzavrie.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(PLANE_DID_NOT_MOVE)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Nezaradené tikety projektu" })).not.toBeInTheDocument();
+  });
+
+  it("a ticket not picked stays out of the version", async () => {
+    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta.", tickets: [] });
+    await renderPage();
+
+    await screen.findByRole("checkbox", { name: /DEV-12/ });
+    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
+    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
+
+    await waitFor(() => expect(createVersionMock).toHaveBeenCalledWith("p1", expect.objectContaining({ ticket_ids: [] })));
+    expect(screen.queryByText(/Zaradené tikety/)).not.toBeInTheDocument();
+  });
+
+  it("when Plane does not answer, the list says so and the version is founded without tickets", async () => {
+    listPlaneTicketsMock.mockRejectedValue(new ApiError(502, "Bad Gateway", { detail: "Plane neodpovedá." }));
+    await renderPage();
+
+    expect(await screen.findByText("Tikety z Plane sa nepodarilo načítať — Plane neodpovedá.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeEnabled();
+  });
+
+  it("a fast fix takes the picked tickets as it is founded and opens its page", async () => {
+    listVersionsMock.mockResolvedValue([released]);
+    foundFastFixApiMock.mockResolvedValue({
+      id: "v-fix",
+      version_number: "1.5.1",
+      status: "planned",
+      fast_fix: true,
+      tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "1.5.1", plane_warning: null }],
+    });
+    await renderPage();
+
+    await userEvent.click(await screen.findByLabelText("Rýchla oprava"));
+    await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
+    await userEvent.click(within(await list()).getByRole("checkbox", { name: /DEV-12/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Založiť rýchlu opravu/ }));
+
+    await waitFor(() => expect(foundFastFixApiMock).toHaveBeenCalledWith("p1", "fix", ["x12"]));
+    expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix");
+  });
+
+  it("a fast fix whose ticket Plane did not move says so before its page opens", async () => {
+    listVersionsMock.mockResolvedValue([released]);
+    foundFastFixApiMock.mockResolvedValue({
+      id: "v-fix",
+      version_number: "1.5.1",
+      status: "planned",
+      fast_fix: true,
+      tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "1.5.1", plane_warning: PLANE_DID_NOT_MOVE }],
+    });
+    await renderPage();
+
+    await userEvent.click(await screen.findByLabelText("Rýchla oprava"));
+    await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
+    await userEvent.click(within(await list()).getByRole("checkbox", { name: /DEV-12/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Založiť rýchlu opravu/ }));
+
+    expect(await screen.findByText(PLANE_DID_NOT_MOVE)).toBeInTheDocument();
+    expect(navigateMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Otvoriť rýchlu opravu" }));
+    expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix");
   });
 });
