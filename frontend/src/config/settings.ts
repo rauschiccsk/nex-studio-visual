@@ -29,4 +29,9 @@ export const SETTINGS = {
    * The server only reads its table — the state itself comes from the agents' turns and from „Prekontroluj teraz“.
    */
   SUBSCRIPTION_USAGE_REFRESH_MS: 60 * 1000,
+  /**
+   * DEV-1101: how soon Riadiace centrum asks again for the runs a version waits for, when the server did not answer —
+   * an answer says itself how often to ask (``refresh_seconds``, how often the server asks GitHub).
+   */
+  CI_GATE_RUNS_RETRY_MS: 30 * 1000,
 } as const;

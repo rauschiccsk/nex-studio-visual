@@ -13,6 +13,11 @@
 // DEV-663: while the checks run this bar is the ONE place that says the wait — the strip above names the state only.
 // Its sentence says what comes when they pass and what when they fail; under it the runs it waits for, with
 // „Pozrieť beh“ (the row „Zostavenie“ above is hidden meanwhile). No title row of its own: it would repeat the strip.
+//
+// DEV-1101: those runs as the repository tab shows them — a card each, with its state, how long it runs and the step
+// that failed, asked again as often as the server asks GitHub; the one line with „Pozrieť beh“ stays only while there is
+// no answer. 30.12.2026 the Director: „dlho čakáme vždy na CI, chcel by som aby počas čakania by bolo zobrazené stav
+// CI, už to máme urobené v záložke Repozitár“.
 
 import { useState } from "react";
 import { Hourglass, RotateCw, XCircle } from "lucide-react";
@@ -20,6 +25,10 @@ import { Hourglass, RotateCw, XCircle } from "lucide-react";
 import { postPipelineActionApi, type CiStatus, type PipelineBoard } from "@/services/api/pipeline";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
+import { fmtDeployTime } from "@/components/deploy/version";
+import CiRunCard from "@/components/repository/CiRunCard";
+import { useActiveContextStore } from "@/store/activeContextStore";
+import { useGateRuns } from "./useGateRuns";
 import { actionLabel } from "./actionLabel";
 
 interface Props {
@@ -36,6 +45,8 @@ export default function CiGateBar({ board, versionId, onBoard, ci }: Props) {
   const [error, setError] = useState<HumanError | null>(null);
 
   const gate = board?.ci_gate;
+  const slug = useActiveContextStore((s) => s.selectedProject?.slug ?? null);
+  const gateRuns = useGateRuns(slug, ci?.sha, !!gate);
   if (!gate) return null;
   const red = gate.state === "red";
   const fixOffered = red && !!board?.available_actions?.includes("opravit_podla_ci");
@@ -66,7 +77,7 @@ export default function CiGateBar({ board, versionId, onBoard, ci }: Props) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-[var(--color-text-muted)]">{gate.message}</p>
-            {!red && ci?.detail && (
+            {!red && !gateRuns && ci?.detail && (
               <p
                 className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]"
                 data-testid="ci-gate-runs"
@@ -111,6 +122,20 @@ export default function CiGateBar({ board, versionId, onBoard, ci }: Props) {
             </button>
           )}
         </div>
+        {gateRuns && (
+          <div data-testid="ci-gate-run-cards">
+            {gateRuns.stale && (
+              <p className="mb-1 text-[11px] text-[var(--color-state-warning-fg)]">
+                {`GitHub sa teraz nedá opýtať${gateRuns.stale.error ? ` (${gateRuns.stale.error})` : ""} — zobrazené behy sú z ${fmtDeployTime(gateRuns.stale.fetchedAt)}.`}
+              </p>
+            )}
+            <ul className="flex flex-col gap-2" aria-label="Behy kontrol, na ktoré verzia čaká">
+              {gateRuns.runs.map((run) => (
+                <CiRunCard key={run.id} run={run} />
+              ))}
+            </ul>
+          </div>
+        )}
         <ErrorNote error={error} />
       </div>
     </div>
