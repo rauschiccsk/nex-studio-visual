@@ -152,6 +152,13 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   aplikácie. Druhá aplikácia ten kľúč vyrobí sama: jej premennú (napr. `NEX_FINANCE_API_KEY`) neoznačuj žiadnou
   značkou — NEX Studio Visual jej pri nasadení vygeneruje náhodnú hodnotu a ďalšie nasadenia ju ponechajú. Bez
   `required` je prepojenie nepovinné; s ním sa aplikácia nenasadí, kým druhá u zákazníka v tom prostredí nebeží.
+- **Servery pošty aplikácie v UAT (DEV-1128).** Premenné, ktorými aplikácia volí server pošty — odkiaľ poštu sťahuje
+  (IMAP) a kadiaľ ju posiela (SMTP) —, označ na riadku nad premennou `# @uat-mail: <časť>`; časť je `imap-host`,
+  `imap-port`, `imap-ssl`, `smtp-host`, `smtp-port` alebo `smtp-tls`. V UAT ich NEX Studio Visual nasmeruje na skúšobné
+  servery UAT — sťahovanie zo skúšobného poštového servera UAT, posielanie do skúšobnej schránky pošty UAT —, aby
+  z UAT neodišla pošta skutočnému človeku a Tester UAT mohol aplikácii poslať súbor e-mailom. Zapnutie šifrovania
+  zapíše ako `true` alebo `false`, takže aplikácia tieto hodnoty musí prijať. V PROD ostane hodnota z `.env.example`
+  (skutočný server zákazníka). Manažér tieto premenné nezadáva; schránka a jej heslo nie sú touto značkou.
 - **Návod na skúšku v UAT (DEV-90).** Manažér skúša verziu v UAT podľa `docs/specs/versions/v<N>/UAT_SKUSKA.md`.
   Úloha, ktorá mení to, čo používateľ vidí alebo robí, doň doplní zmenu: nadpis `## …`, `Obrazovka: …`, očíslované
   kroky (tlačidlá presne ako na obrazovke), `Očakávané: …` a `Zákazník: rovnaké pre všetkých` alebo

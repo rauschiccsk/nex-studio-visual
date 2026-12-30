@@ -19,6 +19,11 @@ project, not from adding up template sizes here, so a change in how the charter 
 DEV-46 added skills: at start Claude Code shows the agent each project skill's name and description, and loads the
 body only when the agent uses it. So the names and descriptions count for every agent; the bodies do not. Poradca
 runs with a restricted tool set and may not be shown them at all — counted anyway, the ceiling is an upper bound.
+
+DEV-1242: 30.12.2026 the Staviteľ stood at 49 985 and the paragraph about the marker ``@uat-mail`` (DEV-1128) did not
+fit. Director: „Tých 50 tisíc som určil ja. … Nízky strop som určil z dôvodu opatrnosti. Nakoľko rezervu máme dosť
+navrhujem zvýšenie stropu na 70 tisíc, a v žiadnom prípade nie skracovať pravidlá.“ The ceiling still guards the sum;
+a rule is never shortened to fit it.
 """
 
 from __future__ import annotations
@@ -31,8 +36,9 @@ import yaml
 from backend.services import app_template, create_project_postscaffold
 from backend.services.poradca import runner as poradca_runner
 
-#: Director 09.10.2026 37 000 (DEV-45), 14.11.2026 50 000 (DEV-387). Changed only by the Director.
-CEILING = 50_000
+#: Director 09.10.2026 37 000 (DEV-45), 14.11.2026 50 000 (DEV-387), 30.12.2026 70 000 (DEV-1242). Changed only by
+#: the Director.
+CEILING = 70_000
 
 
 def _scaffold(tmp_path: Path, project_type: str, template: str | None = None) -> Path:
