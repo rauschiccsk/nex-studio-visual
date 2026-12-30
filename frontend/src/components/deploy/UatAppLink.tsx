@@ -5,7 +5,7 @@
 // An app with its own sign-in page, and the app's interface under /api/ (a health check), stay plain links.
 import { useState, type ReactNode } from "react";
 
-import { appTabName, openInAppTab } from "@/lib/appTab";
+import AppTabLink from "@/components/common/AppTabLink";
 import { openUatApp } from "@/lib/uatLaunch";
 
 /** How the UAT page opens one customer's app. */
@@ -47,18 +47,9 @@ export default function UatAppLink({
   const [launching, setLaunching] = useState(false);
   if (!opening.byTicket || !needsTicket(url)) {
     return (
-      <a
-        href={url}
-        target={appTabName(url)}
-        onClick={(e) => {
-          // DEV-702: in the app's own tab — a second opening reuses it.
-          e.preventDefault();
-          void openInAppTab(url);
-        }}
-        className={className}
-      >
+      <AppTabLink url={url} className={className}>
         {children}
-      </a>
+      </AppTabLink>
     );
   }
   const page = pageBeyondStart(url);

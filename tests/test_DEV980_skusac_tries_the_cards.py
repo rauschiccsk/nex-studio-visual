@@ -600,7 +600,8 @@ def test_the_cap_of_steps_leaves_only_the_result(monkeypatch) -> None:
     _call(by_name["click"], selector="text=Faktúry")
     with pytest.raises(ToolError, match="Strop 2 krokov"):
         _call(by_name["read"])
-    assert _call(by_name["record_result"], result="pre_cloveka", said="Strop krokov.").startswith(
+    # DEV-1129 — a card for a person also says the kind of its reason.
+    assert _call(by_name["record_result"], result="pre_cloveka", said="Strop krokov.", reason="ine").startswith(
         "Výsledok je zapísaný"
     )
     with pytest.raises(ToolError, match="už zapísaný"):
@@ -625,7 +626,7 @@ def test_a_result_needs_its_words_and_evidence() -> None:
 
 def test_a_card_for_a_person_needs_why_not_a_quote() -> None:
     card, browser, by_name = _card()
-    _call(by_name["record_result"], result="pre_cloveka", said="Karta platí až od 1. 1. 2027.")
+    _call(by_name["record_result"], result="pre_cloveka", said="Karta platí až od 1. 1. 2027.", reason="ine")
     assert (card.result.outcome, card.result.quote, card.result.screenshot) == (HUMAN, None, None)
     assert browser.steps == []
 

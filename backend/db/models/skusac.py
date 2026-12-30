@@ -44,6 +44,17 @@ HUMAN = "human"
 UNFINISHED = "unfinished"
 OUTCOMES = (TESTED, BROKEN, HUMAN, UNFINISHED)
 
+# DEV-1129 — the kind of reason a card is for a person: its test data or a file is missing in UAT (a state no screen
+# makes, a file the card does not name, a data program that failed) — the project prepares it, so the card files the
+# ticket „Chýba príprava v UAT“; a connection to another system is missing (NEX Genesis, a bank); a device is needed (a
+# telephone, a printer, paper); or another reason (a day still ahead, a judgement that belongs to a person). 30.12.2026
+# Tester left 60 cards „Pre človeka“, most for data UAT lacked, and their reason stayed in the result's text only.
+REASON_DATA = "data"
+REASON_CONNECTION = "connection"
+REASON_DEVICE = "device"
+REASON_OTHER = "other"
+REASONS = (REASON_DATA, REASON_CONNECTION, REASON_DEVICE, REASON_OTHER)
+
 
 class SkusacRun(Base, UUIDMixin, TimestampMixin):
     __tablename__ = "skusac_runs"
@@ -95,11 +106,18 @@ class SkusacResult(Base, UUIDMixin, TimestampMixin):
     steps = Column(Integer, nullable=False, default=0)
     seconds = Column(Float, nullable=True)
     usage = Column(JSONB, nullable=True)
-    #: DEV-981 — the ticket „Nefunguje v UAT“ a broken card filed (its identifier in Plane), or why it was not filed.
+    #: DEV-981 — the ticket „Nefunguje v UAT“ a broken card filed (its identifier in Plane), or why it was not filed;
+    #: DEV-1129 — of a card for a person whose data are missing, the ticket „Chýba príprava v UAT“.
     ticket = Column(String(32), nullable=True)
     ticket_error = Column(Text, nullable=True)
+    #: DEV-1129 — of a card for a person, the kind of reason (:data:`REASONS`); ``None`` for any other outcome.
+    reason = Column(String(12), nullable=True)
 
     __table_args__ = (
         CheckConstraint("outcome IN ('tested', 'broken', 'human', 'unfinished')", name="ck_skusac_results_outcome"),
+        CheckConstraint(
+            "reason IS NULL OR reason IN (" + ", ".join(f"'{r}'" for r in REASONS) + ")",
+            name="ck_skusac_results_reason",
+        ),
         UniqueConstraint("run_id", "item", name="uq_skusac_results_item"),
     )

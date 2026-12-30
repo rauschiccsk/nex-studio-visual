@@ -31,8 +31,11 @@ export function SkusacScreenshot({ resultId }: { resultId: string }) {
   );
 }
 
-/** The ticket a broken card has — or why Tester could not file it (the Manažér then files it from the card). */
-function SkusacTicket({ ticket, ticketError }: { ticket?: string | null; ticketError?: string | null }) {
+/**
+ * The ticket a broken card has — or why Tester could not file it (the Manažér then files it from the card). DEV-1129 —
+ * also the ticket „Chýba príprava v UAT“ of a card Tester could not try for its missing data.
+ */
+export function SkusacTicket({ ticket, ticketError }: { ticket?: string | null; ticketError?: string | null }) {
   if (ticket)
     return (
       <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Tiket {ticket} je v Plane tiketoch projektu.</p>

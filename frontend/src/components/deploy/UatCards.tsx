@@ -24,7 +24,7 @@ import { onServerChange } from "nex-shared";
 import ErrorNote from "@/components/common/ErrorNote";
 import PreparedTicketDialog, { type PreparedText } from "@/components/planeTickets/PreparedTicketDialog";
 import SkusacBar from "@/components/deploy/SkusacBar";
-import SkusacEvidence, { SkusacScreenshot } from "@/components/deploy/SkusacEvidence";
+import SkusacEvidence, { SkusacScreenshot, SkusacTicket } from "@/components/deploy/SkusacEvidence";
 import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { Linked } from "@/components/deploy/UatLinked";
 import { AsAnotherPerson, UatOpenButtons } from "@/components/deploy/UatOpenLinks";
@@ -91,6 +91,8 @@ const isAccepted = (row: DeployMatrixRow) =>
 
 /** DEV-595 — only a version the customer's UAT carries and has not accepted is recorded; an accepted one is read. */
 const triedOnUat = (row: DeployMatrixRow, version: string) => (row.uat_versions_to_test ?? []).includes(version);
+/** DEV-1129 — „ — chýbajú údaje či súbor“: the kind of reason of a card left for a person, or nothing. */
+const reasonOf = (result: { reason_said?: string | null }) => (result.reason_said ? ` — ${result.reason_said}` : "");
 
 const withoutStop = (text: string) => text.replace(/\.+$/, "");
 
@@ -371,11 +373,15 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
         {state === "trying" && <p className="text-[var(--color-text-secondary)]">Tester UAT túto kartu práve skúša.</p>}
         {(state === "human" || state === "unfinished") && result && (
           <>
+            {/* DEV-1129 — a card left for a person says the kind of its reason, in the backend's words. */}
             <p className="text-[var(--color-state-warning-fg)]">
-              {state === "human" ? "Tester UAT ju vyskúšať nevie" : "Tester UAT ju nedokončil"}: {result.said}
+              {state === "human" ? `Tester UAT ju vyskúšať nevie${reasonOf(result)}` : "Tester UAT ju nedokončil"}:{" "}
+              {result.said}
             </p>
             {result.quote && <p className="italic text-[var(--color-text-muted)]">Na obrazovke: „{result.quote}“</p>}
             {result.has_screenshot && <SkusacScreenshot resultId={result.id} />}
+            {/* DEV-1129 — the ticket „Chýba príprava v UAT“ the missing data filed, or why there is none. */}
+            {state === "human" && <SkusacTicket ticket={result.ticket} ticketError={result.ticket_error} />}
           </>
         )}
         {state === "open" && <p className="text-[var(--color-text-muted)]">Ešte nikto nevyskúšal.</p>}

@@ -9744,6 +9744,8 @@ export interface components {
             outcome: "tested" | "broken" | "human" | "unfinished";
             /** Quote */
             quote?: string | null;
+            /** Reason Said */
+            reason_said?: string | null;
             /** Said */
             said: string;
             /** Seconds */
