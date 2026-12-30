@@ -904,6 +904,7 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
         unclear=found.unclear,
         postponed=found.postponed,
         waiting=found.waiting,
+        replaced_by=found.replaced_by,
     )
 
 

@@ -49,6 +49,22 @@ WAITS_FROM = "skúša sa až od {day} — dovtedy sa urobiť nedá; NEX Studio V
 #: DEV-750 — a change an older version describes and a newer one changed: its card is not offered.
 REPLACED = "nahradená zmenou „{title}“ verzie {version} — skúša sa tá"
 
+
+class Replaced(str):
+    """DEV-1098 — why a card a newer version replaced waits (:data:`REPLACED`), knowing the card that replaced it — its
+    title, its version and whether it is the same at every customer — so the replaced card follows it
+    (:func:`progress`). Wherever a reason is read, it is the sentence."""
+
+    title: str
+    version: str
+    same_for_all: bool
+
+    def __new__(cls, title: str, version: str, same_for_all: bool) -> Replaced:
+        made = super().__new__(cls, REPLACED.format(title=title, version=version))
+        made.title, made.version, made.same_for_all = title, version, same_for_all
+        return made
+
+
 #: DEV-769 — what a UAT tester may not record: the Manažér decides what waits, and a record of somebody else stays.
 TESTER_POSTPONES = "Odložiť skúšku smie len Manažér — tester zapíše „Vyskúšané“ alebo „Nefunguje“."
 TESTER_OVER_POSTPONED = "Túto zmenu odložil Manažér — tester jeho rozhodnutie neprepíše."
@@ -96,6 +112,8 @@ class Progress:
     #: DEV-995 — a card carried into a newer version: what was recorded for it before that version came to UAT. The
     #: card waits to be tried again; the record is its history, not its result.
     previous: dict[str, Check] = field(default_factory=dict)
+    #: DEV-1098 — a waiting card a newer version replaced: the title of the card that replaced it.
+    replaced_by: dict[str, str] = field(default_factory=dict)
 
     @property
     def tested(self) -> int:
@@ -167,7 +185,7 @@ def replaced_in(db: Session, version: Version, repo: Path) -> dict[str, str]:
         for section in found.guide.sections:
             for title, old in section.replaced:
                 if old == version.version_number:
-                    out.setdefault(title, REPLACED.format(title=section.title, version=other.version_number))
+                    out.setdefault(title, Replaced(section.title, other.version_number, section.same_for_all is True))
     note = uat_guide.read_at(repo, "HEAD", uat_guide.SUPPLEMENT_PATH)
     for section in uat_guide.parse(note or "").sections:
         for title, old in section.replaced:
@@ -290,7 +308,18 @@ def progress(
     DEV-995 — *carried_since*: the version is an earlier one the customer's UAT carries under a newer version, which
     came there at that moment (:func:`carried_since`). Only its cards that were not green by then are carried into the
     newer version — the others are done and leave; a record a carried card got before that moment is its history
-    (``previous``) and the card waits to be tried again, since the newer version may have changed it."""
+    (``previous``) and the card waits to be tried again, since the newer version may have changed it.
+
+    DEV-1098 — a card a newer version replaced (a :class:`Replaced` reason in *at_deploy*) follows the card that
+    replaced it: once that one works here (:func:`_replacement_works`) it is done and leaves, like a carried card that
+    is green; until then it waits and ``replaced_by`` names that card."""
+    reasons = at_deploy if isinstance(at_deploy, Mapping) else {}
+    done = {
+        item
+        for item, reason in reasons.items()
+        if isinstance(reason, Replaced) and item in changes and _replacement_works(db, customer_id, version, reason)
+    }
+    changes = [i for i in changes if i not in done]
     rows = db.execute(
         select(UatCheck, User, *_EVIDENCE)
         .outerjoin(User, User.id == UatCheck.checked_by)
@@ -315,7 +344,29 @@ def progress(
     # *at_deploy* then carries why (``scope_for``), a plain collection is tried at the deployment.
     why = at_deploy if isinstance(at_deploy, Mapping) else {item: AT_DEPLOY_WAITS for item in at_deploy}
     waiting.update({item: reason for item, reason in why.items() if item in changes and item not in recorded})
-    return Progress(items=list(changes), checks=recorded, waiting=waiting, previous=previous)
+    replaced_by = {item: reason.title for item, reason in waiting.items() if isinstance(reason, Replaced)}
+    return Progress(items=list(changes), checks=recorded, waiting=waiting, previous=previous, replaced_by=replaced_by)
+
+
+def _replacement_works(db: Session, customer_id: uuid.UUID, version: Version, replaced: Replaced) -> bool:
+    """DEV-1098 — the card that replaced a card of *version* works at the customer as the UAT page shows it: by the
+    customer's own record of it that is not a postponement, else — a change the same for all (DEV-634) — by the record
+    of another customer."""
+    newer = db.execute(
+        select(Version).where(Version.project_id == version.project_id, Version.version_number == replaced.version)
+    ).scalar_one_or_none()
+    if newer is None:
+        return False
+    row = db.execute(
+        select(UatCheck).where(
+            UatCheck.customer_id == customer_id, UatCheck.version_id == newer.id, UatCheck.item == replaced.title
+        )
+    ).scalar_one_or_none()
+    if row is not None and row.status != POSTPONED:
+        return row.status == TESTED
+    same = {replaced.title} if replaced.same_for_all else set()
+    found = _elsewhere(db, customer_id, newer, [replaced.title], same, {}).get(replaced.title)
+    return found is not None and found.status == TESTED
 
 
 def _ensure_aware(moment: datetime) -> datetime:

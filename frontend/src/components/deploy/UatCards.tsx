@@ -268,6 +268,10 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   function result(v: string, change: Change, state: CardState, check: Check | undefined) {
     const result = skusacResultOf(run, version, change.title);
     const waiting = waitingOf(v, change.title);
+    // DEV-1098 — a card a newer version replaced names the card that replaced it by its number here.
+    const replacedBy = progresses[v]?.replaced_by?.[change.title];
+    const replacing = replacedBy ? numberOf(replacedBy) : undefined;
+    const followsIt = replacing ? ` Je to karta ${replacing} — keď bude zelená, táto karta zmizne.` : "";
     const by = check && !check.skusac_result_id && check.checked_by;
     const before = check ? undefined : previousOf(v, change.title);
     // DEV-1085 — the live run tries the card again: what it had is only its earlier result.
@@ -334,7 +338,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
           </>
         )}
         {waiting && !check?.status && (
-          <p className="text-[var(--color-state-warning-fg)]">Teraz sa nedá vyskúšať — {waiting}.</p>
+          <p className="text-[var(--color-state-warning-fg)]">{`Teraz sa nedá vyskúšať — ${waiting}.${followsIt}`}</p>
         )}
         {state === "trying" && <p className="text-[var(--color-text-secondary)]">Tester UAT túto kartu práve skúša.</p>}
         {(state === "human" || state === "unfinished") && result && (

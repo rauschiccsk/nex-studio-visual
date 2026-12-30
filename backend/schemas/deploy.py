@@ -554,6 +554,9 @@ class UatProgressRead(BaseModel):
     #: were not green when the newer version came, and here is what each had recorded before then — its history; the
     #: card waits to be tried again.
     previous: list[UatCheckRead] = Field(default_factory=list)
+    #: DEV-1098 — a waiting card a newer version replaced: {change: the title of the card that replaced it}, which the
+    #: UAT page names by its number. Once that card works, the replaced one is done and not among ``items``.
+    replaced_by: dict[str, str] = Field(default_factory=dict)
 
 
 class UatCheckWrite(BaseModel):

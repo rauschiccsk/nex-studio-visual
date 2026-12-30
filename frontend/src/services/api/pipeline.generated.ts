@@ -10286,6 +10286,10 @@ export interface components {
             postponed?: string[];
             /** Previous */
             previous?: components["schemas"]["UatCheckRead"][];
+            /** Replaced By */
+            replaced_by?: {
+                [key: string]: string;
+            };
             /**
              * Tested
              * @default 0
