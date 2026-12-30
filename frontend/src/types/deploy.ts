@@ -141,6 +141,9 @@ export interface DeployMatrixRow {
   prod_urls?: FrontendLink[];
   /** DEV-247: the versions the customer's UAT carries that it has not accepted, oldest first — the UAT guide shows each. */
   uat_versions_to_test?: string[];
+  /** DEV-1113: why a deploy to this UAT would cut off the run of Tester UAT going there now — the actions that restart
+   *  the installation are greyed out with it; null when nothing would be cut off. */
+  uat_tester_busy?: string | null;
 }
 
 /**
@@ -242,5 +245,8 @@ export type UatProgress = components["schemas"]["UatProgressRead"];
 export type UatCheckWrite = components["schemas"]["UatCheckWrite"];
 /** DEV-980 — a run of Tester UAT over a version's cards at one customer, and the result of each card. */
 export type SkusacRun = components["schemas"]["SkusacRunRead"];
+/** DEV-1112 — the runs of Tester UAT going and waiting, for the indicator in the top bar. */
+export type SkusacQueue = components["schemas"]["SkusacQueueRead"];
+export type SkusacQueueRun = components["schemas"]["SkusacQueueRunRead"];
 export type SkusacResult = components["schemas"]["SkusacResultRead"];
 export type SkusacComeBack = components["schemas"]["SkusacComeBackRead"];

@@ -125,6 +125,12 @@ def _ask_poradca_again(interrupted: list) -> list[asyncio.Task]:
     return poradca_runner.ask_again(interrupted)
 
 
+def _send_skusac_on(waiting: list) -> None:
+    """DEV-1112 — the runs of Tester UAT that waited in the queue when the restart came wait on in it, in its order. A
+    hook: a test process never starts a run (it would start a browser and an agent)."""
+    skusac_runner.send_on(waiting)
+
+
 def _detach_turns() -> None:
     """DEV-577 — shutting down for an update: the running turns are let go, not killed. A hook, so a test process's
     ``TestClient`` shutdown does not leave the flag set for the rest of the session."""
@@ -443,6 +449,7 @@ async def lifespan(app: FastAPI):
     surviving_turns = await _reap_build_orphans()
     recovered_builds: list = []
     interrupted_poradca: list = []
+    skusac_waiting: list = []
 
     db = SessionLocal()
     try:
@@ -478,6 +485,10 @@ async def lifespan(app: FastAPI):
         cut_off = skusac_runner.interrupted(db)
         if cut_off:
             logger.info("Tester UAT: %d run(s) cut off by the restart are closed with the reason", cut_off)
+        # DEV-1112: …and the runs that only waited in the queue wait on (sent on below, once the loop runs).
+        skusac_waiting = skusac_runner.waiting(db)
+        if skusac_waiting:
+            logger.info("Tester UAT: %d run(s) waiting in the queue wait on after the restart", len(skusac_waiting))
     finally:
         db.close()
 
@@ -523,6 +534,7 @@ async def lifespan(app: FastAPI):
     after_update_tasks = _go_on_after_update(surviving_turns, recovered_builds) + _ask_poradca_again(
         interrupted_poradca
     )
+    _send_skusac_on(skusac_waiting)
 
     try:
         yield

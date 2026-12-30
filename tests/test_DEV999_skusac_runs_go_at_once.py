@@ -13,6 +13,7 @@ installation: it takes one run at a time.
 from __future__ import annotations
 
 import asyncio
+import uuid
 
 import pytest
 from sqlalchemy import select
@@ -20,6 +21,7 @@ from sqlalchemy import select
 from backend.api.routes import health
 from backend.api.routes.skusac import run_read
 from backend.config.settings import settings
+from backend.db.models.projects import Project
 from backend.db.models.skusac import QUEUED, RUNNING, SkusacRun
 from backend.db.models.versions import Version
 from backend.services import cockpit_update, system_setting
@@ -60,35 +62,58 @@ def limit(monkeypatch):
     return box
 
 
+@pytest.fixture
+def asked(monkeypatch):
+    """DEV-1112 — the runs asked for, in the queue's order, each at a customer of its own: what the gate reads from the
+    database (:func:`runner._read_seats`). ``asked(name)`` asks for one, ``asked.done(run_id)`` — it ended."""
+    seats: list[runner.Seat] = []
+
+    def read(admitted):
+        return [s for s in seats if s.run_id in admitted], [s for s in seats if s.run_id not in admitted]
+
+    monkeypatch.setattr(runner, "_read_seats", read)
+
+    def ask(name: str) -> uuid.UUID:
+        seat = runner.Seat(uuid.uuid4(), name.lower(), "nex-inbox")
+        seats.append(seat)
+        return seat.run_id
+
+    ask.done = lambda run_id: seats.remove(next(s for s in seats if s.run_id == run_id))
+    return ask
+
+
 async def _settle() -> None:
     for _ in range(20):
         await asyncio.sleep(0.01)
 
 
-async def test_runs_up_to_the_limit_go_at_once_and_the_next_waits_for_a_free_place(limit):
+async def test_runs_up_to_the_limit_go_at_once_and_the_next_waits_for_a_free_place(limit, asked):
     gate = runner._Gate()
     entered: list[str] = []
+    names = ("MÁGERSTAV", "Tibor", "ICC")
+    ids = {name: asked(name) for name in names}
 
     async def run(name: str) -> None:
-        await gate.enter()
+        await gate.enter(ids[name])
         entered.append(name)
 
-    first, second, third = (asyncio.create_task(run(n)) for n in ("MÁGERSTAV", "Tibor", "ICC"))
+    first, second, third = (asyncio.create_task(run(n)) for n in names)
     await _settle()
     assert entered == ["MÁGERSTAV", "Tibor"], "two places, two runs at once"
     assert (gate.active, third.done()) == (2, False)
 
-    await gate.leave()
+    asked.done(ids["MÁGERSTAV"])
+    await gate.leave(ids["MÁGERSTAV"])
     await asyncio.wait_for(third, 1)
     assert (entered, gate.active) == (["MÁGERSTAV", "Tibor", "ICC"], 2)
     await asyncio.gather(first, second)
 
 
-async def test_a_higher_limit_lets_a_waiting_run_in_without_a_run_ending(limit):
+async def test_a_higher_limit_lets_a_waiting_run_in_without_a_run_ending(limit, asked):
     limit["n"] = 1
     gate = runner._Gate()
-    await gate.enter()
-    waiting = asyncio.create_task(gate.enter())
+    await gate.enter(asked("MÁGERSTAV"))
+    waiting = asyncio.create_task(gate.enter(asked("Tibor")))
     await _settle()
     assert not waiting.done()
 
@@ -97,18 +122,19 @@ async def test_a_higher_limit_lets_a_waiting_run_in_without_a_run_ending(limit):
     assert gate.active == 2
 
 
-async def test_a_run_stopped_while_it_waits_takes_no_place(limit):
+async def test_a_run_stopped_while_it_waits_takes_no_place(limit, asked):
     limit["n"] = 1
     gate = runner._Gate()
-    await gate.enter()
-    waiting = asyncio.create_task(gate.enter())
+    first = asked("MÁGERSTAV")
+    await gate.enter(first)
+    waiting = asyncio.create_task(gate.enter(asked("Tibor")))
     await _settle()
 
     waiting.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiting
     assert gate.active == 1
-    await gate.leave()
+    await gate.leave(first)
     assert gate.active == 0
 
 
@@ -132,17 +158,17 @@ def test_another_customer_runs_beside_a_running_one(wired):  # noqa: F811
 
 
 def test_one_customer_takes_one_run_even_of_another_version(wired):  # noqa: F811
+    """DEV-1112 — the run asked for meanwhile is no longer refused: it waits in the queue for the one going there."""
     earlier = wired.db.scalar(
         select(Version).where(Version.project_id == wired.version.project_id, Version.version_number == "0.1.0")
     )
     _live_run(wired.db, wired.customer, earlier)
 
-    with pytest.raises(runner.SkusacRefused) as caught:
-        runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
+    run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
-    assert str(caught.value) == (
-        "Tester u zákazníka práve skúša verziu 0.1.0 — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj "
-        "na jeho koniec, alebo ho zastav."
+    assert run.status == QUEUED
+    assert run_read(wired.db, run, wired.owner).waits_for == (
+        f"čaká na {wired.customer.name} — beží {wired.db.get(Project, wired.customer.project_id).name} 0.1.0"
     )
 
 
@@ -176,4 +202,6 @@ def test_the_busy_count_says_every_run_a_restart_would_cut_off(wired):  # noqa: 
     _live_run(wired.db, wired.other, wired.version, status=QUEUED)
     _live_run(wired.db, wired.other, wired.version, status="done")
 
-    assert health.busy(wired.db)["skusac_running"] == 2, "queued and running both die with a restart; done does not"
+    assert health.busy(wired.db)["skusac_running"] == 1, (
+        "a running run dies with a restart; DEV-1112 — a waiting one waits on after it, and a done one is done"
+    )

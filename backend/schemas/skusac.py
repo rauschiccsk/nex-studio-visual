@@ -63,6 +63,10 @@ class SkusacRunRead(BaseModel):
     finished_at: Optional[datetime] = None
     #: DEV-999 — for a run waiting in the queue: how many runs go at once (the setting „Tester UAT — behy naraz“).
     runs_at_once: Optional[int] = None
+    #: DEV-1112 — for a run waiting in the queue: its place (from 1) and why it waits, in a sentence; ``None`` for a run
+    #: that does not wait (going, or let in and preparing).
+    queue_place: Optional[int] = None
+    waits_for: Optional[str] = None
     #: The latest steps of the agent, newest last.
     steps: list[SkusacStepRead]
     results: list[SkusacResultRead]
@@ -71,3 +75,44 @@ class SkusacRunRead(BaseModel):
     #: DEV-1092 — the cards the run still tries (live, without its result yet), in its order — the UAT page shows them
     #: waiting by this, the strip counts by the same rule (``uat_checks.still_to_try``).
     left: list[str] = []
+
+
+class SkusacQueueRunRead(BaseModel):
+    """DEV-1112 — a live run in the list of runs of the top bar. A run of a project the person has no access to is only
+    „beh iného projektu“ (``visible`` false): no id, project, customer, version nor person — its place only."""
+
+    visible: bool
+    id: Optional[UUID] = None
+    project_name: Optional[str] = None
+    customer_name: Optional[str] = None
+    version_number: Optional[str] = None
+    started_by: Optional[str] = None
+    #: Going: since it got going (or was let in); waiting: since it was asked for.
+    since: Optional[datetime] = None
+    #: Going: the card it tries — its place among the run's cards — and how many cards the run has; ``card`` is
+    #: ``None`` before the first card and between cards.
+    card: Optional[int] = None
+    cards: Optional[int] = None
+    #: Waiting: its place in the queue (from 1) and why it waits.
+    place: Optional[int] = None
+    waits_for: Optional[str] = None
+
+
+class SkusacQueueRead(BaseModel):
+    """DEV-1112 — every live run of NEX Studio Visual: the indicator in the top bar (going ÷ the setting „Tester UAT —
+    behy naraz“) and the list it opens. Director 30.12.2026: „Na hornej lište kokpitu, kde máme indikátor tokenov, chcem
+    pridať ďalší indikátor na testerov.“"""
+
+    going: list[SkusacQueueRunRead]
+    waiting: list[SkusacQueueRunRead]
+    #: The setting „Tester UAT — behy naraz“.
+    runs_at_once: int
+    #: Whether this person may change the order of the waiting runs — the admin only (Director: „Nie, poradie môže
+    #: meniť len admin“).
+    can_reorder: bool
+
+
+class SkusacQueueOrder(BaseModel):
+    """DEV-1112 — the admin's order of the waiting runs, the first first: every run waiting now, each once."""
+
+    order: list[UUID]

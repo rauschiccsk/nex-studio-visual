@@ -1,7 +1,7 @@
 // DEV-980 — what the UAT page says about a run of Tester UAT: one rule for the panel and its tests.
 import type { SkusacResult, SkusacRun } from "@/types/deploy";
 import { formatDateTime, formatTime } from "@/utils/format";
-import { countNoun, countWords } from "@/lib/slovakCount";
+import { countWords } from "@/lib/slovakCount";
 
 /** How often a running run is read again. */
 export const SKUSAC_POLL_MS = 5000;
@@ -20,11 +20,6 @@ function when(at: string | null | undefined): string {
   return at ? ` ${formatDateTime(at)}` : "";
 }
 
-/** DEV-999 — "bežia najviac 3 behy": how many runs go at once, the verb and the noun in their Slovak forms. */
-function atOnce(n: number): string {
-  return `${countNoun(n, "beží", "bežia", "beží")} najviac ${countWords(n, "beh", "behy", "behov")}`;
-}
-
 /**
  * One sentence about where the run stands — what a Manažér reads first. *numberOf* gives a card's number as the UAT
  * page shows it (DEV-1039): the run skips the cards that cannot be tried now, so its own count is not the page's.
@@ -37,9 +32,10 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
     .join(" · ");
   switch (run.status) {
     case "queued":
-      return run.runs_at_once
-        ? `Čaká v rade — naraz ${atOnce(run.runs_at_once)} Testera (Nastavenia → „Tester UAT — behy naraz“).`
-        : "Čaká v rade — naraz beží len toľko behov, koľko NEX Studio Visual dovolí.";
+      // DEV-1112 — its place in the queue of all runs and why it waits; a run the queue let in prepares its cards.
+      return run.queue_place
+        ? `V rade — ${run.queue_place}. — ${run.waits_for}.`
+        : `Spúšťa sa — ${countWords(run.cards.length, "karta", "karty", "kariet")} na skúšku.`;
     case "running": {
       if (!run.current) {
         // DEV-1088 — between the cards it waits for the card it put off.

@@ -710,6 +710,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_missing: { settings: [], admin_password: false, apps: [], said: [] },
       // DEV-1068: NEX Manager in UAT opens the app — nothing to put right.
       uat_launch_pairing: null,
+      // DEV-1113 — no run of Tester UAT holds a deploy back here.
+      uat_tester_busy: null,
       uat_urls: [],
       prod_urls: [],
     },
@@ -745,6 +747,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       prod_missing: { settings: [], admin_password: false, apps: [], said: [] },
       // DEV-1068: NEX Manager in UAT opens the app — nothing to put right.
       uat_launch_pairing: null,
+      // DEV-1113 — no run of Tester UAT holds a deploy back here.
+      uat_tester_busy: null,
       uat_urls: [],
       prod_urls: [],
     },
@@ -888,6 +892,51 @@ const DOCS: KnowledgeDoc[] = [
     size_bytes: 42_100,
   },
 ];
+
+/** DEV-1112 — the runs of Tester UAT in the top bar: three of eight going, two waiting — one of another project. */
+export const SKUSAC_QUEUE: components["schemas"]["SkusacQueueRead"] = {
+  going: [
+    {
+      visible: true,
+      id: "11211211-1121-4112-8112-112112112111",
+      project_name: "NEX Inbox",
+      customer_name: "MÁGERSTAV s.r.o.",
+      version_number: "2.5.1",
+      started_by: "Zoltán Rausch",
+      since: T1,
+      card: 11,
+      cards: 19,
+    },
+    { visible: false },
+    {
+      visible: true,
+      id: "11211211-1121-4112-8112-112112112113",
+      project_name: "NEX Legal Watch",
+      customer_name: "ICC s.r.o.",
+      version_number: "0.4.0",
+      started_by: "Zoltán Rausch",
+      since: T2,
+      card: null,
+      cards: 7,
+    },
+  ],
+  waiting: [
+    {
+      visible: true,
+      id: "11211211-1121-4112-8112-112112112114",
+      project_name: "NEX HelpDesk",
+      customer_name: "MÁGERSTAV s.r.o.",
+      version_number: "1.2.0",
+      started_by: "Zoltán Rausch",
+      since: T2,
+      place: 1,
+      waits_for: "čaká na MÁGERSTAV s.r.o. — beží NEX Inbox 2.5.1",
+    },
+    { visible: false, place: 2 },
+  ],
+  runs_at_once: 8,
+  can_reorder: true,
+};
 
 /** DEV-830 — the limit of the Claude subscription in the top bar. DEV-832: both windows the server can report, so the
  *  layout guard measures the widest top bar there can be. */
@@ -1099,6 +1148,8 @@ export function registerFixtures(): void {
   answer("put", "/api/v1/user-layout", LAYOUT);
   // DEV-830 — the bar of the subscription's limit: half the week spent, past the white line (blue).
   answer("get", "/api/v1/subscription-usage", SUBSCRIPTION_USAGE);
+  // DEV-1112 — the indicator of Tester UAT beside it.
+  answer("get", "/api/v1/skusac/queue", SKUSAC_QUEUE);
   answer("post", "/api/v1/subscription-usage/check", { ...SUBSCRIPTION_USAGE, checked: false });
   // DEV-89 — an open note with a long first line, and one resolved into a request of the selected project.
   answer("get", "/api/v1/notes", [

@@ -145,7 +145,16 @@ beforeEach(() => {
 describe("Tester UAT on the UAT page", () => {
   it("offers a start for the customer whose UAT runs a version and starts it", async () => {
     skusac.getSkusacRun.mockResolvedValue(null);
-    skusac.startSkusac.mockResolvedValue(run({ status: "queued", current: null, steps: [] }));
+    // DEV-1112 — a run asked for where another goes waits in the queue and says so, it is not refused.
+    skusac.startSkusac.mockResolvedValue(
+      run({
+        status: "queued",
+        current: null,
+        steps: [],
+        queue_place: 2,
+        waits_for: "čaká na MÁGERSTAV — beží NEX DualBook 0.8.2",
+      }),
+    );
     render(cards([MAGER, NONE]));
 
     fireEvent.click(await screen.findByRole("button", { name: "Spustiť Testera" }));
@@ -153,7 +162,8 @@ describe("Tester UAT on the UAT page", () => {
     expect(skusac.getSkusacRun).toHaveBeenCalledWith("mager", "2.5.1");
     expect(skusac.getSkusacRun).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(skusac.startSkusac).toHaveBeenCalledWith("mager", "2.5.1"));
-    expect(await screen.findByText(/Čaká v rade/)).toBeInTheDocument();
+    expect(await screen.findByText(/V rade — 2\. — čaká na MÁGERSTAV — beží NEX DualBook 0\.8\.2\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zastaviť Testera" })).toBeEnabled();
     expect(screen.queryByText(/ICC s\.r\.o\./)).not.toBeInTheDocument();
   });
 

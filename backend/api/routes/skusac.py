@@ -3,6 +3,10 @@
 The run belongs to the customer's project: whoever may operate the project starts, follows and stops it (the same check
 as the acceptance). A UAT tester does not get these routes — which routes a tester may use is the Director's decision
 (DEV-769).
+
+DEV-1112 — the queue of the whole cockpit for the indicator in the top bar: every signed-in person sees how many runs go
+and wait (a run of a project the person has no access to only as „beh iného projektu“); only the admin changes the order
+of the waiting runs.
 """
 
 from __future__ import annotations
@@ -11,7 +15,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.core import authz
@@ -24,6 +28,9 @@ from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.schemas.skusac import (
     SkusacComeBackRead,
+    SkusacQueueOrder,
+    SkusacQueueRead,
+    SkusacQueueRunRead,
     SkusacResultRead,
     SkusacRunRead,
     SkusacStart,
@@ -49,8 +56,18 @@ def _version(db: Session, customer: Customer, version_number: str) -> Version:
     return version
 
 
-def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
+def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> SkusacRunRead:
+    """The run as the UAT page reads it; *viewer* — who reads it: a run it waits for of a project the viewer has no
+    access to is not named (DEV-1112)."""
     version = db.get(Version, run.version_id)
+    place, waits_for = None, None
+    if run.status == QUEUED:
+        found = runner.queue(db)
+        waiting = found.place_of(run.id)
+        # A run the queue lets in now no longer waits — the page says it prepares its cards.
+        if waiting is not None and waiting[1] is not None:
+            place, wait = waiting
+            waits_for = runner.wait_said(db, run, wait, viewer, found)
     results = db.execute(
         select(
             SkusacResult.id,
@@ -82,6 +99,8 @@ def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
         started_at=run.started_at,
         finished_at=run.finished_at,
         runs_at_once=system_setting.get_int(db, runner.MAX_RUNS_KEY) if run.status == QUEUED else None,  # DEV-999
+        queue_place=place,
+        waits_for=waits_for,
         steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
         results=[SkusacResultRead(**row._mapping) for row in results],
         come_backs=sorted(
@@ -110,7 +129,7 @@ async def start_skusac(
     except runner.SkusacRefused as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     runner.launch(run.id)
-    return run_read(db, run)
+    return run_read(db, run, current_user)
 
 
 @router.get("/customers/{customer_id}/skusac", response_model=Optional[SkusacRunRead])
@@ -129,7 +148,7 @@ def latest_skusac(
         .order_by(SkusacRun.created_at.desc())
         .limit(1)
     )
-    return run_read(db, run) if run is not None else None
+    return run_read(db, run, current_user) if run is not None else None
 
 
 def _run_of_customer(db: Session, user: User, run_id: UUID) -> SkusacRun:
@@ -151,7 +170,7 @@ async def stop_skusac(
     if not await runner.stop(run.id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Beh Testera už nebeží.")
     db.refresh(run)
-    return run_read(db, run)
+    return run_read(db, run, current_user)
 
 
 @router.get("/skusac/results/{result_id}/screenshot")
@@ -168,3 +187,77 @@ def skusac_screenshot(
     return Response(
         content=result.screenshot, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"}
     )
+
+
+# --- DEV-1112: the queue of the whole cockpit ------------------------------------------------------------------------
+
+#: DEV-1112 — the Director 30.12.2026: „Nie, poradie môže meniť len admin“.
+ONLY_ADMIN_REORDERS = "Poradie čakajúcich behov Testera mení len admin."
+
+
+def queue_read(db: Session, viewer: User) -> SkusacQueueRead:
+    found = runner.queue(db)
+    done = dict(
+        db.execute(
+            select(SkusacResult.run_id, func.count())
+            .where(SkusacResult.run_id.in_([run.id for run in found.going]))
+            .group_by(SkusacResult.run_id)
+        ).all()
+    )
+
+    def shown(run: SkusacRun, **extra) -> SkusacQueueRunRead:
+        project = runner.project_of(db, run)
+        if not runner.sees(viewer, project):
+            return SkusacQueueRunRead(visible=False, place=extra.get("place"))
+        return SkusacQueueRunRead(
+            visible=True,
+            id=run.id,
+            project_name=project.name,
+            customer_name=db.get(Customer, run.customer_id).name,
+            version_number=db.get(Version, run.version_id).version_number,
+            started_by=person_name(db.get(User, run.started_by)) if run.started_by else None,
+            **extra,
+        )
+
+    def card(run: SkusacRun) -> Optional[int]:
+        total = len(run.cards or [])
+        return min(done.get(run.id, 0) + 1, total) if run.current else None
+
+    return SkusacQueueRead(
+        going=[
+            shown(run, since=run.started_at or run.created_at, card=card(run), cards=len(run.cards or []))
+            for run in found.going
+        ],
+        waiting=[
+            shown(run, since=run.created_at, place=place, waits_for=runner.wait_said(db, run, wait, viewer, found))
+            for place, (run, wait) in enumerate(found.waiting, 1)
+        ],
+        runs_at_once=found.limit,
+        can_reorder=authz.is_admin(viewer),
+    )
+
+
+@router.get("/skusac/queue", response_model=SkusacQueueRead)
+def skusac_queue(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> SkusacQueueRead:
+    """DEV-1112 — the runs of Tester UAT going and waiting in the whole NEX Studio Visual, the waiting in their order,
+    each with why it waits."""
+    return queue_read(db, current_user)
+
+
+@router.put("/skusac/queue", response_model=SkusacQueueRead)
+async def reorder_skusac_queue(
+    payload: SkusacQueueOrder,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SkusacQueueRead:
+    """DEV-1112 — the admin's order of the waiting runs; the queue starts them in it.
+
+    **403** — not the admin. **409** — the order does not name exactly the runs waiting now; nothing is changed."""
+    if not authz.is_admin(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ONLY_ADMIN_REORDERS)
+    try:
+        runner.reorder(db, payload.order)
+    except runner.SkusacRefused as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    await runner.reordered()
+    return queue_read(db, current_user)

@@ -22,6 +22,7 @@ import {
 import UatCards from "@/components/deploy/UatCards";
 import DeployTimeChecks from "@/components/deploy/DeployTimeChecks";
 import { openUatApp } from "@/lib/uatLaunch";
+import { SETTINGS } from "@/config/settings";
 import { ApiError } from "@/services/api";
 import AdoptInstanceDialog from "@/components/deploy/AdoptInstanceDialog";
 import InstallationDriftNotice from "@/components/deploy/InstallationDriftNotice";
@@ -248,6 +249,14 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
     const timer = window.setInterval(() => load(true), REVERIFY_POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [reverifyRunning, load]);
+  // DEV-1113 — while a run of Tester UAT holds a deploy back, the page reads its customers again quietly, so the
+  // greyed-out actions light up by themselves when the run ends or is stopped.
+  const testerHolds = environment === "uat" && (matrix?.rows ?? []).some((row) => row.uat_tester_busy);
+  useEffect(() => {
+    if (!testerHolds) return;
+    const timer = window.setInterval(() => load(true), SETTINGS.UAT_TESTER_BUSY_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [testerHolds, load]);
 
   // DEV-115 — which rows have a deploy running, asked from the SERVER (backend/services/deploy_progress.py). The
   // click's own `busy` lives only in this page: Director 14.10.2026 left for Zásobník mid-deploy and came back to the
@@ -405,6 +414,11 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
     }
     if (environment === "prod" && !canDeployProd) {
       return { title: DEPLOY_PROD_ROLE_REASON, note: "nasadzuje Manažér" };
+    }
+    // DEV-1113 — a run of Tester UAT goes at this customer and the deploy would restart what it is trying (the app, its
+    // NEX Manager, the NEX Knowledge it reads). The backend refuses the same with the same sentence.
+    if (environment === "uat" && row.uat_tester_busy) {
+      return { title: row.uat_tester_busy, note: row.uat_tester_busy };
     }
     const version = pickedVersion(row);
     if (!version && (matrix?.verified_versions.length ?? 0) > 0) {
@@ -820,6 +834,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           version={current}
                           lastDeployAt={lastDeployAt ?? null}
                           canTake={environment === "uat" ? canDeploy : canDeployProd}
+                          closed={environment === "uat" ? (row.uat_tester_busy ?? null) : null}
                           onTaken={(taken) => {
                             setRowResult((prev) => ({ ...prev, [row.customer_id]: taken }));
                             load();

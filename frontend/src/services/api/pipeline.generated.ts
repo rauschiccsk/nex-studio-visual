@@ -3536,6 +3536,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/skusac/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skusac Queue
+         * @description DEV-1112 — the runs of Tester UAT going and waiting in the whole NEX Studio Visual, the waiting in their order,
+         *     each with why it waits.
+         */
+        get: operations["skusac_queue_api_v1_skusac_queue_get"];
+        /**
+         * Reorder Skusac Queue
+         * @description DEV-1112 — the admin's order of the waiting runs; the queue starts them in it.
+         *
+         *     **403** — not the admin. **409** — the order does not name exactly the runs waiting now; nothing is changed.
+         */
+        put: operations["reorder_skusac_queue_api_v1_skusac_queue_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/skusac/results/{result_id}/screenshot": {
         parameters: {
             query?: never;
@@ -6675,6 +6702,11 @@ export interface components {
              */
             uat_older_versions?: string[];
             /**
+             * Uat Tester Busy
+             * @description DEV-1113: why a deploy to this customer's UAT (Nasadiť, Nasadiť znova, Postaviť nanovo, Prevziať nastavenie verzie…, Prevziať inštaláciu…) would cut a run of Tester UAT off — the run tries this project there, or this project is the customer's NEX Manager; None when nothing would be cut off.
+             */
+            uat_tester_busy?: string | null;
+            /**
              * Uat Url
              * @description Link to the customer's live UAT instance (the UAT tab link, §3.5); None until a UAT deploy.
              */
@@ -9611,6 +9643,59 @@ export interface components {
              */
             times: number;
         };
+        /**
+         * SkusacQueueOrder
+         * @description DEV-1112 — the admin's order of the waiting runs, the first first: every run waiting now, each once.
+         */
+        SkusacQueueOrder: {
+            /** Order */
+            order: string[];
+        };
+        /**
+         * SkusacQueueRead
+         * @description DEV-1112 — every live run of NEX Studio Visual: the indicator in the top bar (going ÷ the setting „Tester UAT —
+         *     behy naraz“) and the list it opens. Director 30.12.2026: „Na hornej lište kokpitu, kde máme indikátor tokenov, chcem
+         *     pridať ďalší indikátor na testerov.“
+         */
+        SkusacQueueRead: {
+            /** Can Reorder */
+            can_reorder: boolean;
+            /** Going */
+            going: components["schemas"]["SkusacQueueRunRead"][];
+            /** Runs At Once */
+            runs_at_once: number;
+            /** Waiting */
+            waiting: components["schemas"]["SkusacQueueRunRead"][];
+        };
+        /**
+         * SkusacQueueRunRead
+         * @description DEV-1112 — a live run in the list of runs of the top bar. A run of a project the person has no access to is only
+         *     „beh iného projektu“ (``visible`` false): no id, project, customer, version nor person — its place only.
+         */
+        SkusacQueueRunRead: {
+            /** Card */
+            card?: number | null;
+            /** Cards */
+            cards?: number | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Id */
+            id?: string | null;
+            /** Place */
+            place?: number | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Since */
+            since?: string | null;
+            /** Started By */
+            started_by?: string | null;
+            /** Version Number */
+            version_number?: string | null;
+            /** Visible */
+            visible: boolean;
+            /** Waits For */
+            waits_for?: string | null;
+        };
         /** SkusacResultRead */
         SkusacResultRead: {
             /**
@@ -9682,6 +9767,8 @@ export interface components {
              * @default []
              */
             left: string[];
+            /** Queue Place */
+            queue_place?: number | null;
             /** Results */
             results: components["schemas"]["SkusacResultRead"][];
             /** Runs At Once */
@@ -9699,6 +9786,8 @@ export interface components {
             steps: components["schemas"]["SkusacStepRead"][];
             /** Version Number */
             version_number: string;
+            /** Waits For */
+            waits_for?: string | null;
         };
         /** SkusacStart */
         SkusacStart: {
@@ -17194,6 +17283,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseNote"][];
+                };
+            };
+        };
+    };
+    skusac_queue_api_v1_skusac_queue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkusacQueueRead"];
+                };
+            };
+        };
+    };
+    reorder_skusac_queue_api_v1_skusac_queue_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkusacQueueOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkusacQueueRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -390,9 +390,12 @@ def test_a_restart_closes_the_runs_it_cut_off(wired) -> None:
 
     queued, running, done = add("queued"), add(RUNNING), add(RUN_DONE)
     wired.db.flush()
-    assert runner.interrupted(wired.db) == 2
-    assert [(r.status, r.error) for r in (queued, running)] == [(FAILED, runner.INTERRUPTED)] * 2
+    assert runner.interrupted(wired.db) == 1
+    assert (running.status, running.error) == (FAILED, runner.INTERRUPTED)
     assert (done.status, done.error) == (RUN_DONE, None)
+    # DEV-1112 — a run that only waited in the queue waits on after the restart.
+    assert (queued.status, queued.error) == ("queued", None)
+    assert runner.waiting(wired.db) == [queued.id]
 
 
 # --- when a run cannot start ---------------------------------------------------------------------------------------

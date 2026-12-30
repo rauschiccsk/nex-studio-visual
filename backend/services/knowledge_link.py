@@ -83,28 +83,52 @@ def _read(container: str, deploy_host: Optional[str]) -> Optional[str]:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def _reading_containers(compose_path: Path, deploy_host: Optional[str]) -> list[str]:
-    """DEV-506 — the containers the read is tried from: every running service that is given the address of NEX
-    Knowledge (the HelpDesk reads it in its worker), else the backend (an app that gets it another way)."""
+def _services(compose_path: Path, deploy_host: Optional[str]) -> list[dict]:
+    """The running services of the installation (not those that end after their run), each with its container."""
     if deploy_host:
         text, _error = remote_instance.read_text(compose_path.parent, compose_path.name, deploy_host=deploy_host)
     else:
         text = compose_path.read_text(encoding="utf-8") if compose_path.is_file() else None
+    return _services_in(text)
+
+
+def _services_in(text: Optional[str]) -> list[dict]:
+    """The running services of a written compose file, each with its container."""
     try:
         data = yaml.safe_load(text or "") or {}
     except yaml.YAMLError:
         return []
     services = [svc for svc in ((data.get("services") or {}).values() if isinstance(data, dict) else ())]
-    services = [
+    return [
         svc
         for svc in services
         if isinstance(svc, dict) and svc.get("container_name") and not uat_provisioner.ends_after_its_run(svc)
     ]
-    readers = [
+
+
+def _readers(services: list[dict]) -> list[str]:
+    """The containers of the services that are given the address of NEX Knowledge the cockpit writes."""
+    return [
         str(svc["container_name"])
         for svc in services
         if uat_provisioner.KNOWLEDGE_URL_ENV in uat_provisioner.declared_env_keys(svc)
     ]
+
+
+def reads(compose_path: Path) -> bool:
+    """DEV-1113 — whether the UAT installation reads its customer's NEX Knowledge: a service of it is given the address
+    the cockpit writes (:func:`uat_provisioner.knowledge_address`) — the link this module checks after a deploy. A UAT
+    installation is on the cockpit's machine (``deploy._deploy_from``), so its file is read here and no process is
+    started — the question is asked on the event loop, by a deploy and by the queue of Tester UAT."""
+    text = compose_path.read_text(encoding="utf-8") if compose_path.is_file() else None
+    return bool(_readers(_services_in(text)))
+
+
+def _reading_containers(compose_path: Path, deploy_host: Optional[str]) -> list[str]:
+    """DEV-506 — the containers the read is tried from: every running service that is given the address of NEX
+    Knowledge (the HelpDesk reads it in its worker), else the backend (an app that gets it another way)."""
+    services = _services(compose_path, deploy_host)
+    readers = _readers(services)
     if readers:
         return readers
     return [str(svc["container_name"]) for svc in services if str(svc["container_name"]).endswith("-backend")][:1]
