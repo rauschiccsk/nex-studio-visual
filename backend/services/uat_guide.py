@@ -302,54 +302,99 @@ def relative_path(version_number: str) -> str:
     return path_for(Path("."), version_number).as_posix().removeprefix("./")
 
 
+#: DEV-1121 — the field a line wrote, so that a line without a prefix of its own can go on with it: who holds it, its
+#: name, and whether its prefix came without a value (the value then starts on the next line).
+_Above = tuple[object, str, bool]
+
+
+def _continue(above: _Above, line: str) -> _Above:
+    """DEV-1121 — *line*, which has no prefix of its own, goes on with the field the line above wrote, joined with a
+    space: the last step, the last „Očakávané“, the line „Testovacie údaje:“ … The agent hard-wraps the guide at about
+    120 characters, so one sentence lies on two lines. 30.12.2026 Tester UAT got the „Očakávané“ of NEX Manager 1.10.0
+    cut at „Po“ — „Text karty je v zadaní odrezaný („Po…“), takže zvyšok vety som nevedel overiť.“ — and the size check
+    (:func:`_too_big`) measured the cut text; 122 cards in 5 projects had lost 436 lines."""
+    holder, name, fresh = above
+    value = getattr(holder, name)
+    if not isinstance(value, list):
+        setattr(holder, name, f"{value} {line}" if value else line)
+    elif fresh or not value:
+        value.append(line)
+    else:
+        value[-1] = f"{value[-1]} {line}" if value[-1] else line
+    return holder, name, False
+
+
 def parse(text: str) -> Guide:
+    """The guide's sections. DEV-1121 — a line without a prefix continues the field above it (:func:`_continue`); a
+    blank line ends the field, as it ends a paragraph in Markdown — the paragraph after it is no part of the line above
+    (NEX Manager 1.12.1 writes „Na konci skúšky odober Gabrielu…“ under its „Nahrádza:“ after a blank line, and joined
+    to it the replacement would no longer read). A heading is one line — it names the card, and is never continued."""
     guide = Guide()
     current: Optional[Section] = None
+    above: Optional[_Above] = None
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line:
+            above = None
             continue
         if line.startswith(NOTHING_PREFIX):
             guide.nothing_to_test = line[len(NOTHING_PREFIX) :].strip() or None
+            above = (guide, "nothing_to_test", False)
             continue
         heading = SECTION_RE.match(line)
         if heading:
             current = Section(title=heading.group(1))
             guide.sections.append(current)
+            above = None
             continue
         if current is None:
+            if above is not None:
+                above = _continue(above, line)
             continue
         step = STEP_RE.match(line)
         if step:
             current.steps.append(step.group(1))
+            above = (current, "steps", False)
         elif line.startswith(EXPECTED_PREFIX):
             current.expected.append(line[len(EXPECTED_PREFIX) :].strip())
+            above = (current, "expected", False)
         elif line.startswith(SCREEN_PREFIX):
             current.screen = line[len(SCREEN_PREFIX) :].strip() or None
+            above = (current, "screen", False)
         elif line.startswith(DATA_PREFIX):
             current.data = line[len(DATA_PREFIX) :].strip() or None
+            above = (current, "data", False)
         elif line.startswith(CUSTOMER_PREFIX):
             current.customer = line[len(CUSTOMER_PREFIX) :].strip() or None
+            above = (current, "customer", False)
         elif line.startswith(PREREQUISITE_PREFIX):
             current.requires = line[len(PREREQUISITE_PREFIX) :].strip() or None
+            above = (current, "requires", False)
         elif line.startswith(WHEN_PREFIX):
             current.when = line[len(WHEN_PREFIX) :].strip() or None
+            above = (current, "when", False)
         elif line.startswith(PROGRAM_PREFIX):
             said = line[len(PROGRAM_PREFIX) :].strip().strip("`")
             if said:
                 current.programs.append(said)
+            above = (current, "programs", not said)
         elif line.startswith(PREPARATION_PREFIX):
             said = line[len(PREPARATION_PREFIX) :].strip()
             if said:
                 current.preparation.append(said)
+            above = (current, "preparation", not said)
         elif line.startswith(FILE_PREFIX):
             said = line[len(FILE_PREFIX) :].strip().strip("`")
             if said:
                 current.files.append(said)
+            above = (current, "files", not said)
         elif line.startswith(REPLACES_PREFIX):
             said = line[len(REPLACES_PREFIX) :].strip()
             if said:
                 current.replaces.append(said)
+            above = (current, "replaces", not said)
+        elif above is not None:
+            above = _continue(above, line)
     return guide
 
 
