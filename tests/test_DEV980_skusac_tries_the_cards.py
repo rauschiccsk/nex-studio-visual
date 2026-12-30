@@ -49,7 +49,17 @@ PNG = b"\x89PNG\r\n\x1a\nskusac"
 MANAGER = "https://uat-magerstav-manager.icc.sk"
 APP = "https://uat-magerstav-supis.icc.sk"
 APP_HOST = "uat-magerstav-supis.icc.sk"
-PASSWORDS = {"skusac": "Heslo-spravcu-" + "a" * 20, "skusac-pouzivatel": "Heslo-cloveka-" + "b" * 20}
+ADMIN_PASSWORD, PERSON_PASSWORD = "Heslo-spravcu-" + "a" * 20, "Heslo-cloveka-" + "b" * 20
+#: DEV-1126 — a run's accounts are its project's; these are the accounts of the tools' tests.
+ACCOUNTS = accounts.for_project("supis")
+PASSWORDS = {ACCOUNTS.admin.username: ADMIN_PASSWORD, ACCOUNTS.person.username: PERSON_PASSWORD}
+
+
+def passwords_of(project_slug: str) -> dict[str, str]:
+    """The passwords of the accounts of a run of *project_slug* (DEV-1126) — the same two as :data:`PASSWORDS`."""
+    return dict(zip(accounts.for_project(project_slug).usernames, (ADMIN_PASSWORD, PERSON_PASSWORD)))
+
+
 #: A value of the customer's that the filter hides — in what the agent writes, as in everything else.
 CUSTOMERS_VALUE = "hodnota-zakaznika-na-skrytie"
 
@@ -168,7 +178,7 @@ def wired(project, monkeypatch, short_dir, tmp_path):  # noqa: F811
     monkeypatch.setattr(runner, "FencedBrowser", FakeBrowser)
     monkeypatch.setattr(runner, "_gate", runner._Gate())  # DEV-999 — a fresh gate on this test's event loop
     monkeypatch.setattr(runner, "known_secret_values", lambda db, p: [CUSTOMERS_VALUE])
-    monkeypatch.setattr(accounts, "doors", lambda db, c, p, emails=None: [accounts.Door(MANAGER, dict(PASSWORDS))])
+    monkeypatch.setattr(accounts, "doors", lambda db, c, p, emails=None: [accounts.Door(MANAGER, passwords_of(p.slug))])
     monkeypatch.setattr(
         fence, "allowed_hosts", lambda db, c, p: ["uat-magerstav-manager.icc.sk", "uat-magerstav-supis.icc.sk"]
     )
@@ -455,6 +465,7 @@ def test_the_brief_names_the_customers_other_apps_on_uat() -> None:
         repo=Path("/nikde"),
         sha=None,
         secret_values=[],
+        run_accounts=accounts.for_project("nex-legal-watch"),
         other_apps={"NEX Knowledge": {"": "https://uat-icc-knowledge.icc.sk"}},
     )
     prompt = runner.card_prompt(ctx, section, 1, 1, "Kartu ešte nikto neskúšal.")
@@ -584,7 +595,11 @@ def test_the_cards_socket_directory_belongs_to_the_containers_user(short_dir, mo
 def _card(files=(), read=lambda name: b"%PDF-1.7", doors=None):
     browser = FakeBrowser(["uat-magerstav-supis.icc.sk"])
     card = tools.CardSession(
-        browser, [accounts.Door(MANAGER, dict(PASSWORDS))] if doors is None else doors, list(files), read
+        browser,
+        [accounts.Door(MANAGER, dict(PASSWORDS))] if doors is None else doors,
+        list(files),
+        read,
+        run_accounts=ACCOUNTS,
     )
     return card, browser, {t.name: t for t in tools.build_tools(card)}
 
@@ -675,7 +690,7 @@ def test_signing_in_takes_skusacs_account_at_the_runs_door_only() -> None:
     said = _call(by_name["sign_in"], account="user")
     assert "Prihlásený: True" in said
     filled = [p for op, p in browser.steps if op == "fill"]
-    assert filled[0]["value"] == "skusac-pouzivatel" and filled[1]["value"] == PASSWORDS["skusac-pouzivatel"]
+    assert filled[0]["value"] == "skusac-supis-pouzivatel" and filled[1]["value"] == PERSON_PASSWORD
     assert browser.hidden == set(PASSWORDS.values())
     _c, _b, nowhere = _card(doors=[])
     with pytest.raises(ToolError, match="nemá kde sa prihlásiť"):
@@ -689,8 +704,8 @@ def test_a_sign_in_opens_its_window_in_the_browser_language_the_card_needs() -> 
     _call(by_name["sign_in"], account="admin", language="en")
     windows = [p for op, p in browser.steps if op == "window"]
     assert windows == [
-        {"name": "skusac-pouzivatel", "fresh": True, "locale": "sk-SK"},
-        {"name": "skusac", "fresh": True, "locale": "en-US"},
+        {"name": "skusac-supis-pouzivatel", "fresh": True, "locale": "sk-SK"},
+        {"name": "skusac-supis", "fresh": True, "locale": "en-US"},
     ]
     with pytest.raises(ToolError, match="Jazyk"):
         _call(by_name["sign_in"], account="admin", language="de")
@@ -720,15 +735,20 @@ def test_the_browsers_answer_reads_as_a_page() -> None:
 
 def test_the_answer_names_the_windows_by_account_and_the_window_tool_goes_to_one() -> None:
     """DEV-983 — each account has its window; the agent names them admin and user, as it names the accounts."""
-    answer = {"ok": True, "url": MANAGER, "window": "skusac", "windows": ["úvod", "skusac", "skusac-pouzivatel"]}
-    assert tools.said(answer).splitlines()[:2] == [
+    answer = {
+        "ok": True,
+        "url": MANAGER,
+        "window": "skusac-supis",
+        "windows": ["úvod", "skusac-supis", "skusac-supis-pouzivatel"],
+    }
+    assert tools.said(answer, ACCOUNTS).splitlines()[:2] == [
         f"Adresa: {MANAGER}",
         "Okná prehliadača (každé konto má svoje): úvod, admin (toto), user",
     ]
     assert "Okná" not in tools.said({"ok": True, "url": MANAGER, "window": "úvod"})
     _card_, browser, by_name = _card()
     _call(by_name["window"], account="user")
-    assert browser.steps[-1] == ("window", {"name": "skusac-pouzivatel"})
+    assert browser.steps[-1] == ("window", {"name": "skusac-supis-pouzivatel"})
     with pytest.raises(ToolError, match="admin"):
         _call(by_name["window"], account="skusac")
 

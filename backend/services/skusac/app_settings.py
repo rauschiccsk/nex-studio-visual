@@ -61,8 +61,6 @@ with kit._session_factory() as db:
 print(json.dumps({"ok": True, "done": done, "failed": failed}))
 """
 
-#: Who may have changed a setting during a card without a person being behind it.
-NOT_A_PERSON = {None, *(a.username for a in accounts.ACCOUNTS)}
 
 PUT_BACK_SAID = "Po karte Tester vrátil nastavenia aplikácie na pôvodné hodnoty: {labels}."
 NOT_PUT_BACK = (
@@ -105,25 +103,34 @@ def read(container: str) -> dict[str, Setting]:
     }
 
 
-def changed(before: dict[str, Setting], after: dict[str, Setting]) -> dict[str, Setting]:
+def not_a_person(run_accounts: accounts.Accounts) -> set[Optional[str]]:
+    """Who may have changed a setting during a card without a person being behind it: nobody named, or one of the run's
+    own accounts (DEV-1126 — each run has its own, :func:`accounts.for_project`)."""
+    return {None, *run_accounts.usernames}
+
+
+def changed(
+    before: dict[str, Setting], after: dict[str, Setting], run_accounts: accounts.Accounts
+) -> dict[str, Setting]:
     """The settings to put back: changed since *before* and not by a person — ``{key: the setting before}``."""
+    who = not_a_person(run_accounts)
     return {
         key: was
         for key, was in before.items()
-        if key in after and after[key].value != was.value and after[key].by in NOT_A_PERSON
+        if key in after and after[key].value != was.value and after[key].by in who
     }
 
 
-def put_back(container: str, before: dict[str, Setting]) -> str:
-    """Put back what a card changed in the app's settings — the sentence for the card's result; ``""`` when nothing
-    changed. Never raises: what cannot be done is said."""
+def put_back(container: str, before: dict[str, Setting], run_accounts: accounts.Accounts) -> str:
+    """Put back what a card changed in the app's settings, as the run's administrator (*run_accounts*) — the sentence
+    for the card's result; ``""`` when nothing changed. Never raises: what cannot be done is said."""
     try:
-        to_put = changed(before, read(container))
+        to_put = changed(before, read(container), run_accounts)
     except accounts.AccountsUnavailable as exc:
         return UNREAD_AFTER.format(why=exc)
     if not to_put:
         return ""
-    payload = {"username": accounts.ADMIN.username, "values": {key: was.value for key, was in to_put.items()}}
+    payload = {"username": run_accounts.admin.username, "values": {key: was.value for key, was in to_put.items()}}
     try:
         answer = _run(container, PUT_BACK, payload)
         done = {str(k) for k in answer.get("done") or ()}

@@ -3,22 +3,29 @@
 Every app NEX Studio Visual builds keeps its people in the template's table (``nex_app_kit.User``, ``kit_users``) and
 hashes passwords the template's way; NEX Manager adds who may open which app (``module_grants``). So the accounts are
 made by the app's OWN code: a short program runs in the installation's backend container (``docker exec -i``, as the
-check of NEX Knowledge does, DEV-410), imports the app's kit and creates or refreshes the two accounts —
+check of NEX Knowledge does, DEV-410), imports the app's kit and creates or refreshes the two accounts of the run —
 
-* ``skusac`` — an administrator: many cards are on the screens of one;
-* ``skusac-pouzivatel`` — a person without an administrator's rights, for the cards that need one or a colleague;
+* ``skusac-<project>`` — an administrator: many cards are on the screens of one;
+* ``skusac-<project>-pouzivatel`` — a person without an administrator's rights, for the cards that need one or a
+  colleague;
 
 active, not locked, no password change due. In NEX Manager both get every app of the customer, so an app that opens
-from it opens for Tester too. A password is made for one run and kept nowhere: it goes to the program over stdin, to
-the browser over its stdin, and never into an answer the agent or a person reads (:func:`scrubbed`). Between runs
-nobody knows it. UAT only — a folder outside ``/opt/uat`` is refused before anything runs.
+from it opens for Tester too. DEV-1126 — each project tried has its own two accounts (:func:`for_project`): until
+30.12.2026 every run had the same two, and a run's fresh passwords at its start locked out a run of another app of the
+customer going in the same NEX Manager (29.12.2026 at MÁGERSTAV, DEV-1063). A password is made for one run and kept
+nowhere: it goes to the program over stdin, to the browser over its stdin, and never into an answer the agent or a
+person reads (:func:`scrubbed`). Between runs nobody knows it. UAT only — a folder outside ``/opt/uat`` is refused
+before anything runs.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import secrets
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -28,10 +35,23 @@ from sqlalchemy.orm import Session
 
 from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
-from backend.services import launch_pairing, uat_provisioner
+from backend.services import launch_pairing, project_surfaces, uat_provisioner
 
 #: How long the program in the app may take — hashing two passwords and a few rows.
 _PROGRAM_SECONDS = 60
+
+
+#: The roles of Tester's two accounts in the app — and the words the agent names them by (``sign_in``, ``window``).
+ADMIN_ROLE = "admin"
+USER_ROLE = "user"
+#: DEV-1126 — every username of Tester starts so, the project tried follows; the person's ends with the suffix.
+USERNAME_PREFIX = "skusac"
+PERSON_SUFFIX = "pouzivatel"
+#: The template's rule for a username (nex-app-kit ``routes.USERNAME``): letters, digits and ``._@-``, at most 50.
+USERNAME_LONGEST = 50
+_NOT_IN_A_USERNAME = re.compile(r"[^A-Za-z0-9._@-]+")
+#: How much of a project's fingerprint a username too long for the rule keeps — its project stays told apart.
+_FINGERPRINT = 6
 
 
 @dataclass(frozen=True)
@@ -40,11 +60,54 @@ class Account:
     role: str
     first_name: str
     last_name: str
+    #: DEV-1126 — the account's part of its e-mail address in a run (:func:`uat_mailbox.address`): its role's short
+    #: name — the address carries the run itself, so the mail of two runs never mixes.
+    mail_name: str
 
 
-ADMIN = Account("skusac", "admin", "Tester", "UAT — správca")
-PERSON = Account("skusac-pouzivatel", "user", "Tester", "UAT — používateľ")
-ACCOUNTS = (ADMIN, PERSON)
+@dataclass(frozen=True)
+class Accounts:
+    """DEV-1126 — Tester's two accounts of a run: the administrator and the person, of the project the run tries."""
+
+    admin: Account
+    person: Account
+
+    def __iter__(self) -> Iterator[Account]:
+        return iter((self.admin, self.person))
+
+    @property
+    def usernames(self) -> list[str]:
+        return [account.username for account in self]
+
+    def username(self, role: str) -> str:
+        """The username of the account with *role* (:data:`ADMIN_ROLE`, :data:`USER_ROLE`)."""
+        return next(account.username for account in self if account.role == role)
+
+    def role_of(self, username: str) -> Optional[str]:
+        """The role of *username* when it is one of these accounts; ``None`` for anybody else."""
+        return next((account.role for account in self if account.username == username), None)
+
+
+def for_project(project_slug: str) -> Accounts:
+    """DEV-1126 — Tester's accounts for a run of the project *project_slug*: ``skusac-<project>`` and
+    ``skusac-<project>-pouzivatel``. The Director 30.12.2026: „Čo treba spraviť aby bolo možné paralelne testovať rôzne
+    aplikácie pre tú istú firmu?“ — two runs going at one customer try two different projects (:func:`runner.plan`),
+    so they never set each other's passwords; and a project keeps its two accounts from run to run, so they do not pile
+    up in the customer's NEX Manager. The name keeps to the template's rule for a username; a project whose name would
+    not fit is shortened and keeps a fingerprint of its whole name."""
+    part = _NOT_IN_A_USERNAME.sub("-", project_slug).strip("-.") or "projekt"
+    room = USERNAME_LONGEST - len(f"{USERNAME_PREFIX}--{PERSON_SUFFIX}")
+    if len(part) > room:
+        fingerprint = hashlib.sha256(project_slug.encode("utf-8")).hexdigest()[:_FINGERPRINT]
+        part = f"{part[: room - _FINGERPRINT - 1].rstrip('-.')}-{fingerprint}"
+    admin = f"{USERNAME_PREFIX}-{part}"
+    return Accounts(
+        Account(admin, ADMIN_ROLE, "Tester", "UAT — správca", USERNAME_PREFIX),
+        Account(
+            f"{admin}-{PERSON_SUFFIX}", USER_ROLE, "Tester", "UAT — používateľ", f"{USERNAME_PREFIX}-{PERSON_SUFFIX}"
+        ),
+    )
+
 
 #: The login form of the template (nex-app-kit) — measured on NEX Manager of MÁGERSTAV 28.12.2026.
 USERNAME_FIELD = "input[autocomplete='username']"
@@ -158,17 +221,20 @@ def _run_program(container: str, payload: dict[str, Any]) -> str:
     return run_in_container(container, PROGRAM, payload)
 
 
-def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict[str, str]] = None) -> Made:
-    """Create or refresh :data:`ACCOUNTS` in the UAT installation at ``installation_dir`` with fresh passwords for this
-    run, and their ids there. ``grant_modules`` — NEX Manager: give both accounts every app. ``emails`` — DEV-1017: the
-    accounts' addresses in the test mailbox of UAT for this run, by username; without them an account keeps its own."""
+def ensure(
+    installation_dir: Path, run_accounts: Accounts, *, grant_modules: bool, emails: Optional[dict[str, str]] = None
+) -> Made:
+    """Create or refresh the run's accounts (*run_accounts*, DEV-1126) in the UAT installation at ``installation_dir``
+    with fresh passwords for this run, and their ids there. ``grant_modules`` — NEX Manager: give both accounts every
+    app. ``emails`` — DEV-1017: the accounts' addresses in the test mailbox of UAT for this run, by username; without
+    them an account keeps its own."""
     uat_root = uat_provisioner.UAT_ROOT.resolve()
     if not installation_dir.resolve().is_relative_to(uat_root):
         raise AccountsUnavailable(f"Kontá Testera zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
     container = backend_container(installation_dir)
     if container is None:
         raise AccountsUnavailable(f"V inštalácii {installation_dir} som nenašiel backend aplikácie.")
-    passwords = {account.username: secrets.token_urlsafe(24) for account in ACCOUNTS}
+    passwords = {account.username: secrets.token_urlsafe(24) for account in run_accounts}
     payload = {
         "grant_modules": grant_modules,
         "accounts": [
@@ -180,7 +246,7 @@ def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict
                 "password": passwords[a.username],
                 **({"email": emails[a.username]} if emails and a.username in emails else {}),
             }
-            for a in ACCOUNTS
+            for a in run_accounts
         ],
     }
     try:
@@ -191,20 +257,35 @@ def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict
         answer = json.loads(line)
     except ValueError as exc:
         raise AccountsUnavailable(f"Program v kontajneri {container} odpovedal nezrozumiteľne.") from exc
-    names = [a.username for a in ACCOUNTS]
+    names = run_accounts.usernames
     if not isinstance(answer, dict) or answer.get("accounts") != names:
         raise AccountsUnavailable(f"Program v kontajneri {container} kontá nezaložil: {str(answer)[:200]}")
     ids = answer.get("ids") if isinstance(answer.get("ids"), dict) else {}
     return Made(passwords, {name: str(ids[name]) for name in names if ids.get(name)})
 
 
-def doors(db: Session, customer: Customer, project: Project, emails: Optional[dict[str, str]] = None) -> list[Door]:
-    """Tester's accounts for trying *project* at *customer*, made fresh: in the customer's UAT NEX Manager with every
-    app granted (an app with sign-in by ticket opens from it), and in the app itself when it has its own password —
-    with the run's e-mail addresses (``emails``, DEV-1017) in both. Nothing when neither is on UAT — the run then says
-    it cannot sign in."""
+def app_address(customer: Customer, project: Project) -> str:
+    """DEV-1131 — the address of the customer's UAT installation of *project* where Tester's accounts sign in: the
+    frontend signed in to by name and password — the administration of a project with a public web, whose web is
+    signed in to by e-mail by the people it registers (Tester's accounts are not among them); the app's main address
+    otherwise. 30.12.2026, Orthodox Register 0.3.0 at the eparchy: Tester signed in at the web, its form asked for an
+    e-mail, and the run ended „Tester sa do aplikácie nedostane“. The web keeps its own address among the app's
+    addresses (:func:`deploy.uat_addresses`) for the cards about the web."""
     from backend.services import deploy
 
+    addresses = deploy.uat_addresses(customer, project)
+    by_name = [s.name for s in project_surfaces.surfaces_of(project) if s.login == project_surfaces.USERNAME]
+    return (addresses.get(by_name[0]) if by_name else None) or addresses.get("", "")
+
+
+def doors(db: Session, customer: Customer, project: Project, emails: Optional[dict[str, str]] = None) -> list[Door]:
+    """Tester's accounts for trying *project* at *customer* (:func:`for_project`, DEV-1126), made fresh: in the
+    customer's UAT NEX Manager with every app granted (an app with sign-in by ticket opens from it), and in the app
+    itself when it has its own password — with the run's e-mail addresses (``emails``, DEV-1017) in both. Nothing when
+    neither is on UAT — the run then says it cannot sign in."""
+    from backend.services import deploy
+
+    run_accounts = for_project(project.slug)
     customer_dir = deploy._customer_dir_slug(customer)
     found = []
     manager_address = deploy.manager_urls(db, "uat").get(customer_dir)
@@ -212,14 +293,14 @@ def doors(db: Session, customer: Customer, project: Project, emails: Optional[di
         environment="uat", customer_slug=customer_dir, full_project_slug=launch_pairing.MANAGER_PROJECT
     )
     if manager_address and manager_dir.is_dir():
-        made = ensure(manager_dir, grant_modules=True, emails=emails)
+        made = ensure(manager_dir, run_accounts, grant_modules=True, emails=emails)
         found.append(Door(manager_address, made.passwords, made.ids))
     if project.auth_mode == "password" and project.slug != launch_pairing.MANAGER_PROJECT:
         app_dir = uat_provisioner.instance_dir_for(
             environment="uat", customer_slug=customer_dir, full_project_slug=project.slug
         )
-        made = ensure(app_dir, grant_modules=False, emails=emails)
-        found.append(Door(deploy.uat_addresses(customer, project)[""], made.passwords, made.ids))
+        made = ensure(app_dir, run_accounts, grant_modules=False, emails=emails)
+        found.append(Door(app_address(customer, project), made.passwords, made.ids))
     return found
 
 

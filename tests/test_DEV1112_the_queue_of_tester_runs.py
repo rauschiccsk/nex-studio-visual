@@ -40,8 +40,10 @@ from tests.test_uat_checks import DETAIL, ISDOC, on_uat
 # --- the plan: who goes, who waits and why ---------------------------------------------------------------------------
 
 
-def _seat(installation: str, slug: str = "nex-inbox") -> runner.Seat:
-    return runner.Seat(uuid.uuid4(), installation, slug)
+def _seat(installation: str, slug: str = "nex-inbox", **needs: str) -> runner.Seat:
+    """A run of *slug* at *installation*; DEV-1126 — *needs*: the projects it meets there and why (``nex_dualbook``
+    stands for ``nex-dualbook``)."""
+    return runner.Seat(uuid.uuid4(), installation, slug, {k.replace("_", "-"): why for k, why in needs.items()})
 
 
 def _nothing_deployed(seat: runner.Seat) -> None:
@@ -55,7 +57,7 @@ def test_the_first_waiting_run_whose_customer_is_free_goes_and_one_at_a_busy_cus
     waits = runner.plan([going], [at_busy, at_free, last], 2, _nothing_deployed)
 
     assert waits == {
-        at_busy.run_id: runner.Wait("customer", blocker=going.run_id),
+        at_busy.run_id: runner.Wait("customer", blocker=going.run_id, why=runner.SAME_APP),
         at_free.run_id: None,
         last.run_id: runner.Wait("place"),
     }
@@ -72,11 +74,15 @@ def test_the_waiting_runs_go_in_the_queues_order():
 
 
 def test_two_waiting_runs_at_one_customer_go_one_after_the_other():
-    first, second = _seat("magerstav"), _seat("magerstav", "nex-dualbook")
+    """DEV-1126 — two runs whose apps meet: NEX Inbox links to NEX DualBook (its contract, DEV-585)."""
+    first, second = _seat("magerstav", nex_dualbook=runner.MEETS_LINK), _seat("magerstav", "nex-dualbook")
 
     waits = runner.plan([], [first, second], 8, _nothing_deployed)
 
-    assert waits == {first.run_id: None, second.run_id: runner.Wait("customer", blocker=first.run_id)}
+    assert waits == {
+        first.run_id: None,
+        second.run_id: runner.Wait("customer", blocker=first.run_id, why=runner.MEETS_LINK, depends=False),
+    }
 
 
 def test_no_waiting_run_starts_while_an_update_is_announced():
@@ -153,7 +159,8 @@ def test_the_queue_starts_the_waiting_runs_in_the_admins_order(wired, quick):  #
 
 
 def test_a_run_at_a_busy_customer_waits_and_starts_by_itself_with_the_cards_of_its_start(wired, quick):  # noqa: F811
-    _project, at_same, other_version = _second_project(wired.db, wired.owner, "NEX DualBook", wired.customer.slug)
+    """DEV-1126 — it waits for the run of the customer's NEX Manager, which every run signs in through."""
+    _project, at_same, other_version = _second_project(wired.db, wired.owner, "NEX Manager", wired.customer.slug)
     going = _run(wired.db, at_same, other_version, RUNNING)
     quick["n"] = 8  # places enough — it waits for its customer
 
@@ -164,7 +171,7 @@ def test_a_run_at_a_busy_customer_waits_and_starts_by_itself_with_the_cards_of_i
     place, wait = found.place_of(run.id)
     assert (place, runner.wait_said(wired.db, run, wait, wired.owner, found)) == (
         1,
-        "čaká na MÁGERSTAV — beží NEX DualBook 0.8.2",
+        "čaká — beží NEX Manager 0.8.2, cez ktorú sa Faktúry prihlasuje",
     )
     with pytest.raises(runner.SkusacRefused) as caught:
         runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
@@ -201,7 +208,7 @@ def test_a_run_that_starts_now_has_no_place_in_the_queue(wired, quick):  # noqa:
 
 
 def test_a_waiting_run_stopped_leaves_the_queue(wired, quick):  # noqa: F811
-    _project, at_same, other_version = _second_project(wired.db, wired.owner, "NEX DualBook", wired.customer.slug)
+    _project, at_same, other_version = _second_project(wired.db, wired.owner, "NEX Manager", wired.customer.slug)
     _run(wired.db, at_same, other_version, RUNNING)
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
@@ -261,7 +268,7 @@ def test_each_run_sent_on_is_driven_again(monkeypatch):
 # --- the list of runs and its order ---------------------------------------------------------------------------------
 
 
-def _stranger(db, installation: str):
+def _stranger(db, installation: str, name: str = "NEX Chat Desk", slug: str | None = None):
     """A project of another owner, with its customer at *installation* and a version."""
     owner = User(
         username=f"cudzi_{uuid.uuid4().hex[:6]}", email=f"{uuid.uuid4().hex[:6]}@t.sk", password_hash="x", role="ri"
@@ -269,7 +276,7 @@ def _stranger(db, installation: str):
     db.add(owner)
     db.flush()
     other_project = Project(
-        name="NEX Chat Desk", slug=f"chat-{uuid.uuid4().hex[:6]}", type="standard", auth_mode="password",
+        name=name, slug=slug or f"chat-{uuid.uuid4().hex[:6]}", type="standard", auth_mode="password",
         description="d", created_by=owner.id,
     )  # fmt: skip
     db.add(other_project)
@@ -383,8 +390,10 @@ def test_the_uat_page_says_the_place_of_a_waiting_run_and_why_it_waits(client, l
 
 
 def test_a_run_waiting_for_another_owners_run_does_not_name_it(wired):  # noqa: F811
+    """DEV-1126 — the run waited for is of the customer's NEX Manager, of another owner: neither it nor why is named."""
     on_uat(wired.db, wired.other, "0.2.0")
-    stranger_customer, stranger_version = _stranger(wired.db, wired.other.slug)  # the same installation
+    # the same installation
+    stranger_customer, stranger_version = _stranger(wired.db, wired.other.slug, "NEX Manager", "nex-manager")
     _run(wired.db, stranger_customer, stranger_version, RUNNING)
     mine = _run(wired.db, wired.other, wired.version, place=1)
 
@@ -393,4 +402,6 @@ def test_a_run_waiting_for_another_owners_run_does_not_name_it(wired):  # noqa: 
 
     assert runner.wait_said(wired.db, mine, wait, wired.owner, found) == "čaká na ICC s.r.o. — beží beh iného projektu"
     admin = _admin(wired.db)
-    assert runner.wait_said(wired.db, mine, wait, admin, found) == "čaká na ICC s.r.o. — beží NEX Chat Desk 1.4.0"
+    assert runner.wait_said(wired.db, mine, wait, admin, found) == (
+        "čaká — beží NEX Manager 1.4.0, cez ktorú sa Faktúry prihlasuje"
+    )

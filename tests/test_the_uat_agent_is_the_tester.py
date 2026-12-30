@@ -74,5 +74,5 @@ def test_the_tester_introduces_itself_so_and_signs_its_records_so():
     rules = (TEMPLATES / "skusac-charter.md").read_text(encoding="utf-8")
     assert rules.startswith("# Tester UAT — pravidlá")
     assert uat_checks.SKUSAC == "Tester UAT"
-    assert (accounts.ADMIN.first_name, accounts.PERSON.first_name) == ("Tester", "Tester")
+    assert [a.first_name for a in accounts.for_project("nex-inbox")] == ["Tester", "Tester"]
     assert system_setting.DEFAULT_SETTINGS["skusac_max_runs"].label == "Tester UAT — behy naraz"

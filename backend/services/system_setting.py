@@ -171,7 +171,9 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     # ── Tester UAT (DEV-999) ─────────────────────────────────────────
     # How many runs go at once in the whole cockpit — each holds a browser (2 GB, 2 CPUs) and an agent (1 GB). Director
     # 29.12.2026: „…musí to vedieť robiť paralelne ako sa robia aj ostatné úkoly.“ Eight measured on ANDROS the same
-    # day: 80 CPUs and 113 GB of memory free, so eight runs take at most 24 GB and 16 CPUs.
+    # day: 80 CPUs and 113 GB of memory free, so eight runs take at most 24 GB and 16 CPUs. DEV-1126 — the apps of one
+    # customer are tried at once; a run waits only for a run it meets there (``runner.meets``). Director 30.12.2026:
+    # „Čo treba spraviť aby bolo možné paralelne testovať rôzne aplikácie pre tú istú firmu?“
     "skusac_max_runs": _Default(
         value="8",
         value_type="int",
@@ -179,9 +181,11 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         category="skusac",
         unit="behov",
         description=(
-            "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual, u rôznych zákazníkov — u jedného "
-            "zákazníka beží vždy najviac jeden. Ďalší beh počká v rade, kým sa miesto uvoľní; zmena platí hneď. "
-            "Každý beh drží prehliadač a agenta a čerpá z toho istého predplatného Claude ako stavby."
+            "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual. Rôzne aplikácie toho istého "
+            "zákazníka sa skúšajú naraz; beh počká len na beh tej istej aplikácie a na beh aplikácie, s ktorou je u "
+            "zákazníka prepojená — NEX Manager zákazníka, NEX Knowledge, z ktorej číta, alebo aplikácia, na ktorú sa "
+            "pripája. Ďalší beh počká v rade, kým sa miesto uvoľní; zmena platí hneď. Každý beh drží prehliadač a "
+            "agenta a čerpá z toho istého predplatného Claude ako stavby."
         ),
     ),
     # ── Limit predplatného Claude (DEV-830) ─────────────────────────────

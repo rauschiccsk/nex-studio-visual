@@ -75,9 +75,9 @@ class SkusacRun(Base, UUIDMixin, TimestampMixin):
     come_backs = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     #: What the run's sessions of the agent spent, in the shape a build turn carries.
     usage = Column(JSONB, nullable=True)
-    #: DEV-1112 — the run's place in the queue while it waits: the lowest goes first (when its customer is free). Given
-    #: after the last one when the run is recorded; only the admin changes the order (Director 30.12.2026: „Nie,
-    #: poradie môže meniť len admin“).
+    #: DEV-1112 — the run's place in the queue while it waits: the lowest goes first (when it meets no run going there,
+    #: DEV-1126). Given after the last one when the run is recorded; only the admin changes the order (Director
+    #: 30.12.2026: „Nie, poradie môže meniť len admin“).
     queue_position = Column(Integer, nullable=True)
     started_at = Column(TIMESTAMP(timezone=True), nullable=True)
     finished_at = Column(TIMESTAMP(timezone=True), nullable=True)

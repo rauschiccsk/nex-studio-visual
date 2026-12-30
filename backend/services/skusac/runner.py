@@ -16,11 +16,11 @@ import logging
 import re
 import shutil
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Collection, Optional
+from typing import Any, Callable, Collection, Mapping, Optional
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -105,10 +105,30 @@ STEPS_KEPT = 300
 _STREAM_LINE_LIMIT = 16 * 1024 * 1024
 
 ALREADY_RUNNING = "Tester už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
-#: DEV-1112 — why a waiting run does not start yet, said beside it in the list of runs and on the UAT page. DEV-999,
-#: DEV-1063: one customer's UAT is one installation and takes one run at a time, whichever project it tries — a run
-#: asked for where one goes is no longer refused, it waits for it (Director 30.12.2026: „Súhlasím, aby do tohto tiketu
-#: patrilo aj to, že beh u zákazníka…“). ``{what}`` — „NEX Inbox 2.5.1“, or :data:`OTHER_PROJECT`.
+#: DEV-1112 — why a waiting run does not start yet, said beside it in the list of runs and on the UAT page: a run asked
+#: for where one it may not go beside goes is not refused, it waits for it (Director 30.12.2026: „Súhlasím, aby do
+#: tohto tiketu patrilo aj to, že beh u zákazníka…“). DEV-1126 — it waits only for a run at the same installation of the
+#: same project, or of a project one of the two depends on there (:func:`meets`); the sentence names the run and why.
+#: The Director 30.12.2026: „Takto je to komplikované, neprehľadné a mätúce.“ ``{blocker}`` — „NEX Knowledge 1.6.2“,
+#: ``{tried}`` — the app the waiting run tries.
+#: DEV-1126 — why a run meets another project at its installation (:func:`meets`): another version of the same app (its
+#: Tester accounts are the same, :func:`accounts.for_project`), the customer's NEX Manager every run signs in through,
+#: an app it links to in its contract, NEX Knowledge it reads.
+SAME_APP = "same"
+MEETS_MANAGER = "manager"
+MEETS_LINK = "link"
+MEETS_KNOWLEDGE = "knowledge"
+#: ``(why, the waiting run is the one that depends on the run going)``: the sentence.
+WAITS_FOR_RUN = {
+    (SAME_APP, True): "čaká — beží {blocker}, tá istá aplikácia",
+    (MEETS_MANAGER, True): "čaká — beží {blocker}, cez ktorú sa {tried} prihlasuje",
+    (MEETS_MANAGER, False): "čaká — beží {blocker}, ktorá sa prihlasuje cez {tried}",
+    (MEETS_LINK, True): "čaká — beží {blocker}, na ktorú sa {tried} pripája",
+    (MEETS_LINK, False): "čaká — beží {blocker}, ktorá sa pripája na {tried}",
+    (MEETS_KNOWLEDGE, True): "čaká — beží {blocker}, z ktorej {tried} číta",
+    (MEETS_KNOWLEDGE, False): "čaká — beží {blocker}, ktorá číta z {tried}",
+}
+#: DEV-1112 — the run waited for is of a project the person has no access to: neither it nor why is named.
 WAITS_FOR_CUSTOMER = "čaká na {customer} — beží {what}"
 #: DEV-1112 — every place of the setting „Tester UAT — behy naraz“ is taken.
 WAITS_FOR_PLACE = "čaká na voľné miesto ({taken} z {limit})"
@@ -118,7 +138,8 @@ WAITS_FOR_DEPLOY = "čaká na {customer} — nasadzuje sa tam {project}"
 #: DEV-1112 — an update of NEX Studio Visual is announced (DEV-998): a run started now would be cut off, a waiting one
 #: outlives the restart and waits on.
 WAITS_FOR_UPDATE = "čaká na koniec aktualizácie NEX Studio Visual"
-#: DEV-1112 — first in the queue with its customer free: the queue lets it in at its next look.
+#: DEV-1112 — first in the queue and meeting no run going (DEV-1126, :func:`meets`): the queue lets it in at its
+#: next look.
 STARTS_NOW = "spúšťa sa"
 #: DEV-1112 — a run of a project the person has no access to: neither the project nor the customer is named.
 OTHER_PROJECT = "beh iného projektu"
@@ -223,23 +244,46 @@ def max_runs() -> int:
 @dataclass(frozen=True)
 class Seat:
     """DEV-1112 — a live run as the queue reads it: the customer's UAT installation (its folder, :func:`_installation`)
-    and the project it tries; DEV-1113 — the projects of the customer the run meets besides it (:func:`depends_on`)."""
+    and the project it tries; DEV-1113 — the projects of the customer the run meets besides it, DEV-1126 — with why it
+    meets each (:func:`depends_on`)."""
 
     run_id: UUID
     installation: str
     project_slug: str
-    needs: frozenset[str] = frozenset()
+    needs: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Wait:
     """DEV-1112 — why a waiting run does not start now: ``place`` (every place is taken), ``customer`` (the run
-    *blocker* goes at its installation), ``deploy`` (*project_slug* is being deployed there, DEV-1113) or ``update``
-    (an update of NEX Studio Visual is announced)."""
+    *blocker* goes at its installation and the two may not go together — DEV-1126: *why* (:func:`meets`), and whether
+    the waiting run is the one that *depends* on it), ``deploy`` (*project_slug* is being deployed there, DEV-1113) or
+    ``update`` (an update of NEX Studio Visual is announced)."""
 
     kind: str
     blocker: Optional[UUID] = None
     project_slug: Optional[str] = None
+    why: Optional[str] = None
+    depends: bool = True
+
+
+def meets(seat: Seat, other: Seat) -> Optional[tuple[str, bool]]:
+    """DEV-1126 — why the run of *seat* may not go beside the run of *other*, and whether *seat*'s is the one that
+    depends on the other; ``None`` when the two go together. The Director 30.12.2026: „Čo treba spraviť aby bolo možné
+    paralelne testovať rôzne aplikácie pre tú istú firmu?“ — „súhlaím“ to: each run has its own Tester accounts
+    (:func:`accounts.for_project`), and a run waits only for a run at the same installation of the same project (whose
+    accounts are its own), or of a project one of the two depends on there (:func:`depends_on`): the cards of the one
+    change what the other's cards use. The customer's NEX Manager is one every run depends on — a run
+    of it goes alone at its installation."""
+    if seat.installation != other.installation:
+        return None
+    if seat.project_slug == other.project_slug:
+        return SAME_APP, True
+    if other.project_slug in seat.needs:
+        return seat.needs[other.project_slug], True
+    if seat.project_slug in other.needs:
+        return other.needs[seat.project_slug], False
+    return None
 
 
 def plan(
@@ -250,25 +294,28 @@ def plan(
     updating: bool = False,
 ) -> dict[UUID, Optional[Wait]]:
     """DEV-1112 — which waiting runs start now (``None``) and why each other one waits; *waiting* in the queue's
-    order. The first waiting run in order whose customer's installation is free goes, as many as *limit* leaves places
-    for; a run waiting on a busy customer does not hold back one behind it at another customer. DEV-1113 — nor does a
-    run go while *deploying* says that its project, or one it depends on there, is being deployed at its installation.
+    order. The first waiting run in order that meets no run going (:func:`meets`, DEV-1126 — other apps of a customer
+    go together) goes, as many as *limit* leaves places for; a run waiting for another does not hold back one behind
+    it. DEV-1113 — nor does a run go while *deploying* says that its project, or one it depends on there, is being
+    deployed at its installation.
     """
-    busy = {seat.installation: seat.run_id for seat in going}
+    busy = list(going)
     places = limit - len(going)
     out: dict[UUID, Optional[Wait]] = {}
     for seat in waiting:
+        met = next(((other, why) for other in busy if (why := meets(seat, other)) is not None), None)
         if updating:
             out[seat.run_id] = Wait("update")
-        elif seat.installation in busy:
-            out[seat.run_id] = Wait("customer", blocker=busy[seat.installation])
+        elif met is not None:
+            other, (why, depends) = met
+            out[seat.run_id] = Wait("customer", blocker=other.run_id, why=why, depends=depends)
         elif (deployed := deploying(seat)) is not None:
             out[seat.run_id] = Wait("deploy", project_slug=deployed)
         elif places <= 0:
             out[seat.run_id] = Wait("place")
         else:
             out[seat.run_id] = None
-            busy[seat.installation] = seat.run_id
+            busy.append(seat)
             places -= 1
     return out
 
@@ -277,7 +324,7 @@ def deploying(seat: Seat) -> Optional[str]:
     """DEV-1113 — the project being deployed now to the seat's UAT installation that its run would meet: the project it
     tries, or one it depends on there (:attr:`Seat.needs`); ``None`` when none is. Read from the deploys' record of this
     process (:mod:`deploy_progress`), without waiting."""
-    for slug in (seat.project_slug, *sorted(seat.needs - {seat.project_slug})):
+    for slug in (seat.project_slug, *sorted(set(seat.needs) - {seat.project_slug})):
         folder = uat_provisioner.instance_dir_for(
             environment="uat", customer_slug=seat.installation, full_project_slug=slug
         )
@@ -286,8 +333,10 @@ def deploying(seat: Seat) -> Optional[str]:
     return None
 
 
-def depends_on(db: Session, customer: Customer, project: Project, version: Version) -> frozenset[str]:
-    """DEV-1113 — the projects of the customer's UAT a run of *version* of *project* there meets besides the app itself.
+def depends_on(db: Session, customer: Customer, project: Project, version: Version) -> dict[str, str]:
+    """DEV-1113 — the projects of the customer's UAT a run of *version* of *project* there meets besides the app itself;
+    DEV-1126 — each with why (:data:`MEETS_MANAGER`, :data:`MEETS_LINK`, :data:`MEETS_KNOWLEDGE`), which the queue says
+    beside a run that waits (:data:`WAITS_FOR_RUN`).
     The Director: „Netreba nič prerušiť, úplne stačí ak tlačidlo nebude aktívne, pokiaľ by prerušil nejakú prácu.“ — a
     deploy of one of them would restart what the run's card is using. Read from what the cockpit knows of the links
     between the apps, never from names of apps:
@@ -297,11 +346,15 @@ def depends_on(db: Session, customer: Customer, project: Project, version: Versi
       (DEV-585, the links the provisioner fills from those apps' installations), as the version's commit has them;
     * NEX Knowledge when the installation reads it — the address the cockpit writes into it and checks after a deploy
       (:func:`knowledge_link.reads`, :data:`uat_provisioner.KNOWLEDGE_PROJECT`).
+
+    The closest reason wins: an app that also links to the customer's NEX Manager signs in through it.
     """
-    needs = {launch_pairing.MANAGER_PROJECT, *_linked(db, project, version)}
+    found = dict.fromkeys(sorted(_linked(db, project, version)), MEETS_LINK)
     if knowledge_link.reads(_app_dir(customer, project) / "docker-compose.yml"):
-        needs.add(uat_provisioner.KNOWLEDGE_PROJECT)
-    return frozenset(needs - {project.slug})
+        found[uat_provisioner.KNOWLEDGE_PROJECT] = MEETS_KNOWLEDGE
+    found[launch_pairing.MANAGER_PROJECT] = MEETS_MANAGER
+    found.pop(project.slug, None)
+    return found
 
 
 #: DEV-1113 — the apps a commit's contract links to, by ``(repository, commit)``: a commit never changes, so it is read
@@ -328,8 +381,8 @@ def _linked(db: Session, project: Project, version: Version) -> frozenset[str]:
 
 def _installation(customer: Customer) -> str:
     """DEV-1063 — the customer's UAT installation, by its folder ``/opt/uat/<customer>/``. The cockpit keeps a customer
-    per project, but the customer's UAT is one installation for all of them (one folder and one NEX Manager, whose
-    Tester accounts every run signs in with) — a second run there would set new passwords under the first."""
+    per project, but the customer's UAT is one installation for all of them (one folder and one NEX Manager, which every
+    run signs in through) — DEV-1126: the runs there go together unless one meets another (:func:`meets`)."""
     from backend.services import deploy
 
     return deploy._customer_dir_slug(customer)
@@ -339,8 +392,9 @@ def _live_seats(
     db: Session, admitted: Collection[UUID], needs: bool = True
 ) -> tuple[list[tuple[SkusacRun, Seat]], list[tuple[SkusacRun, Seat]]]:
     """The live runs with their seats: those going (trying cards, or let in by the queue and preparing — *admitted*)
-    and those waiting, in the queue's order (:attr:`SkusacRun.queue_position`, then when they were asked for). A
-    waiting seat carries what its run depends on (:func:`depends_on`) unless *needs* is false."""
+    and those waiting, in the queue's order (:attr:`SkusacRun.queue_position`, then when they were asked for). Each seat
+    carries what its run depends on (:func:`depends_on`) unless *needs* is false — DEV-1126: a going run's too, a run
+    waits also for one that depends on it."""
     rows = db.execute(
         select(SkusacRun, Customer, Project, Version)
         .join(Customer, Customer.id == SkusacRun.customer_id)
@@ -352,11 +406,9 @@ def _live_seats(
     going: list[tuple[SkusacRun, Seat]] = []
     waiting: list[tuple[SkusacRun, Seat]] = []
     for run, customer, project, version in rows:
-        if run.status == RUNNING or run.id in admitted:
-            going.append((run, Seat(run.id, _installation(customer), project.slug)))
-        else:
-            met = depends_on(db, customer, project, version) if needs else frozenset()
-            waiting.append((run, Seat(run.id, _installation(customer), project.slug, met)))
+        met = depends_on(db, customer, project, version) if needs else {}
+        seat = Seat(run.id, _installation(customer), project.slug, met)
+        (going if run.status == RUNNING or run.id in admitted else waiting).append((run, seat))
     return going, waiting
 
 
@@ -710,9 +762,12 @@ def wait_said(db: Session, run: SkusacRun, wait: Optional[Wait], viewer: Optiona
         return WAITS_FOR_DEPLOY.format(customer=customer.name, project=project)
     blocker = db.get(SkusacRun, wait.blocker)
     tried = project_of(db, blocker)
+    if not sees(viewer, tried):
+        return WAITS_FOR_CUSTOMER.format(customer=customer.name, what=OTHER_PROJECT)
     number = db.get(Version, blocker.version_id).version_number
-    what = f"{tried.name} {number}" if sees(viewer, tried) else OTHER_PROJECT
-    return WAITS_FOR_CUSTOMER.format(customer=customer.name, what=what)
+    # DEV-1126 — the run waited for, and why the two may not go together.
+    sentence = WAITS_FOR_RUN[(wait.why, wait.depends)]
+    return sentence.format(blocker=f"{tried.name} {number}", tried=project_of(db, run).name)
 
 
 def reorder(db: Session, order: list[UUID]) -> None:
@@ -738,13 +793,20 @@ async def reordered() -> None:
 # --- DEV-1113: a deploy that would cut a run off ---------------------------------------------------------------------
 
 
-def trying_at(db: Session, customer: Customer) -> Optional[SkusacRun]:
-    """DEV-1113 — the run going now at the customer's UAT installation, whichever project it tries: trying cards, or let
-    in by the queue and preparing; ``None`` when none goes. A run that waits is not one — it waits for a deploy too
+def trying_at(db: Session, customer: Customer) -> list[tuple[SkusacRun, Seat]]:
+    """DEV-1113 — the runs going now at the customer's UAT installation, whichever projects they try (DEV-1126 — the
+    runs of other apps of a customer go together, :func:`meets`): trying cards, or let in by the queue and preparing;
+    each with what it meets there (:attr:`Seat.needs`). A run that waits is not one — it waits for a deploy too
     (:func:`plan`)."""
     here = _installation(customer)
     going, _queued = _live_seats(db, _gate.going.copy(), needs=False)
-    return next((run for run, seat in going if seat.installation == here), None)
+    found = []
+    for run, seat in going:
+        if seat.installation == here:
+            at = db.get(Customer, run.customer_id)
+            met = depends_on(db, at, db.get(Project, at.project_id), db.get(Version, run.version_id))
+            found.append((run, replace(seat, needs=met)))
+    return found
 
 
 def _card_said(db: Session, run: SkusacRun) -> str:
@@ -762,18 +824,15 @@ def deploy_would_interrupt(db: Session, customer: Customer, project: Project, vi
     customer's NEX Manager every run signs in through, an app it links to, NEX Knowledge it reads (:func:`depends_on`).
     ``None`` when nothing would be cut off — a deploy of another app of the customer may go.
     The deploy refuses with it (:func:`backend.services.deploy.deploy`) and the UAT page greys its actions out with it
-    (``build_matrix``); PROD never asks — Tester UAT tries only UAT."""
-    run = trying_at(db, customer)
+    (``build_matrix``); PROD never asks — Tester UAT tries only UAT. DEV-1126 — of the runs going there, the first that
+    would be cut off."""
+    run = next((run for run, seat in trying_at(db, customer) if project.slug in (seat.project_slug, *seat.needs)), None)
     if run is None:
         return None
-    at = db.get(Customer, run.customer_id)
-    tried = db.get(Project, at.project_id)
-    version = db.get(Version, run.version_id)
-    if tried.id != project.id and project.slug not in depends_on(db, at, tried, version):
-        return None
+    tried = project_of(db, run)
     if not sees(viewer, tried):
         return DEPLOY_WOULD_INTERRUPT_OTHER.format(customer=customer.name)
-    what = f"{tried.name} {version.version_number}"
+    what = f"{tried.name} {db.get(Version, run.version_id).version_number}"
     return DEPLOY_WOULD_INTERRUPT.format(what=what, customer=customer.name, card=_card_said(db, run))
 
 
@@ -952,6 +1011,8 @@ class _Context:
     repo: Path
     sha: Optional[str]
     secret_values: list[str]
+    #: DEV-1126 — the run's own Tester accounts (:func:`accounts.for_project`).
+    run_accounts: accounts.Accounts
     doors: list[accounts.Door] = field(default_factory=list)
     secret_filter: SecretFilter = field(default_factory=SecretFilter)
     #: DEV-983 — the customer's other apps on UAT (:func:`fence.other_apps`), which the fence lets the browser open.
@@ -993,18 +1054,20 @@ def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
     )
 
 
-def mail_text(addresses: dict[str, str], problem: str) -> str:
-    """DEV-1017 — the e-mail of the run as the agent reads it: its accounts' addresses in the test mailbox of UAT and
-    how an app is pointed at it; or why there is none."""
+def mail_text(addresses: dict[str, str], problem: str, run_accounts: accounts.Accounts) -> str:
+    """DEV-1017 — the e-mail of the run as the agent reads it: its accounts' (*run_accounts*) addresses in the test
+    mailbox of UAT and how an app is pointed at it; or why there is none."""
     if not addresses:
         why = problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
         return (
             f"Pošta: kontá Testera v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, "
             "zapíš „pre_cloveka“ s týmto dôvodom."
         )
-    words = {accounts.ADMIN.username: "konto správcu (admin)", accounts.PERSON.username: "konto používateľa (user)"}
+    words = {accounts.ADMIN_ROLE: "konto správcu (admin)", accounts.USER_ROLE: "konto používateľa (user)"}
     lines = ["Pošta (nástroj mail) — e-maily z UAT chodia do skúšobnej schránky pošty UAT, nikomu inému:"]
-    lines += [f"- {words.get(name, name)}: {address}" for name, address in addresses.items()]
+    lines += [
+        f"- {words.get(run_accounts.role_of(name) or '', name)}: {address}" for name, address in addresses.items()
+    ]
     lines.append(f"- server pošty UAT, keď ho karta v aplikácii nastavuje: {uat_mailbox.server_said()}")
     return "\n".join(lines)
 
@@ -1055,7 +1118,7 @@ def card_prompt(
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
-            mail_text(ctx.mail_addresses, ctx.mailbox_problem),
+            mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
             f"## História karty\n{history}",
@@ -1079,12 +1142,13 @@ def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> to
         app_addresses=list(dict.fromkeys(ctx.addresses.values())),
         mail_addresses=ctx.mail_addresses,
         mailbox_problem=ctx.mailbox_problem,
+        run_accounts=ctx.run_accounts,
     )
 
 
 def _guard(project: Project, doors: list[accounts.Door], manager_address: Optional[str]) -> Optional[Guard]:
     """DEV-1002 — trying an app other than NEX Manager, the browser leaves the customer's NEX Manager as it was, but for
-    Tester's own two accounts (their ids there)."""
+    Tester's own two accounts (their ids there) — DEV-1126: the run's own, never another run's."""
     if project.slug == launch_pairing.MANAGER_PROJECT or not manager_address:
         return None
     door = next((d for d in doors if d.address.rstrip("/") == manager_address.rstrip("/")), None)
@@ -1163,6 +1227,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
             repo=found.repo,
             sha=found.sha,
             secret_values=known_secret_values(db, project),
+            run_accounts=accounts.for_project(project.slug),
             other_apps=fence.other_apps(db, customer, project),
             origins=found.origins,
             file_readers={title: found.file_reader(title) for title in found.files_at},
@@ -1170,13 +1235,19 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         if mailbox_ready:
             folder = deploy._customer_dir_slug(customer)
             ctx.mail_addresses = {
-                a.username: uat_mailbox.address(a.username, folder, run_id) for a in accounts.ACCOUNTS
+                a.username: uat_mailbox.address(a.mail_name, folder, run_id) for a in ctx.run_accounts
             }
         else:
             ctx.mailbox_problem = mailbox_problem
         ctx.doors = accounts.doors(db, customer, project, ctx.mail_addresses or None)
+        # DEV-1131 — the app as Tester's accounts reach it: the administration of a project with a public web.
         ctx.entry = entry.way(
-            project.name, project.slug, project.auth_mode, ctx.doors, ctx.addresses.get("", ""), ctx.manager_address
+            project.name,
+            project.slug,
+            project.auth_mode,
+            ctx.doors,
+            accounts.app_address(customer, project),
+            ctx.manager_address,
         )
         ctx.guard = _guard(project, ctx.doors, ctx.manager_address)
         ctx.backend_container = accounts.backend_container(_app_dir(customer, project))
@@ -1368,7 +1439,9 @@ async def _get_in(ctx: _Context) -> None:
         await browser.start()
         browser.hide(*ctx.passwords)
         closed = (
-            await entry.closed(browser, ctx.entry) if ctx.entry is not None else entry.CLOSED.format(why=entry.NO_DOOR)
+            await entry.closed(browser, ctx.entry, ctx.run_accounts)
+            if ctx.entry is not None
+            else entry.CLOSED.format(why=entry.NO_DOOR)
         )
     finally:
         await browser.close()
@@ -1529,13 +1602,16 @@ class _Later:
         return self.parts[-1]
 
 
-def _changed_labels(container: Optional[str], before: Optional[dict[str, app_settings.Setting]]) -> list[str]:
+def _changed_labels(
+    container: Optional[str], before: Optional[dict[str, app_settings.Setting]], run_accounts: accounts.Accounts
+) -> list[str]:
     """DEV-1088 — the labels of the app's settings a card put off left changed (never their values); ``[]`` when the
     app cannot say."""
     if container is None or before is None:
         return []
     try:
-        return [was.label for was in app_settings.changed(before, app_settings.read(container)).values()]
+        changed = app_settings.changed(before, app_settings.read(container), run_accounts)
+        return [was.label for was in changed.values()]
     except accounts.AccountsUnavailable:
         return []
 
@@ -1570,7 +1646,9 @@ async def _give_up(ctx: _Context, later: _Later, reason: str) -> None:
     """DEV-1088 — a card put off the run does not come back to: its settings go back, it is saved unfinished."""
     put_back = ""
     if later.settings_before is not None and ctx.settings_container is not None:
-        put_back = await asyncio.to_thread(app_settings.put_back, ctx.settings_container, later.settings_before)
+        put_back = await asyncio.to_thread(
+            app_settings.put_back, ctx.settings_container, later.settings_before, ctx.run_accounts
+        )
     await asyncio.to_thread(_drop_come_back, ctx.run_id, later.section.title)
     await asyncio.to_thread(
         _save,
@@ -1700,7 +1778,7 @@ async def _card(
             reason = CARD_OUT_OF_TIME.format(minutes=settings.skusac_card_seconds // 60)
         if card.result is None or card.result.outcome == BROKEN:
             # DEV-1067 — a card that failed may have met a door that closed during the run: then it was never tried.
-            closed = await entry.closed(browser, ctx.entry) if ctx.entry is not None else None
+            closed = await entry.closed(browser, ctx.entry, ctx.run_accounts) if ctx.entry is not None else None
     except asyncio.CancelledError:
         reason, failed = STOPPED_CARD, True
         raise
@@ -1736,14 +1814,14 @@ async def _card(
                 card.steps + (finishing.steps if finishing else 0),
                 merge_usage(finishing.usage, usage) if finishing else usage,
             )
-            labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before)
+            labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before, ctx.run_accounts)
             await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels, len(later.parts))
         else:
             put_back = ""
             if settings_before is not None:
                 # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.
                 put_back = await asyncio.shield(
-                    asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before)
+                    asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before, ctx.run_accounts)
                 )
             if closed is None:
                 await asyncio.shield(

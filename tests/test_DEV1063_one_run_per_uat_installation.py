@@ -7,6 +7,8 @@ heslo.“. The cockpit keeps a customer per project, and the DEV-999 rule looked
 project — but the customer's UAT (``/opt/uat/<customer>/``) is one installation for all its projects.
 
 DEV-1112 — the second run is no longer refused: it waits in the queue for the installation and starts by itself.
+DEV-1126 — each project tried has its own Tester accounts, and a run waits only for a run at the installation it meets
+(:func:`runner.meets`): of the customer's NEX Manager, which every run signs in through, here.
 """
 
 from __future__ import annotations
@@ -54,21 +56,26 @@ def _waits(db, run, viewer):
     return runner.wait_said(db, run, place[1], viewer, found)
 
 
+#: DEV-1126 — the wait beside a run of the wired app (Faktúry) while the customer's NEX Manager is tried.
+WAITS_FOR_MANAGER = "čaká — beží NEX Manager 0.8.2, cez ktorú sa Faktúry prihlasuje"
+
+
 def test_a_run_of_another_project_at_the_same_customer_keeps_a_second_one_waiting(wired):  # noqa: F811
     """DEV-1112 — the second run is no longer refused (Director 30.12.2026: „Súhlasím, aby do tohto tiketu patrilo aj
-    to, že beh u zákazníka…“): it waits in the queue for the run going at the installation, and says for which."""
-    _project, at_same, version = _second_project(wired.db, wired.owner, "NEX DualBook", wired.customer.slug)
+    to, že beh u zákazníka…“): it waits in the queue for the run going at the installation, and says for which —
+    DEV-1126: and why, a run of the customer's NEX Manager every run signs in through."""
+    _project, at_same, version = _second_project(wired.db, wired.owner, "NEX Manager", wired.customer.slug)
     _live_run(wired.db, at_same, version, RUNNING)
 
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     assert run.status == QUEUED
-    assert _waits(wired.db, run, wired.owner) == f"čaká na {wired.customer.name} — beží NEX DualBook 0.8.2"
+    assert _waits(wired.db, run, wired.owner) == WAITS_FOR_MANAGER
 
 
 def test_a_run_waiting_at_the_same_customer_goes_first(wired):  # noqa: F811
     """Two runs waiting for one installation: the one earlier in the queue goes first, the later waits for it."""
-    _project, at_same, version = _second_project(wired.db, wired.owner, "NEX DualBook", wired.customer.slug)
+    _project, at_same, version = _second_project(wired.db, wired.owner, "NEX Manager", wired.customer.slug)
     first = _live_run(wired.db, at_same, version, QUEUED)
     first.queue_position = 1
 
@@ -76,20 +83,20 @@ def test_a_run_waiting_at_the_same_customer_goes_first(wired):  # noqa: F811
 
     found = runner.queue(wired.db)
     assert [(r.id, wait) for r, wait in found.waiting][0] == (first.id, None), "the first in the queue goes"
-    assert _waits(wired.db, run, wired.owner) == f"čaká na {wired.customer.name} — beží NEX DualBook 0.8.2"
+    assert _waits(wired.db, run, wired.owner) == WAITS_FOR_MANAGER
 
 
 def test_the_installation_is_known_by_its_folder_not_by_the_raw_slug(wired):  # noqa: F811
     """The UAT folder is ``(subdomain or slug)`` in small letters — a customer written ``MAGERSTAV`` with subdomain
     ``magerstav`` is the same installation."""
     _project, at_same, version = _second_project(
-        wired.db, wired.owner, "NEX Inbox", "MAGERSTAV-INBOX", subdomain=wired.customer.slug.upper()
+        wired.db, wired.owner, "NEX Manager", "MAGERSTAV-MANAGER", subdomain=wired.customer.slug.upper()
     )
     _live_run(wired.db, at_same, version)
 
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
-    assert _waits(wired.db, run, wired.owner) == f"čaká na {wired.customer.name} — beží NEX Inbox 0.8.2"
+    assert _waits(wired.db, run, wired.owner) == WAITS_FOR_MANAGER
 
 
 def test_a_run_at_another_customer_of_another_project_goes_beside_it(wired):  # noqa: F811

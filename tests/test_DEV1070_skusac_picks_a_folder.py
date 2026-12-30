@@ -163,6 +163,8 @@ async def test_the_folder_tool_reads_or_writes_through_the_browser() -> None:
     steps: list[tuple[str, dict]] = []
 
     class _Card:
+        run_accounts = None
+
         async def step(self, op: str, **params):
             steps.append((op, params))
             return {"ok": True, "folder": []}

@@ -491,7 +491,7 @@
   "label": "Tester UAT — behy naraz",
   "unit": "behov",
   "value_type": "int",
-  "description": "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual, u rôznych zákazníkov — u jedného zákazníka beží vždy najviac jeden. Ďalší beh počká v rade, kým sa miesto uvoľní; zmena platí hneď. Každý beh drží prehliadač a agenta a čerpá z toho istého predplatného Claude ako stavby.",
+  "description": "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual. Rôzne aplikácie toho istého zákazníka sa skúšajú naraz; beh počká len na beh tej istej aplikácie a na beh aplikácie, s ktorou je u zákazníka prepojená — NEX Manager zákazníka, NEX Knowledge, z ktorej číta, alebo aplikácia, na ktorú sa pripája. Ďalší beh počká v rade, kým sa miesto uvoľní; zmena platí hneď. Každý beh drží prehliadač a agenta a čerpá z toho istého predplatného Claude ako stavby.",
   "category": {
    "id": "skusac",
    "label": "Tester UAT",

@@ -178,11 +178,12 @@ async def _get_in(browser: Any, way: Way, username: str) -> Optional[str]:
     return None
 
 
-async def closed(browser: Any, way: Way) -> Optional[str]:
-    """``None`` when both of Tester's accounts get into the app; else the run's one sentence (:data:`CLOSED`)."""
+async def closed(browser: Any, way: Way, run_accounts: accounts.Accounts) -> Optional[str]:
+    """``None`` when both of Tester's accounts of the run (*run_accounts*, DEV-1126) get into the app; else the run's
+    one sentence (:data:`CLOSED`)."""
     if way.door is None:
         return CLOSED.format(why=NO_DOOR)
-    for account in accounts.ACCOUNTS:
+    for account in run_accounts:
         why = await _get_in(browser, way, account.username)
         if why is not None:
             return CLOSED.format(why=why)

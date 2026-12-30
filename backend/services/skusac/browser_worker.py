@@ -65,6 +65,9 @@ SETTLE_MS = 5000
 #: The window sizes a step may ask for — from the smallest phone to a large monitor.
 WIDTH_RANGE = (320, 3840)
 HEIGHT_RANGE = (480, 2400)
+#: DEV-1132 — where on the screen a step may put the window's top left corner: on a screen of the largest size above.
+LEFT_RANGE = (0, WIDTH_RANGE[1])
+TOP_RANGE = (0, HEIGHT_RANGE[1])
 #: A value typed into a password field is hidden in every later answer — the accessibility tree shows a field's value
 #: (measured 28.12.2026 on NEX Manager's login). Shorter values are a test's input, not a secret, and hiding them would
 #: garble every word they occur in.
@@ -103,6 +106,27 @@ SHOW = "visible => window.__skusacShow ? window.__skusacShow(visible) : null"
 FOLDER_ENGINES = ("chromium",)
 #: How each browser of the image is launched (DEV-1071): Chromium in a container wants its shared memory off /dev/shm.
 ENGINE_ARGS = {"chromium": ["--disable-dev-shm-usage"], "firefox": []}
+#: DEV-1132 — what each browser's window may do with the clipboard. 30.12.2026, Author Asistent 1.2.0 and NEX Team
+#: Calendar 0.4.1: „kopírovanie do schránky v testovacom prehliadači nemá povolenie“ — the button „Kopírovať“ was
+#: refused and the cards ended for a person. Measured 30.12.2026 on Chromium 145 without a screen (the build of the
+#: image): without both permissions a copy by a click is refused (NotAllowedError) and so is reading it; with them the
+#: copy goes through, ``navigator.clipboard.readText()`` reads it and Control+V pastes it. Playwright has neither
+#: permission for Firefox (its list of Firefox's permissions has no clipboard; asked for one it raises „Unknown
+#: permission“).
+ENGINE_PERMISSIONS = {"chromium": ["clipboard-read", "clipboard-write"], "firefox": []}
+CLIPBOARD = "() => navigator.clipboard.readText()"
+CLIPBOARD_REFUSED = (
+    "Schránku prečíta Tester len v prehliadači Chromium; v tomto prehliadači okno schránku čítať nesmie."
+)
+#: DEV-1132 — the browsers whose window Tester moves and sizes through the DevTools protocol (Browser.setWindowBounds);
+#: Playwright gives Firefox no such door. NEX DualBook 0.8.3, „Okno z NEX Managera si pamätá polohu a veľkosť“: „okno
+#: nemá ako presunúť ani zmeniť“. Measured 30.12.2026 on Chromium 145 without a screen, in a window opened as NEX
+#: Manager opens an app: the bounds move what the page sees (screenX, screenY, outerWidth, outerHeight), the size of the
+#: page then follows them and the page hears one resize — the app saved its window's place and size. The app's OWN
+#: window.moveTo and window.resizeTo the browser without a screen does not do (the window stayed at 0,0 and 800×600).
+PLACE_ENGINES = ("chromium",)
+PLACE_REFUSED = "Okno presunie a zmení Tester len v prehliadači Chromium."
+WINDOW_SEEN = "() => ({ left: screenX, top: screenY, width: outerWidth, height: outerHeight })"
 FOLDER_ROOT = "skusac"
 FOLDER_NAME = "Priečinok"
 FOLDER_SCRIPT = """(() => {
@@ -458,6 +482,50 @@ class Worker:
         self.page.set_viewport_size({"width": width, "height": height})
         return {"viewport": {"width": width, "height": height}}
 
+    def op_window_place(self, left=None, top=None, width=None, height=None):
+        """DEV-1132 — move the window of the page on the screen and change its size, as a person drags it; where it is
+        then, as the page sees it. A size alone keeps the other side of the page."""
+        if self.engine not in PLACE_ENGINES:
+            raise Refused(PLACE_REFUSED)
+        asked = {
+            "left": (left, LEFT_RANGE),
+            "top": (top, TOP_RANGE),
+            "width": (width, WIDTH_RANGE),
+            "height": (height, HEIGHT_RANGE),
+        }
+        bounds = {}
+        for side, (value, (low, high)) in asked.items():
+            if value is None:
+                continue
+            try:
+                number = None if isinstance(value, bool) else int(value)
+            except (TypeError, ValueError):
+                number = None
+            if number is None or not low <= number <= high:
+                raise Refused(f"{side} je celé číslo v px od {low} do {high}.")
+            bounds[side] = number
+        if not bounds:
+            raise Refused("Povedz polohu okna (left, top), jeho veľkosť (width, height) alebo oboje.")
+        session = self.context.new_cdp_session(self.page)
+        try:
+            window = session.send("Browser.getWindowForTarget")["windowId"]
+            # A window the page put to full screen takes new bounds only once it is a normal window again.
+            session.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": "normal"}})
+            session.send("Browser.setWindowBounds", {"windowId": window, "bounds": bounds})
+        finally:
+            session.detach()
+        if "width" in bounds or "height" in bounds:
+            size = self.page.viewport_size or {}
+            width = bounds.get("width", size.get("width"))
+            self.page.set_viewport_size({"width": width, "height": bounds.get("height", size.get("height"))})
+        return {"placed": self.page.evaluate(WINDOW_SEEN)}
+
+    def op_clipboard(self):
+        """DEV-1132 — the text in the clipboard: what the app copied (a button „Kopírovať“)."""
+        if not ENGINE_PERMISSIONS.get(self.engine):
+            raise Refused(CLIPBOARD_REFUSED)
+        return {"clipboard": clip(str(self.page.evaluate(CLIPBOARD) or ""), self.text_limit)}
+
     def op_theme(self, scheme):
         """The system's light or dark preference (``prefers-color-scheme``). An app with its own switch — the NEX apps
         keep the choice themselves; measured 28.12.2026 on NEX Inbox, which stayed dark — is switched by clicking it."""
@@ -614,6 +682,8 @@ OPERATIONS = {
     "hover": Worker.op_hover,
     "read": Worker.op_read,
     "viewport": Worker.op_viewport,
+    "window_place": Worker.op_window_place,
+    "clipboard": Worker.op_clipboard,
     "theme": Worker.op_theme,
     "screenshot": Worker.op_screenshot,
     "evaluate": Worker.op_evaluate,
@@ -646,6 +716,7 @@ def main():
                 viewport={"width": int(config["width"]), "height": int(config["height"])},
                 locale=locale,
                 timezone_id="Europe/Bratislava",
+                permissions=ENGINE_PERMISSIONS[config["engine"]],
             )
             # An action waits for its element only so long — a button that stays disabled is an answer, not a reason to
             # wait out the whole step; loading a page may take the whole step.

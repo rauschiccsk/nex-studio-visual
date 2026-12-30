@@ -13,6 +13,7 @@ import types
 
 import pytest
 
+from backend.db.models.projects import Project
 from backend.db.models.skusac import SkusacResult
 from backend.services.skusac import accounts, app_settings, browser, runner
 from tests.test_delivered_tokens_statement import project  # noqa: F401 — the fixture is used by name
@@ -22,12 +23,16 @@ from tests.test_DEV978_the_fenced_browser_of_skusac import (  # noqa: F401 — t
     worker_module,
 )
 from tests.test_DEV980_skusac_tries_the_cards import (  # noqa: F401 — the fixture is used by name
+    ACCOUNTS,
     MANAGER,
     PASSWORDS,
     FakeBrowser,
     _drive,
+    passwords_of,
     wired,
 )
+
+ADMIN, PERSON = ACCOUNTS.usernames
 
 MANAGER_HOST = "uat-mager-manager.icc.sk"
 OWN = ("7c1e0c52-0000-4000-8000-000000000001", "7c1e0c52-0000-4000-8000-000000000002")
@@ -47,7 +52,7 @@ def _allows(module, method: str, path: str, body: object = None) -> bool:
     [
         ("GET", "/api/v1/modules", None),
         ("GET", "/launcher", None),
-        ("POST", "/api/v1/auth/login", {"username": "skusac", "password": "x"}),
+        ("POST", "/api/v1/auth/login", {"username": ADMIN, "password": "x"}),
         ("POST", "/api/v1/auth/logout", None),
         ("POST", "/api/v1/module-launch/chat-desk", None),
         ("POST", f"/api/v1/groups/{GROUP}/members", {"user_ids": [OWN[0]]}),
@@ -160,7 +165,7 @@ def test_the_guard_travels_in_the_browsers_configuration() -> None:
 
 
 def test_nex_manager_is_guarded_unless_it_is_the_app_tried() -> None:
-    door = accounts.Door(f"https://{MANAGER_HOST}", dict(PASSWORDS), {"skusac": OWN[0], "skusac-pouzivatel": OWN[1]})
+    door = accounts.Door(f"https://{MANAGER_HOST}", dict(PASSWORDS), {ADMIN: OWN[0], PERSON: OWN[1]})
     inbox = types.SimpleNamespace(slug="nex-inbox")
     assert runner._guard(inbox, [door], f"https://{MANAGER_HOST}/") == browser.Guard(MANAGER_HOST, OWN)
     assert runner._guard(types.SimpleNamespace(slug="nex-manager"), [door], f"https://{MANAGER_HOST}") is None
@@ -200,19 +205,20 @@ class _App:
 def _put_back(monkeypatch, app: _App) -> str:
     monkeypatch.setattr(app_settings, "_run", app.run)
     before = app_settings.read("c")
-    return app_settings.put_back("c", before)
+    return app_settings.put_back("c", before, ACCOUNTS)
 
 
 def test_what_skusac_changed_goes_back_in_its_administrators_name(monkeypatch) -> None:
+    """DEV-1126 — the run's own administrator, of the project it tries."""
     after = {
-        "fin_smtp_host": app_settings.Setting(SECRET, SMTP.label, "skusac"),
-        "fin_smtp_from": app_settings.Setting("skusac@uat.invalid", SENDER.label, "skusac-pouzivatel"),
+        "fin_smtp_host": app_settings.Setting(SECRET, SMTP.label, ADMIN),
+        "fin_smtp_from": app_settings.Setting("skusac@uat.invalid", SENDER.label, PERSON),
     }
     app = _App({"fin_smtp_host": SMTP, "fin_smtp_from": SENDER}, after)
 
     said = _put_back(monkeypatch, app)
 
-    assert app.put == [{"username": "skusac", "values": {"fin_smtp_host": "", "fin_smtp_from": ""}}]
+    assert app.put == [{"username": ADMIN, "values": {"fin_smtp_host": "", "fin_smtp_from": ""}}]
     assert said == app_settings.PUT_BACK_SAID.format(labels="Server pošty (SMTP), Odosielateľ e-mailov")
     assert SECRET not in said
 
@@ -234,8 +240,8 @@ def test_nothing_changed_nothing_is_said_or_written(monkeypatch) -> None:
 
 def test_a_setting_the_app_would_not_take_back_is_named(monkeypatch) -> None:
     after = {
-        "fin_smtp_host": app_settings.Setting(SECRET, SMTP.label, "skusac"),
-        "fin_smtp_from": app_settings.Setting("x@uat.invalid", SENDER.label, "skusac"),
+        "fin_smtp_host": app_settings.Setting(SECRET, SMTP.label, ADMIN),
+        "fin_smtp_from": app_settings.Setting("x@uat.invalid", SENDER.label, ADMIN),
     }
     app = _App({"fin_smtp_host": SMTP, "fin_smtp_from": SENDER}, after, refuse=frozenset({"fin_smtp_from"}))
 
@@ -262,8 +268,10 @@ def test_settings_that_cannot_be_read_after_the_card_are_said(monkeypatch) -> No
 
 
 def test_a_card_puts_back_what_it_changed_and_its_result_says_so(wired, monkeypatch) -> None:  # noqa: F811
+    slug = wired.db.get(Project, wired.customer.project_id).slug
+    tried = accounts.for_project(slug)
     before = {"fin_smtp_host": SMTP}
-    changed = {"fin_smtp_host": app_settings.Setting(SECRET, SMTP.label, "skusac")}
+    changed = {"fin_smtp_host": app_settings.Setting(SECRET, SMTP.label, tried.admin.username)}
     reads = [before, before, changed, before, changed]  # the run's question, then before and after each card
     put: list[dict] = []
 
@@ -279,7 +287,7 @@ def test_a_card_puts_back_what_it_changed_and_its_result_says_so(wired, monkeypa
 
     monkeypatch.setattr(app_settings, "_run", run)
     monkeypatch.setattr(accounts, "backend_container", lambda folder: "uat-magerstav-supis-backend")
-    door = accounts.Door(MANAGER, dict(PASSWORDS), {"skusac": OWN[0], "skusac-pouzivatel": OWN[1]})
+    door = accounts.Door(MANAGER, passwords_of(slug), dict(zip(tried.usernames, OWN)))
     monkeypatch.setattr(accounts, "doors", lambda db, c, p, emails=None: [door])
     run_row = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
@@ -288,6 +296,6 @@ def test_a_card_puts_back_what_it_changed_and_its_result_says_so(wired, monkeypa
     results = wired.db.query(SkusacResult).filter(SkusacResult.run_id == run_row.id).all()
     sentence = app_settings.PUT_BACK_SAID.format(labels="Server pošty (SMTP)")
     assert len(results) == 2 and all(r.said.endswith(f" {sentence}") for r in results), [r.said for r in results]
-    assert put == [{"username": "skusac", "values": {"fin_smtp_host": ""}}] * 2
+    assert put == [{"username": tried.admin.username, "values": {"fin_smtp_host": ""}}] * 2
     assert reads == []
     assert all(b.guard == browser.Guard("uat-magerstav-manager.icc.sk", OWN) for b in FakeBrowser.made)
