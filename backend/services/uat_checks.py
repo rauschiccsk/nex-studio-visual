@@ -389,7 +389,8 @@ def tester_refusal(
 
     A tester records „Vyskúšané“ and „Nefunguje“ — also over the Manažér's, so a change fixed after his „Nefunguje“
     can be found working again. Postponing is the Manažér's decision, so a tester neither postpones nor overwrites a
-    postponed change, and takes back only its own record."""
+    postponed change (one postponed since a newer version carried it, DEV-1097 — :func:`postponed_stands`), and takes
+    back only its own record."""
     if status == POSTPONED:
         return TESTER_POSTPONES
     row = db.execute(
@@ -397,7 +398,7 @@ def tester_refusal(
             UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == item
         )
     ).scalar_one_or_none()
-    if row is not None and row.status == POSTPONED:
+    if row is not None and postponed_stands(db, customer_id, version, row):
         return TESTER_OVER_POSTPONED
     if status is None and row is not None and row.checked_by != user_id:
         return TESTER_TAKES_BACK_FOREIGN
@@ -464,7 +465,10 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
     „Vyskúšané“ stays, and so does a person's record.
 
     DEV-1085 — a card a person marked „Vyskúšané“ stays so (:func:`a_persons_green`): a run that tried it anyway — one
-    started before the person recorded it — does not overwrite it."""
+    started before the person recorded it — does not overwrite it.
+
+    DEV-1097 — a carried card postponed before the newer version came is tried again (:func:`postponed_stands`), and
+    the result goes in the place of that history."""
     row = db.execute(
         select(UatCheck).where(
             UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == result.item
@@ -475,7 +479,7 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
             db.delete(row)
             db.flush()
         return False
-    if row is not None and (row.status == POSTPONED or _a_persons_green_row(row)):
+    if row is not None and (postponed_stands(db, customer_id, version, row) or _a_persons_green_row(row)):
         return False
     if row is None:
         row = UatCheck(customer_id=customer_id, version_id=version.id, item=result.item)
@@ -484,6 +488,19 @@ def record_skusac(db: Session, customer_id: uuid.UUID, version: Version, result:
     row.skusac_result_id = result.id
     db.flush()
     return True
+
+
+def postponed_stands(db: Session, customer_id: uuid.UUID, version: Version, row: UatCheck) -> bool:
+    """DEV-1097 — the Manažér's postponement of the card still stands: one of the version on UAT always, one of a card
+    an earlier version carries into it only when made since that version came (:func:`carried_since`). An older one is
+    the carried card's history, like its other earlier records (:func:`progress`, ``previous``): the card is tried
+    again, and a result goes in its place. 30.12.2026, NEX Finance 0.7.1 at MÁGERSTAV: a card of 0.2.0 postponed on
+    9.12. was tried and found working, the record dropped the result and the card stayed „Neotestovaná“."""
+    if row.status != POSTPONED:
+        return False
+    project = db.get(Project, version.project_id)
+    since = carried_since(db, customer_id, project, version.version_number) if project is not None else None
+    return since is None or _ensure_aware(row.updated_at) >= since
 
 
 def a_persons_green(check: Check) -> bool:
