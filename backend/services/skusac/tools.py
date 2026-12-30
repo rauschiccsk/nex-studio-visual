@@ -26,10 +26,9 @@ from backend.services.skusac import accounts, step_words
 
 #: What the agent writes as a result, and what it records.
 RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
-#: The accounts the agent asks for, by the role they have in the app.
-ACCOUNT_NAMES = {"admin": accounts.ADMIN.username, "user": accounts.PERSON.username}
-#: DEV-983 — the account a window belongs to, as the agent names it (each account signs in in its own window).
-WINDOW_ACCOUNTS = {username: account for account, username in ACCOUNT_NAMES.items()}
+#: The accounts the agent asks for, by the role they have in the app — each run has its own two (DEV-1126,
+#: :attr:`CardSession.run_accounts`).
+ACCOUNT_ROLES = (accounts.ADMIN_ROLE, accounts.USER_ROLE)
 #: DEV-983 — the browser language a sign-in's window may speak, as the agent names it.
 LANGUAGES = {"sk": "sk-SK", "en": "en-US"}
 _EVENTS = {
@@ -170,6 +169,16 @@ class CardSession:
     come_back_until: Optional[datetime] = None
     come_back: Optional[ComeBack] = None
     parts: list[ComeBack] = field(default_factory=list)
+    #: DEV-1126 — the run's two accounts (:func:`accounts.for_project`): the agent names them by their role.
+    run_accounts: Optional[accounts.Accounts] = None
+
+    def username(self, role: Any) -> str:
+        """The run's account with *role* as the agent names it — „admin“ or „user“."""
+        if role not in ACCOUNT_ROLES:
+            raise ToolError("Konto je „admin“ (správca) alebo „user“ (bežný používateľ).")
+        if self.run_accounts is None:
+            raise ToolError("Tester v tomto behu nemá kontá.")
+        return self.run_accounts.username(role)
 
     def count(self) -> None:
         if self.result is not None:
@@ -201,8 +210,9 @@ class CardSession:
         return len(self.shots), answer
 
 
-def said(answer: dict[str, Any]) -> str:
-    """A browser's answer as the agent reads it — the page, its tabs, what happened on it, and its tree."""
+def said(answer: dict[str, Any], run_accounts: Optional[accounts.Accounts] = None) -> str:
+    """A browser's answer as the agent reads it — the page, its tabs, what happened on it, and its tree; a window of
+    one of the run's accounts (*run_accounts*) by the account's role."""
     lines = []
     if not answer.get("ok"):
         lines.append(f"Krok sa nepodaril: {answer.get('error') or 'bez dôvodu'}")
@@ -213,7 +223,7 @@ def said(answer: dict[str, Any]) -> str:
     windows = answer.get("windows") or []
     if len(windows) > 1:
         current = answer.get("window")
-        listed = ", ".join(f"{WINDOW_ACCOUNTS.get(w, w)}{' (toto)' if w == current else ''}" for w in windows)
+        listed = ", ".join(f"{_role(w, run_accounts)}{' (toto)' if w == current else ''}" for w in windows)
         lines.append(f"Okná prehliadača (každé konto má svoje): {listed}")
     tabs = answer.get("tabs") or []
     if len(tabs) > 1:
@@ -247,10 +257,17 @@ def said(answer: dict[str, Any]) -> str:
     return "\n".join(lines) or "Hotovo."
 
 
-def mail_said(mails: list[uat_mailbox.Mail], addresses: dict[str, str]) -> str:
+def _role(username: str, run_accounts: Optional[accounts.Accounts]) -> str:
+    """DEV-983 — a window or an address of one of the run's accounts by the account's role, as the agent names it."""
+    return (run_accounts.role_of(username) if run_accounts else None) or username
+
+
+def mail_said(
+    mails: list[uat_mailbox.Mail], addresses: dict[str, str], run_accounts: Optional[accounts.Accounts] = None
+) -> str:
     """DEV-1017 — the e-mails that came to Tester's accounts as the agent reads them: who sent them, to whom, the
     subject, the attachments, where they lead and the text."""
-    whose = ", ".join(f"{WINDOW_ACCOUNTS.get(name, name)} {address}" for name, address in addresses.items())
+    whose = ", ".join(f"{_role(name, run_accounts)} {address}" for name, address in addresses.items())
     if not mails:
         return (
             f"Na adresy kont Testera ({whose}) zatiaľ neprišiel žiadny e-mail. Aplikácia ho môže posielať chvíľu — "
@@ -297,7 +314,7 @@ def build_tools(card: CardSession) -> list[Tool]:
     """The card's tools — each answer is what the browser saw after the step."""
 
     async def browse(op: str, args: dict, **params: Any) -> str:
-        return said(await card.step(op, **params))
+        return said(await card.step(op, **params), card.run_accounts)
 
     async def open_(args: dict) -> str:
         return await browse("open", args, url=_text(args, "url"))
@@ -342,10 +359,9 @@ def build_tools(card: CardSession) -> list[Tool]:
         return await browse("tab", args, index=args.get("index", 0))
 
     async def window(args: dict) -> str:
-        account = args.get("account")
-        if account not in ACCOUNT_NAMES:
+        if args.get("account") not in ACCOUNT_ROLES:
             raise ToolError("Okno je „admin“ (správca) alebo „user“ (bežný používateľ).")
-        return await browse("window", args, name=ACCOUNT_NAMES[account])
+        return await browse("window", args, name=card.username(args["account"]))
 
     async def dialog(args: dict) -> str:
         return await browse("dialog", args, accept=bool(args.get("accept", True)))
@@ -396,7 +412,7 @@ def build_tools(card: CardSession) -> list[Tool]:
 
     async def mail(args: dict) -> str:
         account = args.get("account")
-        if account is not None and account not in ACCOUNT_NAMES:
+        if account is not None and account not in ACCOUNT_ROLES:
             raise ToolError("Konto je „admin“ (správca) alebo „user“ (bežný používateľ); bez neho čítam poštu oboch.")
         if not card.mail_addresses:
             why = card.mailbox_problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
@@ -407,14 +423,14 @@ def build_tools(card: CardSession) -> list[Tool]:
         wanted = {
             name: address
             for name, address in card.mail_addresses.items()
-            if account is None or name == ACCOUNT_NAMES[account]
+            if account is None or name == card.username(account)
         }
         card.count()
         try:
             mails = await uat_mailbox.read(list(wanted.values()))
         except uat_mailbox.MailboxUnavailable as exc:
             raise ToolError(str(exc)) from exc
-        return str(card.browser.mask(mail_said(mails, wanted)))
+        return str(card.browser.mask(mail_said(mails, wanted, card.run_accounts)))
 
     async def screenshot(args: dict) -> "str | ToolOutput":
         number, answer = await card.shot(
@@ -426,9 +442,7 @@ def build_tools(card: CardSession) -> list[Tool]:
         return ToolOutput(f"Snímka č. {number}{where}.", images=(("image/png", answer["png"]),))
 
     async def sign_in(args: dict) -> str:
-        account = args.get("account")
-        if account not in ACCOUNT_NAMES:
-            raise ToolError("Konto je „admin“ (správca) alebo „user“ (bežný používateľ).")
+        username = card.username(args.get("account"))
         if not card.doors:
             raise ToolError("Tester v tomto behu nemá kde sa prihlásiť — u zákazníka nie je NEX Manager v UAT.")
         address = args.get("address") or card.doors[0].address
@@ -439,12 +453,10 @@ def build_tools(card: CardSession) -> list[Tool]:
         if language not in LANGUAGES:
             raise ToolError("Jazyk prehliadača je „sk“ alebo „en“.")
         card.count()
-        answer = await accounts.sign_in(
-            card.browser, door.address, ACCOUNT_NAMES[account], door.passwords, LANGUAGES[language]
-        )
+        answer = await accounts.sign_in(card.browser, door.address, username, door.passwords, LANGUAGES[language])
         if answer.get("url"):
             card.url = str(answer["url"])
-        return said(answer)
+        return said(answer, card.run_accounts)
 
     async def come_back(args: dict) -> str:
         if card.result is not None:
@@ -504,7 +516,7 @@ def build_tools(card: CardSession) -> list[Tool]:
             {
                 "type": "object",
                 "properties": {
-                    "account": {"type": "string", "enum": list(ACCOUNT_NAMES), "description": "admin = správca"},
+                    "account": {"type": "string", "enum": list(ACCOUNT_ROLES), "description": "admin = správca"},
                     "address": {"type": "string", "description": "Adresa prihlásenia zo zadania karty."},
                     "language": {
                         "type": "string",
@@ -623,7 +635,7 @@ def build_tools(card: CardSession) -> list[Tool]:
             {
                 "type": "object",
                 "properties": {
-                    "account": {"type": "string", "enum": list(ACCOUNT_NAMES), "description": "admin = správca"}
+                    "account": {"type": "string", "enum": list(ACCOUNT_ROLES), "description": "admin = správca"}
                 },
                 "required": ["account"],
                 "additionalProperties": False,
@@ -696,7 +708,7 @@ def build_tools(card: CardSession) -> list[Tool]:
             "neho oboch.",
             {
                 "type": "object",
-                "properties": {"account": {"type": "string", "enum": list(ACCOUNT_NAMES)}},
+                "properties": {"account": {"type": "string", "enum": list(ACCOUNT_ROLES)}},
                 "additionalProperties": False,
             },
             mail,

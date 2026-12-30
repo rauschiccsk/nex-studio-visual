@@ -20,6 +20,7 @@ import pytest
 
 from backend.api.routes.skusac import run_read
 from backend.config.settings import settings
+from backend.db.models.projects import Project
 from backend.db.models.skusac import DONE as RUN_DONE
 from backend.db.models.skusac import FAILED, STOPPED, TESTED, UNFINISHED, SkusacRun
 from backend.services.poradca import sandbox as poradca_sandbox
@@ -69,8 +70,13 @@ AGENT = textwrap.dedent(
 )
 
 
-def _admin(value: str) -> app_settings.Setting:
-    return app_settings.Setting(value, "Server pošty (SMTP)", accounts.ADMIN.username)
+def _admin(value: str, run_accounts: accounts.Accounts) -> app_settings.Setting:
+    """The setting as the run's administrator left it — DEV-1126: the run's own (:func:`accounts.for_project`)."""
+    return app_settings.Setting(value, "Server pošty (SMTP)", run_accounts.admin.username)
+
+
+def _run_accounts(w) -> accounts.Accounts:
+    return accounts.for_project(w.db.get(Project, w.customer.project_id).slug)
 
 
 @pytest.fixture
@@ -94,9 +100,9 @@ def later(wired, monkeypatch, tmp_path):  # noqa: F811
     def read(container):
         seen.value += 1
         seen.events.append(f"read {seen.value}")
-        return {"smtp_host": _admin(f"stav {seen.value}")}
+        return {"smtp_host": _admin(f"stav {seen.value}", _run_accounts(wired))}
 
-    def put_back(container, before):
+    def put_back(container, before, run_accounts):
         seen.events.append(f"put back {before['smtp_host'].value}")
         return f"Vrátené: {before['smtp_host'].value}."
 
@@ -336,13 +342,18 @@ def test_a_card_the_run_would_wait_for_past_its_time_is_given_up(later, monkeypa
 
     # A card put off whose time the run cannot wait for — the run's time is measured on its own clock.
     ctx = types.SimpleNamespace(
-        run_id=run.id, settings_container="app", secret_filter=lambda s: s, origins={}, ends_at=None
+        run_id=run.id,
+        settings_container="app",
+        secret_filter=lambda s: s,
+        origins={},
+        ends_at=None,
+        run_accounts=_run_accounts(later),
     )
     put_off = runner._Later(
         runner.uat_guide.Section(title=SCHEDULE),
         2,
         [tools.ComeBack(NOW + timedelta(minutes=30), "x", "y")],
-        {"smtp_host": _admin("pred")},
+        {"smtp_host": _admin("pred", _run_accounts(later))},
         12.0,
         4,
         None,

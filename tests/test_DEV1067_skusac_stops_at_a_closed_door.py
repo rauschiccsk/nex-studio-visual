@@ -12,12 +12,14 @@ import json
 import pytest
 from sqlalchemy import select
 
+from backend.db.models.projects import Project
 from backend.db.models.skusac import DONE as RUN_DONE
 from backend.db.models.skusac import FAILED, SkusacResult, SkusacRun
 from backend.db.models.uat_check import UatCheck, UatTicket
 from backend.services.skusac import accounts, entry, runner
 from tests.test_delivered_tokens_statement import project  # noqa: F401 — the fixture is used by name
 from tests.test_DEV980_skusac_tries_the_cards import (  # noqa: F401 — the fixture is used by name
+    ACCOUNTS,
     APP,
     APP_HOST,
     MANAGER,
@@ -48,8 +50,10 @@ def _entry_links(db) -> list[UatTicket]:
     return list(db.execute(select(UatTicket).where(UatTicket.item == runner.ENTRY_ITEM)).scalars())
 
 
-def _closed_sentence(username: str = "skusac") -> str:
+def _closed_sentence(wired) -> str:  # noqa: F811
+    """The run's one cause, as its administrator — DEV-1126: the run's own account, of the project it tries."""
     said = "Aplikácia ešte nie je prepojená s NEX Managerom. Povedz o tom správcovi aplikácie"  # its own full stop off
+    username = accounts.for_project(wired.db.get(Project, wired.customer.project_id).slug).admin.username
     why = entry.TICKET_REFUSED.format(app=APP_NAME, username=username, said=said)
     return entry.CLOSED.format(why=why)
 
@@ -65,14 +69,14 @@ def test_an_app_that_does_not_open_ends_the_run_with_one_cause_and_one_ticket(wi
     [link] = _entry_links(wired.db)
     assert (run.status, run.error) == (
         FAILED,
-        f"{_closed_sentence()} {runner.ENTRY_TICKET_SAID.format(identifier=link.plane_identifier)}",
+        f"{_closed_sentence(wired)} {runner.ENTRY_TICKET_SAID.format(identifier=link.plane_identifier)}",
     )
     assert _results(wired.db, run) == [], "no card was tried, so no card has a result"
     assert wired.seen.prompts == [], "no card's agent ran"
     assert wired.db.execute(select(UatCheck)).scalars().all() == [], "no card is red"
     [issue] = plane.issues.values()
     assert issue["name"] == runner.ENTRY_TICKET_TITLE.format(customer="MÁGERSTAV", version="0.2.0")
-    assert _closed_sentence() in issue["description_html"]
+    assert _closed_sentence(wired) in issue["description_html"]
     assert len(FakeBrowser.made) == 1 and FakeBrowser.made[0].closed, "one browser, the entry check's, closed"
 
 
@@ -83,7 +87,9 @@ def test_a_second_run_at_the_same_closed_door_files_no_second_ticket(wired, plan
     again = _run(wired)
 
     [link] = _entry_links(wired.db)
-    assert again.error == f"{_closed_sentence()} {runner.ENTRY_TICKET_SEEN.format(identifier=link.plane_identifier)}"
+    assert (
+        again.error == f"{_closed_sentence(wired)} {runner.ENTRY_TICKET_SEEN.format(identifier=link.plane_identifier)}"
+    )
     assert len(plane.issues) == 1
 
 
@@ -114,7 +120,7 @@ def test_a_run_whose_manazer_is_gone_says_why_there_is_no_ticket(wired, plane) -
     _drive(run.id)
 
     wired.db.refresh(run)
-    assert run.error == f"{_closed_sentence()} {runner.NO_MANAZER}"
+    assert run.error == f"{_closed_sentence(wired)} {runner.NO_MANAZER}"
     assert plane.issues == {}
 
 
@@ -135,7 +141,7 @@ def test_a_door_that_closes_during_the_run_stops_it_without_a_red_card(wired, pl
     [link] = _entry_links(wired.db)
     assert (run.status, run.error) == (
         FAILED,
-        f"{_closed_sentence()} {runner.ENTRY_TICKET_SAID.format(identifier=link.plane_identifier)}",
+        f"{_closed_sentence(wired)} {runner.ENTRY_TICKET_SAID.format(identifier=link.plane_identifier)}",
     )
     assert len(wired.seen.prompts) == 1, "the second card was not started"
     assert _results(wired.db, run) == [], "the card that met the closed door has no result"
@@ -211,7 +217,7 @@ WAY = entry.Way(APP_NAME, APP, DOOR_MANAGER, "faktury")
 def _closed(browser, way=WAY):
     import asyncio
 
-    return asyncio.run(entry.closed(browser, way))
+    return asyncio.run(entry.closed(browser, way, ACCOUNTS))
 
 
 def test_both_accounts_get_in_through_nex_manager() -> None:
@@ -219,7 +225,7 @@ def test_both_accounts_get_in_through_nex_manager() -> None:
 
     assert _closed(browser) is None
     windows = [p["name"] for op, p in browser.steps if op == "window"]
-    assert windows == ["skusac", "skusac-pouzivatel"], "the administrator and the person, each in a window of its own"
+    assert windows == ACCOUNTS.usernames, "the administrator and the person, each in a window of its own"
     assert [op for op, _ in browser.steps].count("click") == 2 * 2, "the sign-in's and the launch form's, twice"
 
 
@@ -227,7 +233,7 @@ def test_a_refused_sign_in_quotes_the_page() -> None:
     said = _closed(_Scripted(signed_in=False, page="Prihlásenie\n  Nesprávne meno alebo heslo."))
 
     why = entry.SIGN_IN_FAILED.format(
-        where="NEX Managera zákazníka", username="skusac", said="Prihlásenie Nesprávne meno alebo heslo"
+        where="NEX Managera zákazníka", username=ACCOUNTS.admin.username, said="Prihlásenie Nesprávne meno alebo heslo"
     )
     assert said == entry.CLOSED.format(why=why)
 
@@ -237,7 +243,9 @@ def test_nex_manager_that_will_not_launch_the_app_is_said_with_its_answer() -> N
 
     said = _closed(_Scripted(launch=launch))
 
-    why = entry.LAUNCH_REFUSED.format(app=APP_NAME, username="skusac", status=403, said=launch["said"].rstrip("."))
+    why = entry.LAUNCH_REFUSED.format(
+        app=APP_NAME, username=ACCOUNTS.admin.username, status=403, said=launch["said"].rstrip(".")
+    )
     assert said == entry.CLOSED.format(why=why)
 
 
@@ -245,14 +253,14 @@ def test_a_page_in_front_of_the_app_is_quoted_whole() -> None:
     """Not the template's launch page — a proxy's answer, with no sentence of the app: the whole page is quoted."""
     said = _closed(_Scripted(landed=f"{APP}{entry.LAUNCH_PATH}", page="502 Bad Gateway"))
 
-    why = entry.TICKET_REFUSED.format(app=APP_NAME, username="skusac", said="502 Bad Gateway")
+    why = entry.TICKET_REFUSED.format(app=APP_NAME, username=ACCOUNTS.admin.username, said="502 Bad Gateway")
     assert said == entry.CLOSED.format(why=why)
 
 
 @pytest.mark.parametrize(
     "who",
     [
-        {"status": 200, "username": "skusac", "host": "uat-magerstav-manager.icc.sk"},  # still NEX Manager's page
+        {"status": 200, "username": ACCOUNTS.admin.username, "host": "uat-magerstav-manager.icc.sk"},  # NEX Manager's
         {"status": 401, "username": None, "host": APP_HOST},  # the app signed nobody in
         {"status": 200, "username": "niekto-iny", "host": APP_HOST},  # someone else
     ],
@@ -260,7 +268,7 @@ def test_a_page_in_front_of_the_app_is_quoted_whole() -> None:
 def test_in_means_the_app_itself_names_the_account(who) -> None:
     said = _closed(_Scripted(who=who))
 
-    why = entry.NOT_IN.format(app=APP_NAME, username="skusac", host=who["host"], status=who["status"])
+    why = entry.NOT_IN.format(app=APP_NAME, username=ACCOUNTS.admin.username, host=who["host"], status=who["status"])
     assert said == entry.CLOSED.format(why=why)
 
 

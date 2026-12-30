@@ -22,9 +22,9 @@ from tests.test_delivered_tokens_statement import project  # noqa: F401 — the 
 from tests.test_DEV980_skusac_tries_the_cards import (  # noqa: F401 — the fixture is used by name
     APP,
     MANAGER,
-    PASSWORDS,
     FakeBrowser,
     _drive,
+    passwords_of,
     wired,
 )
 
@@ -49,9 +49,9 @@ def made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
         (root / "mpe" / app / "docker-compose.yml").write_text(COMPOSE, encoding="utf-8")
     calls: list[str] = []
 
-    def fake_ensure(folder: Path, *args, **kwargs) -> accounts.Made:
+    def fake_ensure(folder: Path, run_accounts: accounts.Accounts, **kwargs) -> accounts.Made:
         calls.append(folder.name)
-        return accounts.Made(dict(PASSWORDS), {})
+        return accounts.Made(dict(zip(run_accounts.usernames, ("x" * 32, "y" * 32))), {})
 
     monkeypatch.setattr(accounts, "ensure", fake_ensure)
     monkeypatch.setattr(deploy, "manager_urls", lambda db, env: {"mpe": "https://uat-mpe-manager.icc.sk"})
@@ -95,7 +95,10 @@ def test_the_run_gets_in_at_the_administration_and_the_web_stays_an_address_of_t
     monkeypatch.setattr(
         accounts,
         "doors",
-        lambda db, c, p, emails=None: [accounts.Door(MANAGER, dict(PASSWORDS)), accounts.Door(APP, dict(PASSWORDS))],
+        lambda db, c, p, emails=None: [
+            accounts.Door(MANAGER, passwords_of(p.slug)),
+            accounts.Door(APP, passwords_of(p.slug)),
+        ],
     )
     wired.seen.mode = "works"
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)

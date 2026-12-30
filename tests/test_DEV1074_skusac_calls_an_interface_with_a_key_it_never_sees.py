@@ -124,6 +124,7 @@ def test_each_card_gets_the_keys_and_the_apps_addresses() -> None:
         addresses={"": APP, "web": APP + "-web", "admin": APP},
         mail_addresses={},
         mailbox_problem="",
+        run_accounts=None,
     )
 
     card = runner._card_session(object(), ctx, runner.uat_guide.Section(title="Karta"))  # type: ignore[arg-type]

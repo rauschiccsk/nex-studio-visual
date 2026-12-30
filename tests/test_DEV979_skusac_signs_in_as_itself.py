@@ -90,21 +90,28 @@ def program(monkeypatch: pytest.MonkeyPatch):
     return types.SimpleNamespace(seen=seen, answer=answer)
 
 
+#: DEV-1126 — the accounts of a run of NEX Inbox.
+INBOX = accounts.for_project("nex-inbox")
+
+
 def test_both_accounts_get_a_fresh_password_of_their_own(uat_root: Path, program) -> None:
     folder = _installation(uat_root, "mager", "nex-manager")
-    made = accounts.ensure(folder, grant_modules=True)
-    first, second = made.passwords, accounts.ensure(folder, grant_modules=True).passwords
-    assert set(first) == {"skusac", "skusac-pouzivatel"}
+    made = accounts.ensure(folder, INBOX, grant_modules=True)
+    first, second = made.passwords, accounts.ensure(folder, INBOX, grant_modules=True).passwords
+    assert set(first) == {"skusac-nex-inbox", "skusac-nex-inbox-pouzivatel"}
     # DEV-1002 — and their ids there, which tell Tester's own accounts from other people's.
-    assert made.ids == {"skusac": "id-skusac", "skusac-pouzivatel": "id-skusac-pouzivatel"}
-    assert first["skusac"] not in repr(made), "a password is never printed"
+    assert made.ids == {
+        "skusac-nex-inbox": "id-skusac-nex-inbox",
+        "skusac-nex-inbox-pouzivatel": "id-skusac-nex-inbox-pouzivatel",
+    }
+    assert first["skusac-nex-inbox"] not in repr(made), "a password is never printed"
     assert len(set(first.values()) | set(second.values())) == 4
     assert all(len(p) >= 32 for p in first.values())
     container, payload = program.seen[0]
     assert container == "uat-mager-manager-backend" and payload["grant_modules"] is True
     assert [(a["username"], a["role"]) for a in payload["accounts"]] == [
-        ("skusac", "admin"),
-        ("skusac-pouzivatel", "user"),
+        ("skusac-nex-inbox", "admin"),
+        ("skusac-nex-inbox-pouzivatel", "user"),
     ]
     assert {a["username"]: a["password"] for a in payload["accounts"]} == first
 
@@ -114,10 +121,10 @@ def test_outside_uat_nothing_runs(tmp_path: Path, uat_root: Path, program) -> No
     prod.mkdir(parents=True)
     (prod / "docker-compose.yml").write_text(COMPOSE, encoding="utf-8")
     with pytest.raises(accounts.AccountsUnavailable, match="len v UAT"):
-        accounts.ensure(prod, grant_modules=True)
+        accounts.ensure(prod, INBOX, grant_modules=True)
     sneaky = uat_root / ".." / "customers" / "mager" / "nex-manager"
     with pytest.raises(accounts.AccountsUnavailable, match="len v UAT"):
-        accounts.ensure(sneaky, grant_modules=True)
+        accounts.ensure(sneaky, INBOX, grant_modules=True)
     assert program.seen == []
 
 
@@ -125,7 +132,7 @@ def test_an_installation_without_a_backend_says_so(uat_root: Path, program) -> N
     folder = uat_root / "mager" / "nex-inbox"
     folder.mkdir(parents=True)
     with pytest.raises(accounts.AccountsUnavailable, match="nenašiel backend"):
-        accounts.ensure(folder, grant_modules=False)
+        accounts.ensure(folder, INBOX, grant_modules=False)
     assert program.seen == []
 
 
@@ -135,14 +142,14 @@ def test_an_installation_without_a_backend_says_so(uat_root: Path, program) -> N
         (accounts.AccountsUnavailable("program v kontajneri x skončil chybou: ImportError"), "ImportError"),
         (OSError("docker missing"), "neodpovedal: OSError"),
         ("not json", "nezrozumiteľne"),
-        (json.dumps({"ok": True, "accounts": ["skusac"]}), "nezaložil"),
+        (json.dumps({"ok": True, "accounts": ["skusac-nex-inbox"]}), "nezaložil"),
     ],
 )
 def test_a_program_that_did_not_make_both_accounts_stops_the_run(uat_root: Path, program, line, said) -> None:
     folder = _installation(uat_root, "mager", "nex-manager")
     program.answer["line"] = line
     with pytest.raises(accounts.AccountsUnavailable, match=said) as caught:
-        accounts.ensure(folder, grant_modules=True)
+        accounts.ensure(folder, INBOX, grant_modules=True)
     sent = program.seen[-1][1]["accounts"]
     assert not any(a["password"] in str(caught.value) for a in sent)
 
@@ -221,7 +228,7 @@ def _run(engine, monkeypatch: pytest.MonkeyPatch, capsys, *, grant: bool, passwo
                 "last_name": a.last_name,
                 "password": p,
             }
-            for a, p in zip(accounts.ACCOUNTS, passwords)
+            for a, p in zip(INBOX, passwords)
         ],
     }
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps(payload)))
@@ -232,11 +239,11 @@ def _run(engine, monkeypatch: pytest.MonkeyPatch, capsys, *, grant: bool, passwo
 def test_the_program_makes_both_accounts_ready_to_sign_in(app_db, monkeypatch, capsys) -> None:
     said = _run(app_db, monkeypatch, capsys, grant=False, passwords=("p-admin-123456", "p-person-123456"))
     ids = said.pop("ids")
-    assert said == {"ok": True, "accounts": ["skusac", "skusac-pouzivatel"], "granted": 0}
+    assert said == {"ok": True, "accounts": INBOX.usernames, "granted": 0}
     with Session(app_db) as db:
         users = {u.username: u for u in db.scalars(select(_User))}
     assert ids == {name: str(user.id) for name, user in users.items()}, "DEV-1002 — each account's id in the app"
-    admin, person = users["skusac"], users["skusac-pouzivatel"]
+    admin, person = (users[name] for name in INBOX.usernames)
     assert (admin.role, person.role) == ("admin", "user")
     assert admin.password_hash.startswith("h:p-admin-123456:") and person.password_hash.startswith("h:p-person-123456:")
     for user in (admin, person):
@@ -247,7 +254,7 @@ def test_the_program_makes_both_accounts_ready_to_sign_in(app_db, monkeypatch, c
 def test_the_program_unlocks_a_spoilt_account_and_keeps_a_password_that_still_fits(app_db, monkeypatch, capsys) -> None:
     _run(app_db, monkeypatch, capsys, grant=False, passwords=("first-admin-pw", "first-person-pw"))
     with Session(app_db) as db:
-        admin = db.scalars(select(_User).where(_User.username == "skusac")).one()
+        admin = db.scalars(select(_User).where(_User.username == INBOX.admin.username)).one()
         admin.role, admin.is_active, admin.must_change_password = "user", False, True
         admin.failed_logins, admin.locked_until = 7, NOW
         kept = admin.password_hash
@@ -255,11 +262,11 @@ def test_the_program_unlocks_a_spoilt_account_and_keeps_a_password_that_still_fi
     _run(app_db, monkeypatch, capsys, grant=False, passwords=("first-admin-pw", "second-person-pw"))
     with Session(app_db) as db:
         users = {u.username: u for u in db.scalars(select(_User))}
-    admin = users["skusac"]
+    admin = users[INBOX.admin.username]
     assert (admin.role, admin.is_active, admin.must_change_password) == ("admin", True, False)
     assert (admin.failed_logins, admin.locked_until) == (0, None)
     assert admin.password_hash == kept  # a password that still fits is not hashed again
-    assert users["skusac-pouzivatel"].password_hash.startswith("h:second-person-pw:")
+    assert users[INBOX.person.username].password_hash.startswith("h:second-person-pw:")
     assert len(users) == 2
 
 
@@ -292,9 +299,12 @@ def _project(slug: str, auth_mode: str) -> Project:
 def made(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple[str, bool]] = []
 
-    def fake_ensure(folder: Path, *, grant_modules: bool, emails: dict | None = None) -> accounts.Made:
+    def fake_ensure(
+        folder: Path, run_accounts: accounts.Accounts, *, grant_modules: bool, emails: dict | None = None
+    ) -> accounts.Made:
         calls.append((f"{folder.parent.name}/{folder.name}", grant_modules))
-        return accounts.Made({"skusac": "x" * 32, "skusac-pouzivatel": "y" * 32}, {"skusac": "id-1"})
+        admin, person = run_accounts.usernames
+        return accounts.Made({admin: "x" * 32, person: "y" * 32}, {admin: "id-1"})
 
     monkeypatch.setattr(accounts, "ensure", fake_ensure)
     monkeypatch.setattr(deploy, "manager_urls", lambda db, env: {"mager": "https://uat-mager-manager.icc.sk"})

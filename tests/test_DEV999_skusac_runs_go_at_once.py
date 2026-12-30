@@ -158,7 +158,8 @@ def test_another_customer_runs_beside_a_running_one(wired):  # noqa: F811
 
 
 def test_one_customer_takes_one_run_even_of_another_version(wired):  # noqa: F811
-    """DEV-1112 — the run asked for meanwhile is no longer refused: it waits in the queue for the one going there."""
+    """DEV-1112 — the run asked for meanwhile is no longer refused: it waits in the queue for the one going there —
+    DEV-1126: a run of the same app, with the same Tester accounts (:func:`accounts.for_project`)."""
     earlier = wired.db.scalar(
         select(Version).where(Version.project_id == wired.version.project_id, Version.version_number == "0.1.0")
     )
@@ -168,7 +169,7 @@ def test_one_customer_takes_one_run_even_of_another_version(wired):  # noqa: F81
 
     assert run.status == QUEUED
     assert run_read(wired.db, run, wired.owner).waits_for == (
-        f"čaká na {wired.customer.name} — beží {wired.db.get(Project, wired.customer.project_id).name} 0.1.0"
+        f"čaká — beží {wired.db.get(Project, wired.customer.project_id).name} 0.1.0, tá istá aplikácia"
     )
 
 

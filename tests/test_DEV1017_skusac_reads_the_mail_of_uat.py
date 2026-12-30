@@ -296,12 +296,20 @@ class _Browser:
 
 def _card(addresses: dict[str, str], problem: str = "") -> tuple[tools.CardSession, dict[str, Any]]:
     session = tools.CardSession(
-        _Browser(), [], [], lambda name: None, mail_addresses=addresses, mailbox_problem=problem
+        _Browser(),
+        [],
+        [],
+        lambda name: None,
+        mail_addresses=addresses,
+        mailbox_problem=problem,
+        run_accounts=MAIL_ACCOUNTS,
     )
     return session, {t.name: t for t in tools.build_tools(session)}
 
 
-ADDRESSES = {accounts.ADMIN.username: ADMIN_MAIL, accounts.PERSON.username: PERSON_MAIL}
+#: DEV-1126 — the accounts of a run of NEX Finance; their addresses keep the role's short name.
+MAIL_ACCOUNTS = accounts.for_project("nex-finance")
+ADDRESSES = {MAIL_ACCOUNTS.admin.username: ADMIN_MAIL, MAIL_ACCOUNTS.person.username: PERSON_MAIL}
 
 
 def test_the_tool_reads_the_mail_of_the_runs_accounts(monkeypatch) -> None:
@@ -413,7 +421,10 @@ def _load(project, monkeypatch):  # noqa: F811
 def test_a_run_gives_its_accounts_addresses_in_the_mailbox(project, monkeypatch) -> None:  # noqa: F811
     ctx, given, run_id = _load(project, monkeypatch)
 
-    wanted = {a.username: uat_mailbox.address(a.username, "magerstav", run_id) for a in accounts.ACCOUNTS}
+    wanted = {a.username: uat_mailbox.address(a.mail_name, "magerstav", run_id) for a in ctx.run_accounts}
+    assert ctx.run_accounts == accounts.for_project(project[1].name), (
+        "DEV-1126 — the run's own accounts, of its project"
+    )
     assert ctx.mail_addresses == wanted and ctx.mailbox_problem == ""
     assert given == [wanted], "the accounts are made with the addresses"
     card = runner._card_session(None, ctx, runner.uat_guide.Section(title=EXPORT))
@@ -430,14 +441,14 @@ def test_without_the_mailbox_the_run_goes_on_and_says_why(project, monkeypatch) 
 
 
 def test_the_card_brief_says_the_addresses_and_the_server() -> None:
-    assert runner.mail_text(dict(ADDRESSES), "").splitlines() == [
+    assert runner.mail_text(dict(ADDRESSES), "", MAIL_ACCOUNTS).splitlines() == [
         "Pošta (nástroj mail) — e-maily z UAT chodia do skúšobnej schránky pošty UAT, nikomu inému:",
         f"- konto správcu (admin): {ADMIN_MAIL}",
         f"- konto používateľa (user): {PERSON_MAIL}",
         f"- server pošty UAT, keď ho karta v aplikácii nastavuje: server {settings.uat_mailbox_name}, port "
         f"{settings.uat_mailbox_smtp_port}, zabezpečenie STARTTLS, prihlasovacie meno a heslo ľubovoľné alebo žiadne",
     ]
-    assert runner.mail_text({}, "Schránka nebeží.") == (
+    assert runner.mail_text({}, "Schránka nebeží.", MAIL_ACCOUNTS) == (
         "Pošta: kontá Testera v tomto behu e-mailovú adresu nemajú — Schránka nebeží. Kartu, ktorá chce overiť e-mail, "
         "zapíš „pre_cloveka“ s týmto dôvodom."
     )
@@ -448,7 +459,7 @@ def test_the_card_prompt_carries_the_mail_part(project, monkeypatch) -> None:  #
 
     prompt = runner.card_prompt(ctx, runner.uat_guide.Section(title="Karta"), 1, 1, "")
 
-    assert runner.mail_text(ctx.mail_addresses, "") in prompt.split("\n\n")
+    assert runner.mail_text(ctx.mail_addresses, "", ctx.run_accounts) in prompt.split("\n\n")
 
 
 # --- the accounts ----------------------------------------------------------------------------------------------------
@@ -483,7 +494,7 @@ def _program(monkeypatch, capsys, emails: dict[str, str] | None) -> dict[str, st
     with Session(engine) as db:
         db.add(
             _User(
-                username="skusac",
+                username=MAIL_ACCOUNTS.admin.username,
                 email="stara@uat.invalid",
                 role="admin",
                 is_active=True,
@@ -514,7 +525,7 @@ def _program(monkeypatch, capsys, emails: dict[str, str] | None) -> dict[str, st
     )
     monkeypatch.setattr(accounts, "backend_container", lambda folder: "uat-magerstav-manager-backend")
     folder = accounts.uat_provisioner.UAT_ROOT / "magerstav" / "manager"
-    accounts.ensure(folder, grant_modules=False, emails=emails)
+    accounts.ensure(folder, MAIL_ACCOUNTS, grant_modules=False, emails=emails)
     with Session(engine) as db:
         return {u.username: u.email for u in db.scalars(select(_User))}
 
@@ -530,7 +541,10 @@ def test_the_accounts_get_the_runs_addresses(monkeypatch, capsys) -> None:
 
 
 def test_without_addresses_an_account_keeps_its_own(monkeypatch, capsys) -> None:
-    assert _program(monkeypatch, capsys, None) == {"skusac": "stara@uat.invalid", "skusac-pouzivatel": None}
+    assert _program(monkeypatch, capsys, None) == {
+        MAIL_ACCOUNTS.admin.username: "stara@uat.invalid",
+        MAIL_ACCOUNTS.person.username: None,
+    }
 
 
 # --- the deploy ------------------------------------------------------------------------------------------------------
