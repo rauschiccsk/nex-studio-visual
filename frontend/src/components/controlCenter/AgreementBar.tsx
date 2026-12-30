@@ -87,7 +87,7 @@ function NextStep({
           type="button"
           disabled={busy}
           onClick={() => void sendBack()}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-decision-solid)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-decision-solid-hover)] disabled:opacity-50 pointer-coarse:min-h-11"
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-decision-solid)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-decision-solid-hover)] disabled:opacity-50 pointer-coarse:min-h-6"
         >
           <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
           {busy ? "Vraciam…" : "Vrátiť Staviteľovi s bodmi Poradcu"}

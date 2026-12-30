@@ -210,7 +210,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
                       href={t.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center font-mono underline pointer-coarse:min-h-11 text-[var(--color-role-code,currentColor)]"
+                      className="inline-flex items-center font-mono underline pointer-coarse:min-h-6 text-[var(--color-role-code,currentColor)]"
                     >
                       {t.identifier}
                     </a>{" "}
@@ -232,7 +232,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
             onClick={found}
             disabled={busy || !!missing}
             title={missing || undefined}
-            className="flex items-center gap-1 rounded bg-primary-600 px-2.5 py-1.5 text-xs text-white hover:bg-primary-500 disabled:opacity-40 pointer-coarse:min-h-11"
+            className="flex items-center gap-1 rounded bg-primary-600 px-2.5 py-1.5 text-xs text-white hover:bg-primary-500 disabled:opacity-40 pointer-coarse:min-h-6"
           >
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Založiť tiket
           </button>
@@ -240,7 +240,7 @@ export default function PoradcaTicketPanel({ messageId, onFounded, onClose }: Pr
         <button
           type="button"
           onClick={onClose}
-          className="flex items-center gap-1 rounded bg-[var(--color-surface-active)] px-2.5 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11"
+          className="flex items-center gap-1 rounded bg-[var(--color-surface-active)] px-2.5 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-6"
         >
           <X size={13} /> Zavrieť
         </button>

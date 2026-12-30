@@ -74,7 +74,7 @@ export default function CiRunCard({ run }: { run: CiRun }) {
             rel="noreferrer"
             aria-label={`Beh #${run.number} na GitHube`}
             title="Otvoriť na GitHube"
-            className="flex flex-shrink-0 items-center justify-center rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="flex flex-shrink-0 items-center justify-center rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-6 pointer-coarse:min-w-6"
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -112,7 +112,7 @@ export default function CiRunCard({ run }: { run: CiRun }) {
                 type="button"
                 onClick={openTask}
                 title={run.task.title}
-                className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-text)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
+                className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-text)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-6 pointer-coarse:rounded-lg"
               >
                 Úloha {run.task.label} · verzia <span className="text-[var(--color-role-version,currentColor)]">{run.task.version_number}</span>
               </button>

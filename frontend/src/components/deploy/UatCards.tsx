@@ -366,7 +366,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     return (
       <>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--color-text-secondary)] pointer-coarse:min-h-11">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--color-text-secondary)] pointer-coarse:min-h-6">
             <input
               type="checkbox"
               checked={check?.status === "tested"}
@@ -637,7 +637,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
             appName={appName}
             row={row}
             opening={opening}
-            className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-6 pointer-coarse:min-w-6"
           />
         ) : (
           // DEV-164: a Web project — the administration and the web each have their address.
@@ -646,7 +646,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
               key={link.url}
               url={link.url}
               opening={opening}
-              className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              className="inline-flex items-center gap-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-6 pointer-coarse:min-w-6"
             >
               <ExternalLink className="h-3 w-3" aria-hidden /> {link.label}
             </UatAppLink>

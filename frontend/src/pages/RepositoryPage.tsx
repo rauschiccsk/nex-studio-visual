@@ -31,7 +31,7 @@ const STATES: { value: string; label: string }[] = [
 ];
 
 const FIELD =
-  "rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1.5 text-xs text-[var(--color-text-primary)] pointer-coarse:min-h-11";
+  "rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1.5 text-xs text-[var(--color-text-primary)] pointer-coarse:min-h-6";
 
 export default function RepositoryPage() {
   const navigate = useNavigate();
@@ -91,7 +91,7 @@ export default function RepositoryPage() {
         </p>
         <button
           onClick={() => navigate("/projects")}
-          className="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-500 pointer-coarse:min-h-11"
+          className="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-500 pointer-coarse:min-h-6"
         >
           Otvoriť Projekty
         </button>
@@ -109,7 +109,7 @@ export default function RepositoryPage() {
             setRefreshes((n) => n + 1);
           }}
           title="Obnoviť"
-          className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11"
+          className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-6"
         >
           <RefreshCw className="h-3.5 w-3.5" /> Obnoviť
         </button>

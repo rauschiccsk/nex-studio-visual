@@ -35,7 +35,7 @@ interface Props {
 const STRIP =
   "flex flex-wrap items-center gap-2 border-b border-[var(--color-border-default)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)]";
 const LINK =
-  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1 font-medium transition-colors hover:bg-[var(--color-surface-hover)] disabled:opacity-50 pointer-coarse:min-h-11";
+  "inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-3 py-1 font-medium transition-colors hover:bg-[var(--color-surface-hover)] disabled:opacity-50 pointer-coarse:min-h-6";
 const BUTTON = `ml-auto ${LINK}`;
 
 export default function LivePreviewBar({

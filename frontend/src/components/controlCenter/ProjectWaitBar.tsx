@@ -28,7 +28,7 @@ interface Props {
 const goesOn = (wait: ProjectWait) => (wait.by_itself ? "Staviteľ pokračuje sám" : "stlačíš „Pokračovať“");
 
 const BUTTON =
-  "flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11";
+  "flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-6";
 
 export default function ProjectWaitBar({ board, versionId, onBoard }: Props) {
   const navigate = useNavigate();
@@ -76,7 +76,7 @@ export default function ProjectWaitBar({ board, versionId, onBoard }: Props) {
               href={wait.url ?? undefined}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11"
+              className="inline-flex items-center gap-1 font-medium text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-6"
             >
               Tiket {wait.identifier}
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -105,7 +105,7 @@ export default function ProjectWaitBar({ board, versionId, onBoard }: Props) {
             <button
               type="button"
               onClick={() => navigate(`/projects/${wait.project_slug}/plane-tikety`)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-6"
             >
               <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
               Plane tikety projektu {project}

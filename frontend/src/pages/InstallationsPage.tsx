@@ -72,7 +72,7 @@ function reasonOf(asked: Asked | undefined): string {
 }
 
 const OPEN_CLASS =
-  "inline-flex items-center rounded-md border border-[var(--color-border-default)] px-2 py-0.5 text-xs font-medium text-[var(--color-accent-text)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50 pointer-coarse:min-h-11";
+  "inline-flex items-center rounded-md border border-[var(--color-border-default)] px-2 py-0.5 text-xs font-medium text-[var(--color-accent-text)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50 pointer-coarse:min-h-6";
 
 /** DEV-391: why a live token app opens from NEX Manager — the cockpit does not start it with a ticket of its own. */
 const FROM_MANAGER =

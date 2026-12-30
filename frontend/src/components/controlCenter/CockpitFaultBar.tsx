@@ -82,7 +82,7 @@ export default function CockpitFaultBar({ board, versionId, onBoard }: Props) {
               href={ticket.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-11"
+              className="inline-flex items-center gap-1 font-medium text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] pointer-coarse:min-h-6"
             >
               Tiket {ticket.identifier}
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -102,7 +102,7 @@ export default function CockpitFaultBar({ board, versionId, onBoard }: Props) {
             type="button"
             onClick={() => void read()}
             disabled={reading || !answered}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-6"
           >
             <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
             {reading ? "Čítam odpoveď…" : actionLabel(board, "precitat_odpoved")}

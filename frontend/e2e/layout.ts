@@ -26,8 +26,12 @@ export const OPENERS = 'main [aria-haspopup="dialog"]:not(:disabled):visible, ma
 
 import type { Page } from "@playwright/test";
 
-/** The smallest control a finger hits reliably (Apple HIG, WCAG 2.5.5). */
-export const TOUCH_PX = 44;
+/**
+ * The smallest control under a finger — WCAG 2.2 AA (2.5.8 Target Size Minimum), as nex-shared 0.56.0 sets it for every
+ * control. DEV-1102: 44 px (Apple HIG, WCAG 2.5.5) stretched every row of a dense list on a phone; the Director, on the
+ * proposal of 24 px: „Súhlasím“.
+ */
+export const TOUCH_PX = 24;
 
 export interface Problem {
   rule:

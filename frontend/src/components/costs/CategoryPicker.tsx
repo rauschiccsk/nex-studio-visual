@@ -33,7 +33,7 @@ export default function CategoryPicker({
       onChange={(e) => {
         if (e.target.value !== MIXED) onPick(e.target.value === "" ? null : (e.target.value as BillingCategory));
       }}
-      className={`min-w-0 max-w-full rounded border disabled:opacity-50 pointer-coarse:min-h-11 ${
+      className={`min-w-0 max-w-full rounded border disabled:opacity-50 pointer-coarse:min-h-6 ${
         quiet
           ? "border-transparent bg-transparent px-0.5 py-0 text-[10px] text-[var(--color-text-muted)] hover:border-[var(--color-border-default)]"
           : "border-[var(--color-border-default)] bg-[var(--color-surface)] px-1 py-0.5 text-[11px] text-[var(--color-text-secondary)]"

@@ -53,7 +53,7 @@ function Step({ tone, who, text, detail }: { tone: Tone; who: string; text: stri
       </p>
       {more && more !== text.trim() && (
         <details className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
-          <summary className="cursor-pointer select-none hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11">
+          <summary className="cursor-pointer select-none hover:text-[var(--color-text-primary)] pointer-coarse:min-h-6">
             Podrobnosti
           </summary>
           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1.5 font-sans text-[11px] leading-relaxed text-[var(--color-text-secondary)]">

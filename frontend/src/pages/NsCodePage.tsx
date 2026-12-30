@@ -88,7 +88,7 @@ const KIND_ICON: Record<FileKind, { icon: typeof File; tone: string }> = {
 };
 
 const ROW =
-  "flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-xs hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-11";
+  "flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-xs hover:bg-[var(--color-surface-hover)] pointer-coarse:min-h-6";
 
 type Loaded = { file: CodeFile } | { error: HumanError };
 
@@ -283,7 +283,7 @@ export default function NsCodePage() {
         </p>
         <button
           onClick={() => navigate("/projects")}
-          className="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-500 pointer-coarse:min-h-11"
+          className="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-500 pointer-coarse:min-h-6"
         >
           Otvoriť Projekty
         </button>
@@ -306,7 +306,7 @@ export default function NsCodePage() {
           <button
             type="button"
             onClick={() => setPane(pane === "files" ? "code" : "files")}
-            className="flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] px-2 py-1 text-xs md:hidden pointer-coarse:min-h-11"
+            className="flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] px-2 py-1 text-xs md:hidden pointer-coarse:min-h-6"
           >
             <Files className="h-3.5 w-3.5" /> {pane === "files" ? "Kód" : "Súbory"}
           </button>
@@ -315,7 +315,7 @@ export default function NsCodePage() {
             aria-haspopup="dialog"
             onClick={() => setOpening(true)}
             title="Otvoriť súbor podľa mena (Ctrl+P)"
-            className="flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] px-2 py-1 text-xs pointer-coarse:min-h-11"
+            className="flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] px-2 py-1 text-xs pointer-coarse:min-h-6"
           >
             <Search className="h-3.5 w-3.5" /> Otvoriť súbor
           </button>
@@ -327,11 +327,11 @@ export default function NsCodePage() {
               placeholder="Hľadať v kóde"
               aria-label="Hľadať text v kóde projektu"
               spellCheck={false}
-              className="w-40 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-xs sm:w-56 pointer-coarse:min-h-11"
+              className="w-40 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface)] px-2 py-1 text-xs sm:w-56 pointer-coarse:min-h-6"
             />
             <button
               type="submit"
-              className="rounded-lg bg-primary-600 px-2 py-1 text-xs font-medium text-white hover:bg-primary-500 pointer-coarse:min-h-11"
+              className="rounded-lg bg-primary-600 px-2 py-1 text-xs font-medium text-white hover:bg-primary-500 pointer-coarse:min-h-6"
             >
               Hľadať
             </button>
@@ -414,7 +414,7 @@ export default function NsCodePage() {
                     aria-selected={tab === path}
                     title={tab}
                     onClick={() => open(tab)}
-                    className="px-2 py-1 text-xs text-[var(--color-role-name,var(--color-text-secondary))] pointer-coarse:min-h-11"
+                    className="px-2 py-1 text-xs text-[var(--color-role-name,var(--color-text-secondary))] pointer-coarse:min-h-6"
                   >
                     {nameOf(tab)}
                   </button>
@@ -423,7 +423,7 @@ export default function NsCodePage() {
                     type="button"
                     aria-label={`Zavrieť ${nameOf(tab)}`}
                     onClick={() => close(tab)}
-                    className="flex items-center justify-center px-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    className="flex items-center justify-center px-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-6 pointer-coarse:min-w-6"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -648,13 +648,13 @@ function QuickOpen({
             placeholder="Meno súboru, napríklad main.py"
             aria-label="Meno súboru"
             spellCheck={false}
-            className="min-w-0 flex-1 rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1.5 text-sm pointer-coarse:min-h-11"
+            className="min-w-0 flex-1 rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1.5 text-sm pointer-coarse:min-h-6"
           />
           <button
             type="button"
             aria-label="Zavrieť"
             onClick={onClose}
-            className="flex items-center justify-center rounded p-1 text-[var(--color-text-muted)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="flex items-center justify-center rounded p-1 text-[var(--color-text-muted)] pointer-coarse:min-h-6 pointer-coarse:min-w-6"
           >
             <X className="h-4 w-4" />
           </button>
@@ -688,7 +688,7 @@ function FileHeader(props: {
 }) {
   const { file, mark, compare, versionNumber, onCompare, onTask } = props;
   const last = file.last_commit;
-  const toggle = "flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] pointer-coarse:min-h-11";
+  const toggle = "flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] pointer-coarse:min-h-6";
   const pressed = (on: boolean) =>
     on
       ? "border-[var(--color-accent-primary)] text-[var(--color-accent-text)]"
@@ -710,7 +710,7 @@ function FileHeader(props: {
           type="button"
           onClick={() => onTask(last.task!)}
           title={last.task.title}
-          className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-text)] pointer-coarse:min-h-11 pointer-coarse:rounded-lg"
+          className="rounded-full border border-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] text-[var(--color-accent-text)] pointer-coarse:min-h-6 pointer-coarse:rounded-lg"
         >
           Úloha {last.task.label} · verzia <span className="text-[var(--color-role-version,currentColor)]">{last.task.version_number}</span>
         </button>

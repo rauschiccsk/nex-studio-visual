@@ -24,7 +24,7 @@ type View = "open" | "closed";
 const VIEW_LABEL: Record<View, string> = { open: "Otvorené", closed: "Uzavreté" };
 
 const ACTION =
-  "inline-flex items-center gap-1 rounded bg-[var(--color-surface-active)] px-2.5 py-1 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-40 pointer-coarse:min-h-11";
+  "inline-flex items-center gap-1 rounded bg-[var(--color-surface-active)] px-2.5 py-1 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-40 pointer-coarse:min-h-6";
 
 /** What a click on a ticket said — kept by the ticket's id, so reloading the list does not lose it. */
 interface Notice {
@@ -162,7 +162,7 @@ export default function PlaneTicketsPage() {
                   href={t.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center text-xs font-mono text-[var(--color-accent-text)] underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  className="inline-flex items-center text-xs font-mono text-[var(--color-accent-text)] underline pointer-coarse:min-h-6 pointer-coarse:min-w-6"
                 >
                   {t.identifier}
                 </a>
@@ -224,7 +224,7 @@ export default function PlaneTicketsPage() {
                         aria-label={`Verzia pre tiket ${t.identifier}`}
                         value={chosen[t.issue_id] ?? data.open_versions[data.open_versions.length - 1]?.id ?? ""}
                         onChange={(e) => setChosen((c) => ({ ...c, [t.issue_id]: e.target.value }))}
-                        className="rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1 text-xs text-[var(--color-text-primary)] pointer-coarse:min-h-11"
+                        className="rounded border border-[var(--color-border-default)] bg-[var(--color-canvas)] px-2 py-1 text-xs text-[var(--color-text-primary)] pointer-coarse:min-h-6"
                       >
                         {data.open_versions.map((v) => (
                           <option key={v.id} value={v.id}>

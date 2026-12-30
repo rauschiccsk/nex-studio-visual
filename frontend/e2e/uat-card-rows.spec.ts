@@ -1,7 +1,7 @@
 /**
  * DEV-994 — a collapsed card of the UAT test is as low as its title: its lines and a thin frame, nothing more, so as many
- * cards as possible fit on the screen. Under a finger it is as high as a touch target must be (44 px, nex-shared tokens:
- * Apple HIG, WCAG 2.5.5) when its title is lower.
+ * cards as possible fit on the screen. Under a finger it is as high as a touch target must be (24 px, nex-shared tokens:
+ * WCAG 2.2 AA, DEV-1102) when its title is lower.
  *
  * 29.12.2026 the Director, the UAT page of NEX Knowledge 1.6.1 at ICC s.r.o.: „Ďalej v zbalenom stave by bolo dobré
  * zúžiť výšku riadku na čo najmenšiu.“

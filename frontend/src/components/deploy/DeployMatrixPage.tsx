@@ -356,7 +356,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         href={url}
         target="_blank"
         rel="noreferrer"
-        className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-11"
+        className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-6"
       >
         <ExternalLink className="h-3 w-3" /> Otvoriť aplikáciu
       </a>
@@ -834,7 +834,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           href={link.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-11"
+                          className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-6"
                         >
                           <ExternalLink className="h-3 w-3" /> Otvoriť: {link.label}
                         </a>

@@ -95,7 +95,7 @@ export default function VersionDiscounts({
         aria-expanded={open}
         disabled={busy}
         onClick={() => (open ? setOpen(false) : start())}
-        className="mt-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] disabled:opacity-50 pointer-coarse:min-h-11"
+        className="mt-1 text-[var(--color-text-link)] hover:text-[var(--color-accent-primary-hover)] disabled:opacity-50 pointer-coarse:min-h-6"
       >
         {open ? "Zrušiť zmenu zliav" : "Zmeniť zľavy pre túto verziu"}
       </button>

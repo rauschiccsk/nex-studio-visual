@@ -47,7 +47,7 @@ export default function StatementTasks({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 text-left text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-11"
+        className="flex items-center gap-1 text-left text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] pointer-coarse:min-h-6"
       >
         {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         Kategórie úloh: {countWords(tasks.length, "úloha", "úlohy", "úloh")}
