@@ -774,10 +774,21 @@ def _placed(text: Optional[str], addresses: dict[str, str]) -> str:
     return text
 
 
-def ticket_text(customer: str, version: str, section: uat_guide.Section, result: SkusacResult) -> tuple[str, str]:
+def tried_in(version: str, origin: Optional[str] = None) -> str:
+    """DEV-1119 — „vo verzii 1.12.1“: the version Tester tried in UAT, and of a card carried from an earlier version's
+    guide (DEV-995) also which one — „vo verzii 1.12.1 (karta zo sprievodcu verzie 1.10.0)“. 30.12.2026 the ticket of
+    a card carried into NEX Manager 1.12.1 at TIBOR said „vo verzii 1.10.0“, the version the card came from."""
+    carried = f" (karta zo sprievodcu verzie {origin})" if origin and origin != version else ""
+    return f"vo verzii {version}{carried}"
+
+
+def ticket_text(
+    customer: str, version: str, section: uat_guide.Section, result: SkusacResult, origin: Optional[str] = None
+) -> tuple[str, str]:
     """DEV-981 — the name and text of the ticket „Nefunguje v UAT“ of a card Tester found broken: the shape of a
-    person's (``frontend/src/lib/preparedTicket.ts``), with what Tester saw and where its screenshot is."""
-    lines = [f"V UAT u zákazníka {customer} vo verzii {version} nefunguje: {section.title}."]
+    person's (``frontend/src/lib/preparedTicket.ts``), with what Tester saw and where its screenshot is. *version* is
+    the version tried in UAT, *origin* the version whose guide a carried card comes from (DEV-1119)."""
+    lines = [f"V UAT u zákazníka {customer} {tried_in(version, origin)} nefunguje: {section.title}."]
     if section.steps:
         lines += ["Kroky:", *(f"{i}. {step}" for i, step in enumerate(section.steps, 1))]
     lines += [f"Očakávané: {e}" for e in section.expected]
@@ -1202,7 +1213,8 @@ def _into_uat(
     """DEV-981 — the card's result where a person's goes (:func:`uat_checks.record_skusac`); a broken card files the
     ticket „Nefunguje v UAT“ in the name of the Manažér who started the run — unless the card has one open — and the
     ticket is followed like a person's: once the card works, it is closed (DEV-624). DEV-995 — a card carried from an
-    earlier version is recorded at that version (*origin*), where its earlier record and ticket are."""
+    earlier version is recorded at that version (*origin*), where its earlier record and ticket are; DEV-1119 — its
+    ticket's sentence still names the version tried in UAT, and the guide the card comes from."""
     run = db.get(SkusacRun, run_id)
     version = db.get(Version, origin or run.version_id)
     if not uat_checks.record_skusac(db, run.customer_id, version, row) or row.outcome != BROKEN:
@@ -1224,7 +1236,8 @@ def _into_uat(
         return
     customer = db.get(Customer, run.customer_id)
     project = db.get(Project, customer.project_id)
-    title, text = ticket_text(customer.name, version.version_number, section, row)
+    tried = db.get(Version, run.version_id)
+    title, text = ticket_text(customer.name, tried.version_number, section, row, version.version_number)
     try:
         ref = prepared_tickets.file(
             db,
