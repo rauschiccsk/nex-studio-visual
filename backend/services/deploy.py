@@ -983,6 +983,9 @@ def build_matrix(
             ),
         }
 
+    # DEV-1113 — a deploy to UAT that would cut a run of Tester off is greyed out with why (the deploy refuses it too).
+    from backend.services.skusac import runner as skusac_runner
+
     rows = []
     for customer in customers:
         uat_version = current_version(db, customer.id, "uat")
@@ -1042,6 +1045,7 @@ def build_matrix(
                 "prod_urls": _frontend_urls(_instance_url(customer, "prod", project), project) if prod_version else [],
                 "uat_missing": _missing(customer, "uat"),
                 "prod_missing": _missing(customer, "prod"),
+                "uat_tester_busy": skusac_runner.deploy_would_interrupt(db, customer, project, user),
             }
         )
 
@@ -1756,6 +1760,16 @@ async def _deploy_from(
     )
     if room:
         raise ValueError(room)
+    # DEV-1113 — the deploy would restart the UAT installation a run of Tester tries, or one the tried app depends on
+    # there (``skusac.runner.depends_on``): it waits, nothing is cut off. Every runner passes here; asked right before
+    # the start below, with no wait between, so the queue cannot let a run in meanwhile (it reads the same record).
+    if environment == "uat":
+        from backend.services.skusac import runner as skusac_runner
+
+        viewer = db.get(User, actor_id) if actor_id is not None else None
+        busy = skusac_runner.deploy_would_interrupt(db, customer, project, viewer)
+        if busy is not None:
+            raise ConflictError(busy)
     deploy_progress.zacni(instalacia)
     try:
         outcome = await runner(

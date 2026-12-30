@@ -25,7 +25,8 @@ from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 from backend.db.models.uat_check import BROKEN, TESTED
 
-#: The run waits for a free place (DEV-999: the setting „Tester UAT — behy naraz“ in Nastavenia).
+#: The run waits for a free place (DEV-999: the setting „Tester UAT — behy naraz“ in Nastavenia) — DEV-1112: in the
+#: queue's order, and for its customer's UAT installation when another run goes there; it outlives a restart.
 QUEUED = "queued"
 RUNNING = "running"
 DONE = "done"
@@ -63,6 +64,10 @@ class SkusacRun(Base, UUIDMixin, TimestampMixin):
     come_backs = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     #: What the run's sessions of the agent spent, in the shape a build turn carries.
     usage = Column(JSONB, nullable=True)
+    #: DEV-1112 — the run's place in the queue while it waits: the lowest goes first (when its customer is free). Given
+    #: after the last one when the run is recorded; only the admin changes the order (Director 30.12.2026: „Nie,
+    #: poradie môže meniť len admin“).
+    queue_position = Column(Integer, nullable=True)
     started_at = Column(TIMESTAMP(timezone=True), nullable=True)
     finished_at = Column(TIMESTAMP(timezone=True), nullable=True)
 

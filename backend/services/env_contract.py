@@ -250,9 +250,14 @@ def groups_declared(contract: Contract) -> bool:
     return any(s.group for s in contract.settings)
 
 
+#: The file of a project that carries its contract — the template the provisioner renders the installation's ``.env``
+#: from.
+CONTRACT_FILE = ".env.example"
+
+
 def for_project(project_path: Path) -> Contract:
     """The contract of a project's working tree — the same ``.env.example`` the provisioner renders from."""
-    path = project_path / ".env.example"
+    path = project_path / CONTRACT_FILE
     if not path.is_file():
         return Contract(settings=(), problems=())
     return parse(path.read_text(encoding="utf-8"))
@@ -276,7 +281,7 @@ def taken_by_other_apps(projects_root: Path, project: str) -> set[str]:
 def declares_legacy_admin(project_path: Path) -> bool:
     """Whether the app takes its ``admin`` password from ``ADMIN_INITIAL_PASSWORD`` (the field
     :data:`ADMIN_PASSWORD_LABEL`)."""
-    path = project_path / ".env.example"
+    path = project_path / CONTRACT_FILE
     if not path.is_file():
         return False
     return any(

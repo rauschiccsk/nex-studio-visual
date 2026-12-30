@@ -30,6 +30,16 @@ export const SETTINGS = {
    */
   SUBSCRIPTION_USAGE_REFRESH_MS: 60 * 1000,
   /**
+   * DEV-1112: how often the indicator of Tester UAT in the top bar asks for the runs going and waiting — a run starts or
+   * ends at any moment, and the list shows which card each one tries.
+   */
+  SKUSAC_QUEUE_REFRESH_MS: 10 * 1000,
+  /**
+   * DEV-1113: how often the UAT page reads its customers again while a run of Tester UAT holds a deploy back, so the
+   * greyed-out actions light up without a reload when the run ends or is stopped.
+   */
+  UAT_TESTER_BUSY_POLL_MS: 10 * 1000,
+  /**
    * DEV-1101: how soon Riadiace centrum asks again for the runs a version waits for, when the server did not answer —
    * an answer says itself how often to ask (``refresh_seconds``, how often the server asks GitHub).
    */

@@ -27,6 +27,9 @@ interface Props {
   lastDeployAt: string | null;
   /** May this user deploy here (the action is a deploy of the version the installation runs)? */
   canTake: boolean;
+  /** DEV-1113 — why taking the settings cannot go now (a run of Tester UAT would be cut off); the button is greyed out
+   *  with it. */
+  closed?: string | null;
   onTaken: (result: DeployResult) => void;
 }
 
@@ -40,6 +43,7 @@ export default function InstallationDriftNotice({
   version,
   lastDeployAt,
   canTake,
+  closed = null,
   onTaken,
 }: Props) {
   const [drift, setDrift] = useState<InstallationDrift | null>(null);
@@ -91,12 +95,15 @@ export default function InstallationDriftNotice({
         <button
           type="button"
           aria-haspopup="dialog"
+          disabled={closed !== null}
+          title={closed ?? undefined}
           onClick={() => setPreviewing(true)}
-          className="mt-1 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors"
+          className="mt-1 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors disabled:opacity-40"
         >
           Prevziať nastavenie verzie {shown}…
         </button>
       )}
+      {canTake && drift.can_take && closed && <p className="text-[var(--color-text-muted)]">{closed}</p>}
       {canTake && !drift.can_take && drift.why_not && (
         <p className="text-[var(--color-text-muted)]">{drift.why_not}</p>
       )}

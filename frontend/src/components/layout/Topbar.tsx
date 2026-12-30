@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/authStore";
 import { personName } from "@/utils/person";
 import { purposeFor } from "@/lib/pagePurpose";
 import SubscriptionUsageBar from "./SubscriptionUsageBar";
+import SkusacQueueBar from "./SkusacQueueBar";
 
 // Audit Theme 6: the breadcrumb names EVERY page (was only 4 → most read the generic "NEX Studio"). DEV-93: the
 // router's own pages are checked against this list (test_Topbar_names_every_page), so a new page cannot fall out.
@@ -85,6 +86,9 @@ export default function Topbar() {
       }
       right={
         <div className="flex items-center gap-3">
+          {/* DEV-1112: the runs of Tester UAT going and waiting — beside the limit, as the Director placed it; the limit
+              stays right before the name (DEV-830). */}
+          {user && <SkusacQueueBar />}
           {/* DEV-830: how much of the Claude subscription's limit is spent — before the name, as the Director placed it. */}
           {user && <SubscriptionUsageBar />}
           {/* DEV-320: whose window this is — the account's name beside its colour. */}

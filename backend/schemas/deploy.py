@@ -284,6 +284,14 @@ class DeployMatrixRow(BaseModel):
             "differs) and the click that puts it right; None when it opens it, or there is nothing to compare."
         ),
     )
+    uat_tester_busy: Optional[str] = Field(
+        default=None,
+        description=(
+            "DEV-1113: why a deploy to this customer's UAT (Nasadiť, Nasadiť znova, Postaviť nanovo, Prevziať "
+            "nastavenie verzie…, Prevziať inštaláciu…) would cut a run of Tester UAT off — the run tries this project "
+            "there, or this project is the customer's NEX Manager; None when nothing would be cut off."
+        ),
+    )
     uat_urls: list[FrontendLinkRead] = Field(
         default_factory=list,
         description="DEV-164: a Web project's UAT link for every frontend (Administrácia, Web); empty otherwise.",

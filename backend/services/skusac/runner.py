@@ -20,14 +20,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Collection, Optional
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.config.settings import settings
+from backend.core import authz
 from backend.core.agent_env import agent_env
 from backend.core.local_time import local_time
 from backend.db.models.customers import Customer
@@ -54,6 +56,9 @@ from backend.services import (
     claude_agent,
     cockpit_update,
     delivery_statement,
+    deploy_progress,
+    env_contract,
+    knowledge_link,
     launch_pairing,
     plane_tickets,
     prepared_tickets,
@@ -90,12 +95,31 @@ STEPS_KEPT = 300
 _STREAM_LINE_LIMIT = 16 * 1024 * 1024
 
 ALREADY_RUNNING = "Tester už túto verziu u zákazníka skúša — počkaj na koniec, alebo ho zastav."
-#: DEV-999 — runs go at once at different customers; one customer's UAT is one installation and takes one run at a time.
-#: DEV-1063 — whichever project the other run tries: ``{what}`` is „verziu 0.1.0“ of the same project, else
-#: „NEX DualBook 0.8.2“.
-ANOTHER_RUN_RUNNING = (
-    "Tester u zákazníka práve skúša {what} — jedna skúšobná inštalácia znesie naraz len jeden beh; počkaj na "
-    "jeho koniec, alebo ho zastav."
+#: DEV-1112 — why a waiting run does not start yet, said beside it in the list of runs and on the UAT page. DEV-999,
+#: DEV-1063: one customer's UAT is one installation and takes one run at a time, whichever project it tries — a run
+#: asked for where one goes is no longer refused, it waits for it (Director 30.12.2026: „Súhlasím, aby do tohto tiketu
+#: patrilo aj to, že beh u zákazníka…“). ``{what}`` — „NEX Inbox 2.5.1“, or :data:`OTHER_PROJECT`.
+WAITS_FOR_CUSTOMER = "čaká na {customer} — beží {what}"
+#: DEV-1112 — every place of the setting „Tester UAT — behy naraz“ is taken.
+WAITS_FOR_PLACE = "čaká na voľné miesto ({taken} z {limit})"
+#: DEV-1113 — the project the run tries, or one it depends on there (:func:`depends_on`), is being deployed to the
+#: customer's UAT: the run would meet an app that restarts.
+WAITS_FOR_DEPLOY = "čaká na {customer} — nasadzuje sa tam {project}"
+#: DEV-1112 — an update of NEX Studio Visual is announced (DEV-998): a run started now would be cut off, a waiting one
+#: outlives the restart and waits on.
+WAITS_FOR_UPDATE = "čaká na koniec aktualizácie NEX Studio Visual"
+#: DEV-1112 — first in the queue with its customer free: the queue lets it in at its next look.
+STARTS_NOW = "spúšťa sa"
+#: DEV-1112 — a run of a project the person has no access to: neither the project nor the customer is named.
+OTHER_PROJECT = "beh iného projektu"
+#: DEV-1112 — the admin's order named other runs than those waiting now (one started or was stopped meanwhile).
+QUEUE_CHANGED = "Rad sa medzitým zmenil — poradie ostalo, aké bolo. Pozri zoznam znova a posuň beh ešte raz."
+#: DEV-1113 — a deploy that would restart the UAT installation a run tries, or an app it depends on there
+#: (:func:`depends_on`). Director 30.12.2026: „Netreba nič prerušiť, úplne stačí ak tlačidlo nebude aktívne, pokiaľ by
+#: prerušil nejakú prácu.“
+DEPLOY_WOULD_INTERRUPT = "Teraz sa nedá — Tester UAT práve skúša {what} u {customer}{card}; nasadenie by ho prerušilo."
+DEPLOY_WOULD_INTERRUPT_OTHER = (
+    "Teraz sa nedá — u {customer} práve skúša Tester UAT beh iného projektu; nasadenie by ho prerušilo."
 )
 #: DEV-998 — an announced update restarts the backend, which would cut a run off before its first card.
 UPDATING = "NEX Studio Visual sa o chvíľu aktualizuje — Testera spusti, keď sa aktualizácia skončí."
@@ -111,7 +135,8 @@ RUN_OUT_OF_TIME = "Beh prekročil strop {minutes} minút — karta sa už neskú
 CARD_OUT_OF_TIME = "Karta prekročila strop {minutes} minút — Tester ju nedokončil."
 NO_RESULT = "Tester skončil bez výsledku karty."
 STOPPED_CARD = "Beh zastavil Manažér počas tejto karty."
-GONE_CARD = "Karta už v návode overeného commitu nie je."
+#: DEV-1112 — a run let into the queue whose record no longer waits there.
+GONE_FROM_QUEUE = "beh už v rade nečaká."
 #: DEV-1088 — a card put off that the run could not come back to.
 LATER_OUT_OF_TIME = (
     "Na odloženú kartu by beh musel čakať dlhšie, než je jeho strop {minutes} minút — Tester ju nedokončil."
@@ -180,35 +205,212 @@ def max_runs() -> int:
         return max(1, system_setting.get_int(db, MAX_RUNS_KEY))
 
 
+@dataclass(frozen=True)
+class Seat:
+    """DEV-1112 — a live run as the queue reads it: the customer's UAT installation (its folder, :func:`_installation`)
+    and the project it tries; DEV-1113 — the projects of the customer the run meets besides it (:func:`depends_on`)."""
+
+    run_id: UUID
+    installation: str
+    project_slug: str
+    needs: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Wait:
+    """DEV-1112 — why a waiting run does not start now: ``place`` (every place is taken), ``customer`` (the run
+    *blocker* goes at its installation), ``deploy`` (*project_slug* is being deployed there, DEV-1113) or ``update``
+    (an update of NEX Studio Visual is announced)."""
+
+    kind: str
+    blocker: Optional[UUID] = None
+    project_slug: Optional[str] = None
+
+
+def plan(
+    going: list[Seat],
+    waiting: list[Seat],
+    limit: int,
+    deploying: Callable[[Seat], Optional[str]],
+    updating: bool = False,
+) -> dict[UUID, Optional[Wait]]:
+    """DEV-1112 — which waiting runs start now (``None``) and why each other one waits; *waiting* in the queue's
+    order. The first waiting run in order whose customer's installation is free goes, as many as *limit* leaves places
+    for; a run waiting on a busy customer does not hold back one behind it at another customer. DEV-1113 — nor does a
+    run go while *deploying* says that its project, or one it depends on there, is being deployed at its installation.
+    """
+    busy = {seat.installation: seat.run_id for seat in going}
+    places = limit - len(going)
+    out: dict[UUID, Optional[Wait]] = {}
+    for seat in waiting:
+        if updating:
+            out[seat.run_id] = Wait("update")
+        elif seat.installation in busy:
+            out[seat.run_id] = Wait("customer", blocker=busy[seat.installation])
+        elif (deployed := deploying(seat)) is not None:
+            out[seat.run_id] = Wait("deploy", project_slug=deployed)
+        elif places <= 0:
+            out[seat.run_id] = Wait("place")
+        else:
+            out[seat.run_id] = None
+            busy[seat.installation] = seat.run_id
+            places -= 1
+    return out
+
+
+def deploying(seat: Seat) -> Optional[str]:
+    """DEV-1113 — the project being deployed now to the seat's UAT installation that its run would meet: the project it
+    tries, or one it depends on there (:attr:`Seat.needs`); ``None`` when none is. Read from the deploys' record of this
+    process (:mod:`deploy_progress`), without waiting."""
+    for slug in (seat.project_slug, *sorted(seat.needs - {seat.project_slug})):
+        folder = uat_provisioner.instance_dir_for(
+            environment="uat", customer_slug=seat.installation, full_project_slug=slug
+        )
+        if deploy_progress.bezi(folder):
+            return slug
+    return None
+
+
+def depends_on(db: Session, customer: Customer, project: Project, version: Version) -> frozenset[str]:
+    """DEV-1113 — the projects of the customer's UAT a run of *version* of *project* there meets besides the app itself.
+    The Director: „Netreba nič prerušiť, úplne stačí ak tlačidlo nebude aktívne, pokiaľ by prerušil nejakú prácu.“ — a
+    deploy of one of them would restart what the run's card is using. Read from what the cockpit knows of the links
+    between the apps, never from names of apps:
+
+    * the customer's NEX Manager, which every run signs in through;
+    * the apps the tried version links to in its contract — ``# @app-url: <project>``, ``# @app-secret: <project>``
+      (DEV-585, the links the provisioner fills from those apps' installations), as the version's commit has them;
+    * NEX Knowledge when the installation reads it — the address the cockpit writes into it and checks after a deploy
+      (:func:`knowledge_link.reads`, :data:`uat_provisioner.KNOWLEDGE_PROJECT`).
+    """
+    needs = {launch_pairing.MANAGER_PROJECT, *_linked(db, project, version)}
+    if knowledge_link.reads(_app_dir(customer, project) / "docker-compose.yml"):
+        needs.add(uat_provisioner.KNOWLEDGE_PROJECT)
+    return frozenset(needs - {project.slug})
+
+
+#: DEV-1113 — the apps a commit's contract links to, by ``(repository, commit)``: a commit never changes, so it is read
+#: from git once — the queue asks for every waiting run whenever it looks.
+_LINKED_AT: dict[tuple[str, str], frozenset[str]] = {}
+
+
+def _linked(db: Session, project: Project, version: Version) -> frozenset[str]:
+    """The projects *version* links to in its contract (``@app-url`` / ``@app-secret``), as the commit it delivered has
+    it (:func:`delivery_statement.delivered_commit` — the one its guide and its deploy come from); none when the version
+    has no commit or no contract."""
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    sha, _source = delivery_statement.delivered_commit(db, version, repo)
+    if not sha:
+        return frozenset()
+    key = (str(repo), sha)
+    if key not in _LINKED_AT:
+        text = uat_guide.read_at(repo, sha, env_contract.CONTRACT_FILE)
+        if text is None:  # not in the commit, or git did not answer — asked again next time, never kept
+            return frozenset()
+        _LINKED_AT[key] = frozenset(link.project for link in env_contract.parse(text).app_links)
+    return _LINKED_AT[key]
+
+
+def _installation(customer: Customer) -> str:
+    """DEV-1063 — the customer's UAT installation, by its folder ``/opt/uat/<customer>/``. The cockpit keeps a customer
+    per project, but the customer's UAT is one installation for all of them (one folder and one NEX Manager, whose
+    Tester accounts every run signs in with) — a second run there would set new passwords under the first."""
+    from backend.services import deploy
+
+    return deploy._customer_dir_slug(customer)
+
+
+def _live_seats(
+    db: Session, admitted: Collection[UUID], needs: bool = True
+) -> tuple[list[tuple[SkusacRun, Seat]], list[tuple[SkusacRun, Seat]]]:
+    """The live runs with their seats: those going (trying cards, or let in by the queue and preparing — *admitted*)
+    and those waiting, in the queue's order (:attr:`SkusacRun.queue_position`, then when they were asked for). A
+    waiting seat carries what its run depends on (:func:`depends_on`) unless *needs* is false."""
+    rows = db.execute(
+        select(SkusacRun, Customer, Project, Version)
+        .join(Customer, Customer.id == SkusacRun.customer_id)
+        .join(Project, Project.id == Customer.project_id)
+        .join(Version, Version.id == SkusacRun.version_id)
+        .where(SkusacRun.status.in_(LIVE))
+        .order_by(SkusacRun.queue_position.asc().nulls_last(), SkusacRun.created_at)
+    ).all()
+    going: list[tuple[SkusacRun, Seat]] = []
+    waiting: list[tuple[SkusacRun, Seat]] = []
+    for run, customer, project, version in rows:
+        if run.status == RUNNING or run.id in admitted:
+            going.append((run, Seat(run.id, _installation(customer), project.slug)))
+        else:
+            met = depends_on(db, customer, project, version) if needs else frozenset()
+            waiting.append((run, Seat(run.id, _installation(customer), project.slug, met)))
+    return going, waiting
+
+
+def _read_seats(admitted: Collection[UUID]) -> tuple[list[Seat], list[Seat]]:
+    """The seats of the runs going and waiting (:func:`_live_seats`) — what the queue decides by."""
+    with SessionLocal() as db:
+        going, waiting = _live_seats(db, admitted)
+        return [seat for _run, seat in going], [seat for _run, seat in waiting]
+
+
 class _Gate:
     """DEV-999 — the runs going at once in the whole cockpit, at most :func:`max_runs`. Director 29.12.2026: „…musí to
-    vedieť robiť paralelne ako sa robia aj ostatné úkoly.“ A waiting run asks the setting again whenever a run ends and
-    every ``skusac_queue_recheck_seconds`` — a change in Nastavenia applies without a restart, also to waiting runs.
+    vedieť robiť paralelne ako sa robia aj ostatné úkoly.“ A change in Nastavenia applies without a restart, also to
+    waiting runs.
+
+    DEV-1112 — the waiting runs go in the queue's order, kept in the database (only the admin changes it): whenever a
+    run ends, the order changes and every ``skusac_queue_recheck_seconds`` each waiting run looks again at :func:`plan`
+    and goes when it starts now. The runs let in stay in :attr:`going` until they leave; a deploy asks them
+    (:func:`trying_at`) on the same event loop, with no wait between its question and its start, and the queue reads the
+    deploys' record with no wait between it and letting a run in — a run and a deploy never both start at one
+    installation (DEV-1113).
     """
 
     def __init__(self) -> None:
-        self.active = 0
+        #: The runs let in, by their installation.
+        self.going: dict[UUID, str] = {}
         self._cond: Optional[asyncio.Condition] = None
+
+    @property
+    def active(self) -> int:
+        return len(self.going)
 
     def _condition(self) -> asyncio.Condition:
         if self._cond is None:
             self._cond = asyncio.Condition()
         return self._cond
 
-    async def enter(self) -> None:
+    async def enter(self, run_id: UUID) -> None:
         cond = self._condition()
         async with cond:
-            while self.active >= await asyncio.to_thread(max_runs):
-                try:
-                    await asyncio.wait_for(cond.wait(), timeout=settings.skusac_queue_recheck_seconds)
-                except asyncio.TimeoutError:
-                    pass
-            self.active += 1
+            try:
+                while True:
+                    limit = await asyncio.to_thread(max_runs)
+                    going, queued = await asyncio.to_thread(_read_seats, self.going.copy())
+                    seat = next((s for s in queued if s.run_id == run_id), None)
+                    if seat is None:  # its record is gone, or no longer waits — nothing to let in
+                        raise SkusacRefused(GONE_FROM_QUEUE)
+                    # Nothing waits from here to letting the run in: the deploys' record is read now (DEV-1113).
+                    if plan(going, queued, limit, deploying, cockpit_update.announced())[run_id] is None:
+                        self.going[run_id] = seat.installation
+                        return
+                    try:
+                        await asyncio.wait_for(cond.wait(), timeout=settings.skusac_queue_recheck_seconds)
+                    except asyncio.TimeoutError:
+                        pass
+            except asyncio.CancelledError:
+                cond.notify_all()  # a run stopped while it waits leaves its turn to the runs behind it
+                raise
 
-    async def leave(self) -> None:
+    async def leave(self, run_id: UUID) -> None:
         cond = self._condition()
         async with cond:
-            self.active = max(0, self.active - 1)
+            self.going.pop(run_id, None)
+            cond.notify_all()
+
+    async def poke(self) -> None:
+        """DEV-1112 — the order changed: the waiting runs look again now."""
+        cond = self._condition()
+        async with cond:
             cond.notify_all()
 
 
@@ -332,60 +534,41 @@ def not_on_uat(db: Session, customer: Customer, version: Version) -> Optional[st
     return uat_checks.NOT_ON_UAT.format(version=version.version_number, customer=customer.name, running=running)
 
 
-def _live_run_at_installation(db: Session, customer: Customer) -> Optional[SkusacRun]:
-    """DEV-1063 — a run going on (or waiting) at the customer's UAT installation, whichever project it tries. The
-    cockpit keeps a customer per project, but the customer's UAT is one installation for all of them (its folder
-    ``/opt/uat/<customer>/`` and one NEX Manager, whose Tester accounts every run signs in with) — a second run there
-    sets new passwords under the first."""
-    from backend.services import deploy
-
-    here = deploy._customer_dir_slug(customer)
-    live = db.execute(
-        select(SkusacRun, Customer)
-        .join(Customer, Customer.id == SkusacRun.customer_id)
-        .where(SkusacRun.status.in_(LIVE))
-        .order_by(SkusacRun.created_at)
-    ).all()
-    return next((run for run, at in live if deploy._customer_dir_slug(at) == here), None)
-
-
-def _what_runs(db: Session, run: SkusacRun, customer: Customer) -> str:
-    """„verziu 0.1.0“ when the run tries the customer's own project, „NEX DualBook 0.8.2“ when another one."""
-    number = db.get(Version, run.version_id).version_number
-    if run.customer_id == customer.id:
-        return f"verziu {number}"
-    other = db.get(Customer, run.customer_id)
-    return f"{db.get(Project, other.project_id).name} {number}"
-
-
 def prepare(db: Session, customer: Customer, version: Version, user: User) -> SkusacRun:
-    """Record a run of the version at the customer, queued; :func:`launch` starts it. The caller has checked access to
-    the customer. Blocking (the guide is read from git) — the route runs it in a thread.
+    """Record a run of the version at the customer, queued after the last waiting run; :func:`launch` starts it — at
+    once when a place is free and no other run goes at the customer's UAT installation, else when its turn comes
+    (DEV-1112). The caller has checked access to the customer. Blocking (the guide is read from git) — the route runs
+    it in a thread.
 
     Raises:
-        SkusacRefused: the version does not run in the customer's UAT, a run of it is going on, it has no guide, or
-            every card waits.
+        SkusacRefused: the version does not run in the customer's UAT, a run of it is live (going or waiting), it has
+            no guide, or every card waits.
     """
     if cockpit_update.announced():  # DEV-998
         raise SkusacRefused(UPDATING)
     refused = not_on_uat(db, customer, version)
     if refused is not None:
         raise SkusacRefused(refused)
-    going = _live_run_at_installation(db, customer)
-    if going is not None and (going.customer_id, going.version_id) == (customer.id, version.id):
+    live = db.scalar(
+        select(SkusacRun.id).where(
+            SkusacRun.customer_id == customer.id, SkusacRun.version_id == version.id, SkusacRun.status.in_(LIVE)
+        )
+    )
+    if live is not None:  # DEV-1112 — the same run is never in the queue twice
         raise SkusacRefused(ALREADY_RUNNING)
-    if going is not None:  # DEV-999, DEV-1063 — the customer's one UAT takes one run at a time
-        raise SkusacRefused(ANOTHER_RUN_RUNNING.format(what=_what_runs(db, going, customer)))
     found = cards_to_try(db, customer, version)
     if not found.sections:
         raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
+    last = db.scalar(select(func.max(SkusacRun.queue_position)).where(SkusacRun.status == QUEUED))
     run = SkusacRun(
         customer_id=customer.id,
         version_id=version.id,
         started_by=user.id,
         status=QUEUED,
+        # What it would try now — read again when the run really starts (:func:`_load`).
         cards=[s.title for s in found.sections],
         steps=[],
+        queue_position=(last or 0) + 1,
     )
     db.add(run)
     db.commit()
@@ -411,8 +594,10 @@ async def stop(run_id: UUID) -> bool:
 
 
 def interrupted(db: Session) -> int:
-    """At startup: runs a restart cut off are failed with why (their containers the startup sweeps remove)."""
-    rows = db.scalars(select(SkusacRun).where(SkusacRun.status.in_(LIVE))).all()
+    """At startup: the runs a restart cut off are failed with why (their containers the startup sweeps remove). DEV-1112
+    — only the runs that got going; a run that still waits in the queue keeps its place and waits on (:func:`waiting`).
+    """
+    rows = db.scalars(select(SkusacRun).where(SkusacRun.status == RUNNING)).all()
     for run in rows:
         # DEV-1088 — what a card put off left changed in the app's settings cannot be put back after a restart (the
         # values were never kept outside the backend's memory) — the Manažér is told which.
@@ -425,6 +610,156 @@ def interrupted(db: Session) -> int:
         run.come_backs = []
     db.commit()
     return len(rows)
+
+
+def waiting(db: Session) -> list[UUID]:
+    """DEV-1112 — the runs waiting in the queue, in its order: after a restart each is sent on again (:func:`launch`)
+    and waits for its turn as before."""
+    _going, queued = _live_seats(db, (), needs=False)
+    return [run.id for run, _seat in queued]
+
+
+def send_on(waiting_runs: list[UUID]) -> None:
+    """DEV-1112 — after a restart: each run that waited in the queue is driven by this process again and waits for its
+    turn (the queue's order is in the database, so the order they are sent on in does not matter)."""
+    for run_id in waiting_runs:
+        launch(run_id)
+
+
+# --- the queue as people see it ------------------------------------------------------------------------------------
+
+
+@dataclass
+class Queue:
+    """DEV-1112 — the live runs of the whole cockpit: the runs going, the runs waiting in order with why each waits, the
+    places of the setting „Tester UAT — behy naraz“ and how many of them are taken (with the runs starting now)."""
+
+    going: list[SkusacRun]
+    waiting: list[tuple[SkusacRun, Optional[Wait]]]
+    limit: int
+    taken: int
+
+    def place_of(self, run_id: UUID) -> Optional[tuple[int, Optional[Wait]]]:
+        """The run's place in the queue (from 1) and why it waits; ``None`` when it does not wait."""
+        return next(((i, wait) for i, (run, wait) in enumerate(self.waiting, 1) if run.id == run_id), None)
+
+
+def queue(db: Session) -> Queue:
+    """DEV-1112 — the queue now, read the way the queue decides (:func:`plan`)."""
+    going, waiting_runs = _live_seats(db, _gate.going.copy())
+    limit = max(1, system_setting.get_int(db, MAX_RUNS_KEY))
+    waits = plan(
+        [seat for _run, seat in going],
+        [seat for _run, seat in waiting_runs],
+        limit,
+        deploying,
+        cockpit_update.announced(),
+    )
+    starting = sum(1 for wait in waits.values() if wait is None)
+    return Queue(
+        [run for run, _seat in going],
+        [(run, waits[run.id]) for run, _seat in waiting_runs],
+        limit,
+        len(going) + starting,
+    )
+
+
+def sees(viewer: Optional[User], project: Project) -> bool:
+    """DEV-1112 — whether *viewer* may see a run of *project*: the project check of every route
+    (:func:`authz.authorize_project`) — its owner, the admin, a UAT tester."""
+    if viewer is None:
+        return False
+    try:
+        authz.authorize_project(viewer, project)
+    except HTTPException:
+        return False
+    return True
+
+
+def project_of(db: Session, run: SkusacRun) -> Project:
+    return db.get(Project, db.get(Customer, run.customer_id).project_id)
+
+
+def wait_said(db: Session, run: SkusacRun, wait: Optional[Wait], viewer: Optional[User], found: Queue) -> str:
+    """DEV-1112 — why the run waits, in the words of the list of runs and of the UAT page; a run it waits for that
+    *viewer* may not see is not named (:data:`OTHER_PROJECT`)."""
+    if wait is None:
+        return STARTS_NOW
+    if wait.kind == "update":
+        return WAITS_FOR_UPDATE
+    if wait.kind == "place":
+        return WAITS_FOR_PLACE.format(taken=found.taken, limit=found.limit)
+    customer = db.get(Customer, run.customer_id)
+    if wait.kind == "deploy":
+        project = db.scalar(select(Project.name).where(Project.slug == wait.project_slug)) or wait.project_slug
+        return WAITS_FOR_DEPLOY.format(customer=customer.name, project=project)
+    blocker = db.get(SkusacRun, wait.blocker)
+    tried = project_of(db, blocker)
+    number = db.get(Version, blocker.version_id).version_number
+    what = f"{tried.name} {number}" if sees(viewer, tried) else OTHER_PROJECT
+    return WAITS_FOR_CUSTOMER.format(customer=customer.name, what=what)
+
+
+def reorder(db: Session, order: list[UUID]) -> None:
+    """DEV-1112 — the admin's order of the waiting runs, the first first; the queue keeps it from the next look.
+
+    Raises:
+        SkusacRefused: *order* is not exactly the runs waiting now (:data:`QUEUE_CHANGED`) — nothing is changed.
+    """
+    _going, queued = _live_seats(db, _gate.going.copy(), needs=False)
+    now = {run.id: run for run, _seat in queued}
+    if len(order) != len(set(order)) or set(order) != set(now):
+        raise SkusacRefused(QUEUE_CHANGED)
+    for place, run_id in enumerate(order, 1):
+        now[run_id].queue_position = place
+    db.commit()
+
+
+async def reordered() -> None:
+    """DEV-1112 — the waiting runs look at the new order now, not at their next look."""
+    await _gate.poke()
+
+
+# --- DEV-1113: a deploy that would cut a run off ---------------------------------------------------------------------
+
+
+def trying_at(db: Session, customer: Customer) -> Optional[SkusacRun]:
+    """DEV-1113 — the run going now at the customer's UAT installation, whichever project it tries: trying cards, or let
+    in by the queue and preparing; ``None`` when none goes. A run that waits is not one — it waits for a deploy too
+    (:func:`plan`)."""
+    here = _installation(customer)
+    going, _queued = _live_seats(db, _gate.going.copy(), needs=False)
+    return next((run for run, seat in going if seat.installation == here), None)
+
+
+def _card_said(db: Session, run: SkusacRun) -> str:
+    """„ (karta 11 z 19)“ while the run tries a card — its place among the run's cards; nothing between cards."""
+    if not run.current:
+        return ""
+    total = len(run.cards or [])
+    done = db.scalar(select(func.count()).select_from(SkusacResult).where(SkusacResult.run_id == run.id)) or 0
+    return f" (karta {min(done + 1, total)} z {total})"
+
+
+def deploy_would_interrupt(db: Session, customer: Customer, project: Project, viewer: Optional[User]) -> Optional[str]:
+    """DEV-1113 — why a deploy of *project* to the customer's UAT would cut a run of Tester off, said to *viewer*: the
+    run going at the customer's installation tries *project*, or the app it tries depends on *project* there — the
+    customer's NEX Manager every run signs in through, an app it links to, NEX Knowledge it reads (:func:`depends_on`).
+    ``None`` when nothing would be cut off — a deploy of another app of the customer may go.
+    The deploy refuses with it (:func:`backend.services.deploy.deploy`) and the UAT page greys its actions out with it
+    (``build_matrix``); PROD never asks — Tester UAT tries only UAT."""
+    run = trying_at(db, customer)
+    if run is None:
+        return None
+    at = db.get(Customer, run.customer_id)
+    tried = db.get(Project, at.project_id)
+    version = db.get(Version, run.version_id)
+    if tried.id != project.id and project.slug not in depends_on(db, at, tried, version):
+        return None
+    if not sees(viewer, tried):
+        return DEPLOY_WOULD_INTERRUPT_OTHER.format(customer=customer.name)
+    what = f"{tried.name} {version.version_number}"
+    return DEPLOY_WOULD_INTERRUPT.format(what=what, customer=customer.name, card=_card_said(db, run))
 
 
 # --- what a card's session is told ---------------------------------------------------------------------------------
@@ -739,7 +1074,10 @@ def _settings_container(customer: Customer, project: Project) -> Optional[str]:
     return container
 
 
-def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Section]]]]:
+def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
+    """The run starts: what it needs to try its cards. DEV-1112 — a run may have waited in the queue for long: whether
+    its version still runs in the customer's UAT and which cards can be tried are read now, not when it was asked for
+    (results may have come meanwhile — from the run it waited for, or from a person)."""
     from backend.services import deploy
 
     # DEV-1017 — before the accounts: their addresses are in the mailbox only when it takes e-mail.
@@ -749,8 +1087,13 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
         customer = db.get(Customer, run.customer_id)
         version = db.get(Version, run.version_id)
         project = db.get(Project, customer.project_id)
+        refused = not_on_uat(db, customer, version)
+        if refused is not None:
+            raise SkusacRefused(refused)
         found = cards_to_try(db, customer, version)
-        by_title = {s.title: s for s in found.sections}
+        if not found.sections:
+            raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
+        run.cards = [s.title for s in found.sections]
         ctx = _Context(
             run_id=run_id,
             project_name=project.name,
@@ -783,7 +1126,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, Optional[uat_guide.Se
         ctx.api_keys = api_keys(customer, project)
         run.status, run.started_at = RUNNING, _now()
         db.commit()
-        return ctx, [(title, by_title.get(title)) for title in run.cards]
+        return ctx, [(s.title, s) for s in found.sections]
 
 
 def _history(ctx: _Context, item: str) -> str:
@@ -911,6 +1254,8 @@ def _into_uat(
 def _finish(run_id: UUID, status: str, error: Optional[str], usage: Optional[UsageMetadata]) -> None:
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
+        if run is None:  # DEV-1112 — deleted with its customer while it waited
+            return
         run.status, run.error, run.current, run.finished_at = status, error, None, _now()
         run.come_backs = []
         run.usage = _usage_payload(usage)
@@ -1032,7 +1377,7 @@ async def _run(run_id: UUID) -> None:
     ctx: Optional[_Context] = None
     later: list[_Later] = []
     try:
-        await _gate.enter()
+        await _gate.enter(run_id)
         try:
             ctx, cards = await asyncio.to_thread(_load, run_id)
             ctx.secret_filter = SecretFilter([*ctx.secret_values, *ctx.passwords])
@@ -1045,9 +1390,6 @@ async def _run(run_id: UUID) -> None:
                     reason = RUN_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60)
                     await asyncio.to_thread(_save, run_id, item, None, reason, None, 0.0, None, ctx.secret_filter)
                     continue
-                if section is None:
-                    await asyncio.to_thread(_save, run_id, item, None, GONE_CARD, None, 0.0, None, ctx.secret_filter)
-                    continue
                 await asyncio.to_thread(_set_current, run_id, item)
                 spent, put_off = await _card(ctx, live, section, index, len(cards))
                 usage = merge_usage(usage, spent)
@@ -1055,7 +1397,7 @@ async def _run(run_id: UUID) -> None:
                     later.append(put_off)
             usage = merge_usage(usage, await _due(ctx, live, later, len(cards), deadline, wait=True))
         finally:
-            await _gate.leave()
+            await _gate.leave(run_id)
         status = RUN_DONE
     except asyncio.CancelledError:
         status = STOPPED

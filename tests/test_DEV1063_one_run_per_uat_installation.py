@@ -5,11 +5,11 @@ at once. Both sign in with the same Tester accounts in the customer's one NEX Ma
 passwords at its start (14:07:30), and the Inbox run failed every card after the first on „Nesprávne meno alebo
 heslo.“. The cockpit keeps a customer per project, and the DEV-999 rule looked only at the customer of the same
 project — but the customer's UAT (``/opt/uat/<customer>/``) is one installation for all its projects.
+
+DEV-1112 — the second run is no longer refused: it waits in the queue for the installation and starts by itself.
 """
 
 from __future__ import annotations
-
-import pytest
 
 from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
@@ -46,18 +46,37 @@ def _live_run(db, customer, version, status=RUNNING) -> SkusacRun:
     return run
 
 
-@pytest.mark.parametrize("status", [RUNNING, QUEUED])
-def test_a_run_of_another_project_at_the_same_customer_keeps_a_second_one_out(wired, status):  # noqa: F811
+def _waits(db, run, viewer):
+    """Why the run waits in the queue, as the person *viewer* reads it."""
+    found = runner.queue(db)
+    place = found.place_of(run.id)
+    assert place is not None, "the run waits in the queue"
+    return runner.wait_said(db, run, place[1], viewer, found)
+
+
+def test_a_run_of_another_project_at_the_same_customer_keeps_a_second_one_waiting(wired):  # noqa: F811
+    """DEV-1112 — the second run is no longer refused (Director 30.12.2026: „Súhlasím, aby do tohto tiketu patrilo aj
+    to, že beh u zákazníka…“): it waits in the queue for the run going at the installation, and says for which."""
     _project, at_same, version = _second_project(wired.db, wired.owner, "NEX DualBook", wired.customer.slug)
-    _live_run(wired.db, at_same, version, status)
+    _live_run(wired.db, at_same, version, RUNNING)
 
-    with pytest.raises(runner.SkusacRefused) as caught:
-        runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
+    run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
-    assert str(caught.value) == (
-        "Tester u zákazníka práve skúša NEX DualBook 0.8.2 — jedna skúšobná inštalácia znesie naraz len jeden beh; "
-        "počkaj na jeho koniec, alebo ho zastav."
-    )
+    assert run.status == QUEUED
+    assert _waits(wired.db, run, wired.owner) == f"čaká na {wired.customer.name} — beží NEX DualBook 0.8.2"
+
+
+def test_a_run_waiting_at_the_same_customer_goes_first(wired):  # noqa: F811
+    """Two runs waiting for one installation: the one earlier in the queue goes first, the later waits for it."""
+    _project, at_same, version = _second_project(wired.db, wired.owner, "NEX DualBook", wired.customer.slug)
+    first = _live_run(wired.db, at_same, version, QUEUED)
+    first.queue_position = 1
+
+    run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
+
+    found = runner.queue(wired.db)
+    assert [(r.id, wait) for r, wait in found.waiting][0] == (first.id, None), "the first in the queue goes"
+    assert _waits(wired.db, run, wired.owner) == f"čaká na {wired.customer.name} — beží NEX DualBook 0.8.2"
 
 
 def test_the_installation_is_known_by_its_folder_not_by_the_raw_slug(wired):  # noqa: F811
@@ -68,8 +87,9 @@ def test_the_installation_is_known_by_its_folder_not_by_the_raw_slug(wired):  # 
     )
     _live_run(wired.db, at_same, version)
 
-    with pytest.raises(runner.SkusacRefused):
-        runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
+    run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
+
+    assert _waits(wired.db, run, wired.owner) == f"čaká na {wired.customer.name} — beží NEX Inbox 0.8.2"
 
 
 def test_a_run_at_another_customer_of_another_project_goes_beside_it(wired):  # noqa: F811
@@ -79,6 +99,7 @@ def test_a_run_at_another_customer_of_another_project_goes_beside_it(wired):  # 
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     assert (run.customer_id, run.status) == (wired.customer.id, QUEUED)
+    assert runner.queue(wired.db).place_of(run.id) == (1, None), "it starts at once"
 
 
 def test_a_finished_run_at_the_same_customer_does_not_keep_one_out(wired):  # noqa: F811
