@@ -46,6 +46,7 @@ from backend.db.models.versions import Version
 from backend.schemas.delivery_statement import WorkKind
 from backend.services import billing_category, delivered_tokens, metrics, pipeline_metrics, system_setting
 from backend.services import version as version_service
+from backend.services.uat_guide import GIT_TIMEOUT_S
 
 WORK_FIX = "fix"
 WORK_CHANGE = "change"
@@ -137,7 +138,18 @@ def _recorded_delivery(db: Session, version: Version) -> tuple[Optional[str], Op
 
 
 def _tagged(repo: Path, version_number: str) -> Optional[str]:
-    return _git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/v{version_number}^{{commit}}")
+    """The commit of the version's tag. DEV-1113 — a local read of the repository with a short cap (ICCINT-82): Tester
+    UAT's queue and the deploy ask it on the loop, through the version a run tries (``skusac.runner.depends_on``)."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"refs/tags/v{version_number}^{{commit}}"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_S,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
 
 
 def delivered_commit(db: Session, version: Version, repo: Path) -> tuple[Optional[str], Optional[str]]:

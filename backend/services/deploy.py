@@ -1760,9 +1760,9 @@ async def _deploy_from(
     )
     if room:
         raise ValueError(room)
-    # DEV-1113 — the deploy would restart the UAT installation a run of Tester tries (or the customer's NEX Manager it
-    # signs in through): it waits, nothing is cut off. Every runner passes here; asked right before the start below,
-    # with no wait between, so the queue cannot let a run in meanwhile (it reads the same record, ``skusac.runner``).
+    # DEV-1113 — the deploy would restart the UAT installation a run of Tester tries, or one the tried app depends on
+    # there (``skusac.runner.depends_on``): it waits, nothing is cut off. Every runner passes here; asked right before
+    # the start below, with no wait between, so the queue cannot let a run in meanwhile (it reads the same record).
     if environment == "uat":
         from backend.services.skusac import runner as skusac_runner
 

@@ -57,6 +57,7 @@ from backend.services import (
     cockpit_update,
     delivery_statement,
     deploy_progress,
+    env_contract,
     knowledge_link,
     launch_pairing,
     plane_tickets,
@@ -270,16 +271,44 @@ def deploying(seat: Seat) -> Optional[str]:
     return None
 
 
-def depends_on(customer: Customer, project: Project) -> frozenset[str]:
-    """DEV-1113 — the projects of the customer's UAT a run of *project* there meets besides the app itself, by what the
-    cockpit knows of the links between them, never by names of apps: the customer's NEX Manager, which every run signs
-    in through, and NEX Knowledge when the installation reads it — the address the cockpit writes into it and checks
-    after a deploy (:func:`knowledge_link.reads`, :data:`uat_provisioner.KNOWLEDGE_PROJECT`). A deploy of one of them
-    would restart what the run's card is using."""
-    needs = {launch_pairing.MANAGER_PROJECT}
+def depends_on(db: Session, customer: Customer, project: Project, version: Version) -> frozenset[str]:
+    """DEV-1113 — the projects of the customer's UAT a run of *version* of *project* there meets besides the app itself.
+    The Director: „Netreba nič prerušiť, úplne stačí ak tlačidlo nebude aktívne, pokiaľ by prerušil nejakú prácu.“ — a
+    deploy of one of them would restart what the run's card is using. Read from what the cockpit knows of the links
+    between the apps, never from names of apps:
+
+    * the customer's NEX Manager, which every run signs in through;
+    * the apps the tried version links to in its contract — ``# @app-url: <project>``, ``# @app-secret: <project>``
+      (DEV-585, the links the provisioner fills from those apps' installations), as the version's commit has them;
+    * NEX Knowledge when the installation reads it — the address the cockpit writes into it and checks after a deploy
+      (:func:`knowledge_link.reads`, :data:`uat_provisioner.KNOWLEDGE_PROJECT`).
+    """
+    needs = {launch_pairing.MANAGER_PROJECT, *_linked(db, project, version)}
     if knowledge_link.reads(_app_dir(customer, project) / "docker-compose.yml"):
         needs.add(uat_provisioner.KNOWLEDGE_PROJECT)
     return frozenset(needs - {project.slug})
+
+
+#: DEV-1113 — the apps a commit's contract links to, by ``(repository, commit)``: a commit never changes, so it is read
+#: from git once — the queue asks for every waiting run whenever it looks.
+_LINKED_AT: dict[tuple[str, str], frozenset[str]] = {}
+
+
+def _linked(db: Session, project: Project, version: Version) -> frozenset[str]:
+    """The projects *version* links to in its contract (``@app-url`` / ``@app-secret``), as the commit it delivered has
+    it (:func:`delivery_statement.delivered_commit` — the one its guide and its deploy come from); none when the version
+    has no commit or no contract."""
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    sha, _source = delivery_statement.delivered_commit(db, version, repo)
+    if not sha:
+        return frozenset()
+    key = (str(repo), sha)
+    if key not in _LINKED_AT:
+        text = uat_guide.read_at(repo, sha, env_contract.CONTRACT_FILE)
+        if text is None:  # not in the commit, or git did not answer — asked again next time, never kept
+            return frozenset()
+        _LINKED_AT[key] = frozenset(link.project for link in env_contract.parse(text).app_links)
+    return _LINKED_AT[key]
 
 
 def _installation(customer: Customer) -> str:
@@ -298,19 +327,20 @@ def _live_seats(
     and those waiting, in the queue's order (:attr:`SkusacRun.queue_position`, then when they were asked for). A
     waiting seat carries what its run depends on (:func:`depends_on`) unless *needs* is false."""
     rows = db.execute(
-        select(SkusacRun, Customer, Project)
+        select(SkusacRun, Customer, Project, Version)
         .join(Customer, Customer.id == SkusacRun.customer_id)
         .join(Project, Project.id == Customer.project_id)
+        .join(Version, Version.id == SkusacRun.version_id)
         .where(SkusacRun.status.in_(LIVE))
         .order_by(SkusacRun.queue_position.asc().nulls_last(), SkusacRun.created_at)
     ).all()
     going: list[tuple[SkusacRun, Seat]] = []
     waiting: list[tuple[SkusacRun, Seat]] = []
-    for run, customer, project in rows:
+    for run, customer, project, version in rows:
         if run.status == RUNNING or run.id in admitted:
             going.append((run, Seat(run.id, _installation(customer), project.slug)))
         else:
-            met = depends_on(customer, project) if needs else frozenset()
+            met = depends_on(db, customer, project, version) if needs else frozenset()
             waiting.append((run, Seat(run.id, _installation(customer), project.slug, met)))
     return going, waiting
 
@@ -714,8 +744,8 @@ def _card_said(db: Session, run: SkusacRun) -> str:
 def deploy_would_interrupt(db: Session, customer: Customer, project: Project, viewer: Optional[User]) -> Optional[str]:
     """DEV-1113 — why a deploy of *project* to the customer's UAT would cut a run of Tester off, said to *viewer*: the
     run going at the customer's installation tries *project*, or the app it tries depends on *project* there — the
-    customer's NEX Manager every run signs in through, NEX Knowledge the app reads (:func:`depends_on`). ``None`` when
-    nothing would be cut off — a deploy of another app of the customer may go.
+    customer's NEX Manager every run signs in through, an app it links to, NEX Knowledge it reads (:func:`depends_on`).
+    ``None`` when nothing would be cut off — a deploy of another app of the customer may go.
     The deploy refuses with it (:func:`backend.services.deploy.deploy`) and the UAT page greys its actions out with it
     (``build_matrix``); PROD never asks — Tester UAT tries only UAT."""
     run = trying_at(db, customer)
@@ -723,12 +753,12 @@ def deploy_would_interrupt(db: Session, customer: Customer, project: Project, vi
         return None
     at = db.get(Customer, run.customer_id)
     tried = db.get(Project, at.project_id)
-    if tried.id != project.id and project.slug not in depends_on(at, tried):
+    version = db.get(Version, run.version_id)
+    if tried.id != project.id and project.slug not in depends_on(db, at, tried, version):
         return None
     if not sees(viewer, tried):
         return DEPLOY_WOULD_INTERRUPT_OTHER.format(customer=customer.name)
-    number = db.get(Version, run.version_id).version_number
-    what = f"{tried.name} {number}"
+    what = f"{tried.name} {version.version_number}"
     return DEPLOY_WOULD_INTERRUPT.format(what=what, customer=customer.name, card=_card_said(db, run))
 
 

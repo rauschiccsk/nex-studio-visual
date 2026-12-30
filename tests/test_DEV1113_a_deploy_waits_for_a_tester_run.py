@@ -22,8 +22,8 @@ from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
 from backend.db.models.skusac import DONE as RUN_DONE
 from backend.db.models.skusac import QUEUED, RUNNING, SkusacResult, SkusacRun
+from backend.services import claude_agent, deploy_progress, env_contract, uat_provisioner
 from backend.services import deploy as deploy_service
-from backend.services import deploy_progress, uat_provisioner
 from backend.services.skusac import runner
 from tests.test_deploy_service import (  # noqa: F401 — the fixture is used by name
     _auth_ri,
@@ -41,18 +41,21 @@ CARD_TWO = "Objednávkový kód z ISDOC"
 
 class World:
     """One customer's UAT: the tried app with a run going (its second card of two), the customer's NEX Manager, its NEX
-    Knowledge and another app of it."""
+    Knowledge, NEX DualBook and another app of it. *contract* — the ``.env.example`` of the tried version's commit."""
 
-    def __init__(self, db):
+    def __init__(self, db, contract: str | None = None):
         self.db = db
         self.owner = _make_user(db)
         self.installation = f"magerstav{uuid.uuid4().hex[:6]}"
         self.tried = self._app("NEX Inbox")
+        if contract is not None:
+            self.write_contract(contract)
         self.version = _make_version(db, self.tried, "2.5.1")
         self.customer = self._customer(self.tried)
         self.manager = self._app("NEX Manager", slug="nex-manager")
         self.knowledge = self._app("NEX Knowledge", slug=uat_provisioner.KNOWLEDGE_PROJECT)
         self.other = self._app("NEX Archive")
+        self.dualbook = self._app("NEX DualBook", slug="nex-dualbook")
         self.run = SkusacRun(
             customer_id=self.customer.id,
             version_id=self.version.id,
@@ -81,6 +84,11 @@ class World:
         _make_version(self.db, project, "1.0.0")
         return self._customer(project)
 
+    def write_contract(self, text: str) -> None:
+        """The tried app's ``.env.example`` in its working tree — committed when its version is made."""
+        (claude_agent.PROJECTS_ROOT / self.tried.slug).mkdir(parents=True, exist_ok=True)
+        (claude_agent.PROJECTS_ROOT / self.tried.slug / env_contract.CONTRACT_FILE).write_text(text, encoding="utf-8")
+
     def reads_knowledge(self) -> None:
         """The tried app's installation is given the address of NEX Knowledge — as the cockpit writes it."""
         folder = uat_provisioner.instance_dir_for(
@@ -103,11 +111,25 @@ class World:
 
 
 @pytest.fixture
-def world(db_session, tmp_path, monkeypatch):
+def new_world(db_session, tmp_path, monkeypatch):
+    """Makes the world — with the tried version's contract when a test gives one."""
     monkeypatch.setattr(uat_provisioner, "UAT_ROOT", tmp_path / "uat")
     monkeypatch.setattr(runner, "_gate", runner._Gate())
-    yield World(db_session)
+    yield lambda contract=None: World(db_session, contract)
     deploy_progress._vycisti_vsetko()
+
+
+@pytest.fixture
+def world(new_world):
+    return new_world()
+
+
+#: DEV-585 — how NEX Inbox links to NEX DualBook in its contract: its address, or a key its installation has.
+LINKS_TO_DUALBOOK = {
+    "app-url": "# @app-url: nex-dualbook\nNEX_DUALBOOK_URL=\n",
+    "app-secret": "# @app-secret: nex-dualbook NEX_INBOX_API_KEY\nNEX_DUALBOOK_API_KEY=\n",
+}
+NO_LINK = "# Name of the app.\nAPP_NAME=inbox\n"
 
 
 SAID = (
@@ -196,6 +218,35 @@ async def test_nex_knowledge_the_tried_app_does_not_read_may_be_deployed(world):
 
     assert world.row(world.knowledge)["uat_tester_busy"] is None
     await _deployed(world, at_knowledge)
+
+
+@pytest.mark.parametrize("kind", sorted(LINKS_TO_DUALBOOK))
+async def test_a_deploy_of_an_app_the_tried_version_links_to_is_greyed_out_and_refused(new_world, kind):
+    """NEX Inbox declares ``@app-url: nex-dualbook`` (or a key of it): a deploy of NEX DualBook would restart what its
+    cards call."""
+    world = new_world(LINKS_TO_DUALBOOK[kind])
+    at_dualbook = world.customer_of(world.dualbook)
+
+    assert world.row(world.dualbook)["uat_tester_busy"] == SAID
+    assert await _refused(world, at_dualbook) == SAID
+
+
+async def test_a_deploy_of_an_app_the_tried_version_does_not_link_to_may_go(new_world):
+    world = new_world(NO_LINK)
+    at_dualbook = world.customer_of(world.dualbook)
+
+    assert world.row(world.dualbook)["uat_tester_busy"] is None
+    await _deployed(world, at_dualbook)
+
+
+async def test_a_link_written_after_the_tried_version_does_not_hold_the_deploy(new_world):
+    """The links are read as the tried version's commit has them — not from later work in the working tree."""
+    world = new_world(NO_LINK)
+    world.write_contract(LINKS_TO_DUALBOOK["app-url"])
+    at_dualbook = world.customer_of(world.dualbook)
+
+    assert world.row(world.dualbook)["uat_tester_busy"] is None
+    await _deployed(world, at_dualbook)
 
 
 @pytest.mark.asyncio
@@ -365,6 +416,32 @@ def test_a_waiting_run_does_not_start_while_an_app_it_meets_is_deployed_there(wo
 
     deploy_progress.skonci(folder)
     assert _waits_for(world, run) is None, "it starts when the deploy ends"
+
+
+def test_a_waiting_run_does_not_start_while_an_app_its_version_links_to_is_deployed_there(new_world):
+    world = new_world(LINKS_TO_DUALBOOK["app-url"])
+    run = _waiting(world)
+    folder = uat_provisioner.instance_dir_for(
+        environment="uat", customer_slug=world.installation, full_project_slug=world.dualbook.slug
+    )
+    deploy_progress.zacni(folder)
+
+    assert _waits_for(world, run) == "čaká na MÁGERSTAV s.r.o. — nasadzuje sa tam NEX DualBook"
+
+    deploy_progress.skonci(folder)
+    assert _waits_for(world, run) is None
+
+
+def test_a_waiting_run_starts_while_an_app_its_version_does_not_link_to_is_deployed(new_world):
+    world = new_world(NO_LINK)
+    run = _waiting(world)
+    deploy_progress.zacni(
+        uat_provisioner.instance_dir_for(
+            environment="uat", customer_slug=world.installation, full_project_slug=world.dualbook.slug
+        )
+    )
+
+    assert _waits_for(world, run) is None
 
 
 def test_a_waiting_run_starts_while_nex_knowledge_it_does_not_read_is_deployed(world):
