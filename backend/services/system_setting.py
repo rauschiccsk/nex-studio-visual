@@ -33,22 +33,105 @@ from sqlalchemy.orm import Session
 from backend.core.errors import NotFoundError
 from backend.db.models.foundation import User
 from backend.db.models.system_settings import SystemSetting
-from backend.schemas.system_setting import SystemSettingRead, SystemSettingValueType
+from backend.schemas.system_setting import SystemSettingCategoryRead, SystemSettingRead, SystemSettingValueType
+
+
+@dataclass(frozen=True)
+class _Category:
+    """DEV-1110 — a section of Nastavenia → Systém: its Slovak name and a sentence or two under it."""
+
+    label: str
+    description: str
+
+
+#: DEV-1110 — the sections of Nastavenia → Systém, in the order the page draws them. Every setting below names one of
+#: these beside its own definition (``_Default.category``) and the page draws its sections from what the API returns —
+#: no list of key prefixes on the page any more. That list let 9 of 33 settings fall out of every named section
+#: („Tester UAT — behy naraz“ among them, 30.12.2026); the Director on fixing the cause: „Súhlasím“. The ids stay the
+#: ones the page put in its address (``?kategoria=…``), so a link to a section keeps working.
+CATEGORIES: dict[str, _Category] = {
+    # The dial has its own control at the top of the tab (``AutonomyDialPanel``), so this section is drawn by it.
+    "autonomy": _Category(
+        label="Miera autonómie",
+        description="Ako často sa Staviteľ zastaví a počká na schválenie Manažéra.",
+    ),
+    "poradca": _Category(
+        label="Poradca",
+        description=(
+            "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual a koľko kôl si Staviteľ a Poradca "
+            "smú vymeniť, kým sa NEX Studio Visual obráti na Manažéra."
+        ),
+    ),
+    "skusac": _Category(
+        label="Tester UAT",
+        description="Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual.",
+    ),
+    "pipeline": _Category(
+        label="Priebeh / AI",
+        description=(
+            "Hranice týždenného limitu predplatného Claude, limit tokenov na stavbu a pripomienka stavby, ktorá "
+            "čaká na Manažéra."
+        ),
+    ),
+    "github": _Category(
+        label="GitHub",
+        description=(
+            "Integrácia s GitHubom — cieľová organizácia, ochrana hlavnej vetvy a časový limit volaní GitHub API."
+        ),
+    ),
+    "auth": _Category(
+        label="Autentifikácia",
+        description="Ako dlho platí prihlásenie.",
+    ),
+    "ports": _Category(
+        label="Rozsah portov",
+        description=(
+            "Rozsah portov prideľovaných projektom, veľkosť bloku jedného projektu a rozsahy vyhradené pre systémy "
+            "spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty."
+        ),
+    ),
+    "paths": _Category(
+        label="Cesty a šablóny",
+        description=(
+            "Kam sa pri vytvorení projektu uloží jeho zdrojový kód a znalostná báza („{slug}“ sa nahradí názvom "
+            "projektu) a ktorý skript založí jeho priečinok."
+        ),
+    ),
+    "metrics": _Category(
+        label="Náklady (koeficient, mzdy)",
+        description=(
+            "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová "
+            "mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, "
+            "ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí "
+            "namiesto vymysleného čísla."
+        ),
+    ),
+    "billing": _Category(
+        label="Fakturácia vývoja",
+        description=(
+            "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): kód "
+            "a skúšky jednou sadzbou, dokumentácia vlastnou, a zľavy podľa druhu úlohy. 0 = nenastavené → súpis sa dá "
+            "pozrieť, ale nie vydať."
+        ),
+    ),
+}
 
 
 @dataclass(frozen=True)
 class _Default:
     """Service-layer default for a known setting key.
 
-    ``label`` (human Slovak name) and ``unit`` (optional suffix hint) are
-    registry-only presentation metadata — they are NEVER stored per-row;
-    the read path always sources them from here so a stored override still
-    shows the current Slovak label/description/unit.
+    ``label`` (human Slovak name), ``unit`` (optional suffix hint) and ``category`` (DEV-1110 — the id of the section
+    in :data:`CATEGORIES` the Settings page draws it in) are registry-only presentation metadata — they are NEVER
+    stored per-row; the read path always sources them from here so a stored override still shows the current Slovak
+    label/description/unit and stays in its section. ``category`` has no default on purpose: a setting cannot be
+    registered without saying where it is drawn.
     """
 
     value: str
     description: str
     label: str
+    category: str
     value_type: SystemSettingValueType = "string"
     unit: str = ""
 
@@ -63,6 +146,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="2",
         value_type="int",
         label="Pripomienka čakajúcej stavby",
+        category="pipeline",
         unit="dní",
         description=(
             "Stavba, ktorá čaká na Manažéra dlhšie ako tento počet dní, mu pripomenie na Telegrame, od kedy čaká "
@@ -77,6 +161,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="3",
         value_type="int",
         label="Poradca — otázky naraz",
+        category="poradca",
         unit="otázok",
         description=(
             "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual. Ďalšia počká, kým sa miesto uvoľní. "
@@ -91,6 +176,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="8",
         value_type="int",
         label="Tester UAT — behy naraz",
+        category="skusac",
         unit="behov",
         description=(
             "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual, u rôznych zákazníkov — u jedného "
@@ -105,6 +191,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="75",
         value_type="int",
         label="Limit predplatného — žltá",
+        category="pipeline",
         unit="%",
         description=(
             "Keď využitie týždenného limitu predplatného Claude prekročí túto hranicu, pruh vpravo hore je žltý."
@@ -114,6 +201,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="95",
         value_type="int",
         label="Limit predplatného — červená",
+        category="pipeline",
         unit="%",
         description=(
             "Keď využitie týždenného limitu predplatného Claude prekročí túto hranicu, pruh vpravo hore je červený."
@@ -123,6 +211,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="60",
         value_type="int",
         label="Limit predplatného — Prekontroluj teraz",
+        category="pipeline",
         unit="sekúnd",
         description=(
             "„Prekontroluj teraz“ spustí krátky beh Claude, len keď je posledné meranie staršie ako tento počet "
@@ -137,6 +226,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="5",
         value_type="int",
         label="Dohoda Staviteľa a Poradcu — počet kôl",
+        category="poradca",
         unit="kôl",
         description=(
             "Koľkokrát si Staviteľ a Poradca smú vrátiť otázku, Špecifikáciu alebo plán, kým sa dohodnú, a koľko "
@@ -148,6 +238,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     "github_org": _Default(
         value="rauschiccsk",
         label="GitHub organizácia",
+        category="github",
         unit="",
         description=(
             "Organizácia na GitHube, pod ktorou vznikajú repozitáre projektov. Predvyplní adresu na "
@@ -163,6 +254,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="false",
         value_type="bool",
         label="Ochrana vetvy pri súkromnom repozitári",
+        category="github",
         unit="",
         description=(
             "Zapni, keď GitHub plán dovolí chrániť hlavnú vetvu súkromného repozitára (GitHub Pro alebo vyšší). "
@@ -186,6 +278,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     "miera_autonomie": _Default(
         value="plna",
         label="Miera autonómie",
+        category="autonomy",
         unit="",
         description=(
             "Ako často sa Staviteľ zastaví a počká na tvoje schválenie: plná / len na konci / "
@@ -208,6 +301,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0",
         value_type="int",
         label="Limit tokenov na stavbu",
+        category="pipeline",
         unit="mil. tokenov",
         description=(
             "Keď spotreba tokenov počas programovania prekročí túto hranicu, systém sa slušne "
@@ -223,6 +317,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="10",
         value_type="int",
         label="Časový limit GitHub API",
+        category="github",
         unit="sekúnd",
         description="Časový limit HTTP volaní na GitHub (overenie, vytvorenie a zmazanie repozitára).",
     ),
@@ -251,17 +346,15 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     #     loader to limit; the spine's conversation is the PipelineMessage log.
     # Inventing a consumer to justify a dial would be worse than deleting it.
     #
-    # Nothing else needs changing: the frontend renders only categories that have
-    # at least one setting (nex-shared ``SystemSettingsPanel`` returns null for an
-    # empty group), so the now-empty "Priebeh / AI" section simply stops being
-    # drawn, and ``github_api_timeout_seconds`` — the one key in that block that
-    # IS read — is classified under "GitHub" by its ``github_`` prefix, where it
-    # has always belonged.
+    # ``github_api_timeout_seconds`` — the one key in that block that IS read — stands in
+    # the "GitHub" section, where it has always belonged. (DEV-1110: the "Priebeh / AI"
+    # section is drawn again — it holds the limits of the subscription and the build.)
     # ── Auth ────────────────────────────────────────────────────────
     "access_token_expire_minutes": _Default(
         value="480",
         value_type="int",
         label="Platnosť prihlásenia",
+        category="auth",
         unit="minút",
         description="Ako dlho platí prihlásenie, kým sa musíš znova prihlásiť (480 = 8 hodín).",
     ),
@@ -270,6 +363,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="10100",
         value_type="int",
         label="Najnižší port pre projekty",
+        category="ports",
         unit="",
         description=(
             "Najnižšie číslo portu, ktoré NEX Studio Visual prideľuje projektom. "
@@ -280,6 +374,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="14999",
         value_type="int",
         label="Najvyšší port pre projekty",
+        category="ports",
         unit="",
         description="Najvyššie číslo portu v rozsahu pre komerčné projekty.",
     ),
@@ -287,6 +382,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="10",
         value_type="int",
         label="Veľkosť bloku portov",
+        category="ports",
         unit="portov",
         description=(
             "Koľko portov dostane jeden projekt. Štandard: bloky po 10 (backend / frontend / databáza + 7 rezervných)."
@@ -296,6 +392,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     "default_source_path_template": _Default(
         value="/opt/projects/{slug}",
         label="Predvolené umiestnenie zdrojového kódu",
+        category="paths",
         unit="",
         description=(
             'Kam sa štandardne uloží zdrojový kód projektu. „{slug}" sa nahradí názvom projektu. '
@@ -306,6 +403,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     "default_kb_path_template": _Default(
         value="/home/icc/knowledge/projects/{slug}",
         label="Predvolené umiestnenie znalostnej bázy",
+        category="paths",
         unit="",
         description="Predvolený priečinok pre živé dokumenty jednotlivého projektu.",
     ),
@@ -317,6 +415,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     "template_init_script_path": _Default(
         value="",
         label="Cesta k inicializačnému skriptu šablóny",
+        category="paths",
         unit="",
         description=(
             "Úplná cesta k skriptu init.sh, ktorý pri vytvorení projektu založí jeho priečinok "
@@ -328,6 +427,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="60",
         value_type="int",
         label="Časový limit inicializácie šablóny",
+        category="paths",
         unit="sekúnd",
         description=(
             "Najdlhší čas na dobehnutie skriptu init.sh. Bežné založenie trvá do 5 sekúnd; "
@@ -348,6 +448,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
     "reserved_port_ranges": _Default(
         value="",
         label="Rezervované rozsahy portov",
+        category="ports",
         unit="",
         description=(
             "Rozsahy portov vyhradené pre systémy spravované mimo NEX Studio Visual (oddelené čiarkou, "
@@ -379,6 +480,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="600",
         value_type="float",
         label="Ľudský čas — koeficient",
+        category="metrics",
         unit="min / mil. tokenov",
         description=(
             "Koľko minút ľudskej práce zodpovedá 1 miliónu tokenov. Platí rovnako pre všetky fázy aj "
@@ -390,6 +492,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Hodinová mzda — fáza Príprava",
+        category="metrics",
         unit="€ / hod",
         description=(
             "Hodinová mzda ľudskej práce pre fázu Príprava (na výpočet ľudského nákladu). "
@@ -400,6 +503,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Hodinová mzda — fáza Návrh",
+        category="metrics",
         unit="€ / hod",
         description="Hodinová mzda ľudskej práce pre fázu Návrh. 0 = nenastavené → nezobrazí sa.",
     ),
@@ -408,6 +512,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Hodinová mzda — fáza Vizuál",
+        category="metrics",
         unit="€ / hod",
         description="Hodinová mzda ľudskej práce pre fázu Vizuál. 0 = nenastavené → nezobrazí sa.",
     ),
@@ -415,6 +520,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Hodinová mzda — fáza Programovanie",
+        category="metrics",
         unit="€ / hod",
         description="Hodinová mzda ľudskej práce pre fázu Programovanie. 0 = nenastavené → nezobrazí sa.",
     ),
@@ -422,6 +528,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Hodinová mzda — fáza Verifikácia",
+        category="metrics",
         unit="€ / hod",
         description="Hodinová mzda ľudskej práce pre fázu Verifikácia. 0 = nenastavené → nezobrazí sa.",
     ),
@@ -431,6 +538,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Hodinová sadzba — Externé náklady",
+        category="metrics",
         unit="€ / hod",
         description="Sadzba pre ručne zadané externé náklady. 0 = nenastavené → nezobrazí sa.",
     ),
@@ -440,6 +548,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Sadzba fakturácie — kód a skúšky",
+        category="billing",
         unit="€ / 1 000 tokenov",
         description=(
             "Koľko účtujeme zákazníkovi za 1 000 tokenov dodaného kódu a skúšok (súpis dodaných tokenov). "
@@ -450,6 +559,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0.0",
         value_type="float",
         label="Sadzba fakturácie — dokumentácia",
+        category="billing",
         unit="€ / 1 000 tokenov",
         description=(
             "Koľko účtujeme zákazníkovi za 1 000 tokenov dodanej dokumentácie (špecifikácia, návrh, plán úloh, "
@@ -463,6 +573,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="100",
         value_type="float",
         label="Zľava — oprava chyby",
+        category="billing",
         unit="%",
         description=(
             "Zľava na súpise dodávky pre úlohy, ktoré opravujú chybu v kóde, ktorý sme už dodali (záručná oprava). "
@@ -473,6 +584,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="0",
         value_type="float",
         label="Zľava — požiadavka zákazníka",
+        category="billing",
         unit="%",
         description=(
             "Zľava na súpise dodávky pre úlohy, ktoré robia to, čo si zákazník vyžiadal. Verzia môže mať vlastnú."
@@ -482,6 +594,7 @@ DEFAULT_SETTINGS: dict[str, _Default] = {
         value="100",
         value_type="float",
         label="Zľava — dar",
+        category="billing",
         unit="%",
         description=(
             "Zľava na súpise dodávky pre úlohy, ktoré ICC dáva zákazníkovi ako pozornosť. Zákazník vidí plnú "
@@ -576,6 +689,17 @@ def get_bool(db: Session, key: str) -> bool:
 # ── Read (router-facing) ─────────────────────────────────────────────
 
 
+def _category_of(default: _Default) -> SystemSettingCategoryRead:
+    """DEV-1110 — the section the setting is drawn in, with its name and place on the page."""
+    section = CATEGORIES[default.category]
+    return SystemSettingCategoryRead(
+        id=default.category,
+        label=section.label,
+        description=section.description,
+        position=list(CATEGORIES).index(default.category),
+    )
+
+
 def _to_read_from_default(key: str, default: _Default) -> SystemSettingRead:
     return SystemSettingRead(
         key=key,
@@ -584,6 +708,7 @@ def _to_read_from_default(key: str, default: _Default) -> SystemSettingRead:
         unit=default.unit,
         value_type=default.value_type,
         description=default.description,
+        category=_category_of(default),
         updated_at=None,
         updated_by=None,
         updated_by_username=None,
@@ -592,12 +717,12 @@ def _to_read_from_default(key: str, default: _Default) -> SystemSettingRead:
 
 
 def _to_read_from_row(row: SystemSetting, username: Optional[str] = None) -> SystemSettingRead:
-    # label / unit / description are REGISTRY metadata — sourced from
+    # label / unit / description / category are REGISTRY metadata — sourced from
     # DEFAULT_SETTINGS, never from the stored row, so a runtime override
-    # still shows the current Slovak label/description/unit rather than a
-    # stale row.description. The row supplies only value + updated_* +
+    # still shows the current Slovak label/description/unit in its section rather
+    # than a stale row.description. The row supplies only value + updated_* +
     # is_default=False. Unknown keys (admin-inserted, no default) fall
-    # back to the raw key as label and the row's own description.
+    # back to the raw key as label, the row's own description and no section.
     meta = DEFAULT_SETTINGS.get(row.key)
     return SystemSettingRead(
         key=row.key,
@@ -606,6 +731,7 @@ def _to_read_from_row(row: SystemSetting, username: Optional[str] = None) -> Sys
         unit=meta.unit if meta else "",
         value_type=row.value_type,
         description=meta.description if meta else row.description,
+        category=_category_of(meta) if meta else None,
         updated_at=row.updated_at,
         updated_by=row.updated_by,
         updated_by_username=username,
@@ -619,6 +745,14 @@ def _resolve_username(db: Session, user_id: Optional[UUID]) -> Optional[str]:
     if user_id is None:
         return None
     return db.execute(select(User.username).where(User.id == user_id)).scalar_one_or_none()
+
+
+def registered() -> list[SystemSettingRead]:
+    """Every registered setting at its default, ordered by key — what :func:`list_all` answers a fresh install.
+
+    DEV-1110: the frontend guard draws the Settings page from exactly this (``backend.scripts.dump_system_settings``),
+    so a setting the page would not draw in its section fails there the day it is registered."""
+    return [_to_read_from_default(key, DEFAULT_SETTINGS[key]) for key in sorted(DEFAULT_SETTINGS)]
 
 
 def list_all(db: Session) -> list[SystemSettingRead]:

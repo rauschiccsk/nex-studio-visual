@@ -868,6 +868,8 @@ const SETTING: S["SystemSettingRead"] = {
   unit: "",
   is_default: false,
   description: "Kam kokpit zakladá repozitáre nových projektov.",
+  // DEV-1110 — every setting goes out with the section it is drawn in.
+  category: { id: "github", label: "GitHub", description: "Integrácia s GitHubom.", position: 4 },
   updated_at: T1,
   updated_by: USER.id,
   updated_by_username: USER.username,
