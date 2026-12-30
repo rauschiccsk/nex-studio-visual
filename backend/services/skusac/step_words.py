@@ -284,6 +284,22 @@ def _viewport(a: dict) -> str:
     return f"mení veľkosť okna na {width}×{height}" + (" (ako mobil)" if width < 768 else "")
 
 
+def _window_place(a: dict) -> str:
+    """DEV-1132 — „presúva okno na 200, 120 a mení jeho veľkosť na 1000×700“."""
+
+    def side(name: str) -> str:
+        return str(a[name]) if isinstance(a.get(name), int) else "…"
+
+    moved = isinstance(a.get("left"), int) or isinstance(a.get("top"), int)
+    sized = isinstance(a.get("width"), int) or isinstance(a.get("height"), int)
+    where, size = f"{side('left')}, {side('top')}", f"{side('width')}×{side('height')}"
+    if moved and sized:
+        return f"presúva okno na {where} a mení jeho veľkosť na {size}"
+    if sized:
+        return f"mení veľkosť okna na {size}"
+    return f"presúva okno na {where}" if moved else "presúva okno"
+
+
 def _tab(a: dict) -> str:
     index = a.get("index")
     return f"prepína na kartu prehliadača č. {index + 1}" if isinstance(index, int) else "prepína kartu prehliadača"
@@ -336,6 +352,8 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "wait": _wait,
     "screenshot": _screenshot,
     "viewport": _viewport,
+    "window_place": _window_place,
+    "clipboard": lambda a: "číta schránku",
     "back": lambda a: "vracia sa o krok späť",
     "reload": lambda a: "obnovuje stránku",
     "tab": _tab,

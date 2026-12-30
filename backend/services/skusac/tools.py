@@ -29,6 +29,8 @@ RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
 #: The accounts the agent asks for, by the role they have in the app — each run has its own two (DEV-1126,
 #: :attr:`CardSession.run_accounts`).
 ACCOUNT_ROLES = (accounts.ADMIN_ROLE, accounts.USER_ROLE)
+#: DEV-1132 — the window's place and size a step names (``window_place``).
+PLACE_SIDES = ("left", "top", "width", "height")
 #: DEV-983 — the browser language a sign-in's window may speak, as the agent names it.
 LANGUAGES = {"sk": "sk-SK", "en": "en-US"}
 _EVENTS = {
@@ -238,6 +240,14 @@ def said(answer: dict[str, Any], run_accounts: Optional[accounts.Accounts] = Non
     for key, label in (("signed_in", "Prihlásený"), ("failed_step", "Zlyhal krok"), ("viewport", "Okno")):
         if key in answer:
             lines.append(f"{label}: {answer[key]}")
+    if isinstance(answer.get("placed"), dict):  # DEV-1132
+        placed = answer["placed"]
+        where = (
+            f"poloha {placed.get('left')}, {placed.get('top')}; veľkosť {placed.get('width')}×{placed.get('height')}"
+        )
+        lines.append(f"Okno na obrazovke: {where}")
+    if "clipboard" in answer:  # DEV-1132
+        lines.append(f"Schránka: {answer['clipboard']}" if answer["clipboard"] else "Schránka je prázdna.")
     if "folder" in answer:
         lines.append(folder_said(answer["folder"]))
     if "api" in answer:
@@ -348,6 +358,16 @@ def build_tools(card: CardSession) -> list[Tool]:
 
     async def viewport(args: dict) -> str:
         return await browse("viewport", args, width=args.get("width"), height=args.get("height", 900))
+
+    async def window_place(args: dict) -> str:
+        """DEV-1132 — the window's place and size, as a person drags it."""
+        placed = {side: args[side] for side in PLACE_SIDES if args.get(side) is not None}
+        if not placed:
+            raise ToolError("Povedz polohu okna (left, top), jeho veľkosť (width, height) alebo oboje.")
+        return await browse("window_place", args, **placed)
+
+    async def clipboard(args: dict) -> str:
+        return await browse("clipboard", args)
 
     async def back(args: dict) -> str:
         return await browse("back", args)
@@ -612,6 +632,30 @@ def build_tools(card: CardSession) -> list[Tool]:
             },
             viewport,
             step_words.of("viewport"),
+        ),
+        Tool(
+            "window_place",
+            "Presunie okno prehliadača na obrazovke alebo zmení jeho veľkosť, ako keď ho človek potiahne myšou — "
+            "left a top sú poloha ľavého horného rohu, width a height veľkosť v px. Vráti, kde okno je, ako to vidí "
+            "stránka; či si aplikácia polohu a veľkosť uložila, prečítaš nástrojom evaluate. Prehliadač Testera "
+            "nevykoná, keď aplikácia sama presúva alebo zväčšuje svoje okno (window.moveTo, window.resizeTo): kartu, "
+            "ktorá overuje, že aplikácia okno pri ďalšom otvorení sama vráti na uložené miesto, zapíš „pre_cloveka“ "
+            "s týmto dôvodom.",
+            {
+                "type": "object",
+                "properties": {side: {"type": "integer"} for side in PLACE_SIDES},
+                "additionalProperties": False,
+            },
+            window_place,
+            step_words.of("window_place"),
+        ),
+        Tool(
+            "clipboard",
+            "Prečíta text v schránke prehliadača — čo aplikácia skopírovala, napríklad tlačidlom „Kopírovať“. Vložiť "
+            "ho do poľa vieš klávesmi Control+V (nástroj press).",
+            {"type": "object", "properties": {}},
+            clipboard,
+            step_words.of("clipboard"),
         ),
         Tool(
             "back",
