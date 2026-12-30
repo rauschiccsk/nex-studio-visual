@@ -1117,8 +1117,14 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         else:
             ctx.mailbox_problem = mailbox_problem
         ctx.doors = accounts.doors(db, customer, project, ctx.mail_addresses or None)
+        # DEV-1131 — the app as Tester's accounts reach it: the administration of a project with a public web.
         ctx.entry = entry.way(
-            project.name, project.slug, project.auth_mode, ctx.doors, ctx.addresses.get("", ""), ctx.manager_address
+            project.name,
+            project.slug,
+            project.auth_mode,
+            ctx.doors,
+            accounts.app_address(customer, project),
+            ctx.manager_address,
         )
         ctx.guard = _guard(project, ctx.doors, ctx.manager_address)
         ctx.backend_container = accounts.backend_container(_app_dir(customer, project))

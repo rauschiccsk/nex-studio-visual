@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
-from backend.services import launch_pairing, uat_provisioner
+from backend.services import launch_pairing, project_surfaces, uat_provisioner
 
 #: How long the program in the app may take — hashing two passwords and a few rows.
 _PROGRAM_SECONDS = 60
@@ -198,6 +198,20 @@ def ensure(installation_dir: Path, *, grant_modules: bool, emails: Optional[dict
     return Made(passwords, {name: str(ids[name]) for name in names if ids.get(name)})
 
 
+def app_address(customer: Customer, project: Project) -> str:
+    """DEV-1131 — the address of the customer's UAT installation of *project* where Tester's accounts sign in: the
+    frontend signed in to by name and password — the administration of a project with a public web, whose web is
+    signed in to by e-mail by the people it registers (Tester's accounts are not among them); the app's main address
+    otherwise. 30.12.2026, Orthodox Register 0.3.0 at the eparchy: Tester signed in at the web, its form asked for an
+    e-mail, and the run ended „Tester sa do aplikácie nedostane“. The web keeps its own address among the app's
+    addresses (:func:`deploy.uat_addresses`) for the cards about the web."""
+    from backend.services import deploy
+
+    addresses = deploy.uat_addresses(customer, project)
+    by_name = [s.name for s in project_surfaces.surfaces_of(project) if s.login == project_surfaces.USERNAME]
+    return (addresses.get(by_name[0]) if by_name else None) or addresses.get("", "")
+
+
 def doors(db: Session, customer: Customer, project: Project, emails: Optional[dict[str, str]] = None) -> list[Door]:
     """Tester's accounts for trying *project* at *customer*, made fresh: in the customer's UAT NEX Manager with every
     app granted (an app with sign-in by ticket opens from it), and in the app itself when it has its own password —
@@ -219,7 +233,7 @@ def doors(db: Session, customer: Customer, project: Project, emails: Optional[di
             environment="uat", customer_slug=customer_dir, full_project_slug=project.slug
         )
         made = ensure(app_dir, grant_modules=False, emails=emails)
-        found.append(Door(deploy.uat_addresses(customer, project)[""], made.passwords, made.ids))
+        found.append(Door(app_address(customer, project), made.passwords, made.ids))
     return found
 
 
