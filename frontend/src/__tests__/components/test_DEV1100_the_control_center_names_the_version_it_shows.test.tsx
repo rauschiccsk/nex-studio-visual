@@ -54,6 +54,7 @@ function tab(over: Partial<StripTab>): StripTab {
       tasks_total: 3,
       fast_fix: true,
       waits_on_checks: false,
+      agreement_running: false,
     },
     customers_on_uat: 0,
     customers_accepted: 0,

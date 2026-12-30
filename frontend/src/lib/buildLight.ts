@@ -16,9 +16,22 @@ const LIGHTS: Record<string, Light> = {
 const waitsOn = (project: string): Light => ({ label: `čaká na ${project}`, turn: "waits" });
 /** DEV-663: a build waiting for its checks on GitHub — the cockpit goes on by itself, so not „čaká na teba“ either. */
 const WAITS_ON_CHECKS: Light = { label: "čaká na GitHub", turn: "waits" };
+/**
+ * DEV-1104: the Staviteľ and Poradca agree on where the build stopped (DEV-540) — it stands `blocked` or awaits the
+ * Manažér, yet nothing is his to press until they agree or leave it to him; not „zastavená“, not „čaká na teba“.
+ * Director 30.12.2026: „…na hornej lište je červený krížik, čo je také vystrašujúce a zmätúce, prosím zmeniť ikonu
+ * počas takej komunikácie na niečo, čo hovorí o tom že agenti komunikujú“.
+ */
+const AGENTS_CONFER: Light = { label: "agenti sa radia", turn: "agents" };
 /** Whom the build waits on, when it is not a person. */
 const waitsOnNoPerson = (version: OpenVersionStanding): Light | null =>
-  version.waits_on ? waitsOn(version.waits_on) : version.waits_on_checks ? WAITS_ON_CHECKS : null;
+  version.waits_on
+    ? waitsOn(version.waits_on)
+    : version.waits_on_checks
+      ? WAITS_ON_CHECKS
+      : version.agreement_running
+        ? AGENTS_CONFER
+        : null;
 /** The states in which the build waits on the person — counted in „čaká na teba“. */
 const WAITS_ON_PERSON = new Set(["awaiting_manazer", "blocked"]);
 

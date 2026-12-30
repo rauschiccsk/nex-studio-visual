@@ -12,6 +12,7 @@ import {
   FlaskConical,
   Hourglass,
   Loader2,
+  MessagesSquare,
   OctagonX,
   Package,
   Palette,
@@ -36,10 +37,11 @@ type StepKey =
   | "prod_deploy";
 
 /**
- * Whose turn it is: an agent works (Tester UAT too), the person, someone else (GitHub, another project, the line of
- * Tester), a build stopped or paused, a project in the archive.
+ * Whose turn it is: an agent works (Tester UAT too), the agents confer (the Staviteľ and Poradca agree, DEV-1104), the
+ * person, someone else (GitHub, another project, the line of Tester), a build stopped or paused, a project in the
+ * archive.
  */
-export type Turn = "working" | "person" | "waits" | "blocked" | "paused" | "archived";
+export type Turn = "working" | "agents" | "person" | "waits" | "blocked" | "paused" | "archived";
 
 export interface StepSign {
   Icon: LucideIcon;
@@ -67,6 +69,9 @@ export const STEP_SIGNS: Record<StepKey, StepSign> = {
 
 export const TURN_SIGNS: Record<Turn, TurnSign> = {
   working: { Icon: Loader2, tone: "text-[var(--color-status-success)]", spin: true },
+  // DEV-1104 — two agents in conversation, in the blue of the agreement's bar: nothing stopped, nothing for the person.
+  // Director 30.12.2026: „…zmeniť ikonu počas takej komunikácie na niečo, čo hovorí o tom že agenti komunikujú“.
+  agents: { Icon: MessagesSquare, tone: "text-[var(--color-status-info)]" },
   person: { Icon: BellRing, tone: "text-[var(--color-status-warning)]" },
   waits: { Icon: Hourglass, tone: "text-[var(--color-status-info)]" },
   blocked: { Icon: OctagonX, tone: "text-[var(--color-status-error)]" },

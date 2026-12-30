@@ -188,11 +188,19 @@ def state_sentence(db: Session, state: PipelineState, labels: Optional[dict[str,
 
 def read_state(db: Session, state: PipelineState, labels: Optional[dict[str, str]] = None) -> PipelineStateRead:
     """The state as it goes out — its sentence's buttons named (:func:`state_sentence`). The board passes the labels
-    it hands out with it, so the sentence and the buttons read the same words."""
+    it hands out with it, so the sentence and the buttons read the same words. DEV-1104: it also says whether the
+    Staviteľ and Poradca agree on where the build stopped, so the status label of Riadiace centrum shows the agents
+    conferring rather than a stop — on the board and in every live frame alike."""
     from backend.schemas.pipeline import PipelineStateRead
+    from backend.services import agreement
 
     read = PipelineStateRead.model_validate(state)
-    return read.model_copy(update={"next_action": state_sentence(db, state, labels)})
+    return read.model_copy(
+        update={
+            "next_action": state_sentence(db, state, labels),
+            "agreement_running": agreement.assessing(db, state) is not None,
+        }
+    )
 
 
 def say(db: Session, state: Optional[PipelineState], text: str) -> str:

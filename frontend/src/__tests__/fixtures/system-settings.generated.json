@@ -1,0 +1,596 @@
+[
+ {
+  "key": "access_token_expire_minutes",
+  "value": "480",
+  "label": "Platnosť prihlásenia",
+  "unit": "minút",
+  "value_type": "int",
+  "description": "Ako dlho platí prihlásenie, kým sa musíš znova prihlásiť (480 = 8 hodín).",
+  "category": {
+   "id": "auth",
+   "label": "Autentifikácia",
+   "description": "Ako dlho platí prihlásenie.",
+   "position": 5
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "billing_discount_bug",
+  "value": "100",
+  "label": "Zľava — oprava chyby",
+  "unit": "%",
+  "value_type": "float",
+  "description": "Zľava na súpise dodávky pre úlohy, ktoré opravujú chybu v kóde, ktorý sme už dodali (záručná oprava). Zákazník vidí plnú hodnotu aj zľavu. Verzia môže mať vlastnú.",
+  "category": {
+   "id": "billing",
+   "label": "Fakturácia vývoja",
+   "description": "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): kód a skúšky jednou sadzbou, dokumentácia vlastnou, a zľavy podľa druhu úlohy. 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+   "position": 9
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "billing_discount_gift",
+  "value": "100",
+  "label": "Zľava — dar",
+  "unit": "%",
+  "value_type": "float",
+  "description": "Zľava na súpise dodávky pre úlohy, ktoré ICC dáva zákazníkovi ako pozornosť. Zákazník vidí plnú hodnotu aj zľavu. Verzia môže mať vlastnú.",
+  "category": {
+   "id": "billing",
+   "label": "Fakturácia vývoja",
+   "description": "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): kód a skúšky jednou sadzbou, dokumentácia vlastnou, a zľavy podľa druhu úlohy. 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+   "position": 9
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "billing_discount_request",
+  "value": "0",
+  "label": "Zľava — požiadavka zákazníka",
+  "unit": "%",
+  "value_type": "float",
+  "description": "Zľava na súpise dodávky pre úlohy, ktoré robia to, čo si zákazník vyžiadal. Verzia môže mať vlastnú.",
+  "category": {
+   "id": "billing",
+   "label": "Fakturácia vývoja",
+   "description": "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): kód a skúšky jednou sadzbou, dokumentácia vlastnou, a zľavy podľa druhu úlohy. 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+   "position": 9
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "billing_rate_code",
+  "value": "0.0",
+  "label": "Sadzba fakturácie — kód a skúšky",
+  "unit": "€ / 1 000 tokenov",
+  "value_type": "float",
+  "description": "Koľko účtujeme zákazníkovi za 1 000 tokenov dodaného kódu a skúšok (súpis dodaných tokenov). 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+  "category": {
+   "id": "billing",
+   "label": "Fakturácia vývoja",
+   "description": "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): kód a skúšky jednou sadzbou, dokumentácia vlastnou, a zľavy podľa druhu úlohy. 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+   "position": 9
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "billing_rate_docs",
+  "value": "0.0",
+  "label": "Sadzba fakturácie — dokumentácia",
+  "unit": "€ / 1 000 tokenov",
+  "value_type": "float",
+  "description": "Koľko účtujeme zákazníkovi za 1 000 tokenov dodanej dokumentácie (špecifikácia, návrh, plán úloh, poznámky k vydaniu). 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+  "category": {
+   "id": "billing",
+   "label": "Fakturácia vývoja",
+   "description": "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): kód a skúšky jednou sadzbou, dokumentácia vlastnou, a zľavy podľa druhu úlohy. 0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
+   "position": 9
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "build_reminder_after_days",
+  "value": "2",
+  "label": "Pripomienka čakajúcej stavby",
+  "unit": "dní",
+  "value_type": "int",
+  "description": "Stavba, ktorá čaká na Manažéra dlhšie ako tento počet dní, mu pripomenie na Telegrame, od kedy čaká a čo treba — a potom znova po každom ďalšom takom intervale, kým niekto nekoná. Stavbu, ktorú Manažér pozastavil sám, nepripomína.",
+  "category": {
+   "id": "pipeline",
+   "label": "Priebeh / AI",
+   "description": "Hranice týždenného limitu predplatného Claude, limit tokenov na stavbu a pripomienka stavby, ktorá čaká na Manažéra.",
+   "position": 3
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "default_kb_path_template",
+  "value": "/home/icc/knowledge/projects/{slug}",
+  "label": "Predvolené umiestnenie znalostnej bázy",
+  "unit": "",
+  "value_type": "string",
+  "description": "Predvolený priečinok pre živé dokumenty jednotlivého projektu.",
+  "category": {
+   "id": "paths",
+   "label": "Cesty a šablóny",
+   "description": "Kam sa pri vytvorení projektu uloží jeho zdrojový kód a znalostná báza („{slug}“ sa nahradí názvom projektu) a ktorý skript založí jeho priečinok.",
+   "position": 7
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "default_source_path_template",
+  "value": "/opt/projects/{slug}",
+  "label": "Predvolené umiestnenie zdrojového kódu",
+  "unit": "",
+  "value_type": "string",
+  "description": "Kam sa štandardne uloží zdrojový kód projektu. „{slug}\" sa nahradí názvom projektu. Musí zostať priamo v /opt/projects/ — motor tam hľadá pravidlá agentov aj spúšťa ich prácu, takže projekt založený inde by vznikol bez pravidiel a spadol by až pri prvom spustení agenta.",
+  "category": {
+   "id": "paths",
+   "label": "Cesty a šablóny",
+   "description": "Kam sa pri vytvorení projektu uloží jeho zdrojový kód a znalostná báza („{slug}“ sa nahradí názvom projektu) a ktorý skript založí jeho priečinok.",
+   "position": 7
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "dohoda_kola",
+  "value": "5",
+  "label": "Dohoda Staviteľa a Poradcu — počet kôl",
+  "unit": "kôl",
+  "value_type": "int",
+  "description": "Koľkokrát si Staviteľ a Poradca smú vrátiť otázku, Špecifikáciu alebo plán, kým sa dohodnú, a koľko opráv po Verifikácii smú spustiť za sebou. Keď sa nedohodnú ani po tomto počte kôl, alebo nález Auditora neodstráni ani posledná oprava, NEX Studio Visual sa obráti na Manažéra a ukáže mu obe pozície.",
+  "category": {
+   "id": "poradca",
+   "label": "Poradca",
+   "description": "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual a koľko kôl si Staviteľ a Poradca smú vymeniť, kým sa NEX Studio Visual obráti na Manažéra.",
+   "position": 1
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "github_api_timeout_seconds",
+  "value": "10",
+  "label": "Časový limit GitHub API",
+  "unit": "sekúnd",
+  "value_type": "int",
+  "description": "Časový limit HTTP volaní na GitHub (overenie, vytvorenie a zmazanie repozitára).",
+  "category": {
+   "id": "github",
+   "label": "GitHub",
+   "description": "Integrácia s GitHubom — cieľová organizácia, ochrana hlavnej vetvy a časový limit volaní GitHub API.",
+   "position": 4
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "github_org",
+  "value": "rauschiccsk",
+  "label": "GitHub organizácia",
+  "unit": "",
+  "value_type": "string",
+  "description": "Organizácia na GitHube, pod ktorou vznikajú repozitáre projektov. Predvyplní adresu na formulári nového projektu (v tvare „organizácia/názov-projektu\") a použije sa aj tam, kde adresa chýba — pri zakladaní priečinka projektu, registrácii CI runnera a ochrane hlavnej vetvy.",
+  "category": {
+   "id": "github",
+   "label": "GitHub",
+   "description": "Integrácia s GitHubom — cieľová organizácia, ochrana hlavnej vetvy a časový limit volaní GitHub API.",
+   "position": 4
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "github_private_branch_protection",
+  "value": "false",
+  "label": "Ochrana vetvy pri súkromnom repozitári",
+  "unit": "",
+  "value_type": "bool",
+  "description": "Zapni, keď GitHub plán dovolí chrániť hlavnú vetvu súkromného repozitára (GitHub Pro alebo vyšší). Kým je vypnuté, formulár nového projektu voľbu „Chrániť hlavnú vetvu“ zašedne a povie prečo.",
+  "category": {
+   "id": "github",
+   "label": "GitHub",
+   "description": "Integrácia s GitHubom — cieľová organizácia, ochrana hlavnej vetvy a časový limit volaní GitHub API.",
+   "position": 4
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_hourly_wage_externe",
+  "value": "0.0",
+  "label": "Hodinová sadzba — Externé náklady",
+  "unit": "€ / hod",
+  "value_type": "float",
+  "description": "Sadzba pre ručne zadané externé náklady. 0 = nenastavené → nezobrazí sa.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_hourly_wage_navrh",
+  "value": "0.0",
+  "label": "Hodinová mzda — fáza Návrh",
+  "unit": "€ / hod",
+  "value_type": "float",
+  "description": "Hodinová mzda ľudskej práce pre fázu Návrh. 0 = nenastavené → nezobrazí sa.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_hourly_wage_priprava",
+  "value": "0.0",
+  "label": "Hodinová mzda — fáza Príprava",
+  "unit": "€ / hod",
+  "value_type": "float",
+  "description": "Hodinová mzda ľudskej práce pre fázu Príprava (na výpočet ľudského nákladu). 0 = nenastavené → nezobrazí sa.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_hourly_wage_programovanie",
+  "value": "0.0",
+  "label": "Hodinová mzda — fáza Programovanie",
+  "unit": "€ / hod",
+  "value_type": "float",
+  "description": "Hodinová mzda ľudskej práce pre fázu Programovanie. 0 = nenastavené → nezobrazí sa.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_hourly_wage_verifikacia",
+  "value": "0.0",
+  "label": "Hodinová mzda — fáza Verifikácia",
+  "unit": "€ / hod",
+  "value_type": "float",
+  "description": "Hodinová mzda ľudskej práce pre fázu Verifikácia. 0 = nenastavené → nezobrazí sa.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_hourly_wage_vizual",
+  "value": "0.0",
+  "label": "Hodinová mzda — fáza Vizuál",
+  "unit": "€ / hod",
+  "value_type": "float",
+  "description": "Hodinová mzda ľudskej práce pre fázu Vizuál. 0 = nenastavené → nezobrazí sa.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "metrics_minutes_per_mtok",
+  "value": "600",
+  "label": "Ľudský čas — koeficient",
+  "unit": "min / mil. tokenov",
+  "value_type": "float",
+  "description": "Koľko minút ľudskej práce zodpovedá 1 miliónu tokenov. Platí rovnako pre všetky fázy aj pre externé náklady. 0 = nenastavené → ľudské stĺpce sa nezobrazia.",
+  "category": {
+   "id": "metrics",
+   "label": "Náklady (koeficient, mzdy)",
+   "description": "Jeden koeficient tokeny → minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. 0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
+   "position": 8
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "miera_autonomie",
+  "value": "plna",
+  "label": "Miera autonómie",
+  "unit": "",
+  "value_type": "string",
+  "description": "Ako často sa Staviteľ zastaví a počká na tvoje schválenie: plná / len na konci / pri kľúčových bodoch / po každej fáze. Dá sa prepísať pre jednotlivý projekt aj konkrétnu stavbu.",
+  "category": {
+   "id": "autonomy",
+   "label": "Miera autonómie",
+   "description": "Ako často sa Staviteľ zastaví a počká na schválenie Manažéra.",
+   "position": 0
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "poradca_max_concurrent",
+  "value": "3",
+  "label": "Poradca — otázky naraz",
+  "unit": "otázok",
+  "value_type": "int",
+  "description": "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual. Ďalšia počká, kým sa miesto uvoľní. Poradca čerpá z toho istého predplatného Claude ako stavby.",
+  "category": {
+   "id": "poradca",
+   "label": "Poradca",
+   "description": "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual a koľko kôl si Staviteľ a Poradca smú vymeniť, kým sa NEX Studio Visual obráti na Manažéra.",
+   "position": 1
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "port_block_size",
+  "value": "10",
+  "label": "Veľkosť bloku portov",
+  "unit": "portov",
+  "value_type": "int",
+  "description": "Koľko portov dostane jeden projekt. Štandard: bloky po 10 (backend / frontend / databáza + 7 rezervných).",
+  "category": {
+   "id": "ports",
+   "label": "Rozsah portov",
+   "description": "Rozsah portov prideľovaných projektom, veľkosť bloku jedného projektu a rozsahy vyhradené pre systémy spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty.",
+   "position": 6
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "port_range_max",
+  "value": "14999",
+  "label": "Najvyšší port pre projekty",
+  "unit": "",
+  "value_type": "int",
+  "description": "Najvyššie číslo portu v rozsahu pre komerčné projekty.",
+  "category": {
+   "id": "ports",
+   "label": "Rozsah portov",
+   "description": "Rozsah portov prideľovaných projektom, veľkosť bloku jedného projektu a rozsahy vyhradené pre systémy spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty.",
+   "position": 6
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "port_range_min",
+  "value": "10100",
+  "label": "Najnižší port pre projekty",
+  "unit": "",
+  "value_type": "int",
+  "description": "Najnižšie číslo portu, ktoré NEX Studio Visual prideľuje projektom. Zmena za behu je riziková pre existujúce nasadenia.",
+  "category": {
+   "id": "ports",
+   "label": "Rozsah portov",
+   "description": "Rozsah portov prideľovaných projektom, veľkosť bloku jedného projektu a rozsahy vyhradené pre systémy spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty.",
+   "position": 6
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "programovanie_token_stop_millions",
+  "value": "0",
+  "label": "Limit tokenov na stavbu",
+  "unit": "mil. tokenov",
+  "value_type": "int",
+  "description": "Keď spotreba tokenov počas programovania prekročí túto hranicu, systém sa slušne zastaví na najbližšej hranici úlohy a upozorní ťa. 0 = bez limitu (beží naraz).",
+  "category": {
+   "id": "pipeline",
+   "label": "Priebeh / AI",
+   "description": "Hranice týždenného limitu predplatného Claude, limit tokenov na stavbu a pripomienka stavby, ktorá čaká na Manažéra.",
+   "position": 3
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "reserved_port_ranges",
+  "value": "",
+  "label": "Rezervované rozsahy portov",
+  "unit": "",
+  "value_type": "string",
+  "description": "Rozsahy portov vyhradené pre systémy spravované mimo NEX Studio Visual (oddelené čiarkou, napr. „10110-10159\"). Z týchto rozsahov systém port nepridelí. Prázdne = žiadne rezervácie: vtedy sa NEX Studio Visual spolieha len na vlastnú evidenciu projektov a na porty, ktoré práve teraz drží Docker na tomto stroji. Službu, ktorá je dočasne vypnutá alebo nebeží v Dockeri, takto nezistí — pre tie si rozsah dopíš sem.",
+  "category": {
+   "id": "ports",
+   "label": "Rozsah portov",
+   "description": "Rozsah portov prideľovaných projektom, veľkosť bloku jedného projektu a rozsahy vyhradené pre systémy spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty.",
+   "position": 6
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "skusac_max_runs",
+  "value": "8",
+  "label": "Tester UAT — behy naraz",
+  "unit": "behov",
+  "value_type": "int",
+  "description": "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual, u rôznych zákazníkov — u jedného zákazníka beží vždy najviac jeden. Ďalší beh počká v rade, kým sa miesto uvoľní; zmena platí hneď. Každý beh drží prehliadač a agenta a čerpá z toho istého predplatného Claude ako stavby.",
+  "category": {
+   "id": "skusac",
+   "label": "Tester UAT",
+   "description": "Koľko behov Testera UAT smie bežať naraz v celom NEX Studio Visual.",
+   "position": 2
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "subscription_usage_check_interval_seconds",
+  "value": "60",
+  "label": "Limit predplatného — Prekontroluj teraz",
+  "unit": "sekúnd",
+  "value_type": "int",
+  "description": "„Prekontroluj teraz“ spustí krátky beh Claude, len keď je posledné meranie staršie ako tento počet sekúnd; inak ukáže posledné meranie.",
+  "category": {
+   "id": "pipeline",
+   "label": "Priebeh / AI",
+   "description": "Hranice týždenného limitu predplatného Claude, limit tokenov na stavbu a pripomienka stavby, ktorá čaká na Manažéra.",
+   "position": 3
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "subscription_usage_red_percent",
+  "value": "95",
+  "label": "Limit predplatného — červená",
+  "unit": "%",
+  "value_type": "int",
+  "description": "Keď využitie týždenného limitu predplatného Claude prekročí túto hranicu, pruh vpravo hore je červený.",
+  "category": {
+   "id": "pipeline",
+   "label": "Priebeh / AI",
+   "description": "Hranice týždenného limitu predplatného Claude, limit tokenov na stavbu a pripomienka stavby, ktorá čaká na Manažéra.",
+   "position": 3
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "subscription_usage_yellow_percent",
+  "value": "75",
+  "label": "Limit predplatného — žltá",
+  "unit": "%",
+  "value_type": "int",
+  "description": "Keď využitie týždenného limitu predplatného Claude prekročí túto hranicu, pruh vpravo hore je žltý.",
+  "category": {
+   "id": "pipeline",
+   "label": "Priebeh / AI",
+   "description": "Hranice týždenného limitu predplatného Claude, limit tokenov na stavbu a pripomienka stavby, ktorá čaká na Manažéra.",
+   "position": 3
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "template_init_script_path",
+  "value": "",
+  "label": "Cesta k inicializačnému skriptu šablóny",
+  "unit": "",
+  "value_type": "string",
+  "description": "Úplná cesta k skriptu init.sh, ktorý pri vytvorení projektu založí jeho priečinok a základné súbory. Prázdne = automatické zakladanie je vypnuté — vtedy sa projekt vytvorí BEZ pracovného priečinka a dá sa použiť len na už existujúci projekt na disku.",
+  "category": {
+   "id": "paths",
+   "label": "Cesty a šablóny",
+   "description": "Kam sa pri vytvorení projektu uloží jeho zdrojový kód a znalostná báza („{slug}“ sa nahradí názvom projektu) a ktorý skript založí jeho priečinok.",
+   "position": 7
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ },
+ {
+  "key": "template_init_timeout_seconds",
+  "value": "60",
+  "label": "Časový limit inicializácie šablóny",
+  "unit": "sekúnd",
+  "value_type": "int",
+  "description": "Najdlhší čas na dobehnutie skriptu init.sh. Bežné založenie trvá do 5 sekúnd; 60 pokrýva prvé vytváranie priečinkov a Docker.",
+  "category": {
+   "id": "paths",
+   "label": "Cesty a šablóny",
+   "description": "Kam sa pri vytvorení projektu uloží jeho zdrojový kód a znalostná báza („{slug}“ sa nahradí názvom projektu) a ktorý skript založí jeho priečinok.",
+   "position": 7
+  },
+  "updated_at": null,
+  "updated_by": null,
+  "updated_by_username": null,
+  "is_default": true
+ }
+]

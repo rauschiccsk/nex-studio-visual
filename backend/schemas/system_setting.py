@@ -18,6 +18,19 @@ from pydantic import BaseModel, ConfigDict, Field
 SystemSettingValueType = Literal["string", "int", "float", "bool"]
 
 
+class SystemSettingCategoryRead(BaseModel):
+    """DEV-1110 — the section of Nastavenia → Systém a setting belongs to, declared beside the setting itself.
+
+    The page used to sort settings into sections by a hand-kept list of key prefixes; a setting whose prefix nobody
+    added was drawn in no named section (9 of 33 on 30.12.2026, „Tester UAT — behy naraz“ among them). The page now
+    draws the sections from this — registry metadata, never stored per-row."""
+
+    id: str = Field(..., description="Stable id of the section — the page puts it in its address (?kategoria=…).")
+    label: str = Field(..., description="Human Slovak name of the section (its tab).")
+    description: str = Field(default="", description="One or two Slovak sentences shown under the section's name.")
+    position: int = Field(..., description="Order of the section on the page — the lowest first.")
+
+
 class SystemSettingRead(BaseModel):
     """Serialised representation of a single system_settings row.
 
@@ -48,6 +61,13 @@ class SystemSettingRead(BaseModel):
         ),
     )
     description: Optional[str] = None
+    category: Optional[SystemSettingCategoryRead] = Field(
+        default=None,
+        description=(
+            "DEV-1110 — the section of the Settings page the setting is drawn in, from the registry. ``None`` only "
+            "for a stored row no registered setting knows (inserted by hand) — the page shows those apart."
+        ),
+    )
     updated_at: Optional[datetime] = None
     updated_by: Optional[UUID] = None
     updated_by_username: Optional[str] = Field(

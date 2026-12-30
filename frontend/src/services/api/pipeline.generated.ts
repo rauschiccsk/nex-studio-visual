@@ -7685,6 +7685,11 @@ export interface components {
          * @description A version whose build is not done — its phase, its state, since when it waits on a person, its tasks.
          */
         OpenVersionStanding: {
+            /**
+             * Agreement Running
+             * @default false
+             */
+            agreement_running: boolean;
             /** Block Reason */
             block_reason?: string | null;
             /** Created At */
@@ -7943,6 +7948,11 @@ export interface components {
          * @description Serialised ``pipeline_state`` row — "who is on turn and what's next".
          */
         PipelineStateRead: {
+            /**
+             * Agreement Running
+             * @default false
+             */
+            agreement_running: boolean;
             /** Block Reason */
             block_reason?: ("agent_question" | "decision_needed" | "agent_error" | "system_error" | "parse_exhaustion" | "framework_issue" | "check_failed" | "schema_approval" | "other_project") | null;
             /**
@@ -10032,6 +10042,37 @@ export interface components {
             service: string;
         };
         /**
+         * SystemSettingCategoryRead
+         * @description DEV-1110 — the section of Nastavenia → Systém a setting belongs to, declared beside the setting itself.
+         *
+         *     The page used to sort settings into sections by a hand-kept list of key prefixes; a setting whose prefix nobody
+         *     added was drawn in no named section (9 of 33 on 30.12.2026, „Tester UAT — behy naraz“ among them). The page now
+         *     draws the sections from this — registry metadata, never stored per-row.
+         */
+        SystemSettingCategoryRead: {
+            /**
+             * Description
+             * @description One or two Slovak sentences shown under the section's name.
+             * @default
+             */
+            description: string;
+            /**
+             * Id
+             * @description Stable id of the section — the page puts it in its address (?kategoria=…).
+             */
+            id: string;
+            /**
+             * Label
+             * @description Human Slovak name of the section (its tab).
+             */
+            label: string;
+            /**
+             * Position
+             * @description Order of the section on the page — the lowest first.
+             */
+            position: number;
+        };
+        /**
          * SystemSettingRead
          * @description Serialised representation of a single system_settings row.
          *
@@ -10039,6 +10080,8 @@ export interface components {
          *     or the service-layer default when the DB has no row yet.
          */
         SystemSettingRead: {
+            /** @description DEV-1110 — the section of the Settings page the setting is drawn in, from the registry. ``None`` only for a stored row no registered setting knows (inserted by hand) — the page shows those apart. */
+            category?: components["schemas"]["SystemSettingCategoryRead"] | null;
             /** Description */
             description?: string | null;
             /**

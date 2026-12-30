@@ -41,10 +41,12 @@ from backend.schemas.standing import (
     StripTab,
     UatTestStanding,
 )
-from backend.services import project_archive, project_wait
+from backend.services import agreement, project_archive, project_wait
 
 #: The states in which a build waits on the person — as ``WAITS_ON_PERSON`` in ``frontend/src/lib/buildLight.ts``.
 _WAITS_ON_PERSON = frozenset({"awaiting_manazer", "blocked"})
+#: DEV-1104 — the states in which the agreement of the Staviteľ and Poradca may be at work (``agreement.subject_of``).
+_AGREEMENT_STATES = frozenset({"awaiting_manazer", "blocked"})
 #: Waiting on a person first, then the agent at work, then a build the Manažér paused.
 _ORDER = {**dict.fromkeys(_WAITS_ON_PERSON, 0), "agent_working": 1, "paused": 2}
 _NEVER = datetime.max.replace(tzinfo=timezone.utc)
@@ -80,9 +82,20 @@ def _open_versions(db: Session, project_id) -> list[OpenVersionStanding]:
                 waits_on=project_wait.waits_on(db, version.id) if state.block_reason == "other_project" else None,
                 waits_on_checks=waits_on_checks(state),
                 created_at=version.created_at,
+                agreement_running=_agreement_running(db, state),
             )
         )
     return out
+
+
+def _agreement_running(db: Session, state: PipelineState) -> bool:
+    """DEV-1104 — the Staviteľ and Poradca agree on where the build stopped: Poradca answers the round of the agreement
+    the agreement bar of Riadiace centrum shows (``agreement.assessing``, as ``GET /pipeline/{id}/agreement``).
+
+    Director 30.12.2026, NEX DualBook 0.8.3: „momentálne v projekte ide komunikácia agentov ale na hornej lište je
+    červený krížik, čo je také vystrašujúce a zmätúce, prosím zmeniť ikonu počas takej komunikácie na niečo, čo hovorí
+    o tom že agenti komunikujú“. Asked only where a round may stand — a working or paused build has none."""
+    return state.status in _AGREEMENT_STATES and agreement.assessing(db, state) is not None
 
 
 def _prod_version(db: Session, project_id) -> Optional[str]:
@@ -100,10 +113,16 @@ def _prod_version(db: Session, project_id) -> Optional[str]:
     ).scalar_one_or_none()
 
 
+def _waits_on_no_person(version: OpenVersionStanding) -> bool:
+    """It stands, yet nothing is the person's to press: it waits on another project (DEV-571), on its checks on GitHub
+    (DEV-663), or the Staviteľ and Poradca agree on where it stopped (DEV-1104)."""
+    return bool(version.waits_on or version.waits_on_checks or version.agreement_running)
+
+
 def _order(version: OpenVersionStanding) -> int:
     """DEV-571: a build waiting on another project waits on no person — it goes with the builds at work; DEV-663: so
-    does a build waiting for its checks on GitHub."""
-    return _ORDER["agent_working"] if version.waits_on or version.waits_on_checks else _ORDER.get(version.status, 3)
+    does a build waiting for its checks on GitHub; DEV-1104: and one the Staviteľ and Poradca settle between them."""
+    return _ORDER["agent_working"] if _waits_on_no_person(version) else _ORDER.get(version.status, 3)
 
 
 def _rank(project: ProjectStanding) -> tuple:
@@ -277,8 +296,9 @@ def _skusac(db: Session, version: Version, customers: list[Customer]) -> Optiona
 
 
 def _waits_on_person(build: OpenVersionStanding) -> bool:
-    """A build waiting on another project or on its checks on GitHub waits on no person (DEV-571, DEV-663)."""
-    return build.status in _WAITS_ON_PERSON and not (build.waits_on or build.waits_on_checks)
+    """A build waiting on another project or on its checks on GitHub waits on no person (DEV-571, DEV-663), nor does
+    one the Staviteľ and Poradca settle between them (DEV-1104)."""
+    return build.status in _WAITS_ON_PERSON and not _waits_on_no_person(build)
 
 
 def _build_tab(project: Project, build: OpenVersionStanding) -> StripTab:

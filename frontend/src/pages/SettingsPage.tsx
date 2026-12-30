@@ -53,7 +53,7 @@ import { ROLE_LABELS } from "@/components/cockpit/labels";
 import { humanizeApiError } from "@/services/apiError";
 import { modelOptionLabel } from "@/utils/modelLabel";
 import type { UserRole, UserRead } from "@/types/user";
-import type { SystemSettingRead } from "@/types/system_setting";
+import type { SystemSettingCategory, SystemSettingRead } from "@/types/system_setting";
 import type {
   AgentEffort,
   AgentModel,
@@ -84,80 +84,32 @@ const AGENT_ROLES: { id: PipelineAgentRole; label: string }[] = [
 // The 5 levels `claude --effort` accepts (no ultracode — see CR-NS-040 policy).
 const AGENT_EFFORTS: AgentEffort[] = ["low", "medium", "high", "xhigh", "max"];
 
-// System-settings categories. Every key whose prefix matches one of `prefixes`
-// is rendered under the category.
+// DEV-1110 — the sections of the Systém tab come from the settings themselves: each one names its section beside its
+// definition in the backend (`category`, `DEFAULT_SETTINGS`), and the sections go in the order the backend gives. The
+// page used to keep a list of key prefixes here; a setting whose prefix nobody added fell out of every named section —
+// 9 of 33 on 30.12.2026, „Tester UAT — behy naraz“ among them. Director on fixing the cause: „Súhlasím“.
 //
-// ⚠️ A key matching NO prefix is NOT rendered at all — it is silently dropped.
-// There is no trailing "Ostatné" bucket; this comment used to claim there was
-// one and that cost an afternoon. `reserved_port_ranges` was returned by the
-// API, had a label, a description and a default, and was unreachable from the
-// UI for exactly this reason — so the port reservations that stop the cockpit
-// handing out a neighbour's block could never be entered. When adding a
-// setting, add its prefix here too, or it will not exist as far as the
-// Manažér is concerned.
-const SETTINGS_CATEGORIES: SettingsCategory[] = [
-  {
-    id: "poradca",
-    label: "Poradca",
-    description:
-      "Koľko otázok Poradcu smie bežať naraz v celom NEX Studio Visual — všetky čerpajú z jedného predplatného ako stavby.",
-    prefixes: ["poradca_"],
-  },
-  {
-    id: "pipeline",
-    label: "Priebeh / AI",
-    description:
-      "Timeouty pre Claude CLI (chat, generovanie dokumentácie, task plan) a limity kontextu pre AI prompty.",
-    prefixes: ["claude_", "conversation_", "design_doc_"],
-  },
-  {
-    id: "github",
-    label: "GitHub",
-    description:
-      "Integrácia s GitHubom — cieľová organizácia a sieťové nastavenia volaní do GitHub API.",
-    prefixes: ["github_"],
-  },
-  {
-    id: "auth",
-    label: "Autentifikácia",
-    description: "JWT tokeny a súvisiace časové obmedzenia.",
-    prefixes: ["access_token_"],
-  },
-  {
-    id: "ports",
-    label: "Rozsah portov",
-    description:
-      "Rozsah portov prideľovaných projektom, veľkosť per-project bloku a rozsahy vyhradené pre systémy " +
-      "spravované mimo NEX Studio Visual. Zmena má dosah len na nové projekty.",
-    prefixes: ["port_", "reserved_port_"],
-  },
-  {
-    id: "paths",
-    label: "Cesty a šablóny",
-    description:
-      "Defaultné šablóny pre ``source_path`` a KB cestu pri vytvorení projektu. ``{slug}`` sa nahradí slugom projektu.",
-    prefixes: ["default_source_path", "default_kb_path"],
-  },
-  {
-    id: "metrics",
-    label: "Náklady (koeficient, mzdy)",
-    description:
-      "Jeden koeficient tokeny→minúty ľudskej práce (platí pre všetky fázy aj pre externé náklady) a " +
-      "hodinová mzda za fázu a za externé náklady. Ceny modelov sa nezadávajú — NEX Studio Visual ich zistí z ťahov, " +
-      "ktoré zaplatil Claude Code, a ukáže ich v Nákladoch aj s kurzom. " +
-      "0 = nenastavené → údaj sa nezobrazí namiesto vymysleného čísla.",
-    prefixes: ["metrics_"],
-  },
-  {
-    id: "billing",
-    label: "Fakturácia vývoja",
-    description:
-      "Sadzby, za ktoré účtujeme zákazníkovi dodaný vývoj podľa súpisu dodaných tokenov (Náklady → verzia): " +
-      "kód a skúšky jednou sadzbou, dokumentácia vlastnou. Oprava chyby v dodanom kóde sa neúčtuje. " +
-      "0 = nenastavené → súpis sa dá pozrieť, ale nie vydať.",
-    prefixes: ["billing_"],
-  },
-];
+// The kit puts a setting into the first section with a prefix its key starts with, so each section's prefixes are its
+// settings' whole keys. A stored row no registered setting knows has no section and lands in the kit's trailing
+// „Ostatné“ — it stays visible. The guard `test_DEV1110_every_setting_is_drawn_in_its_section` draws every registered
+// setting and fails when one is not in its own section.
+function sectionsOf(settings: SystemSettingRead[]): SettingsCategory[] {
+  const sections = new Map<string, { category: SystemSettingCategory; keys: string[] }>();
+  for (const setting of settings) {
+    if (!setting.category) continue;
+    const section = sections.get(setting.category.id) ?? { category: setting.category, keys: [] };
+    section.keys.push(setting.key);
+    sections.set(setting.category.id, section);
+  }
+  return [...sections.values()]
+    .sort((a, b) => a.category.position - b.category.position)
+    .map(({ category, keys }) => ({
+      id: category.id,
+      label: category.label,
+      description: category.description,
+      prefixes: keys,
+    }));
+}
 
 // Role options drive BOTH the Users filter and the create/edit form. Order
 // matters: the kit UserForm defaults to the first option → "shu", matching the
@@ -248,6 +200,7 @@ function SystemTab({
   // Keep the dial out of the generic KV list so it never double-renders as a free-text row. (ICCINT-168: the
   // hand-entered model prices are gone — Náklady price with the list read from Claude Code.)
   const rest = settings.filter((s) => s.key !== MIERA_AUTONOMIE_KEY);
+  const sections = sectionsOf(rest);
 
   // One tab, one load state. Each panel renders its own spinner/banner, so passing the shared
   // loading+error down to all three stacked the SAME red box three times over two hairlines —
@@ -280,7 +233,7 @@ function SystemTab({
       <div className="border-t border-[var(--color-border-default)]" />
       <SystemSettingsPanel
         settings={rest}
-        categories={SETTINGS_CATEGORIES}
+        categories={sections}
         canEdit={canEdit}
         onSave={onSave}
         loading={false}
