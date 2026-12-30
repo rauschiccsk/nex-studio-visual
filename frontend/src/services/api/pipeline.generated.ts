@@ -7685,6 +7685,11 @@ export interface components {
          * @description A version whose build is not done — its phase, its state, since when it waits on a person, its tasks.
          */
         OpenVersionStanding: {
+            /**
+             * Agreement Running
+             * @default false
+             */
+            agreement_running: boolean;
             /** Block Reason */
             block_reason?: string | null;
             /** Created At */
@@ -7943,6 +7948,11 @@ export interface components {
          * @description Serialised ``pipeline_state`` row — "who is on turn and what's next".
          */
         PipelineStateRead: {
+            /**
+             * Agreement Running
+             * @default false
+             */
+            agreement_running: boolean;
             /** Block Reason */
             block_reason?: ("agent_question" | "decision_needed" | "agent_error" | "system_error" | "parse_exhaustion" | "framework_issue" | "check_failed" | "schema_approval" | "other_project") | null;
             /**

@@ -72,6 +72,10 @@ class PipelineStateRead(BaseModel):
     #: pol minútou od ťahu, ktorý visí tretiu hodinu — inak ticho pri práci a ticho pri poruche vyzerajú
     #: rovnako a on nemá ako rozhodnúť, či počkať, alebo volať pomoc.
     working_since: Optional[datetime] = None
+    #: DEV-1104 — the Staviteľ and Poradca agree on where the build stopped (DEV-540, Poradca answers the round): the
+    #: status label of Riadiace centrum shows the agents conferring instead of a stop. Set where the state goes out
+    #: (``action_labels.read_state``) from the round the agreement bar reads; a bare row reads ``False``.
+    agreement_running: bool = False
     created_at: datetime
     updated_at: datetime
 

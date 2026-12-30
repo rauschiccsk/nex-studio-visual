@@ -76,6 +76,11 @@ export interface PipelineState {
    * tretiu hodinu, vyzerajú inak rovnako a Manažér nemá ako rozhodnúť, či počkať, alebo volať pomoc.
    */
   working_since?: string | null;
+  /**
+   * DEV-1104 — the Staviteľ and Poradca agree on where the build stopped (DEV-540): the status label shows the agents
+   * conferring, not a stop. The backend sets it where the state goes out (the board and every live frame).
+   */
+  agreement_running?: boolean;
   created_at: string;
   updated_at: string;
 }

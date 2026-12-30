@@ -55,6 +55,7 @@ function open(over: Partial<OpenVersionStanding>): OpenVersionStanding {
     tasks_total: 2,
     fast_fix: true,
     waits_on_checks: true,
+    agreement_running: false,
     ...over,
   };
 }

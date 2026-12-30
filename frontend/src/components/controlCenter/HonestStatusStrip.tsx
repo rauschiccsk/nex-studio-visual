@@ -7,7 +7,7 @@
 // paused / token-stopped run reads "Pozastavené", NOT "working".
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, MessagesSquare } from "lucide-react";
 
 import type { CiGate, CiStatus, PipelineState } from "../../services/api/pipeline";
 import { elapsedSince } from "../../utils/elapsed";
@@ -25,6 +25,9 @@ import {
 import type { BuildPhase, StatusTone } from "../cockpit/labels";
 
 
+/** DEV-1104 — the label while the Staviteľ and Poradca agree, as the strip „Rozpracované“ says it. */
+const AGENTS_CONFER = "Agenti sa radia";
+
 // Honest status text (salvaged verbatim from the retired AI Agent tab's headerStatus, design §4.4.1):
 // Voľný / Pracuje na <projekt> v<ver> — fáza X / Čaká na súhlas / Pozastavené.
 function statusText(
@@ -41,6 +44,12 @@ function statusText(
     return "Hotovo — pripravené na nasadenie";
   }
   if (!state) return "Voľný";
+  // DEV-1104: the Staviteľ and Poradca agree on where the build stopped (DEV-540) — the state reads `blocked` (a question,
+  // the cards, a change of the database) or awaits the Manažér (the Špecifikácia, the plan), yet nothing stopped and
+  // nothing is his to press until the round ends. The bar below says the round. Director 30.12.2026: „…červený krížik,
+  // čo je také vystrašujúce a zmätúce, prosím zmeniť ikonu počas takej komunikácie na niečo, čo hovorí o tom že agenti
+  // komunikujú“. MUST precede the blocked and awaiting branches below.
+  if (state.agreement_running) return AGENTS_CONFER;
   // A framework_issue block means the bug is in NEX Studio itself — our technical team resolves it. Plain
   // Slovak, no internal "Dedo"/"framework" jargon. The Manažér's one concrete move is "Nahlásiť znova"
   // (ReportAgainBar). MUST precede the generic blocked branch below.
@@ -84,9 +93,11 @@ function statusText(
   return `Pracuje na ${projectName}${ver} — fáza ${phase}`;
 }
 
-// Tone from the unified cockpit palette (labels.ts). Idle / done / no state → neutral.
+// Tone from the unified cockpit palette (labels.ts). Idle / done / no state → neutral. DEV-1104: the agents conferring
+// read blue — the blue of the agreement's bar below —, never the red of a stop.
 function statusTone(state: PipelineState | null): StatusTone {
   if (!state) return "neutral";
+  if (state.agreement_running) return "blue";
   return PIPELINE_STATUS_TONE[state.status] ?? "neutral";
 }
 
@@ -148,6 +159,7 @@ function HonestStatusStrip({
         ? "amber"
         : statusTone(state);
   const working = state?.status === "agent_working";
+  const conferring = text === AGENTS_CONFER;
   // Hodiny, ktoré tikajú len počas práce. Bez nich by „pracuje sa 2 min“ zamrzlo na dvoch minútach a
   // Manažér by z toho čítal opak toho, čo to má povedať.
   const [now, setNow] = useState(() => Date.now());
@@ -183,7 +195,12 @@ function HonestStatusStrip({
           <span
             className={`flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${TONE_BANNER[tone]}`}
           >
-            <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${TONE_DOT[tone]} ${working ? "animate-pulse" : ""}`} />
+            {conferring ? (
+              // DEV-1104 — two agents in conversation instead of the state's dot.
+              <MessagesSquare data-agents-conferring className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
+            ) : (
+              <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${TONE_DOT[tone]} ${working ? "animate-pulse" : ""}`} />
+            )}
             <span className="truncate">{text}</span>
           </span>
         </div>

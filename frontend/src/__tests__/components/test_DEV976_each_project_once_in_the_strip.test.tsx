@@ -51,6 +51,7 @@ function build(status: string): OpenVersionStanding {
     tasks_total: 12,
     fast_fix: false,
     waits_on_checks: false,
+    agreement_running: false,
   };
 }
 

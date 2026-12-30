@@ -27,6 +27,8 @@ export function turnWords(v: OpenVersionStanding, now: number = Date.now()): str
   if (v.waits_on) return `Čaká na projekt ${v.waits_on}`;
   // DEV-663: neither is waiting for the checks on GitHub.
   if (v.waits_on_checks) return "Čaká na kontroly na GitHube";
+  // DEV-1104: nor the Staviteľ and Poradca agreeing on where the build stopped.
+  if (v.agreement_running) return "Agenti sa radia";
   if (v.waiting_since) return `Čaká na teba od ${formatDayMonth(v.waiting_since)} (${daysWords(v.waiting_since, now)})`;
   return "Čaká na teba";
 }
@@ -35,6 +37,9 @@ export function turnWords(v: OpenVersionStanding, now: number = Date.now()): str
 export function nextWords(v: OpenVersionStanding): string {
   if (v.waits_on) return `Keď projekt ${v.waits_on} dodá, čo stavba potrebuje, pokračuje sa v Riadiacom centre.`;
   if (v.waits_on_checks) return "Netreba nič — keď kontroly na GitHube dobehnú, NEX Studio Visual pokračuje samo.";
+  if (v.agreement_running) {
+    return "Netreba nič — Staviteľ a Poradca sa dohodnú sami; ak sa nedohodnú, pokračuje sa v Riadiacom centre.";
+  }
   if (v.status === "blocked") {
     const why = v.block_reason ? BLOCK_REASON_LABELS[v.block_reason as BlockReason] : undefined;
     return `${why ?? "Stavba stojí"} — pokračuje sa v Riadiacom centre.`;

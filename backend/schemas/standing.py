@@ -29,6 +29,10 @@ class OpenVersionStanding(BaseModel):
     waits_on_checks: bool = False
     #: DEV-699: when the version was founded — the strip „Rozpracované“ keeps this order, whatever the state.
     created_at: Optional[datetime] = None
+    #: DEV-1104 — the Staviteľ and Poradca agree on where the build stopped (DEV-540, Poradca answers the round):
+    #: nothing for the person to press, so the screens show the agents conferring, not a stop, and do not count it in
+    #: „čaká na teba“. Read from the round the agreement bar reads (``agreement.assessing``).
+    agreement_running: bool = False
 
 
 class ProjectStanding(BaseModel):

@@ -26,6 +26,7 @@ const open = (over: Partial<standingApi.OpenVersionStanding>): standingApi.OpenV
   tasks_total: 0,
   fast_fix: false,
   waits_on_checks: false,
+  agreement_running: false,
   ...over,
 });
 
