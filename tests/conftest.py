@@ -6,17 +6,20 @@ keeping the test database clean without costly create/drop cycles.
 
 ONE DATABASE PER RUN (audit 2026-08-23, finding 6). The base name comes from ``TEST_DATABASE_URL`` /
 ``settings.test_database_url``; ``_get_test_database_url`` then suffixes it with the running
-process (xdist worker id, else PID). Before this, two pytest runs in the same checkout — two agents
-working the same ticket, which is the normal case here — shared one database whose schema each of them
-DROPs at startup, and the loser reported failures that did not exist. See ``tests._db_guard.run_scoped_url``
-for the measurements. The per-run database is created at session start and DROPPED at session end.
+process (the PID of the run's controller and the xdist worker id, else the PID — DEV-1116). Before this,
+two pytest runs in the same checkout — two agents working the same ticket, which is the normal case here
+— shared one database whose schema each of them DROPs at startup, and the loser reported failures that
+did not exist. See ``tests._db_guard.run_scoped_url`` for the measurements. The per-run database is
+created at session start and DROPPED at session end.
 """
 
 import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Optional
 
 # Set required env vars BEFORE any backend imports trigger Settings() instantiation
 os.environ.setdefault("GITHUB_TOKEN", "ghp_test_dummy_token")
@@ -50,15 +53,47 @@ from backend.db.session import _ensure_pg8000_driver, build_engine, get_db
 from backend.main import app
 from tests._db_guard import assert_test_db_distinct, run_scoped_url
 
-#: Suffix pattern of a run-scoped database (``…_test_gw0`` / ``…_test_p12345``). Used to sweep databases
-#: left behind by a run that was killed before its teardown — a stray one is harmless but they accumulate.
-_RUN_DB_SUFFIX = re.compile(r"_(?:gw\d+|p\d+)$")
+#: Suffix of a run-scoped database: ``…_test_p12345`` (a run without xdist, its PID) or ``…_test_p12345_gw0`` (an
+#: xdist worker of the run whose controller has that PID — DEV-1116). The PID tells the sweep whether the run that owns
+#: the database is still alive; a database left behind by a run killed before its teardown is harmless but they
+#: accumulate.
+_RUN_DB_SUFFIX = r"_p(?P<pid>\d+)(?:_gw\d+)?"
 
 
 def _run_token() -> str:
-    """Identify THIS pytest process: the xdist worker id when sharded, else the PID."""
+    """Identify THIS pytest process: an xdist worker by the PID of its run's controller and its worker id, a run
+    without xdist by its PID.
+
+    DEV-1116 — the worker id alone (``gw0``) is the same in every run: 30.12.2026 three runs of the whole suite in three
+    worktrees on one machine shared ``…_test_gw0`` and dropped it under each other (81 failed, 511 errors „database
+    "nexstudiovisual_test_gw0" does not exist“). An xdist worker is started by the controller of its run (execnet, no
+    shell between — measured: the worker's parent PID is the controller's), so its parent PID names the run."""
     worker = os.environ.get("PYTEST_XDIST_WORKER")
-    return worker if worker else f"p{os.getpid()}"
+    return f"p{os.getppid()}_{worker}" if worker else f"p{os.getpid()}"
+
+
+def _run_database_pid(name: str, base_name: str) -> Optional[int]:
+    """DEV-1116 — the PID of the run that owns the database *name* (:data:`_RUN_DB_SUFFIX` after *base_name*), ``None``
+    for any other database: one without a PID (an xdist worker's ``…_gw0`` of a run on the code before DEV-1116, which
+    may be alive in another checkout) or one that is not ours."""
+    found = re.fullmatch(re.escape(base_name) + _RUN_DB_SUFFIX, name)
+    return int(found.group("pid")) if found else None
+
+
+def _process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True  # alive, owned by another user
+    except OSError:
+        return False
+    return True
+
+
+def _orphaned_run_databases(names: Iterable[str], base_name: str, alive: Callable[[int], bool]) -> list[str]:
+    """DEV-1116 — the run databases among *names* whose run is gone; a database of a live run — any of its workers'
+    — and any database that carries no PID stay."""
+    return [name for name in names if (pid := _run_database_pid(name, base_name)) is not None and not alive(pid)]
 
 
 def _base_test_database_url() -> str:
@@ -99,11 +134,12 @@ def _drop_database(url: str) -> None:
 
 
 def _sweep_orphaned_run_databases(base_url: str) -> None:
-    """Drop run databases whose pytest process is gone (a run killed before teardown).
+    """Drop run databases whose pytest run is gone (a run killed before teardown).
 
-    Only ``<base>_p<pid>`` names are considered, and only when no process with that PID is alive — an
-    xdist worker database (``…_gw0``) carries no PID and is left alone, as is any database that does not
-    look like ours. Best effort: this is housekeeping, never a gate.
+    Only ``<base>_p<pid>`` and ``<base>_p<pid>_gw<n>`` names are considered (DEV-1116 — an xdist worker's database
+    carries its run's controller PID), and only when no process with that PID is alive — a database without a PID is
+    left alone, as is any database that does not look like ours (:func:`_orphaned_run_databases`). Best effort: this is
+    housekeeping, never a gate.
     """
     head, _, tail = base_url.rpartition("/")
     base_name = tail.split("?")[0]
@@ -117,17 +153,7 @@ def _sweep_orphaned_run_databases(base_url: str) -> None:
                     {"pat": f"{base_name}_p%"},
                 ).scalars()
             ]
-        for name in names:
-            if not _RUN_DB_SUFFIX.search(name):
-                continue
-            pid = int(name.rsplit("_p", 1)[1])
-            try:
-                os.kill(pid, 0)
-                continue  # that run is alive — its database is in use
-            except PermissionError:
-                continue  # alive, owned by another user
-            except (OSError, ProcessLookupError):
-                pass
+        for name in _orphaned_run_databases(names, base_name, _process_alive):
             _drop_database(f"{head}/{name}")
     except Exception as exc:  # pragma: no cover - housekeeping must never fail a run
         print(f"[conftest] run-database sweep skipped: {exc}")
@@ -246,8 +272,8 @@ def test_engine():
 
     engine.dispose()
     # The run owns this database and nothing outlives the run — drop it, so repeated runs do not leave a
-    # trail of ``…_test_p<pid>`` databases behind. A failure here is logged, never raised: cleanup must
-    # not turn a green suite red.
+    # trail of ``…_test_p<pid>`` / ``…_test_p<pid>_gw<n>`` databases behind. A failure here is logged, never
+    # raised: cleanup must not turn a green suite red.
     _drop_database(url)
 
 

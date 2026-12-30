@@ -23,9 +23,10 @@ def run_scoped_url(url: str, token: str) -> str:
     ``3141 passed``. A gate that reports failures that do not exist can also hide ones that do, so every
     verdict taken from it — including a release verdict — is worthless until the runs stop sharing.
 
-    The token makes the database name a property of the RUNNING PROCESS (pytest-xdist worker id when
-    sharded, else the PID), so concurrent runs cannot collide by construction rather than by scheduling
-    luck. Non-alphanumerics are folded to ``_`` because the name goes into ``CREATE DATABASE``.
+    The token makes the database name a property of the RUNNING PROCESS (the PID of the run's controller
+    and the pytest-xdist worker id when sharded — DEV-1116, the worker id alone is the same in every run —,
+    else the PID), so concurrent runs cannot collide by construction rather than by scheduling luck.
+    Non-alphanumerics are folded to ``_`` because the name goes into ``CREATE DATABASE``.
 
     >>> run_scoped_url("postgresql+pg8000://u:p@h:5432/nexstudiovisual_test", "gw0")
     'postgresql+pg8000://u:p@h:5432/nexstudiovisual_test_gw0'
