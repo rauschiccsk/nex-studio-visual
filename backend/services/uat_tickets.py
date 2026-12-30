@@ -8,6 +8,9 @@ Filing from „Nefunguje“ remembers the customer, the version and the change (
 „Vyskúšané“ for that customer in that version, the background follow closes the ticket in Plane — Cancelled, nothing
 was to be fixed — with who found it working and when. A ticket put into a version meanwhile is that version's: it
 closes at its PROD. Plane is told apart from the click, so marking a change never waits for Plane or fails on it.
+
+DEV-1129 — the ticket „Chýba príprava v UAT“ Tester UAT files for a card it could not try for its missing test data or
+file is followed the same way: once the card works, it is closed with a sentence that the preparation is there.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from backend.core.local_time import local_time
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
-from backend.db.models.uat_check import TESTED, UatCheck, UatTicket
+from backend.db.models.uat_check import TESTED, TICKET_BROKEN, TICKET_PREPARATION, UatCheck, UatTicket
 from backend.db.models.versions import Version
 from backend.services import plane_tickets, uat_checks, version_tickets
 from backend.services.plane_gateway import PlaneError, PlaneNotFound, TicketRef
@@ -35,6 +38,13 @@ WORKS = (
     "Pri opakovanej skúške v UAT u zákazníka {customer} vo verzii {version} bod „{item}“ funguje — označil ho {who} "
     "{when}. Nebolo čo opraviť, tiket je preto uzavretý.",
 )
+#: DEV-1129 — where a ticket „Chýba príprava v UAT“ goes once its card works, and what its comment says.
+PREPARED = (
+    "Cancelled",
+    "Pri opakovanej skúške v UAT u zákazníka {customer} vo verzii {version} karta „{item}“ prešla — označil ju {who} "
+    "{when}. Príprava už nechýba, tiket je preto uzavretý.",
+)
+CLOSED_AS = {TICKET_BROKEN: WORKS, TICKET_PREPARATION: PREPARED}
 
 
 def link(
@@ -46,9 +56,10 @@ def link(
     version_number: str,
     item: str,
     user: User,
+    kind: str = TICKET_BROKEN,
 ) -> Optional[UatTicket]:
-    """Remember the change the ticket just filed reports — ``None`` when the customer or the version is not the
-    project's (the ticket stays filed, it is just not followed)."""
+    """Remember the change the ticket just filed reports, and what of it (*kind*, DEV-1129) — ``None`` when the customer
+    or the version is not the project's (the ticket stays filed, it is just not followed)."""
     customer = db.get(Customer, customer_id)
     if customer is None or customer.project_id != project.id:
         return None
@@ -64,6 +75,7 @@ def link(
         plane_issue_id=ticket.id,
         plane_identifier=ticket.identifier,
         filed_by=user.id,
+        kind=kind,
     )
     db.add(row)
     db.flush()
@@ -82,6 +94,8 @@ class Working:
     item: str
     who: str
     when: str
+    #: DEV-1129 — what the ticket reports (``TICKET_*``), which its closing comment says.
+    kind: str = TICKET_BROKEN
 
 
 def due(db: Session) -> tuple[list[Working], list[object]]:
@@ -120,6 +134,7 @@ def due(db: Session) -> tuple[list[Working], list[object]]:
                 # DEV-981: a change Tester UAT found working again is closed in its name.
                 who=uat_checks.SKUSAC if check.skusac_result_id is not None else plane_tickets.person(user),
                 when=local_time(check.updated_at).strftime("%d.%m.%Y o %H:%M"),
+                kind=ticket.kind,
             )
         )
     return working, settled
@@ -135,13 +150,13 @@ def close_working(plane_factory, working: list[Working]) -> tuple[list[object], 
         plane = plane_factory()
     except PlaneError as exc:
         return [], [f"Tikety z UAT sa neuzavreli: {exc}"]
-    state, sentence = WORKS
     followed: list[object] = []
     warnings: list[str] = []
     groups: dict[str, tuple[str, str]] = {}
     for w in working:
         try:
             if not version_tickets.closed_in_plane(plane, w.issue_id, groups):
+                state, sentence = CLOSED_AS[w.kind]
                 plane.comment(
                     w.issue_id,
                     sentence.format(customer=w.customer, version=w.version, item=w.item, who=w.who, when=w.when),

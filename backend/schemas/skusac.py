@@ -32,9 +32,12 @@ class SkusacResultRead(BaseModel):
     has_screenshot: bool
     steps: int
     seconds: Optional[float] = None
-    #: DEV-981 — the ticket „Nefunguje v UAT“ of a broken card (its identifier in Plane), or why there is none.
+    #: DEV-981 — the ticket „Nefunguje v UAT“ of a broken card (its identifier in Plane), or why there is none;
+    #: DEV-1129 — of a card for a person whose data are missing, the ticket „Chýba príprava v UAT“.
     ticket: Optional[str] = None
     ticket_error: Optional[str] = None
+    #: DEV-1129 — of a card for a person, the kind of its reason as the Manažér reads it („chýbajú údaje či súbor“).
+    reason_said: Optional[str] = None
     created_at: datetime
 
 

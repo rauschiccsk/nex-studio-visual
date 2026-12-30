@@ -38,7 +38,7 @@ from backend.schemas.skusac import (
 )
 from backend.services import system_setting, uat_checks
 from backend.services.people import person_name
-from backend.services.skusac import runner
+from backend.services.skusac import runner, tools
 
 router = APIRouter()
 
@@ -54,6 +54,13 @@ def _version(db: Session, customer: Customer, version_number: str) -> Version:
     if version is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
     return version
+
+
+def _result_read(row) -> SkusacResultRead:
+    """A card's result; DEV-1129 — the kind of reason of a card for a person in the Manažér's words."""
+    fields = dict(row)
+    reason = fields.pop("reason", None)
+    return SkusacResultRead(**fields, reason_said=tools.REASON_SAID.get(reason) if reason else None)
 
 
 def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> SkusacRunRead:
@@ -81,6 +88,7 @@ def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> Skus
             SkusacResult.seconds,
             SkusacResult.ticket,
             SkusacResult.ticket_error,
+            SkusacResult.reason,
             SkusacResult.created_at,
         )
         .where(SkusacResult.run_id == run.id)
@@ -102,7 +110,7 @@ def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> Skus
         queue_place=place,
         waits_for=waits_for,
         steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
-        results=[SkusacResultRead(**row._mapping) for row in results],
+        results=[_result_read(row._mapping) for row in results],
         come_backs=sorted(
             (
                 SkusacComeBackRead(card=c["card"], at=c["at"], check=c["check"], times=c.get("times", 1))

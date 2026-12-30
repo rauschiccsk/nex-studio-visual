@@ -15,6 +15,12 @@ BROKEN = "broken"
 #: is not tried: Sprievodca goes on past it and the acceptance names it.
 POSTPONED = "postponed"
 
+#: DEV-624 — a ticket „Nefunguje v UAT“: the change did not work.
+TICKET_BROKEN = "broken"
+#: DEV-1129 — a ticket „Chýba príprava v UAT“: Tester could not try the change, its test data or file is missing in UAT.
+TICKET_PREPARATION = "preparation"
+TICKET_KINDS = (TICKET_BROKEN, TICKET_PREPARATION)
+
 
 class UatCheck(Base, UUIDMixin, TimestampMixin):
     __tablename__ = "uat_checks"
@@ -56,5 +62,11 @@ class UatTicket(Base, UUIDMixin, TimestampMixin):
     filed_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     #: When the change was found working again and Plane was told (closed, or found closed or in a version already).
     followed_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    #: DEV-1129 — what the ticket reports (:data:`TICKET_KINDS`): a change that does not work, or one whose preparation
+    #: is missing. One of each may be open for a change at a time; both close once the change works.
+    kind = Column(String(12), nullable=False, default=TICKET_BROKEN, server_default=TICKET_BROKEN)
 
-    __table_args__ = (UniqueConstraint("plane_issue_id", name="uq_uat_tickets_plane_issue_id"),)
+    __table_args__ = (
+        UniqueConstraint("plane_issue_id", name="uq_uat_tickets_plane_issue_id"),
+        CheckConstraint("kind IN (" + ", ".join(f"'{k}'" for k in TICKET_KINDS) + ")", name="ck_uat_tickets_kind"),
+    )

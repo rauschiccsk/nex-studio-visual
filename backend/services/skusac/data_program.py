@@ -40,6 +40,11 @@ class DataNotPrepared(Exception):
     """The card's data could not be prepared; the message says why, in a few words."""
 
 
+class NoBackend(DataNotPrepared):
+    """DEV-1129 — the UAT installation has no backend to run the program in: a fault of the installation, not of the
+    project's test set — no ticket „Chýba príprava v UAT“ goes to the project for it."""
+
+
 def prepare(container: Optional[str], programs: list[str], read: Callable[[str], Optional[bytes]], card: str) -> str:
     """Run the card's *programs* (paths of its test set, read by *read*) one after another in the app's backend
     *container*; what the last one said. Each gets ``{"card": <title>}`` on stdin.
@@ -48,7 +53,7 @@ def prepare(container: Optional[str], programs: list[str], read: Callable[[str],
         DataNotPrepared: no container, a program the set does not have or that is not text, or one that failed.
     """
     if container is None:
-        raise DataNotPrepared(NO_CONTAINER)
+        raise NoBackend(NO_CONTAINER)
     sources = []
     for path in programs:
         content = read(path)

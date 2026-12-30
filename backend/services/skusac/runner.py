@@ -41,13 +41,23 @@ from backend.db.models.skusac import (
     HUMAN,
     LIVE,
     QUEUED,
+    REASON_DATA,
+    REASON_OTHER,
     RUNNING,
     STOPPED,
     UNFINISHED,
     SkusacResult,
     SkusacRun,
 )
-from backend.db.models.uat_check import BROKEN, POSTPONED, TESTED, UatCheck, UatTicket
+from backend.db.models.uat_check import (
+    BROKEN,
+    POSTPONED,
+    TESTED,
+    TICKET_BROKEN,
+    TICKET_PREPARATION,
+    UatCheck,
+    UatTicket,
+)
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal
 from backend.services import (
@@ -173,6 +183,11 @@ _OUTCOME_WORDS = {
     BROKEN: "Nefunguje",
     "human": "Pre človeka",
     UNFINISHED: "Nedokončené",
+}
+#: A ticket of UAT in a card's history: its name, how an open one stands, and what closed it (DEV-1129: two kinds).
+_TICKET_WORDS = {
+    TICKET_BROKEN: ("Nefunguje v UAT", "nefunguje dodnes", "opravené"),
+    TICKET_PREPARATION: ("Chýba príprava v UAT", "príprava chýba dodnes", "karta prešla"),
 }
 
 
@@ -802,6 +817,37 @@ def ticket_text(
     return f"Nefunguje v UAT: {section.title}"[:255], "\n".join(lines)
 
 
+def preparation_text(
+    customer: str, version: str, section: uat_guide.Section, result: SkusacResult, origin: Optional[str] = None
+) -> tuple[str, str]:
+    """DEV-1129 — the name and text of the ticket „Chýba príprava v UAT“ of a card Tester could not try for its missing
+    test data or file: what is missing, how the card prepares it now, and how the project prepares it — by a program
+    or a file of the version's test set, in the lines the guide's brief asks for (:data:`uat_guide.BRIEF_RULE`)."""
+    guide = uat_guide.relative_path(origin or version)
+    folder = uat_guide.TEST_SET_DIR
+    lines = [
+        f"V UAT u zákazníka {customer} {tried_in(version, origin)} Tester UAT kartu „{section.title}“ nevyskúšal — "
+        "chýbajú jej údaje či súbor.",
+        f"Čo chýba: {result.said}",
+    ]
+    if section.data:
+        lines.append(f"Testovacie údaje karty: {section.data}")
+    lines += [f"{uat_guide.PREPARATION_PREFIX} {line}" for line in section.preparation]
+    lines += [f"{uat_guide.FILE_PREFIX} {path}" for path in section.files]
+    lines += [f"{uat_guide.PROGRAM_PREFIX} {path}" for path in section.programs]
+    lines.append(
+        f"Čo pripraviť: v karte návodu {guide} priprav stav, ktorý obrazovky nevytvoria, riadkom "
+        f"„{uat_guide.PROGRAM_PREFIX} {folder}/<meno>{uat_guide.PROGRAM_SUFFIX}“ (program skúšobnej sady, ktorý ho "
+        "pripraví kódom aplikácie v backende inštalácie UAT); súbor, ktorý karta potrebuje, ulož do skúšobnej sady a "
+        f"pomenuj riadkom „{uat_guide.FILE_PREFIX} {folder}/<meno súboru>“."
+    )
+    if section.programs:
+        lines.append("Program, ktorý karta už menuje, treba doplniť alebo opraviť, aby pripravil, čo chýba.")
+    lines.append("Zistil Tester UAT; jeho výsledok je pri karte na stránke UAT v NEX Studio Visual.")
+    lines.append("Keď bude karta v UAT zelená, tiket sa uzavrie sám.")
+    return f"Chýba príprava v UAT: {section.title}"[:255], "\n".join(lines)
+
+
 def card_words(section: uat_guide.Section) -> str:
     """DEV-1071 — every word of a card, the ones that may name the browser it is for."""
     lines = [section.title, section.screen, section.data, section.when, section.requires]
@@ -856,8 +902,9 @@ def history_text(db: Session, customer_id: UUID, version_id: UUID, item: str, ru
         .where(UatTicket.customer_id == customer_id, UatTicket.version_id == version_id, UatTicket.item == item)
         .order_by(UatTicket.created_at)
     ):
-        state = "nefunguje dodnes" if ticket.followed_at is None else f"opravené {ticket.followed_at:%d.%m.%Y}"
-        lines.append(f"- Tiket „Nefunguje v UAT“ {ticket.plane_identifier} z {ticket.created_at:%d.%m.%Y}: {state}")
+        name, still, closed = _TICKET_WORDS[ticket.kind]
+        state = still if ticket.followed_at is None else f"{closed} {ticket.followed_at:%d.%m.%Y}"
+        lines.append(f"- Tiket „{name}“ {ticket.plane_identifier} z {ticket.created_at:%d.%m.%Y}: {state}")
     earlier = db.execute(
         select(SkusacResult, SkusacRun.started_at)
         .join(SkusacRun, SkusacRun.id == SkusacResult.run_id)
@@ -1190,6 +1237,7 @@ def _save(
                 quote=secret_filter(result.quote) if result.quote else None,
                 screenshot=result.screenshot,
                 url=result.url,
+                reason=result.reason,
             )
         row.steps = (card.steps if card is not None else 0) + steps_before
         row.seconds = round(seconds, 1)
@@ -1214,16 +1262,22 @@ def _into_uat(
     ticket „Nefunguje v UAT“ in the name of the Manažér who started the run — unless the card has one open — and the
     ticket is followed like a person's: once the card works, it is closed (DEV-624). DEV-995 — a card carried from an
     earlier version is recorded at that version (*origin*), where its earlier record and ticket are; DEV-1119 — its
-    ticket's sentence still names the version tried in UAT, and the guide the card comes from."""
+    ticket's sentence still names the version tried in UAT, and the guide the card comes from. DEV-1129 — a card for a
+    person whose test data or file is missing files the ticket „Chýba príprava v UAT“ the same way
+    (:func:`_ticket_kind`), so that the preparation gets into the project's fast fix; one of each kind may be open for
+    a card."""
     run = db.get(SkusacRun, run_id)
     version = db.get(Version, origin or run.version_id)
-    if not uat_checks.record_skusac(db, run.customer_id, version, row) or row.outcome != BROKEN:
+    recorded = uat_checks.record_skusac(db, run.customer_id, version, row)
+    kind = _ticket_kind(db, run.customer_id, version, row, recorded)
+    if kind is None:
         return
     open_ticket = db.execute(
         select(UatTicket.plane_identifier).where(
             UatTicket.customer_id == run.customer_id,
             UatTicket.version_id == version.id,
             UatTicket.item == row.item,
+            UatTicket.kind == kind,
             UatTicket.followed_at.is_(None),
         )
     ).scalar()
@@ -1237,7 +1291,8 @@ def _into_uat(
     customer = db.get(Customer, run.customer_id)
     project = db.get(Project, customer.project_id)
     tried = db.get(Version, run.version_id)
-    title, text = ticket_text(customer.name, tried.version_number, section, row, version.version_number)
+    texts = ticket_text if kind == TICKET_BROKEN else preparation_text
+    title, text = texts(customer.name, tried.version_number, section, row, version.version_number)
     try:
         ref = prepared_tickets.file(
             db,
@@ -1260,8 +1315,28 @@ def _into_uat(
         version_number=version.version_number,
         item=row.item,
         user=user,
+        kind=kind,
     )
     row.ticket = ref.identifier
+
+
+def _ticket_kind(db: Session, customer_id: UUID, version: Version, row: SkusacResult, recorded: bool) -> Optional[str]:
+    """The kind of ticket the card's result files, ``None`` for none: a broken card recorded as Tester's (DEV-981)
+    „Nefunguje v UAT“; DEV-1129 — a card for a person whose test data or file is missing „Chýba príprava v UAT“, unless
+    the card is green already (the follow would close the ticket at once) or the Manažér's postponement stands (his
+    decision, which Tester does not overwrite either). Any other kind of reason is not the project's to prepare."""
+    if row.outcome == BROKEN:
+        return TICKET_BROKEN if recorded else None
+    if row.outcome != HUMAN or row.reason != REASON_DATA:
+        return None
+    check = db.execute(
+        select(UatCheck).where(
+            UatCheck.customer_id == customer_id, UatCheck.version_id == version.id, UatCheck.item == row.item
+        )
+    ).scalar_one_or_none()
+    if check is not None and (check.status == TESTED or uat_checks.postponed_stands(db, customer_id, version, check)):
+        return None
+    return TICKET_PREPARATION
 
 
 def _finish(run_id: UUID, status: str, error: Optional[str], usage: Optional[UsageMetadata]) -> None:
@@ -1585,7 +1660,10 @@ async def _card(
                     section.title,
                 )
             except data_program.DataNotPrepared as exc:
-                unprepared = tools.CardResult(HUMAN, data_program.NOT_PREPARED.format(why=exc), None, None, None)
+                # DEV-1129 — a program that failed is the project's preparation to fix, no backend the installation's.
+                reason = REASON_OTHER if isinstance(exc, data_program.NoBackend) else REASON_DATA
+                not_prepared = data_program.NOT_PREPARED.format(why=exc)
+                unprepared = tools.CardResult(HUMAN, not_prepared, None, None, None, reason)
                 return None, None
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()

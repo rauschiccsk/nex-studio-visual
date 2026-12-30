@@ -19,13 +19,35 @@ from urllib.parse import urlsplit
 
 from backend.config.settings import settings
 from backend.core.local_time import local_time
-from backend.db.models.skusac import BROKEN, HUMAN, TESTED
+from backend.db.models.skusac import (
+    BROKEN,
+    HUMAN,
+    REASON_CONNECTION,
+    REASON_DATA,
+    REASON_DEVICE,
+    REASON_OTHER,
+    TESTED,
+)
 from backend.services import uat_mailbox
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
 from backend.services.skusac import accounts, step_words
 
 #: What the agent writes as a result, and what it records.
 RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
+#: DEV-1129 — the kind of reason of a card for a person, as the agent writes it, and what it records.
+REASONS = {"udaje": REASON_DATA, "napojenie": REASON_CONNECTION, "zariadenie": REASON_DEVICE, "ine": REASON_OTHER}
+#: DEV-1129 — the kind of reason as the Manažér reads it beside the result on the UAT page.
+REASON_SAID = {
+    REASON_DATA: "chýbajú údaje či súbor",
+    REASON_CONNECTION: "chýba napojenie",
+    REASON_DEVICE: "chýba zariadenie",
+    REASON_OTHER: "iný dôvod",
+}
+NO_REASON = (
+    "Pri „pre_cloveka“ povedz aj druh dôvodu (reason): "
+    + ", ".join(f"„{word}“" for word in REASONS)
+    + " — chýbajúce údaje či súbor idú tiketom do rýchlej opravy projektu."
+)
 #: The accounts the agent asks for, by the role they have in the app.
 ACCOUNT_NAMES = {"admin": accounts.ADMIN.username, "user": accounts.PERSON.username}
 #: DEV-983 — the account a window belongs to, as the agent names it (each account signs in in its own window).
@@ -101,6 +123,8 @@ class CardResult:
     quote: Optional[str]
     screenshot: Optional[bytes]
     url: Optional[str]
+    #: DEV-1129 — of a card for a person, the kind of reason (``REASON_*``); ``None`` for any other outcome.
+    reason: Optional[str] = None
 
 
 @dataclass
@@ -474,6 +498,10 @@ def build_tools(card: CardSession) -> list[Tool]:
         outcome = RESULTS.get(str(args.get("result")))
         if outcome is None:
             raise ToolError("Výsledok je „vyskusane“, „nefunguje“ alebo „pre_cloveka“.")
+        # DEV-1129 — a card for a person says the kind of its reason: missing data or a file file a ticket.
+        reason = REASONS.get(str(args.get("reason"))) if outcome == HUMAN else None
+        if outcome == HUMAN and reason is None:
+            raise ToolError(NO_REASON)
         text = _text(args, "said")
         quote = _text(args, "quote", required=outcome != HUMAN)
         number = args.get("screenshot")
@@ -490,7 +518,7 @@ def build_tools(card: CardSession) -> list[Tool]:
                 raise ToolError("Snímku na dôkaz sa nepodarilo urobiť: " + said(answer))
             shot = card.shots[-1]
         card.result = CardResult(
-            outcome, text or "", quote, shot.png if shot else None, (shot.url if shot else None) or card.url
+            outcome, text or "", quote, shot.png if shot else None, (shot.url if shot else None) or card.url, reason
         )
         return "Výsledok je zapísaný. Skúška karty sa skončila — už nič nerob."
 
@@ -728,12 +756,15 @@ def build_tools(card: CardSession) -> list[Tool]:
             "record_result",
             "Zapíše výsledok karty a skúšku karty ukončí. vyskusane = funguje, ako karta hovorí; nefunguje = "
             "nefunguje (said: čo si urobil a čo sa stalo, quote: doslovné slová z obrazovky); pre_cloveka = stroj to "
-            "vyskúšať nevie (said: prečo). screenshot = číslo snímky na dôkaz; bez neho urobím snímku teraz.",
+            "vyskúšať nevie (said: prečo, reason: druh dôvodu — udaje = v UAT chýbajú údaje či súbor, ktoré karta "
+            "potrebuje; napojenie = chýba napojenie na iný systém; zariadenie = treba telefón, tlačiareň či papier; "
+            "ine = iný dôvod). screenshot = číslo snímky na dôkaz; bez neho urobím snímku teraz.",
             {
                 "type": "object",
                 "properties": {
                     "result": {"type": "string", "enum": list(RESULTS)},
                     "said": {"type": "string"},
+                    "reason": {"type": "string", "enum": list(REASONS)},
                     "quote": {"type": "string"},
                     "screenshot": {"type": "integer"},
                 },
