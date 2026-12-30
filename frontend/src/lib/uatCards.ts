@@ -92,14 +92,10 @@ export function laterSaid(come: SkusacComeBack | undefined): string {
  * DEV-1085 — a card the live run of the version tries again and has not given a result yet: whatever it had before is
  * only its earlier result, and the card waits for this run. 29.12.2026 the Director: „Bolo by dobre pri opakovanom
  * teste najprv vynulovať (odstrániť farebné označenie) kariet a nastaviť stav na "čaká" lebo takto je to mätúce“.
+ * DEV-1092 — which cards those are, the server says (``left``): the strip above counts by the same rule.
  */
 export function againInRun(run: SkusacRun | null, version: string, title: string): boolean {
-  return (
-    live(run) &&
-    run?.version_number === version &&
-    run.cards.includes(title) &&
-    skusacResultOf(run, version, title) === undefined
-  );
+  return run?.version_number === version && run.left.includes(title);
 }
 
 /**

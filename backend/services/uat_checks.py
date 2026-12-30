@@ -9,7 +9,7 @@ UAT panel, the acceptance prompt and the acceptance record alike (:func:`progres
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
-from backend.db.models.skusac import SkusacResult
+from backend.db.models.skusac import LIVE, SkusacResult, SkusacRun
 from backend.db.models.uat_check import BROKEN, POSTPONED, TESTED, UatCheck
 from backend.db.models.versions import Version
 from backend.services import delivery_statement, uat_guide
@@ -497,6 +497,29 @@ def a_persons_green(check: Check) -> bool:
 def _a_persons_green_row(row: UatCheck) -> bool:
     """:func:`a_persons_green` on the stored record."""
     return row.status == TESTED and row.skusac_result_id is None
+
+
+def still_to_try(cards: Sequence[str], done: Collection[str], status: str) -> list[str]:
+    """DEV-1092 — the cards a run still tries: a live run's (queued or running) without its result yet, in its order.
+    One rule for the strip, which counts by it, and the UAT page, which reads it from the run's answer (``left``)."""
+    return [card for card in cards if card not in done] if status in LIVE else []
+
+
+def live_run_still_tries(db: Session, customer_id: uuid.UUID, version_id: uuid.UUID) -> set[str]:
+    """DEV-1092 — what the customer's live run of the version still tries (:func:`still_to_try`); none — nothing."""
+    run = (
+        db.execute(
+            select(SkusacRun)
+            .where(SkusacRun.customer_id == customer_id, SkusacRun.version_id == version_id, SkusacRun.status.in_(LIVE))
+            .order_by(SkusacRun.created_at.desc())
+        )
+        .scalars()
+        .first()
+    )
+    if run is None:
+        return set()
+    done = set(db.execute(select(SkusacResult.item).where(SkusacResult.run_id == run.id)).scalars())
+    return set(still_to_try(list(run.cards or []), done, run.status))
 
 
 def combine(per_version: list[tuple[str, Progress]]) -> Progress:

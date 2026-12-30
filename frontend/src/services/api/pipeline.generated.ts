@@ -9651,6 +9651,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Left
+             * @default []
+             */
+            left: string[];
             /** Results */
             results: components["schemas"]["SkusacResultRead"][];
             /** Runs At Once */

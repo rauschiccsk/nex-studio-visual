@@ -29,7 +29,7 @@ from backend.schemas.skusac import (
     SkusacStart,
     SkusacStepRead,
 )
-from backend.services import system_setting
+from backend.services import system_setting, uat_checks
 from backend.services.people import person_name
 from backend.services.skusac import runner
 
@@ -88,6 +88,7 @@ def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
             (SkusacComeBackRead(card=c["card"], at=c["at"], check=c["check"]) for c in run.come_backs or []),
             key=lambda c: c.at,
         ),
+        left=uat_checks.still_to_try(list(run.cards or []), {row.item for row in results}, run.status),
     )
 
 

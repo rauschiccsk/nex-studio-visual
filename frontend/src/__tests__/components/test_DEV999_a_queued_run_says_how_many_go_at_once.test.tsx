@@ -10,9 +10,10 @@ import { describe, it, expect } from "vitest";
 
 import { runSummary } from "@/lib/skusac";
 import type { SkusacRun } from "@/types/deploy";
+import { asTheServerAnswers } from "@/__tests__/skusacRunAnswer";
 
 function queued(runs_at_once: number | null): SkusacRun {
-  return {
+  return asTheServerAnswers({
     id: "run-1",
     customer_id: "tibi",
     version_number: "0.2.0",
@@ -28,7 +29,7 @@ function queued(runs_at_once: number | null): SkusacRun {
     steps: [],
     results: [],
     come_backs: [],
-  };
+  });
 }
 
 describe("a queued run of Tester says how many go at once (DEV-999)", () => {

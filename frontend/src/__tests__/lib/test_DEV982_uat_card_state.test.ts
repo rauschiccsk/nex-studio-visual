@@ -7,13 +7,14 @@ import { describe, expect, it } from "vitest";
 
 import { cardState, stateCounts } from "@/lib/uatCards";
 import type { SkusacRun, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers, type RunWithoutLeft } from "@/__tests__/skusacRunAnswer";
 
 type Check = NonNullable<UatProgress["checks"]>[number];
 
 const CARD = "Prílohy e-mailu";
 
-function run(over: Partial<SkusacRun> = {}): SkusacRun {
-  return {
+function run(over: Partial<RunWithoutLeft> = {}): SkusacRun {
+  return asTheServerAnswers({
     id: "r",
     customer_id: "c",
     version_number: "2.5.1",
@@ -29,7 +30,7 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
     results: [],
     come_backs: [],
     ...over,
-  };
+  });
 }
 
 const result = (outcome: "human" | "unfinished" | "tested") => ({

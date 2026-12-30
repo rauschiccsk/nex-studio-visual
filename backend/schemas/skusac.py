@@ -66,3 +66,6 @@ class SkusacRunRead(BaseModel):
     results: list[SkusacResultRead]
     #: DEV-1088 — the cards put off, the soonest first.
     come_backs: list[SkusacComeBackRead] = []
+    #: DEV-1092 — the cards the run still tries (live, without its result yet), in its order — the UAT page shows them
+    #: waiting by this, the strip counts by the same rule (``uat_checks.still_to_try``).
+    left: list[str] = []

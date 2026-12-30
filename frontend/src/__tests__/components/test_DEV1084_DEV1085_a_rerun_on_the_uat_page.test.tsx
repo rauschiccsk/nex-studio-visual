@@ -24,7 +24,8 @@ vi.mock("@/services/api/deploy", () => ({ getUatGuide: vi.fn(), getUatChecks: vi
 
 import UatCards from "@/components/deploy/UatCards";
 import { getUatChecks, getUatGuide } from "@/services/api/deploy";
-import type { DeployMatrixRow, SkusacRun, UatGuide, UatProgress } from "@/types/deploy";
+import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers, type RunWithoutLeft } from "@/__tests__/skusacRunAnswer";
 
 const EXPORT = "Export do CSV";
 const SEARCH = "Rýchlejšie hľadanie";
@@ -67,7 +68,7 @@ const PROGRESS = {
 } as unknown as UatProgress;
 
 /** The run again: PRINT is not among its cards — the run leaves a person's green (DEV-1085). */
-const RUN: SkusacRun = {
+const RUN: RunWithoutLeft = {
   id: "r2",
   customer_id: "c1",
   version_number: "0.3.0",
@@ -95,7 +96,7 @@ function cards() {
 const row = (title: string) => screen.getByRole("button", { name: new RegExp(title) }).closest("li") as HTMLElement;
 
 beforeEach(() => {
-  skusac.getSkusacRun.mockReset().mockResolvedValue(RUN);
+  skusac.getSkusacRun.mockReset().mockResolvedValue(asTheServerAnswers(RUN));
   vi.mocked(getUatGuide).mockReset().mockResolvedValue(GUIDE);
   vi.mocked(getUatChecks).mockReset().mockResolvedValue(PROGRESS);
   window.localStorage.clear();
@@ -141,12 +142,12 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
   });
 
   it("when the run has a result for the card, the card shows it as its result again", async () => {
-    skusac.getSkusacRun.mockResolvedValue({
+    skusac.getSkusacRun.mockResolvedValue(asTheServerAnswers({
       ...RUN,
       current: SEARCH,
       results: [{ id: "n", item: EXPORT, outcome: "tested", said: "Ok.", quote: null, url: null, has_screenshot: false,
         steps: 3, seconds: 40, ticket: null, ticket_error: null, created_at: "2026-12-29T21:50:00Z" }],
-    });
+    }));
     cards();
 
     await screen.findByRole("button", { name: new RegExp(`${SEARCH}Skúša Tester`) });
@@ -160,7 +161,7 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
 describe("a card put off on the UAT page (DEV-1088)", () => {
   it("shows that Tester comes back to it, and opened says when and what it checks then", async () => {
     const at = new Date(2026, 11, 30, 0, 5).toISOString();
-    skusac.getSkusacRun.mockResolvedValue({ ...RUN, come_backs: [{ card: SEARCH, at, check: "Výsledky do 2 s." }] });
+    skusac.getSkusacRun.mockResolvedValue(asTheServerAnswers({ ...RUN, come_backs: [{ card: SEARCH, at, check: "Výsledky do 2 s." }] }));
     cards();
 
     const button = await screen.findByRole("button", { name: new RegExp(`${SEARCH}Tester sa vráti`) });

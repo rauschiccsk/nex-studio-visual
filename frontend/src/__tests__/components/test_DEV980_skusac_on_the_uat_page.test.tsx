@@ -27,6 +27,7 @@ import UatCards from "@/components/deploy/UatCards";
 import { runSummary, SKUSAC_POLL_MS } from "@/lib/skusac";
 import { getUatChecks, getUatGuide } from "@/services/api/deploy";
 import type { DeployMatrixRow, SkusacRun, UatGuide, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers, type RunWithoutLeft } from "@/__tests__/skusacRunAnswer";
 
 const MAGER = {
   customer_id: "mager",
@@ -62,8 +63,8 @@ const PROGRESS = {
   broken: [],
 } as unknown as UatProgress;
 
-function run(over: Partial<SkusacRun> = {}): SkusacRun {
-  return {
+function run(over: Partial<RunWithoutLeft> = {}): SkusacRun {
+  return asTheServerAnswers({
     id: "run-1",
     customer_id: "mager",
     version_number: "2.5.1",
@@ -80,7 +81,7 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
     results: [],
     come_backs: [],
     ...over,
-  };
+  });
 }
 
 const RESULT = {

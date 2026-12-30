@@ -12,7 +12,7 @@ words the facts with the labels Riadiace centrum uses.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -163,9 +163,12 @@ def _tried_at(db: Session, project: Project, customer: Customer) -> Optional[_Tr
         )
         # DEV-995: of an earlier version only the cards carried into the version on UAT count — as the page shows.
         since = uat_checks.carried_since(db, customer.id, project, number)
-        found.append(
-            (number, uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy, since))
-        )
+        progress = uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy, since)
+        # DEV-1092: a card the live run still tries is not tried yet — the UAT page shows it waiting (DEV-1084).
+        left = uat_checks.live_run_still_tries(db, customer.id, version.id)
+        if left:
+            progress = replace(progress, checks={k: v for k, v in progress.checks.items() if k not in left})
+        found.append((number, progress))
     combined = uat_checks.combine(found)
     tried = [i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)]
     return _Tried(numbers[-1], combined.tested, len(tried), len(combined.items))

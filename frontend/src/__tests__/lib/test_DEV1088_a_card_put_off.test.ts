@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { runSummary } from "@/lib/skusac";
 import { CARD_ICONS, CARD_LABELS, cardState, comeBackOf, laterSaid } from "@/lib/uatCards";
 import type { SkusacRun, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers, type RunWithoutLeft } from "@/__tests__/skusacRunAnswer";
 
 type Check = NonNullable<UatProgress["checks"]>[number];
 
@@ -16,8 +17,8 @@ const OTHER = "Export do CSV";
 const AT = new Date(2026, 11, 30, 0, 5).toISOString();
 const COME_BACK = { card: CARD, at: AT, check: "Vyradený z Vedenia e-mail nedostal." };
 
-function run(over: Partial<SkusacRun> = {}): SkusacRun {
-  return {
+function run(over: Partial<RunWithoutLeft> = {}): SkusacRun {
+  return asTheServerAnswers({
     id: "r",
     customer_id: "c",
     version_number: "0.7.0",
@@ -33,7 +34,7 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
     results: [],
     come_backs: [COME_BACK],
     ...over,
-  };
+  });
 }
 
 const earlier = { item: CARD, status: "tested", updated_at: "", skusac_result_id: "old" } as unknown as Check;
