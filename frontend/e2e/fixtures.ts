@@ -713,6 +713,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       uat_launch_pairing: null,
       // DEV-1113 — no run of Tester UAT holds a deploy back here.
       uat_tester_busy: null,
+      // DEV-1130 — nothing holds „Akceptovať“ back: the version is accepted already, or nothing runs on UAT.
+      acceptance_refusal: null,
       uat_urls: [],
       prod_urls: [],
     },
@@ -750,6 +752,8 @@ export const DEPLOY_MATRIX: S["DeployMatrix"] = {
       uat_launch_pairing: null,
       // DEV-1113 — no run of Tester UAT holds a deploy back here.
       uat_tester_busy: null,
+      // DEV-1130 — nothing holds „Akceptovať“ back: the version is accepted already, or nothing runs on UAT.
+      acceptance_refusal: null,
       uat_urls: [],
       prod_urls: [],
     },
