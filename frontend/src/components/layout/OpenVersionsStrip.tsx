@@ -19,16 +19,22 @@
  * version — a project picked with another of its versions marked nothing), filled with the accent colour with its words
  * white, and scrolled into view once per selection. 30.12.2026 the Director: „chcel by som aby vybraný projekt bol
  * zretelne farebne označený, to som už prosil aj predtým ale nie je to tak“.
+ *
+ * DEV-1090 — the person moves a project's tab: dragging it onto another tab (a bar shows where it falls) or Ctrl+Shift+
+ * arrow on the tab picked by Tab (said to a screen reader); the order is kept for the account on the server, the same in
+ * every window. A click opens the project, a drag does not. 30.12.2026 the Director: „…chcel by som aby bolo možné
+ * drag-and-drp spôsobom presúvať projekty.“
  */
 import ProjectBadge from "@/components/project/ProjectBadge";
 import ProjectSigns from "@/components/project/ProjectSigns";
 import { BellRing, Compass } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useOpenVersionCockpit } from "@/hooks/useOpenVersionCockpit";
 import { listJourneysApi, type Journey } from "@/services/api/journeys";
-import { getStandingApi, type StripTab } from "@/services/api/standing";
+import { getStandingApi, setStripOrderApi, type StripTab } from "@/services/api/standing";
+import { MOVE_HINT, movedBy, movedSaid, movedTo, type DropAt } from "@/lib/stripOrder";
 import { tabLine, tabStep, tabTurn, tabWaitsOnPerson } from "@/lib/stripTab";
 import { rememberUatCustomer } from "@/lib/uatCustomerMemory";
 import { useActiveContextStore } from "@/store/activeContextStore";
@@ -55,6 +61,13 @@ const words = (selected: boolean, usual: string) => (selected ? "text-white" : u
 const TITLE = "text-[var(--color-text-primary)]";
 const NAME = "text-[var(--color-role-name,currentColor)]";
 const VERSION = "text-[var(--color-role-version,currentColor)]";
+/** DEV-1090 — the bar in the gap where a dragged tab falls: before or after the tab under the pointer; nothing moves. */
+const DROP_MARK = {
+  before: "shadow-[-6px_0_0_-1px_var(--color-accent-primary)]",
+  after: "shadow-[6px_0_0_-1px_var(--color-accent-primary)]",
+};
+const MOVE_HINT_ID = "strip-move-hint";
+const NOT_KEPT = "Poradie projektov sa nepodarilo uložiť — pás ukazuje uložené poradie.";
 
 /** The journey's step as the strip says it. */
 const journeyStep = (journey: Journey): string => journey.steps.find((step) => step.state === "current")?.label ?? "";
@@ -82,11 +95,23 @@ export default function OpenVersionsStrip() {
   // never pulls the strip back from where the person scrolled it.
   const selectedChip = useRef<HTMLButtonElement | null>(null);
   const scrolledFor = useRef<string | null>(null);
+  // DEV-1090: the tab dragged and where it would fall; a click the browser may send right after a drag; what a screen
+  // reader is told; a save that failed. A tab moved by keys keeps the focus — React gives it back after the move.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<DropAt | null>(null);
+  const justDragged = useRef(false);
+  const [said, setSaid] = useState("");
+  const [notKept, setNotKept] = useState(false);
+  // An answer asked for before the person's last move is older than the move — it must not put the strip back.
+  const moves = useRef(0);
 
   const read = useCallback(() => {
+    const asked = moves.current;
     getStandingApi()
-      // DEV-699: in the order the versions were founded — the server sorts, a change of state moves nothing.
-      .then((standing) => setTabs(standing.strip ?? []))
+      // DEV-699: in the order the versions were founded, DEV-1090: or as the person moved them — the server sorts.
+      .then((standing) => {
+        if (moves.current === asked) setTabs(standing.strip ?? []);
+      })
       .catch(() => undefined);
     listJourneysApi()
       .then(setJourneys)
@@ -123,6 +148,72 @@ export default function OpenVersionsStrip() {
     if (tab.customer_id) rememberUatCustomer(tab.project_slug, tab.customer_id);
     navigate(tab.step === "prod_deploy" ? "/prod" : "/uat");
   };
+
+  /** DEV-1090 — show the strip in the person's new order at once and keep it for the account. */
+  const keep = (order: StripTab[]) => {
+    moves.current += 1;
+    setTabs(order);
+    setNotKept(false);
+    setStripOrderApi(order.map((tab) => tab.project_id))
+      .then((answer) => {
+        moves.current += 1;
+        setTabs(answer);
+      })
+      .catch(() => {
+        moves.current += 1;
+        setNotKept(true);
+        read();
+      });
+  };
+
+  const endDrag = () => {
+    setDragged(null);
+    setDropAt(null);
+    window.setTimeout(() => {
+      justDragged.current = false;
+    }, 0);
+  };
+
+  /** What makes a project's tab movable — by the mouse and by Ctrl+Shift+arrow. */
+  const movable = (tab: StripTab) => ({
+    draggable: true,
+    "aria-describedby": MOVE_HINT_ID,
+    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", tab.project_id);
+      justDragged.current = true;
+      setDragged(tab.project_id);
+    },
+    onDragOver: (event: DragEvent<HTMLButtonElement>) => {
+      if (!dragged || dragged === tab.project_id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      const box = event.currentTarget.getBoundingClientRect();
+      const after = event.clientX > box.left + box.width / 2;
+      if (dropAt?.projectId !== tab.project_id || dropAt.after !== after) setDropAt({ projectId: tab.project_id, after });
+    },
+    onDrop: (event: DragEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      if (dragged && dropAt) {
+        const order = movedTo(tabs, dragged, dropAt);
+        if (order !== tabs) keep(order);
+      }
+      endDrag();
+    },
+    onDragEnd: endDrag,
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (!event.ctrlKey || !event.shiftKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      event.preventDefault();
+      const order = movedBy(tabs, tab.project_id, event.key === "ArrowLeft" ? -1 : 1);
+      if (!order) return;
+      setSaid(movedSaid(order, tab.project_id));
+      keep(order);
+    },
+  });
+
+  const dropMark = (tab: StripTab) =>
+    dropAt?.projectId === tab.project_id ? ` ${DROP_MARK[dropAt.after ? "after" : "before"]}` : "";
+  const draggedLook = (tab: StripTab) => (dragged === tab.project_id ? " opacity-50" : "");
 
   useEffect(() => {
     const chip = selectedChip.current;
@@ -161,8 +252,9 @@ export default function OpenVersionsStrip() {
       ref={chipRef(selected)}
       type="button"
       aria-current={selected ? "true" : undefined}
-      onClick={() => openJourney(journey)}
-      className={`${CHIP} border-dashed ${selected ? CHIP_ACTIVE : CHIP_IDLE}`}
+      onClick={() => !justDragged.current && openJourney(journey)}
+      {...(tab ? movable(tab) : {})}
+      className={`${CHIP} border-dashed ${selected ? CHIP_ACTIVE : CHIP_IDLE}${tab ? dropMark(tab) + draggedLook(tab) : ""}`}
     >
       <span
         role="img"
@@ -210,8 +302,9 @@ export default function OpenVersionsStrip() {
             ref={chipRef(selected)}
             type="button"
             aria-current={selected ? "true" : undefined}
-            onClick={() => openTab(tab)}
-            className={`${CHIP} ${tab.step === "build" ? "" : "border-dashed "}${selected ? CHIP_ACTIVE : CHIP_IDLE}`}
+            onClick={() => !justDragged.current && openTab(tab)}
+            {...movable(tab)}
+            className={`${CHIP} ${tab.step === "build" ? "" : "border-dashed "}${selected ? CHIP_ACTIVE : CHIP_IDLE}${dropMark(tab)}${draggedLook(tab)}`}
           >
             <ProjectSigns step={tabStep(tab)} turn={turn.turn} turnLabel={turn.label} />
             <span className="flex flex-col leading-tight">
@@ -226,6 +319,17 @@ export default function OpenVersionsStrip() {
         );
       })}
       {alone.map((journey) => journeyChip(journey))}
+      <span id={MOVE_HINT_ID} className="sr-only">
+        {MOVE_HINT}
+      </span>
+      <span aria-live="polite" className="sr-only">
+        {said}
+      </span>
+      {notKept && (
+        <span role="alert" className="shrink-0 text-xs text-[var(--color-state-error-fg)]">
+          {NOT_KEPT}
+        </span>
+      )}
       <span className="flex-1" />
       {waiting > 0 && (
         <span

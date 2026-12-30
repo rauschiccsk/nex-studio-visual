@@ -102,3 +102,10 @@ class StandingRead(BaseModel):
     projects: list[ProjectStanding]
     #: DEV-976 — the strip „Rozpracované“: each project once, until its newest version runs on PROD.
     strip: list[StripTab] = Field(default_factory=list)
+
+
+class StripOrderWrite(BaseModel):
+    """DEV-1090 — the strip's projects in the order the person moved them to: every tab, as the strip stands after the
+    move."""
+
+    project_ids: list[UUID]

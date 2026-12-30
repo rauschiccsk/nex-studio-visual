@@ -3597,6 +3597,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/standing/strip-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move In The Strip
+         * @description DEV-1090 — keep the order the person moved the strip's projects to, for the account: the same in every window and
+         *     on every computer. Answers the strip in that order.
+         */
+        put: operations["move_in_the_strip_api_v1_standing_strip_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subscription-usage": {
         parameters: {
             query?: never;
@@ -9906,6 +9927,15 @@ export interface components {
             title: string;
             /** Tokens */
             tokens: number;
+        };
+        /**
+         * StripOrderWrite
+         * @description DEV-1090 — the strip's projects in the order the person moved them to: every tab, as the strip stands after the
+         *     move.
+         */
+        StripOrderWrite: {
+            /** Project Ids */
+            project_ids: string[];
         };
         /**
          * StripTab
@@ -17237,6 +17267,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandingRead"];
+                };
+            };
+        };
+    };
+    move_in_the_strip_api_v1_standing_strip_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripOrderWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripTab"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

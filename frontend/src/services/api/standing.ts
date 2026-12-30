@@ -12,3 +12,11 @@ export type StripTab = components["schemas"]["StripTab"];
 export function getStandingApi(): Promise<Standing> {
   return api.get<Standing>("/standing");
 }
+
+/**
+ * DEV-1090 — keep the order the person moved the strip's projects to (every tab, as the strip stands after the move) for
+ * the account; answers the strip in that order.
+ */
+export function setStripOrderApi(projectIds: string[]): Promise<StripTab[]> {
+  return api.put<StripTab[]>("/standing/strip-order", { project_ids: projectIds });
+}

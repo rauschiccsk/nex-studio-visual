@@ -12,6 +12,7 @@ words the facts with the labels Riadiace centrum uses.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Optional
@@ -28,6 +29,7 @@ from backend.db.models.projects import Project
 from backend.db.models.skusac import LIVE, RUNNING, SkusacRun
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
+from backend.db.models.user_layout import UserLayout
 from backend.db.models.versions import Version
 from backend.schemas.standing import (
     STEP_BUILD,
@@ -300,7 +302,49 @@ def strip(db: Session, user: User) -> list[StripTab]:
     zmizne po nasadení do PROD.“"""
     tabs = [tab for project in _projects_of(db, user) if (tab := _tab(db, project)) is not None]
     # A stable sort keeps the projects' order where the founding time is not known.
-    return sorted(tabs, key=lambda t: t.created_at or datetime.min.replace(tzinfo=timezone.utc))
+    founded = sorted(tabs, key=lambda t: t.created_at or datetime.min.replace(tzinfo=timezone.utc))
+    # DEV-1090: the order the person put them in, once they moved one; a project never placed joins at the end, in the
+    # order of founding (the sort is stable).
+    order = _strip_order(db, user)
+    if not order:
+        return founded
+    place = {project_id: i for i, project_id in enumerate(order)}
+    return sorted(founded, key=lambda t: place.get(str(t.project_id), len(order)))
+
+
+def _strip_order(db: Session, user: User) -> list[str]:
+    layout = db.get(UserLayout, user.id)
+    return list(layout.strip_order or []) if layout else []
+
+
+def placed(stored: list[str], shown: list[str]) -> list[str]:
+    """DEV-1090 — the person's order after a move in the strip: the projects of the strip in *shown*'s order, in the
+    places the strip's projects held; a project away from the strip now keeps its place among them, so it comes back
+    to it, and a project never placed joins at the end."""
+    together = list(stored) + [project_id for project_id in shown if project_id not in stored]
+    in_strip = set(shown)
+    next_shown = iter(shown)
+    return [next(next_shown) if project_id in in_strip else project_id for project_id in together]
+
+
+DOUBLE_IN_ORDER = "Poradie projektov sa nedá uložiť — projekt je v ňom dvakrát."
+
+
+def set_strip_order(db: Session, user: User, shown: list[uuid.UUID]) -> list[StripTab]:
+    """DEV-1090 — keep the order the person moved the strip's projects to (*shown*, the strip as it stands after the
+    move) and give the strip in it. Only the person's own projects are kept — an id of another is left out. Raises
+    :class:`ValueError` for a project named twice — nothing is stored then."""
+    if len(set(shown)) != len(shown):
+        raise ValueError(DOUBLE_IN_ORDER)
+    own = {project.id for project in _projects_of(db, user)}
+    layout = db.get(UserLayout, user.id)
+    if layout is None:
+        layout = UserLayout(user_id=user.id, sidebar_collapsed=False)
+        db.add(layout)
+    stored = [project_id for project_id in (layout.strip_order or []) if uuid.UUID(project_id) in own]
+    layout.strip_order = placed(stored, [str(project_id) for project_id in shown if project_id in own])
+    db.flush()
+    return strip(db, user)
 
 
 def project_standing(db: Session, user: User) -> list[ProjectStanding]:
