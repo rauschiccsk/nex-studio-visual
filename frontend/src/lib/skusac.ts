@@ -46,7 +46,9 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
         const next = run.come_backs?.[0];
         if (next) {
           const number = numberOf?.(next.card);
-          return `Čaká do ${formatTime(next.at)} — potom dokončí odloženú kartu ${number ? `${number}. ` : ""}„${next.card}“.`;
+          // DEV-1094 — a card put off again says which time.
+          const again = next.times > 1 ? ` (odložená ${next.times}. raz)` : "";
+          return `Čaká do ${formatTime(next.at)} — potom dokončí odloženú kartu ${number ? `${number}. ` : ""}„${next.card}“${again}.`;
         }
         return `Pripravuje sa — ${countWords(run.cards.length, "karta", "karty", "kariet")} na skúšku.`;
       }

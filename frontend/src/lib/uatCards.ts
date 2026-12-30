@@ -83,9 +83,10 @@ export function comeBackOf(run: SkusacRun | null, version: string, title: string
 
 /** DEV-1088 — what an opened card put off says: when Tester comes back to it and what it checks then. */
 export function laterSaid(come: SkusacComeBack | undefined): string {
-  return come
-    ? `Tester UAT kartu odložil a vráti sa k nej o ${formatTime(come.at)} — vtedy overí: ${come.check}`
-    : "Tester UAT kartu odložil a vráti sa k nej neskôr v tomto behu.";
+  if (!come) return "Tester UAT kartu odložil a vráti sa k nej neskôr v tomto behu.";
+  // DEV-1094 — a card put off again when it was finished says which time it is.
+  const again = come.times > 1 ? ` znova (${come.times}. raz)` : "";
+  return `Tester UAT kartu odložil${again} a vráti sa k nej o ${formatTime(come.at)} — vtedy overí: ${come.check}`;
 }
 
 /**

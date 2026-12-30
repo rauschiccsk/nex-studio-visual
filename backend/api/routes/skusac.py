@@ -85,7 +85,10 @@ def run_read(db: Session, run: SkusacRun) -> SkusacRunRead:
         steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
         results=[SkusacResultRead(**row._mapping) for row in results],
         come_backs=sorted(
-            (SkusacComeBackRead(card=c["card"], at=c["at"], check=c["check"]) for c in run.come_backs or []),
+            (
+                SkusacComeBackRead(card=c["card"], at=c["at"], check=c["check"], times=c.get("times", 1))
+                for c in run.come_backs or []
+            ),
             key=lambda c: c.at,
         ),
         left=uat_checks.still_to_try(list(run.cards or []), {row.item for row in results}, run.status),

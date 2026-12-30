@@ -616,13 +616,28 @@ def mail_text(addresses: dict[str, str], problem: str) -> str:
     return "\n".join(lines)
 
 
-def finishing_text(come_back: tools.ComeBack) -> str:
-    """DEV-1088 — what the session that finishes a card put off is told: what it did and found, and what it checks."""
+def finishing_text(parts: list[tools.ComeBack]) -> str:
+    """DEV-1088 — what the session that finishes a card put off is told: what it did and found, and what it checks.
+    DEV-1094 — every earlier part of the card, each put off, and whether it may put the card off again."""
+    *_, last = parts
+    if len(parts) == 1:
+        done = f"Túto kartu si odložil do {tools.clock(last.at)}. Čo si v nej dovtedy urobil a zistil:\n{last.so_far}"
+    else:
+        done = f"Túto kartu si odložil {len(parts)}-krát. Čo si v nej urobil a zistil, po častiach:\n" + "\n".join(
+            f"{i}. časť (odložená do {tools.clock(part.at)}, potom si mal overiť: {part.check}):\n{part.so_far}"
+            for i, part in enumerate(parts, 1)
+        )
+    left = settings.skusac_come_backs_per_card - len(parts)
+    again = (
+        f"Keď sa to, čo overuješ, ukáže až pri ďalšej udalosti (ďalšie spustenie rozvrhu), kartu odlož znova nástrojom "
+        f"come_back — ešte {left}-krát."
+        if left > 0
+        else "Znova ju odložiť sa už nedá."
+    )
     return (
-        f"## Dokončenie odloženej karty\nTúto kartu si odložil do {tools.clock(come_back.at)}. Čo si v nej dovtedy "
-        f"urobil a zistil:\n{come_back.so_far}\n\nTeraz over: {come_back.check}\nPotom zapíš výsledok celej karty "
-        "nástrojom record_result — znova ju odložiť sa nedá. Nastavenia aplikácie, ktoré si v karte zmenil, sú stále "
-        "zmenené; po karte ich NEX Studio Visual vráti."
+        f"## Dokončenie odloženej karty\n{done}\n\nTeraz over: {last.check}\nPotom zapíš výsledok celej karty "
+        f"nástrojom record_result. {again} Nastavenia aplikácie, ktoré si v karte zmenil, sú stále zmenené; po karte "
+        "ich NEX Studio Visual vráti."
     )
 
 
@@ -633,7 +648,7 @@ def card_prompt(
     total: int,
     history: str,
     prepared: Optional[str] = None,
-    come_back: Optional[tools.ComeBack] = None,
+    parts: Optional[list[tools.ComeBack]] = None,
 ) -> str:
     addresses = "\n".join(
         f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
@@ -649,7 +664,7 @@ def card_prompt(
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
             mail_text(ctx.mail_addresses, ctx.mailbox_problem),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
-            *([ctx.secret_filter(finishing_text(come_back))] if come_back is not None else []),
+            *([ctx.secret_filter(finishing_text(parts))] if parts else []),
             f"## História karty\n{history}",
             "Vyskúšaj kartu podľa pravidiel Testera UAT a zapíš výsledok nástrojom record_result.",
         ]
@@ -1068,15 +1083,20 @@ async def _run(run_id: UUID) -> None:
 @dataclass
 class _Later:
     """DEV-1088 — a card put off: what the run needs to finish it, and the app's settings before it, which go back
-    only when the card ends — what it waits for (the next run of a schedule, say) may need them."""
+    only when the card ends — what it waits for (the next run of a schedule, say) may need them. DEV-1094 — every part
+    of the card, each put off, the latest last; the time, steps and spending of all of them."""
 
     section: uat_guide.Section
     index: int
-    come_back: tools.ComeBack
+    parts: list[tools.ComeBack]
     settings_before: Optional[dict[str, app_settings.Setting]]
     seconds: float
     steps: int
     usage: Optional[UsageMetadata]
+
+    @property
+    def come_back(self) -> tools.ComeBack:
+        return self.parts[-1]
 
 
 def _changed_labels(container: Optional[str], before: Optional[dict[str, app_settings.Setting]]) -> list[str]:
@@ -1090,10 +1110,16 @@ def _changed_labels(container: Optional[str], before: Optional[dict[str, app_set
         return []
 
 
-def _note_come_back(run_id: UUID, item: str, come_back: tools.ComeBack, labels: list[str]) -> None:
+def _note_come_back(run_id: UUID, item: str, come_back: tools.ComeBack, labels: list[str], times: int = 1) -> None:
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
-        mark = {"card": item, "at": come_back.at.isoformat(), "check": come_back.check, "settings": labels}
+        mark = {
+            "card": item,
+            "at": come_back.at.isoformat(),
+            "check": come_back.check,
+            "settings": labels,
+            "times": times,
+        }
         run.come_backs = [*(c for c in (run.come_backs or []) if c.get("card") != item), mark]
         db.commit()
 
@@ -1155,8 +1181,11 @@ async def _due(
         later.pop(0)
         await asyncio.to_thread(_drop_come_back, ctx.run_id, first.section.title)
         await asyncio.to_thread(_set_current, ctx.run_id, first.section.title)
-        used, _again = await _card(ctx, live, first.section, first.index, total, first)
+        used, again = await _card(ctx, live, first.section, first.index, total, first)
         spent = merge_usage(spent, used)
+        if again is not None:
+            # DEV-1094 — put off again when it was finished: the run comes back to it once more.
+            later.append(again)
     return spent
 
 
@@ -1207,7 +1236,7 @@ async def _card(
         await browser.start()
         browser.hide(*ctx.passwords)
         card = _card_session(browser, ctx, section)
-        card.finishing = finishing is not None
+        card.parts = list(finishing.parts) if finishing else []
         if ctx.ends_at is not None:
             card.come_back_until = min(_now() + timedelta(minutes=settings.skusac_come_back_minutes), ctx.ends_at)
         run_path = await asyncio.to_thread(agent.prepare_run_dir, token)
@@ -1220,9 +1249,7 @@ async def _card(
         await build_db.create_fenced_network(network, agent.OWNER, token)
         network_made = True
         call = agent.CardCall(
-            prompt=card_prompt(
-                ctx, section, index, total, history, prepared, finishing.come_back if finishing else None
-            ),
+            prompt=card_prompt(ctx, section, index, total, history, prepared, finishing.parts if finishing else None),
             charter=CHARTER.read_text(encoding="utf-8"),
             session_id=uuid4(),
             model=settings.skusac_model or None,
@@ -1266,9 +1293,18 @@ async def _card(
             come_back = tools.ComeBack(
                 card.come_back.at, ctx.secret_filter(card.come_back.check), ctx.secret_filter(card.come_back.so_far)
             )
-            later = _Later(section, index, come_back, settings_before, time.monotonic() - started, card.steps, usage)
+            # DEV-1094 — put off again when it was finished: all its parts so far go on with it.
+            later = _Later(
+                section,
+                index,
+                [*(finishing.parts if finishing else []), come_back],
+                settings_before,
+                time.monotonic() - started + (finishing.seconds if finishing else 0.0),
+                card.steps + (finishing.steps if finishing else 0),
+                merge_usage(finishing.usage, usage) if finishing else usage,
+            )
             labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before)
-            await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels)
+            await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels, len(later.parts))
         else:
             put_back = ""
             if settings_before is not None:

@@ -15,7 +15,7 @@ const CARD = "E-maily s výkazmi a skúšobný e-mail";
 const OTHER = "Export do CSV";
 /** 00:05 on the viewer's clock — the page shows local time. */
 const AT = new Date(2026, 11, 30, 0, 5).toISOString();
-const COME_BACK = { card: CARD, at: AT, check: "Vyradený z Vedenia e-mail nedostal." };
+const COME_BACK = { card: CARD, at: AT, check: "Vyradený z Vedenia e-mail nedostal.", times: 1 };
 
 function run(over: Partial<RunWithoutLeft> = {}): SkusacRun {
   return asTheServerAnswers({

@@ -9605,6 +9605,11 @@ export interface components {
             card: string;
             /** Check */
             check: string;
+            /**
+             * Times
+             * @default 1
+             */
+            times: number;
         };
         /** SkusacResultRead */
         SkusacResultRead: {

@@ -161,7 +161,7 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
 describe("a card put off on the UAT page (DEV-1088)", () => {
   it("shows that Tester comes back to it, and opened says when and what it checks then", async () => {
     const at = new Date(2026, 11, 30, 0, 5).toISOString();
-    skusac.getSkusacRun.mockResolvedValue(asTheServerAnswers({ ...RUN, come_backs: [{ card: SEARCH, at, check: "Výsledky do 2 s." }] }));
+    skusac.getSkusacRun.mockResolvedValue(asTheServerAnswers({ ...RUN, come_backs: [{ card: SEARCH, at, check: "Výsledky do 2 s.", times: 1 }] }));
     cards();
 
     const button = await screen.findByRole("button", { name: new RegExp(`${SEARCH}Tester sa vráti`) });

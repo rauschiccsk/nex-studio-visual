@@ -164,11 +164,12 @@ class CardSession:
     #: mailbox is not ready, and then why.
     mail_addresses: dict[str, str] = field(default_factory=dict)
     mailbox_problem: str = ""
-    #: DEV-1088 — the latest the run can come back to a card put off (``None``: it cannot), the card put off, and
-    #: whether this session finishes a card put off before (it cannot be put off again).
+    #: DEV-1088 — the latest the run can come back to a card put off (``None``: it cannot) and the card put off now.
+    #: DEV-1094 — the parts of the card before this session, each put off (``settings.skusac_come_backs_per_card`` at
+    #: most): a session that finishes a card may put it off again while the cap allows.
     come_back_until: Optional[datetime] = None
     come_back: Optional[ComeBack] = None
-    finishing: bool = False
+    parts: list[ComeBack] = field(default_factory=list)
 
     def count(self) -> None:
         if self.result is not None:
@@ -450,8 +451,11 @@ def build_tools(card: CardSession) -> list[Tool]:
             raise ToolError("Výsledok karty je už zapísaný.")
         if card.come_back is not None:
             raise ToolError(f"Karta je už odložená do {clock(card.come_back.at)}.")
-        if card.finishing:
-            raise ToolError("Túto kartu si už raz odložil — teraz zapíš jej výsledok (record_result).")
+        if len(card.parts) >= settings.skusac_come_backs_per_card:
+            raise ToolError(
+                f"Túto kartu si odložil už {len(card.parts)}-krát, viac sa nedá — teraz zapíš jej výsledok "
+                "(record_result)."
+            )
         if card.come_back_until is None:
             raise ToolError("V tomto behu sa ku karte vrátiť nedá — zapíš výsledok (record_result).")
         at = come_back_at(_text(args, "at"), _now(), card.come_back_until)
@@ -703,8 +707,10 @@ def build_tools(card: CardSession) -> list[Tool]:
             "Odloží poslednú kontrolu karty na neskôr — na to, čo aplikácia urobí až o čas (ďalšie spustenie rozvrhu, "
             "pripomienka, vypršanie). Medzitým sa skúšajú ďalšie karty, potom kartu otvorím znova a dokončíš ju "
             "výsledkom. at = čas na miestnych hodinách HH:MM (najbližší taký čas, s rezervou na beh aplikácie); check "
-            "= čo vtedy overíš; so_far = čo si v karte urobil a zistil doteraz, aj čo si v aplikácii zmenil. Kartu "
-            "odložíš len raz; nastavenia aplikácie ostanú, kým karta neskončí.",
+            "= čo vtedy overíš; so_far = čo si v karte urobil a zistil doteraz, aj čo si v aplikácii zmenil. Pred "
+            "odložením priprav všetko, čo sa má ukázať pri tej istej udalosti. Kartu odložíš najviac "
+            f"{settings.skusac_come_backs_per_card}-krát, aj pri jej dokončení; nastavenia aplikácie ostanú, kým "
+            "karta neskončí.",
             {
                 "type": "object",
                 "properties": {

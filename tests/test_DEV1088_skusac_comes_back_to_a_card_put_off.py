@@ -59,8 +59,6 @@ AGENT = textwrap.dedent(
         after = call("open", {"url": "https://uat-magerstav-supis.icc.sk/"})
         print(json.dumps({"type": "progress", "after": after["content"][0]["text"]}), flush=True)
     if mode == "finish":
-        again = call("come_back", {"at": "00:30", "check": "x", "so_far": "y"})
-        print(json.dumps({"type": "progress", "again": again["content"][0]["text"]}), flush=True)
         call("record_result", {"result": "vyskusane", "said": "Vyradený e-mail nedostal.", "quote": "Výkazy"})
     if mode == "works":
         call("record_result", {"result": "vyskusane", "said": "Funguje.", "quote": "Výkazy"})
@@ -202,11 +200,12 @@ def test_a_card_put_off_says_when_and_ends_its_part(monkeypatch) -> None:
 @pytest.mark.parametrize(
     ("over", "words"),
     [
-        ({"finishing": True}, "už raz odložil"),
+        # DEV-1094 — a card put off as many times as a run allows (not just once any more).
+        ({"parts": [tools.ComeBack(NOW, "a", "b")] * 3}, "už 3-krát, viac sa nedá"),
         ({"come_back_until": None}, "vrátiť nedá"),
     ],
 )
-def test_a_card_finished_after_it_was_put_off_or_in_a_run_without_time_is_not_put_off(monkeypatch, over, words):
+def test_a_card_put_off_as_often_as_allowed_or_in_a_run_without_time_is_not_put_off(monkeypatch, over, words):
     monkeypatch.setattr(tools, "_now", lambda: NOW)
     card, use = _card(**over)
 
@@ -265,6 +264,7 @@ def test_a_run_tries_the_other_cards_then_comes_back_and_finishes_the_card(later
                     "at": "2026-12-29T23:05:00+00:00",
                     "check": "Vyradený z Vedenia e-mail nedostal.",
                     "settings": ["Server pošty (SMTP)"],
+                    "times": 1,  # DEV-1094
                 }
             ],
         )
@@ -280,7 +280,6 @@ def test_a_run_tries_the_other_cards_then_comes_back_and_finishes_the_card(later
         (ISDOC, "open"),
         (ISDOC, "record_result"),
         (DETAIL, "open"),
-        (DETAIL, "come_back"),
         (DETAIL, "record_result"),
     ]
 
@@ -342,7 +341,7 @@ def test_a_card_the_run_would_wait_for_past_its_time_is_given_up(later, monkeypa
     put_off = runner._Later(
         runner.uat_guide.Section(title=SCHEDULE),
         2,
-        tools.ComeBack(NOW + timedelta(minutes=30), "x", "y"),
+        [tools.ComeBack(NOW + timedelta(minutes=30), "x", "y")],
         {"smtp_host": _admin("pred")},
         12.0,
         4,

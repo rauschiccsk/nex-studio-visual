@@ -44,6 +44,8 @@ class SkusacComeBackRead(BaseModel):
     card: str
     at: datetime
     check: str
+    #: DEV-1094 — which time the card is put off (it may be put off again when it is finished).
+    times: int = 1
 
 
 class SkusacRunRead(BaseModel):

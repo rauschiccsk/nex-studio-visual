@@ -281,6 +281,9 @@ class Settings(BaseSettings):
     #: DEV-1088 — how far ahead a card may put off its last check (to what the app does at a later time, the next run
     #: of a schedule on a whole hour, say); the run tries the other cards meanwhile, then comes back to it.
     skusac_come_back_minutes: int = 75
+    #: DEV-1094 — how many times one card may be put off in a run: what shows only at the next run of a schedule after
+    #: the first (a person taken out of a group before it) needs the card put off again when it is finished.
+    skusac_come_backs_per_card: int = 3
     #: DEV-999 — how many runs go at once is the setting „Tester UAT — behy naraz“ in Nastavenia
     #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
     #: at least this often, so a change applies without a restart.
