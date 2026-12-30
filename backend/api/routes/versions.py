@@ -58,13 +58,16 @@ from backend.core.errors import http_error
 from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
 from backend.db.models.foundation import User
+from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.versions import VERSION_NUMBER_PATTERN, VERSION_NUMBER_RULE, Version
 from backend.db.session import get_db
+from backend.schemas.plane_tickets import VersionTicketRead
 from backend.schemas.version import (
     FastFixCreate,
     VersionCancelled,
-    VersionCreate,
+    VersionFounded,
+    VersionFounding,
     VersionRead,
     VersionTicketItem,
     VersionUpdate,
@@ -84,6 +87,7 @@ from backend.services import (
 from backend.services import delivery_statement as statements
 from backend.services import fast_fix as fast_fix_service
 from backend.services import version as version_service
+from backend.services.plane_gateway import PlaneError
 
 router = APIRouter(tags=["Versions"])
 
@@ -101,6 +105,35 @@ _BLOCKING_IDS_RE = re.compile(r"\[([^\]]*)\]")
 # ---------------------------------------------------------------------------
 # Project-scoped endpoints
 # ---------------------------------------------------------------------------
+
+
+def _put_picked_tickets(
+    db: Session, project: Project, version: Version, ticket_ids: list[str], user: User
+) -> list[VersionTicketRead]:
+    """DEV-1109 — the tickets picked on „Nová verzia“ go into the version being founded, as „Zaradiť do verzie“ puts
+    them (DEV-455); a refused one is the founding's refusal — the caller rolls back and nothing is founded.
+
+    Plane is asked only when a ticket was picked: a version without tickets is founded as before, Plane or not.
+    """
+    if not ticket_ids:
+        return []
+    try:
+        assigned = version_tickets.assign_all(db, plane_tickets.gateway(), project, version, ticket_ids, user)
+    except version_tickets.TicketRefused as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except PlaneError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    return [
+        VersionTicketRead(
+            issue_id=link.plane_issue_id,
+            identifier=link.plane_identifier,
+            version_number=version.version_number,
+            plane_warning=warning,
+        )
+        for link, warning in assigned
+    ]
 
 
 @router.get(
@@ -133,15 +166,15 @@ def list_versions(
 
 @router.post(
     "/projects/{project_id}/versions",
-    response_model=VersionRead,
+    response_model=VersionFounded,
     status_code=status.HTTP_201_CREATED,
 )
 def create_version(
     project_id: UUID,
-    payload: VersionCreate,
+    payload: VersionFounding,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_shu_or_above),
-) -> VersionRead:
+) -> VersionFounded:
     """Create a new version for ``project_id``.
 
     ``status`` defaults to ``planned`` via the DB ``server_default``
@@ -153,6 +186,10 @@ def create_version(
     v4.0.35: any authenticated user may create a version, but only for a
     project they own (``created_by`` == self); ri/ha may create on any
     project — enforced by the ownership check below.
+
+    DEV-1109: the open tickets picked on „Nová verzia“ (``ticket_ids``) go into the version as it is founded, by the
+    path of „Zaradiť do verzie“; a refused ticket founds nothing (409/400/502 with the sentence why), a ticket Plane did
+    not move is said in ``tickets[].plane_warning``.
     """
     project = authz.assert_project_id_access(db, current_user, project_id)
     # DEV-703: nothing is founded on an archived project; DEV-175: a version is founded only over saved work.
@@ -161,12 +198,17 @@ def create_version(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
     try:
         version = version_service.create(db, project_id, payload, current_user.id)
+        # DEV-1109: the tickets picked on the same screen go in with it — or nothing is founded.
+        tickets = _put_picked_tickets(db, project, version, payload.ticket_ids, current_user)
         db.commit()
     except ValueError as exc:
         db.rollback()
         raise http_error(exc) from exc
+    except HTTPException:
+        db.rollback()
+        raise
     db.refresh(version)
-    return VersionRead.model_validate(version)
+    return VersionFounded.model_validate(version).model_copy(update={"tickets": tickets})
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +248,7 @@ def get_version(
 
 @router.post(
     "/projects/{project_id}/fast-fixes",
-    response_model=VersionRead,
+    response_model=VersionFounded,
     status_code=status.HTTP_201_CREATED,
 )
 def found_fast_fix(
@@ -214,10 +256,11 @@ def found_fast_fix(
     payload: FastFixCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_shu_or_above),
-) -> VersionRead:
+) -> VersionFounded:
     """DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts.
 
-    The Manažér puts tickets into it on the „Plane tikety“ tab and starts it from its page — their text is its brief.
+    DEV-1109: the tickets picked on the same screen go in with it; more are put in on its page (or the „Plane tikety“
+    tab) and it starts from its page — their text is its brief.
     """
     project = authz.assert_project_id_access(db, current_user, project_id)
     # DEV-703: nothing is founded on an archived project; DEV-175: a version is founded only over saved work.
@@ -228,12 +271,16 @@ def found_fast_fix(
         version = fast_fix_service.create_patch_version(
             db, project_id=project_id, user_id=current_user.id, work_kind=payload.work_kind
         )
+        tickets = _put_picked_tickets(db, project, version, payload.ticket_ids, current_user)
         db.commit()
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except HTTPException:
+        db.rollback()
+        raise
     db.refresh(version)
-    return VersionRead.model_validate(version)
+    return VersionFounded.model_validate(version).model_copy(update={"tickets": tickets})
 
 
 @router.get("/versions/{version_id}/tickets", response_model=list[VersionTicketItem])

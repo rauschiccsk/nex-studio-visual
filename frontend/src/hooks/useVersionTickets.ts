@@ -5,7 +5,11 @@ import { useEffect, useState } from "react";
 import { listVersionTicketsApi, type VersionTicketItem } from "@/services/api/versions";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 
-export function useVersionTickets(versionId: string): { tickets: VersionTicketItem[] | null; error: HumanError | null } {
+/** ``reloadKey`` (DEV-1109) asks again after tickets were put in on the same page. */
+export function useVersionTickets(
+  versionId: string,
+  reloadKey = 0,
+): { tickets: VersionTicketItem[] | null; error: HumanError | null } {
   const [tickets, setTickets] = useState<VersionTicketItem[] | null>(null);
   const [error, setError] = useState<HumanError | null>(null);
 
@@ -17,7 +21,7 @@ export function useVersionTickets(versionId: string): { tickets: VersionTicketIt
     return () => {
       live = false;
     };
-  }, [versionId]);
+  }, [versionId, reloadKey]);
 
   return { tickets, error };
 }

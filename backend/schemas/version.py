@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.db.models.versions import VERSION_NUMBER_PATTERN, VERSION_NUMBER_RULE
 from backend.schemas.delivery_statement import WorkKind
+from backend.schemas.plane_tickets import VersionTicketRead
 
 # Mirrors the CHECK constraint
 # ``status IN ('planned', 'active', 'done', 'released')``
@@ -96,6 +97,23 @@ class VersionCreate(BaseModel):
             "(billed). None: a new version counts as 'change'."
         ),
     )
+
+
+#: DEV-1109 — the tickets the Manažér picked on „Nová verzia“ (their ids in Plane): the founding puts them into the
+#: version by the path of „Zaradiť do verzie“, in the same transaction — a refused ticket founds nothing.
+PickedTickets = Annotated[
+    list[str],
+    Field(
+        default_factory=list,
+        description="DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.",
+    ),
+]
+
+
+class VersionFounding(VersionCreate):
+    """``POST /projects/{id}/versions`` — a new version and the tickets it solves (DEV-1109)."""
+
+    ticket_ids: PickedTickets
 
 
 class VersionUpdate(BaseModel):
@@ -193,6 +211,14 @@ class FastFixCreate(BaseModel):
 
     #: DEV-56: decided when the fix is founded — without it no fast fix is founded (400 with the sentence why).
     work_kind: Optional[WorkKind] = None
+    #: DEV-1109 — its tickets picked on the same screen; it is started from them on its page.
+    ticket_ids: PickedTickets
+
+
+class VersionFounded(VersionRead):
+    """DEV-1109 — the founded version and the tickets put into it, each with the sentence when Plane did not move it."""
+
+    tickets: list[VersionTicketRead] = Field(default_factory=list)
 
 
 class VersionTicketItem(BaseModel):

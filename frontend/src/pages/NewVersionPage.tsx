@@ -33,7 +33,11 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import ErrorNote from "@/components/common/ErrorNote";
 import WorkKindChoice from "@/components/common/WorkKindChoice";
 import FastFixFounding from "@/components/version/FastFixFounding";
+import TicketNotices from "@/components/version/TicketNotices";
+import UnassignedTicketList from "@/components/version/UnassignedTicketList";
+import { useUnassignedTickets } from "@/hooks/useUnassignedTickets";
 import { FAST_FIX_PARAM } from "@/lib/projectLinks";
+import { foundedNotices, type TicketNotice } from "@/lib/versionTickets";
 import type { WorkKind } from "@/lib/workKind";
 import type { ProjectRead } from "@/types";
 import type { Version, VersionUpdate } from "@/types/version";
@@ -47,6 +51,9 @@ const ARCHIVED_NO_VERSION =
 // ─── Input style ──────────────────────────────────────────────────────────────
 
 const FAST_FIX_NEEDS_A_FINISHED_VERSION = "Rýchla oprava opravuje hotovú verziu — projekt ešte žiadnu nemá.";
+
+/** DEV-1109 — what the tickets picked on this page become in a new version. */
+const PICKED_BECOME = "Príprava ich dostane v úvodnom zadaní a po nasadení do PROD ich NEX Studio Visual uzavrie.";
 
 const inputCls =
   "w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder-[var(--color-text-muted)] focus:outline-none focus:border-primary-500 transition-colors";
@@ -76,10 +83,16 @@ export default function NewVersionPage() {
   const [targetDate, setTargetDate] = useState("");
   // DEV-50: a new version is new work unless the Manažér says it fixes an error in code we delivered.
   const [workKind, setWorkKind] = useState<WorkKind>("change");
-  // DEV-492: one way for every version — a regular version or a fast fix is founded here and waits; a fast fix takes its
-  // tickets on the „Plane tikety“ tab and starts from its page. `?rychla-oprava=1` arrives with the fast fix chosen.
+  // DEV-492: one way for every version — a regular version or a fast fix is founded here and waits; a fast fix starts
+  // from its page. `?rychla-oprava=1` arrives with the fast fix chosen.
   const [searchParams] = useSearchParams();
   const [kind, setKind] = useState<"version" | "fast_fix">(searchParams.has(FAST_FIX_PARAM) ? "fast_fix" : "version");
+  // DEV-1109 — Director 30.12.2026: „Pri zakladaní novej verzie, je nepohodlné skákať z Verzie do Plane tiketov zaradiť
+  // tam tikety a potom naspäť do Verzie.“ The open tickets no version solves yet, picked here, go in as the version is
+  // founded (a fast fix picks its own in FastFixFounding); what the founding said about them stays on the page.
+  const unassigned = useUnassignedTickets(kind === "version" ? (slug ?? "") : "");
+  const [pickedTickets, setPickedTickets] = useState<string[]>([]);
+  const [foundedTickets, setFoundedTickets] = useState<TicketNotice[]>([]);
   // The Zadanie — the free-text brief, the MAIN input (design §4.3). Persisted on save to
   // docs/specs/versions/v<N>/customer-requirements.md; the Príprava phase reads it.
   const [zadanie, setZadanie] = useState("");
@@ -371,14 +384,18 @@ export default function NewVersionPage() {
         if (zadanie.trim() !== (createdVersion.description ?? "")) zmeny.description = zadanie.trim();
         v = Object.keys(zmeny).length > 0 ? await updateVersion(createdVersion.id, zmeny) : createdVersion;
       } else {
-        v = await createVersion(project.id, {
+        const founded = await createVersion(project.id, {
           version_number: versionNumber.trim(),
           name: name.trim() || undefined,
           // The version's free-text intent mirrors the Zadanie so the version list shows a summary.
           description: zadanie.trim() || undefined,
           target_date: targetDate || undefined,
           work_kind: workKind,
+          // DEV-1109: the picked tickets the list still shows go in with it — a refused one founds nothing.
+          ticket_ids: pickedTickets.filter((id) => unassigned.tickets?.some((t) => t.issue_id === id)),
         });
+        setFoundedTickets(foundedNotices(founded.tickets, PICKED_BECOME));
+        v = founded;
       }
       setCreatedVersion(v);
       // DEV-538: a version founded on a change Sprievodca leads — the idea's ticket goes into it.
@@ -508,7 +525,7 @@ export default function NewVersionPage() {
               )}
             </div>
           )}
-          {/* DEV-492: what is founded — the same page, the same guard above, then the tickets on „Plane tikety“. */}
+          {/* DEV-492: what is founded — the same page, the same guard above; DEV-1109: its tickets picked on it too. */}
           {!savedVersion && (
             <fieldset className="mb-5">
               <legend className="mb-2 text-sm font-medium text-[var(--color-text-secondary)]">Čo zakladáš</legend>
@@ -545,6 +562,7 @@ export default function NewVersionPage() {
             <FastFixFounding
               projectId={project.id}
               blocked={isDirty || treeUnverified}
+              slug={slug ?? ""}
               onFounded={(v) => navigate(`/projects/${slug}/versions/${v.id}`)}
               onUnsaved={(refusal) => (refusal.status ? setGitStatus(refusal.status) : setFormError({ message: refusal.message }))}
             />
@@ -683,6 +701,21 @@ export default function NewVersionPage() {
                 </p>
               )}
             </div>
+
+            {/* DEV-1109: the open tickets no version solves yet — picked here, they go in as the version is founded; once
+                it is, what went in (and what Plane did not follow) is said instead. */}
+            {createdVersion ? (
+              <TicketNotices notices={foundedTickets} />
+            ) : (
+              <UnassignedTicketList
+                tickets={unassigned.tickets}
+                error={unassigned.error}
+                picked={pickedTickets}
+                onPickedChange={setPickedTickets}
+                hint={`Vybrané tikety sa zaradia do verzie pri uložení Zadania — tou istou cestou ako „Zaradiť do verzie“ na karte „Plane tikety“. ${PICKED_BECOME}`}
+                disabled={saving}
+              />
+            )}
 
             {/* Error banner */}
             <ErrorNote

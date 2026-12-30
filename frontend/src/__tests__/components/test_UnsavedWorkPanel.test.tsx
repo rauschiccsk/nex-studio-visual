@@ -23,6 +23,10 @@ vi.mock("@/services/api/projects", () => ({
   getGitStatusApi: vi.fn(),
 }));
 vi.mock("@/services/api/versions", () => ({ foundFastFixApi: vi.fn() }));
+// DEV-1109: the fast fix offers the project's open tickets — none here.
+vi.mock("@/services/api/planeTickets", () => ({
+  listProjectPlaneTicketsApi: vi.fn().mockResolvedValue({ tickets: [], open_versions: [] }),
+}));
 
 const MESSAGE =
   "Projekt má neuložené zmeny (1). Ulož ich alebo zahoď — inak by kokpit nevedel, čo do novej verzie patrí. " +
@@ -119,7 +123,7 @@ describe("a fast fix founded on „Nová verzia“ (DEV-492) refused for unsaved
     vi.mocked(foundFastFixApi).mockRejectedValue(refused());
     const onUnsaved = vi.fn();
     const onFounded = vi.fn();
-    render(<FastFixFounding projectId="p-1" blocked={false} onFounded={onFounded} onUnsaved={onUnsaved} />);
+    render(<FastFixFounding slug="p" projectId="p-1" blocked={false} onFounded={onFounded} onUnsaved={onUnsaved} />);
 
     fireEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
     fireEvent.click(screen.getByRole("button", { name: /Založiť rýchlu opravu/ }));
