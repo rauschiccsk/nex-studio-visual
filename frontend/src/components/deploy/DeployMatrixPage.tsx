@@ -19,6 +19,7 @@ import {
   getUatChecks,
   type DeployProgress,
 } from "@/services/api/deploy";
+import AppTabLink from "@/components/common/AppTabLink";
 import UatCards from "@/components/deploy/UatCards";
 import DeployTimeChecks from "@/components/deploy/DeployTimeChecks";
 import { openUatApp } from "@/lib/uatLaunch";
@@ -360,15 +361,14 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
         </button>
       );
     }
+    // DEV-1135 — in the app's own tab, as every other opening of an app from the cockpit (DEV-702).
     return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noreferrer"
+      <AppTabLink
+        url={url}
         className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-6"
       >
         <ExternalLink className="h-3 w-3" /> Otvoriť aplikáciu
-      </a>
+      </AppTabLink>
     );
   }
 
@@ -844,15 +844,13 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                       {liveUrl && liveUrls.length === 0 && renderLaunchOrOpen(row.customer_id, liveUrl, !!progress)}
                       {progress && liveUrls.map((link) => <div key={link.url}>{closedWhileDeploying(`Otvoriť: ${link.label}`)}</div>)}
                       {!progress && liveUrls.map((link) => (
-                        <a
+                        <AppTabLink
                           key={link.url}
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
+                          url={link.url}
                           className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-link)] hover:underline pointer-coarse:min-h-6"
                         >
                           <ExternalLink className="h-3 w-3" /> Otvoriť: {link.label}
-                        </a>
+                        </AppTabLink>
                       ))}
                     </td>
 

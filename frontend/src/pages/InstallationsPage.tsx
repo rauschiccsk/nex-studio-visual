@@ -20,7 +20,7 @@ import {
   type InstallationEnvironment,
 } from "@/services/api/installations";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
-import { appTabName, openInAppTab } from "@/lib/appTab";
+import AppTabLink from "@/components/common/AppTabLink";
 import { openUatApp } from "@/lib/uatLaunch";
 import ErrorNote from "@/components/common/ErrorNote";
 import { useActiveContextStore } from "@/store/activeContextStore";
@@ -113,19 +113,10 @@ function OpenControl({
   }
   if (installation.opens === "manager") {
     return installation.manager_url ? (
-      <a
-        href={installation.manager_url}
-        target={appTabName(installation.manager_url)}
-        onClick={(e) => {
-          // DEV-702: NEX Manager in its own tab too.
-          e.preventDefault();
-          void openInAppTab(installation.manager_url!);
-        }}
-        title={FROM_MANAGER}
-        className={OPEN_CLASS}
-      >
+      // DEV-702: NEX Manager in its own tab too.
+      <AppTabLink url={installation.manager_url} title={FROM_MANAGER} className={OPEN_CLASS}>
         Otvoriť v NEX Manageri
-      </a>
+      </AppTabLink>
     ) : (
       <span className="text-xs text-[var(--color-text-muted)]">spúšťa sa z NEX Managera zákazníka</span>
     );
@@ -138,19 +129,9 @@ function OpenLinks({ installation }: { installation: InstallationEnvironment }) 
   return (
     <span className="flex flex-wrap gap-1.5">
       {links.map((link) => (
-        <a
-          key={link.url}
-          href={link.url}
-          target={appTabName(link.url)}
-          onClick={(e) => {
-            // DEV-702: in the app's own tab — a second opening reuses it.
-            e.preventDefault();
-            void openInAppTab(link.url);
-          }}
-          className={OPEN_CLASS}
-        >
+        <AppTabLink key={link.url} url={link.url} className={OPEN_CLASS}>
           {link.label ? `Otvoriť: ${link.label}` : "Otvoriť"}
-        </a>
+        </AppTabLink>
       ))}
     </span>
   );
