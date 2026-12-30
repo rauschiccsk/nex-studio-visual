@@ -64,6 +64,7 @@ import { vizualPreviewStanding } from "@/lib/vizualPreviewReady";
 import BuildStatus from "@/components/controlCenter/BuildStatus";
 import { useBuildStatus } from "@/components/controlCenter/useBuildStatus";
 import HonestStatusStrip from "@/components/controlCenter/HonestStatusStrip";
+import ShownVersionBar from "@/components/controlCenter/ShownVersionBar";
 import TaskPlanRail from "@/components/controlCenter/TaskPlanRail";
 import { guidesVersion } from "@/lib/guidePlace";
 import { useJourneyStore } from "@/store/journeyStore";
@@ -290,6 +291,15 @@ export default function ControlCenterPage() {
 
       {/* Top — read-only phase bar (conversation column). */}
       <div className={`col-start-1 row-start-2 min-w-0 md:row-start-1 ${conversationOnPhone}`}>
+        {/* DEV-1100: which version this is, and the one the project stands at when it is another. */}
+        {selectedVersion && (
+          <ShownVersionBar
+            projectSlug={selectedProject.slug}
+            projectName={selectedProject.name}
+            versionId={selectedVersion.versionId}
+            versionNumber={selectedVersion.versionNumber}
+          />
+        )}
         {!guided && <PhaseBar board={board ?? null} />}
         {/* DEV-600: „Kde sme skončili“ is gone from here — nobody wrote it from Riadiace centrum (one note since
             DEV-151); the note at a pause stays, and Prehľad shows the last one. */}

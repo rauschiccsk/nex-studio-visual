@@ -39,6 +39,7 @@ import { tabLine, tabStep, tabTurn, tabWaitsOnPerson } from "@/lib/stripTab";
 import { rememberUatCustomer } from "@/lib/uatCustomerMemory";
 import { useActiveContextStore } from "@/store/activeContextStore";
 import { useJourneyStore } from "@/store/journeyStore";
+import { useStripStore } from "@/store/stripStore";
 
 /** How often the strip asks where the projects stand — and at once when the window comes back to the front. */
 const STRIP_POLL_MS = 15000;
@@ -117,6 +118,20 @@ export default function OpenVersionsStrip() {
       .then(setJourneys)
       .catch(() => undefined);
   }, []);
+
+  // DEV-1100 — Riadiace centrum says where the project stands from the tabs the strip shows, not from a second question.
+  useEffect(() => {
+    useStripStore.setState({ tabs });
+  }, [tabs]);
+  useEffect(() => () => useStripStore.setState({ tabs: [] }), []);
+  // DEV-1100 — a change the person made on the server can move a project to another step: read anew at once.
+  const changes = useStripStore((s) => s.changes);
+  const seenChanges = useRef(changes);
+  useEffect(() => {
+    if (changes === seenChanges.current) return;
+    seenChanges.current = changes;
+    read();
+  }, [changes, read]);
 
   useEffect(() => {
     read();

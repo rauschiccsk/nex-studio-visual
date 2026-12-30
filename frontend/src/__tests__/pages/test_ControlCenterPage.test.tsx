@@ -112,6 +112,16 @@ describe("ControlCenterPage — conversation cold-start send handler (STEP 1)", 
   });
 });
 
+describe("ControlCenterPage — names the version it shows (DEV-1100)", () => {
+  it("the top of the conversation names the pinned project and version", () => {
+    contextMock.selectedProject = { slug: "demo", name: "Demo" };
+    contextMock.selectedVersion = { versionId: "v-1", versionNumber: "2.0.0" };
+    wsMock.board = null;
+    render(<ControlCenterPage />);
+    expect(screen.getByText("Demo 2.0.0")).toBeInTheDocument();
+  });
+});
+
 describe("ControlCenterPage — the step to Verifikácia waits for CI (DEV-261)", () => {
   it("shows why „Prejsť na overenie“ is held while the CI of the pushed commit runs", async () => {
     wsMock.board = {
