@@ -13,11 +13,12 @@ import PipelineActivityFeed from "@/components/cockpit/PipelineActivityFeed";
 import SkusacBar from "@/components/deploy/SkusacBar";
 import { activityOf } from "@/lib/skusac";
 import type { SkusacRun } from "@/types/deploy";
+import { asTheServerAnswers, type RunWithoutLeft } from "@/__tests__/skusacRunAnswer";
 
 const step = (card: string, target: string, tool = "click") => ({ card, tool, target, at: "2026-12-29T18:00:00Z" });
 
-function run(over: Partial<SkusacRun> = {}): SkusacRun {
-  return {
+function run(over: Partial<RunWithoutLeft> = {}): SkusacRun {
+  return asTheServerAnswers({
     id: "run-1",
     customer_id: "mager",
     version_number: "0.8.2",
@@ -36,8 +37,9 @@ function run(over: Partial<SkusacRun> = {}): SkusacRun {
       step("Spotreba AI", "klikne na tlačidlo „Nastavenia“"),
     ],
     results: [],
+    come_backs: [],
     ...over,
-  } as SkusacRun;
+  });
 }
 
 const NUMBERS: Record<string, number> = { "Prílohy e-mailu": 3, "Spotreba AI": 7 };

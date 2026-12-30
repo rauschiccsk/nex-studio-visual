@@ -23,7 +23,8 @@ vi.mock("@/services/api/deploy", () => ({ getUatGuide: vi.fn(), getUatChecks: vi
 
 import UatCards from "@/components/deploy/UatCards";
 import { getUatChecks, getUatGuide } from "@/services/api/deploy";
-import type { DeployMatrixRow, SkusacRun, UatGuide, UatProgress } from "@/types/deploy";
+import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers } from "@/__tests__/skusacRunAnswer";
 
 const ROW = {
   customer_id: "tibi",
@@ -51,7 +52,7 @@ const PROGRESS = {
   broken: [],
 } as unknown as UatProgress;
 
-const RUN = {
+const RUN = asTheServerAnswers({
   id: "run-2",
   customer_id: "tibi",
   version_number: "0.2.0",
@@ -65,7 +66,8 @@ const RUN = {
   finished_at: null,
   steps: [],
   results: [],
-} as unknown as SkusacRun;
+  come_backs: [],
+});
 
 function setVisibility(state: "visible" | "hidden") {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });

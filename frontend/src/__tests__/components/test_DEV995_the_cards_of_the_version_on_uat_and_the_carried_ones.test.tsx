@@ -28,7 +28,8 @@ vi.mock("@/services/api/deploy", () => ({ getUatGuide: vi.fn(), getUatChecks: vi
 import UatCards from "@/components/deploy/UatCards";
 import { CARD_ICONS, CARD_ROWS } from "@/lib/uatCards";
 import { getUatChecks, getUatGuide } from "@/services/api/deploy";
-import type { DeployMatrixRow, SkusacRun, UatGuide, UatProgress } from "@/types/deploy";
+import type { DeployMatrixRow, UatGuide, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers, type RunWithoutLeft } from "@/__tests__/skusacRunAnswer";
 
 const DETAIL = "Detail faktúry v Chrome 109";
 const ISDOC = "Objednávkový kód z ISDOC";
@@ -139,7 +140,8 @@ describe("the cards of the version on UAT and the carried ones (DEV-995)", () =>
   });
 
   it("Tester's run of the version on UAT gives a carried card its state", async () => {
-    skusac.getSkusacRun.mockResolvedValue({
+    // A partial answer — what the page reads of it, ``left`` as the server gives it (DEV-1092).
+    skusac.getSkusacRun.mockResolvedValue(asTheServerAnswers({
       id: "r1",
       version_number: "0.3.0",
       status: "running",
@@ -147,7 +149,7 @@ describe("the cards of the version on UAT and the carried ones (DEV-995)", () =>
       cards: [EXPORT, SEARCH, ISDOC],
       results: [],
       steps: [],
-    } as unknown as SkusacRun);
+    } as unknown as RunWithoutLeft));
     cards();
 
     expect(await screen.findByRole("button", { name: new RegExp(`${ISDOC}z verzie 0.2.0Skúša Tester`) })).toBeVisible();

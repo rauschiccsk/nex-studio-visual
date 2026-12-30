@@ -25,6 +25,7 @@ import UatCards from "@/components/deploy/UatCards";
 import { runSummary } from "@/lib/skusac";
 import { getUatChecks, getUatGuide } from "@/services/api/deploy";
 import type { DeployMatrixRow, SkusacRun, UatGuide, UatProgress } from "@/types/deploy";
+import { asTheServerAnswers } from "@/__tests__/skusacRunAnswer";
 
 const ROW = {
   customer_id: "mager",
@@ -55,7 +56,7 @@ const progress = (version: string, items: string[], waiting: Record<string, stri
     broken: [],
   }) as unknown as UatProgress;
 
-const RUN: SkusacRun = {
+const RUN: SkusacRun = asTheServerAnswers({
   id: "run-1",
   customer_id: "mager",
   version_number: "0.8.2",
@@ -85,7 +86,8 @@ const RUN: SkusacRun = {
       created_at: "2026-12-29T14:01:00Z",
     },
   ],
-} as unknown as SkusacRun;
+  come_backs: [],
+});
 
 describe("the Tester bar names the card by its number on the UAT page", () => {
   it("says the page's number of a carried card after a card that waits, and the run's count beside it", async () => {
