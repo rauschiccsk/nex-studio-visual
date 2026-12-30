@@ -41,7 +41,9 @@ export function tabLine(tab: StripTab): string {
         ? `Skúška v UAT ${tab.customer_name} · otestované ${tab.tested} z ${tab.total}`
         : `V UAT ${tab.customer_name} · čaká na skúšku`;
     case "prod_deploy":
-      return "Akceptované · čaká na nasadenie do PROD";
+      // DEV-1130 — when the deploy to PROD would be refused at every customer that accepted, the line says why
+      // („čaká na NEX DualBook v PROD“), not that it waits for the deploy.
+      return `Akceptované · ${tab.prod_blocked ?? "čaká na nasadenie do PROD"}`;
   }
 }
 

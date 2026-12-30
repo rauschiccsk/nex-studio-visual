@@ -1,5 +1,6 @@
 """DEV-749 / DEV-750 — a card that can be tried only from a day on waits for the day; a card a newer version replaced is
-not offered — neither counts as not tried, and the acceptance does not ask for it.
+not offered — neither counts as not tried. DEV-1124: the replaced card leaves the list entirely (by a newer card or by a
+sentence of the project's note), it does not wait.
 
 14.12.2026 the UAT tests at MÁGERSTAV: NEX DualBook had 8 cards possible only after the VAT closing of December (from
 1. 1. 2027), and cards of 0.1.0–0.4.0 described „Správa“, „Zmeniť“ and colour themes that 0.3.0–0.5.0 had changed —
@@ -57,10 +58,8 @@ def test_a_card_replaced_by_a_newer_version_and_one_waiting_for_its_day_are_not_
 
     found = _get(client, customer)
 
-    assert found["waiting"] == {
-        OLD: uat_checks.REPLACED.format(title=NEW, version="0.3.0"),
-        CLOSING: uat_checks.WAITS_FROM.format(day="1. 1. 2027"),
-    }
+    assert found["items"] == [CLOSING, THEME]
+    assert found["waiting"] == {CLOSING: uat_checks.WAITS_FROM.format(day="1. 1. 2027")}
     assert found["untested"] == [THEME]
 
 
@@ -81,5 +80,6 @@ def test_the_projects_note_replaces_a_card_of_a_version_already_released(client,
 
     found = _get(client, customer)
 
-    assert found["waiting"][THEME] == uat_checks.REPLACED_BY_NOTE.format(why="Témy Živá a Základná sú od 0.5.0 preč")
+    assert found["items"] == [CLOSING]
+    assert found["waiting"] == {}
     assert found["untested"] == [CLOSING]

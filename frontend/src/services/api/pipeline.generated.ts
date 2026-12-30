@@ -6579,6 +6579,11 @@ export interface components {
          */
         DeployMatrixRow: {
             /**
+             * Acceptance Refusal
+             * @description DEV-1130: why „Akceptovať“ of the version on this customer's UAT waits — a card to try in UAT that is not „Vyskúšané“ yet, counted (uat_checks.acceptance_refusal); None when every card is, the version is accepted already or nothing runs on UAT. The acceptance route refuses by the same sentence.
+             */
+            acceptance_refusal?: string | null;
+            /**
              * Accepted Versions
              * @description Versions accepted-for-PROD for this customer — the only versions whose PROD Nasadiť is open.
              */
@@ -10073,6 +10078,8 @@ export interface components {
              * @default 0
              */
             customers_on_uat: number;
+            /** Prod Blocked */
+            prod_blocked?: string | null;
             /**
              * Project Id
              * Format: uuid
@@ -10382,6 +10389,16 @@ export interface components {
             version_number: string;
         };
         /**
+         * UatGuideReplacedRead
+         * @description DEV-1124 — a card of an older version a change of the guide replaces: its title and its version.
+         */
+        UatGuideReplacedRead: {
+            /** Title */
+            title: string;
+            /** Version */
+            version: string;
+        };
+        /**
          * UatGuideSectionRead
          * @description DEV-90 — one change of the UAT test guide: where, with what, the steps and what has to happen.
          */
@@ -10402,6 +10419,8 @@ export interface components {
             preparation?: string[];
             /** Programs */
             programs?: string[];
+            /** Replaces */
+            replaces?: components["schemas"]["UatGuideReplacedRead"][];
             /** Requires */
             requires?: string | null;
             /** Same For All */
@@ -10418,6 +10437,8 @@ export interface components {
          * @description DEV-91 — the changes to try in one version for one customer, and how far the testing got.
          */
         UatProgressRead: {
+            /** At Deploy */
+            at_deploy?: string[];
             /** Broken */
             broken?: string[];
             /** Checks */
@@ -10428,10 +10449,6 @@ export interface components {
             postponed?: string[];
             /** Previous */
             previous?: components["schemas"]["UatCheckRead"][];
-            /** Replaced By */
-            replaced_by?: {
-                [key: string]: string;
-            };
             /**
              * Tested
              * @default 0

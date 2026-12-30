@@ -98,6 +98,10 @@ class StripTab(BaseModel):
     #: DEV-1038 — Tester UAT tries the version at one of those customers (``running``: the agent works) or waits in line
     #: for its turn (``queued``); ``None`` when it does neither.
     skusac: Optional[Literal["queued", "running"]] = None
+    #: DEV-1130 — at :data:`STEP_PROD_DEPLOY`: why the deploy to PROD would be refused at every customer that accepted
+    #: the version (``čaká na NEX DualBook v PROD``) — the strip says it instead of „čaká na nasadenie do PROD“;
+    #: ``None`` when it can go at one of them.
+    prod_blocked: Optional[str] = None
 
 
 class StandingRead(BaseModel):

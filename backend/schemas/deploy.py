@@ -292,6 +292,14 @@ class DeployMatrixRow(BaseModel):
             "there, or this project is the customer's NEX Manager; None when nothing would be cut off."
         ),
     )
+    acceptance_refusal: Optional[str] = Field(
+        default=None,
+        description=(
+            "DEV-1130: why „Akceptovať“ of the version on this customer's UAT waits — a card to try in UAT that is not "
+            "„Vyskúšané“ yet, counted (uat_checks.acceptance_refusal); None when every card is, the version is "
+            "accepted already or nothing runs on UAT. The acceptance route refuses by the same sentence."
+        ),
+    )
     uat_urls: list[FrontendLinkRead] = Field(
         default_factory=list,
         description="DEV-164: a Web project's UAT link for every frontend (Administrácia, Web); empty otherwise.",
@@ -456,6 +464,13 @@ class DeployMatrix(BaseModel):
     rows: list[DeployMatrixRow] = Field(default_factory=list)
 
 
+class UatGuideReplacedRead(BaseModel):
+    """DEV-1124 — a card of an older version a change of the guide replaces: its title and its version."""
+
+    title: str
+    version: str
+
+
 class UatGuideSectionRead(BaseModel):
     """DEV-90 — one change of the UAT test guide: where, with what, the steps and what has to happen."""
 
@@ -483,6 +498,9 @@ class UatGuideSectionRead(BaseModel):
     programs: list[str] = Field(default_factory=list)
     #: DEV-749 — the day from which the change can be tried (``Kedy: od …``), ISO; ``None`` any day.
     available_from: Optional[str] = None
+    #: DEV-1124 — the cards of older versions this change replaces („Nahrádza:“, DEV-750): the UAT page says them on the
+    #: card, since the replaced cards leave its list.
+    replaces: list[UatGuideReplacedRead] = Field(default_factory=list)
 
 
 class UatGuideLoginRead(BaseModel):
@@ -562,9 +580,10 @@ class UatProgressRead(BaseModel):
     #: were not green when the newer version came, and here is what each had recorded before then — its history; the
     #: card waits to be tried again.
     previous: list[UatCheckRead] = Field(default_factory=list)
-    #: DEV-1098 — a waiting card a newer version replaced: {change: the title of the card that replaced it}, which the
-    #: UAT page names by its number. Once that card works, the replaced one is done and not among ``items``.
-    replaced_by: dict[str, str] = Field(default_factory=dict)
+    #: DEV-1124 — the changes tried at the deployment to PROD (DEV-727), apart from ``items``: the UAT page shows them
+    #: at the end of its list in grey and „everything green“ in UAT does not count them; their records are in
+    #: ``checks``. (A change a newer version replaced is in neither — it is never tried.)
+    at_deploy: list[str] = Field(default_factory=list)
 
 
 class UatCheckWrite(BaseModel):

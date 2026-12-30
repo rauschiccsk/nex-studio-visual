@@ -1,9 +1,11 @@
 /**
- * DEV-1098 — a carried card a newer version replaced waits, and names the card that replaced it by its number on this
- * page and what happens once that card works (the server then leaves the replaced card out).
+ * DEV-1098, changed by DEV-1124 — a card a newer version replaced is not on the UAT page at all (the server leaves it
+ * out of the cards to try); the card that replaced it says which older card it replaces.
  *
  * 30.12.2026, NEX Finance 0.7.1 at MÁGERSTAV: cards 13 and 14 said only „nahradená zmenou … — skúša sa tá“ and went on
- * waiting although the cards of 0.7.1 that replaced them worked. The Director: „súhlasím“.
+ * waiting although the cards of 0.7.1 that replaced them worked (DEV-1098: they named the card that replaced them).
+ * 30.12.2026, NEX DualBook 0.8.3 at ICC s.r.o.: 25 replaced cards stood yellow „Teraz sa nedá“. The Director: „Ak
+ * neskúšajú a ani sa nedá potom aký zmyseľ je v tom, že dávame ich do zoznamu?“ — on the proposal: „Súhlasím“.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -29,7 +31,6 @@ const OLD = "Obrátené poradie dátumov v Archíve";
 const NEW = "Obrátené poradie dátumov v Archíve filtruje podľa Od";
 const SENTENCE = "Veta o obrátenom poradí dátumov v Archíve";
 const OTHER = "Začiatok evidencie sa nastaví sám";
-const REASON = `nahradená zmenou „${NEW}“ verzie 0.7.1 — skúša sa tá`;
 
 const ROW = {
   customer_id: "c1",
@@ -39,11 +40,11 @@ const ROW = {
   uat_versions_to_test: ["0.7.0", "0.7.1"],
 } as unknown as DeployMatrixRow;
 
-function guide(version: string, titles: string[]): UatGuide {
+function guide(version: string, titles: string[], replaces: Record<string, { title: string; version: string }[]> = {}) {
   return {
     version_number: version,
     source: "guide",
-    sections: titles.map((title) => ({ title, steps: ["Skús."], expected: ["Funguje."] })),
+    sections: titles.map((title) => ({ title, steps: ["Skús."], expected: ["Funguje."], replaces: replaces[title] ?? [] })),
     nothing_to_test: null,
     changes: [],
     logins: [],
@@ -52,10 +53,10 @@ function guide(version: string, titles: string[]): UatGuide {
 
 const GUIDES: Record<string, UatGuide> = {
   "0.7.0": guide("0.7.0", [OTHER, OLD]),
-  "0.7.1": guide("0.7.1", [SENTENCE, NEW]),
+  "0.7.1": guide("0.7.1", [SENTENCE, NEW], { [NEW]: [{ title: OLD, version: "0.7.0" }] }),
 };
 
-function progress(version: string, items: string[], over: Partial<UatProgress> = {}): UatProgress {
+function progress(version: string, items: string[]): UatProgress {
   return {
     version_number: version,
     items,
@@ -63,21 +64,17 @@ function progress(version: string, items: string[], over: Partial<UatProgress> =
     previous: [],
     tested: 0,
     total: items.length,
-    untested: [],
+    untested: items,
     broken: [],
     waiting: {},
-    replaced_by: {},
-    ...over,
+    at_deploy: [],
   } as unknown as UatProgress;
 }
 
+// The server leaves the replaced card out of the cards to try (uat_checks.progress, DEV-1124).
 const PROGRESS: Record<string, UatProgress> = {
-  "0.7.0": progress("0.7.0", [OTHER, OLD], {
-    untested: [OTHER],
-    waiting: { [OLD]: REASON },
-    replaced_by: { [OLD]: NEW },
-  }),
-  "0.7.1": progress("0.7.1", [SENTENCE, NEW], { untested: [SENTENCE, NEW] }),
+  "0.7.0": progress("0.7.0", [OTHER]),
+  "0.7.1": progress("0.7.1", [SENTENCE, NEW]),
 };
 
 function cards() {
@@ -106,26 +103,20 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-describe("a replaced card names the card that replaced it (DEV-1098)", () => {
-  it("says the number of the card that replaced it and that it leaves once that card works", async () => {
+describe("a replaced card is not on the page; the card that replaced it says which (DEV-1098, DEV-1124)", () => {
+  it("lists the cards to try without the replaced one", async () => {
     cards();
 
-    const card = await opened(OLD);
-
-    expect(
-      card.getByText(`Teraz sa nedá vyskúšať — ${REASON}. Je to karta 2 — keď bude zelená, táto karta zmizne.`),
-    ).toBeInTheDocument();
+    await screen.findByRole("button", { name: /3\. Začiatok evidencie sa nastaví sám/ });
+    expect(screen.queryByRole("button", { name: new RegExp(`\\d+\\. ${OLD}z verzie`) })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
-  it("a card waiting for another reason says only the reason", async () => {
-    PROGRESS["0.7.0"] = progress("0.7.0", [OTHER, OLD], {
-      waiting: { [OTHER]: "skúša sa až od 1. 1. 2027", [OLD]: REASON },
-      replaced_by: { [OLD]: NEW },
-    });
+  it("the card that replaced it names the older card and its version", async () => {
     cards();
 
-    const card = await opened(OTHER);
+    const card = await opened(NEW);
 
-    expect(card.getByText("Teraz sa nedá vyskúšať — skúša sa až od 1. 1. 2027.")).toBeInTheDocument();
+    expect(card.getByText(`Nahrádza kartu „${OLD}“ z verzie 0.7.0 — tá sa už neskúša.`)).toBeInTheDocument();
   });
 });

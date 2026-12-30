@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
+from backend.db.models.projects import Project
 from backend.services import uat_checks, uat_guide
 from tests.test_delivered_tokens_statement import _as, _git, _write, project  # noqa: F401 — the fixture is used by name
 from tests.test_uat_shows_what_to_try import GUIDE, _verified
@@ -62,16 +63,36 @@ def _put(client, customer, version, item, status):
 
 
 def test_the_acceptance_counts_the_checks_of_every_version_the_guide_asked_to_try(client, project):  # noqa: F811
-    _db, customer = _world(project)
+    """What the acceptance reads (:func:`uat_checks.acceptance_progress`, the route's reading) — every version;
+    DEV-1130: with anything not green the route refuses, by the count of the same reading."""
+    db, customer = _world(project)
     _put(client, customer, "0.2.0", DETAIL, "tested")
     _put(client, customer, "0.3.0", "Export do CSV.", "broken")
+
+    found = uat_checks.acceptance_progress(db, customer, db.get(Project, customer.project_id), "0.3.0")
+    refused = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.3.0"})
+
+    assert uat_checks.acceptance_detail(found) == (
+        "UAT akceptované — PROD otvorené. Otestované 1 z 4. "
+        f"Neotestované: 0.2.0: {ISDOC}; 0.3.0: Rýchlejšie hľadanie. Nefunguje: 0.3.0: Export do CSV."
+    )
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Akceptovať sa dá, až keď sú v UAT všetky karty vyskúšané — zostáva 3 z 4: nefunguje 1, neotestované 2.",
+    )
+
+
+def test_the_acceptance_records_every_version_once_everything_is_green(client, project):  # noqa: F811
+    _db, customer = _world(project)
+    every = (("0.2.0", DETAIL), ("0.2.0", ISDOC), ("0.3.0", "Export do CSV."), ("0.3.0", "Rýchlejšie hľadanie."))
+    for version, item in every:
+        _put(client, customer, version, item, "tested")
 
     accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.3.0"})
 
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["detail"] == (
-        "UAT akceptované — PROD otvorené. Otestované 1 z 4. "
-        f"Neotestované: 0.2.0: {ISDOC}; 0.3.0: Rýchlejšie hľadanie. Nefunguje: 0.3.0: Export do CSV."
+        "UAT akceptované — PROD otvorené. Otestované 4 z 4."
         # DEV-449: the acceptance that opens the first PROD renames the version to 1.0.0 and says so.
         " Verzia sa pre prvé PROD premenovala na v1.0.0 — PROD sa nasadí, keď kontroly (CI) tohto premenovania prejdú."
     )

@@ -12,7 +12,7 @@ import pytest
 from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
 from backend.db.models.projects import Project
-from backend.services import uat_checks, uat_guide
+from backend.services import uat_guide
 from tests.test_delivered_tokens_statement import _as, _git, _write, project  # noqa: F401 — the fixture is used by name
 from tests.test_uat_checks import on_uat
 from tests.test_uat_shows_what_to_try import _verified
@@ -115,12 +115,13 @@ def test_every_task_brief_teaches_the_line():
 
 
 def test_in_uat_the_change_waits_for_the_deployment_to_prod_and_is_not_counted_as_not_tried(client, project):  # noqa: F811
+    """DEV-1124 — apart from the cards to try in UAT (``at_deploy``), never among them."""
     db, customer = _world(project)
 
     found = _get(client, customer)
 
-    assert found["waiting"] == {MARKED: uat_checks.AT_DEPLOY_WAITS, OLDER: uat_checks.AT_DEPLOY_WAITS}
-    assert found["untested"] == [PLAIN]
+    assert (found["items"], found["at_deploy"], found["waiting"]) == ([PLAIN], [MARKED, OLDER], {})
+    assert (found["untested"], found["total"]) == ([PLAIN], 1)
     slug = db.get(Project, customer.project_id).slug
     guide = client.get(f"/api/v1/projects/{slug}/uat-guide", params={"version": "0.2.0"}).json()
     assert {s["title"]: s["at_deploy"] for s in guide["sections"]} == {MARKED: True, OLDER: True, PLAIN: False}
@@ -134,7 +135,9 @@ def test_at_the_deployment_to_prod_its_result_is_recorded_for_the_accepted_versi
 
     assert recorded.status_code == 200, recorded.text
     assert MARKED not in recorded.json()["waiting"]
-    assert recorded.json()["tested"] == 1
+    # DEV-1124: its result is among the records the PROD page reads; UAT counts only the cards tried in UAT.
+    assert [(c["item"], c["status"]) for c in recorded.json()["checks"]] == [(MARKED, "tested")]
+    assert recorded.json()["at_deploy"] == [MARKED, OLDER]
 
 
 def test_an_ordinary_change_of_an_accepted_version_off_uat_is_still_refused(client, project):  # noqa: F811

@@ -37,6 +37,11 @@ APPS_FIRST = (
     "{app} potrebuje u zákazníka {customer} najprv {apps} v {environment} — nasaď ich tam; prepojenie potom "
     "NEX Studio Visual doplní samo."
 )
+#: DEV-1130 — a few words why the deploy cannot go yet, where the strip „Rozpracované“ would say „čaká na nasadenie do
+#: PROD“ of an accepted version. 30.12.2026 NEX Finance 1.0.0 at MÁGERSTAV — accepted, needing NEX DualBook in PROD,
+#: which runs nowhere there.
+WAITS_FOR_APPS = "čaká na {apps} v {environment}"
+WAITS_FOR_SETTINGS = "v {environment} chýba {what}"
 
 
 @dataclass(frozen=True)
@@ -140,3 +145,15 @@ def sentences(readiness: Readiness, *, app: str, customer: str, environment: str
             )
         )
     return said
+
+
+def in_short(readiness: Readiness, *, environment: str) -> Optional[str]:
+    """DEV-1130 — :func:`sentences` in a few words for the strip: the apps that must run first (nothing on this
+    project's page can do that), else what the Manažér enters; ``None`` when nothing is missing."""
+    name = ENVIRONMENT_NAMES.get(environment, environment)
+    if readiness.apps:
+        return WAITS_FOR_APPS.format(apps=", ".join(one.name for one in readiness.apps), environment=name)
+    what = [env_contract.label_in(s, readiness.switched_off) for s in readiness.settings]
+    if readiness.admin_password:
+        what.insert(0, env_contract.ADMIN_PASSWORD_LABEL)
+    return WAITS_FOR_SETTINGS.format(environment=name, what="; ".join(what)) if what else None

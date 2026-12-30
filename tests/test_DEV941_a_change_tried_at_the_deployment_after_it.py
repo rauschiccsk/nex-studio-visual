@@ -59,7 +59,9 @@ def test_the_card_of_a_version_the_newer_acceptance_carried_is_recorded(client, 
     recorded = _put(client, customer, MARKED)
 
     assert recorded.status_code == 200, recorded.text
-    assert recorded.json()["tested"] == 1
+    # DEV-1124: the card tried at the deployment stands apart from the UAT count — its record is among the checks.
+    assert [(c["item"], c["status"]) for c in recorded.json()["checks"]] == [(MARKED, "tested")]
+    assert MARKED in recorded.json()["at_deploy"]
 
 
 def test_the_card_is_recorded_after_the_deployment_to_prod(client, project):  # noqa: F811

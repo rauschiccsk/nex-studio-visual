@@ -12,6 +12,11 @@
 // that the Manažér postponed (DEV-690); what to prepare (DEV-749, DEV-751); where the customer's UAT stands with its next
 // step (DEV-633); the customer the strip „Rozpracované“ leads back to (DEV-694); what a UAT tester may do (DEV-769); a
 // broken change found working again (DEV-839); and the ticket „Nefunguje v UAT“ (DEV-492), not twice (DEV-981).
+//
+// DEV-1124 — the list holds only the cards to try now: a card a newer version replaced is not there (the card that
+// replaced it says which), and a card tried at the deployment to PROD stands in a grey part at the end, not counted.
+// 30.12.2026 the Director: „Ak neskúšajú a ani sa nedá potom aký zmyseľ je v tom, že dávame ich do zoznamu?“ — on the
+// proposal: „Súhlasím“.
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronRight, ExternalLink, ListChecks } from "lucide-react";
 import { onServerChange } from "nex-shared";
@@ -40,7 +45,7 @@ import {
 import { rememberUatCustomer, rememberedUatCustomer } from "@/lib/uatCustomerMemory";
 import { uatTicket } from "@/lib/preparedTicket";
 import { addressesOf } from "@/lib/uatAddresses";
-import { changesOf, combineProgress, uatStanding, versionsToTry, type Change } from "@/lib/uatTesting";
+import { changesOf, combineProgress, replacesSaid, uatStanding, versionsToTry, type Change } from "@/lib/uatTesting";
 import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { useAuthStore } from "@/store/authStore";
@@ -68,6 +73,12 @@ interface Props {
 /** DEV-769 — what a tester reads on a change the Manažér postponed, instead of the buttons it may not use there.
  *  @internal — exported for its test. */
 export const TESTER_LEAVES_POSTPONED = "Odložil Manažér — skúša sa, až keď ho uvoľní.";
+
+/** DEV-1124 — what the grey part at the end of the list says about its cards.
+ *  @internal — exported for its test. */
+export const AT_DEPLOY_APART =
+  "Tieto karty sa v UAT neskúšajú a do „všetko zelené“ sa nerátajú — kroky pred nasadením a po ňom sa urobiť dajú len " +
+  "pri nasadení na PROD; stránka PROD ich ponúkne po akceptovaní.";
 
 type Check = NonNullable<UatProgress["checks"]>[number];
 type Outcome = "tested" | "broken" | "postponed" | null;
@@ -181,9 +192,17 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   // were not green when it came (the server says which, ``items`` of their progress) — the others are done. 29.12.2026
   // the Director: „Vždy ukazáť len karty poslednej nasadenej verzie. Pre každú verziu chcem číslovať testovacie karty
   // od 1.“
+  // DEV-1124 — of the version on UAT too only the cards to try in UAT (``items``): a replaced one is not there, one
+  // tried at the deployment to PROD goes to the grey part; before its progress is read, the guide's own mark of a card
+  // tried at the deployment keeps that one apart.
   const cards = useMemo(
     () => [
-      ...changesOf(guideOf?.[version]).map((change) => ({ ...change, version })),
+      ...changesOf(guideOf?.[version])
+        .filter((change) => {
+          const own = progresses[version];
+          return own ? (own.items ?? []).includes(change.title) : !change.at_deploy;
+        })
+        .map((change) => ({ ...change, version })),
       ...toTry
         .filter((v) => v !== version)
         .flatMap((v) => {
@@ -193,6 +212,19 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
             .map((change) => ({ ...change, version: v }));
         }),
     ],
+    // toTryKey stands for toTry, which is built anew on every draw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [guideOf, progresses, toTryKey, version],
+  );
+  // DEV-1124 — the cards tried at the deployment to PROD, apart at the end in grey (``at_deploy`` of each version).
+  const atDeploy = useMemo(
+    () =>
+      toTry.flatMap((v) => {
+        const apart = progresses[v]?.at_deploy;
+        return changesOf(guideOf?.[v])
+          .filter((change) => (apart ? apart.includes(change.title) : v === version && !!change.at_deploy))
+          .map((change) => ({ ...change, version: v }));
+      }),
     // toTryKey stands for toTry, which is built anew on every draw.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [guideOf, progresses, toTryKey, version],
@@ -268,10 +300,6 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   function result(v: string, change: Change, state: CardState, check: Check | undefined) {
     const result = skusacResultOf(run, version, change.title);
     const waiting = waitingOf(v, change.title);
-    // DEV-1098 — a card a newer version replaced names the card that replaced it by its number here.
-    const replacedBy = progresses[v]?.replaced_by?.[change.title];
-    const replacing = replacedBy ? numberOf(replacedBy) : undefined;
-    const followsIt = replacing ? ` Je to karta ${replacing} — keď bude zelená, táto karta zmizne.` : "";
     const by = check && !check.skusac_result_id && check.checked_by;
     const before = check ? undefined : previousOf(v, change.title);
     // DEV-1085 — the live run tries the card again: what it had is only its earlier result.
@@ -338,7 +366,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
           </>
         )}
         {waiting && !check?.status && (
-          <p className="text-[var(--color-state-warning-fg)]">{`Teraz sa nedá vyskúšať — ${waiting}.${followsIt}`}</p>
+          <p className="text-[var(--color-state-warning-fg)]">{`Teraz sa nedá vyskúšať — ${waiting}.`}</p>
         )}
         {state === "trying" && <p className="text-[var(--color-text-secondary)]">Tester UAT túto kartu práve skúša.</p>}
         {(state === "human" || state === "unfinished") && result && (
@@ -481,11 +509,11 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     );
   }
 
-  function card(v: string, change: Change, number: number) {
+  function card(v: string, change: Change, number: number, atTheDeploy = false) {
     const k = cardKey(v, change.title);
     const open = opened.has(k);
     const check = checkOf(v, change.title);
-    const state = stateOf(v, change.title);
+    const state: CardState = atTheDeploy ? "at_deploy" : stateOf(v, change.title);
     const addresses = addressesOf(guideOf?.[v], row!.customer_id, Boolean(row!.uat_url));
     // DEV-993: the whole row in the colour of its state, its sign before the title; DEV-994: as low as it can be.
     return (
@@ -523,6 +551,9 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
         </h3>
         {open && (
           <div className="px-3 pb-3 pl-14">
+            {(change.replaces ?? []).length > 0 && (
+              <p className="text-xs text-[var(--color-text-secondary)]">{replacesSaid(change.replaces ?? [])}</p>
+            )}
             {change.same_for_all === true && (
               <p className="text-xs text-[var(--color-text-muted)]">
                 Rovnaké pre všetkých zákazníkov — stačí vyskúšať u jedného.
@@ -563,8 +594,16 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
                 Očakávané: <Linked text={e} addresses={addresses} opening={opening} />
               </p>
             ))}
-            {result(v, change, state, check)}
-            {controls(v, change, check)}
+            {atTheDeploy ? (
+              <p className="mt-3 border-t border-[var(--color-border-default)] pt-2 text-xs text-[var(--color-text-muted)]">
+                Skúša sa pri nasadení na PROD — tu v UAT sa nezapisuje.
+              </p>
+            ) : (
+              <>
+                {result(v, change, state, check)}
+                {controls(v, change, check)}
+              </>
+            )}
           </div>
         )}
       </li>
@@ -624,7 +663,14 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
             chybu.
           </p>
           {!tester && (
-            <button type="button" onClick={() => onAccept(row)} className={PRIMARY}>
+            // DEV-1130: the server's sentence greys it in the moment the page knows more than the matrix row.
+            <button
+              type="button"
+              onClick={() => onAccept(row)}
+              disabled={!!row.acceptance_refusal}
+              title={row.acceptance_refusal ?? undefined}
+              className={`${PRIMARY} disabled:opacity-50`}
+            >
               Akceptovať — {version} u {who}
             </button>
           )}
@@ -696,6 +742,15 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
         <ol aria-label={`Karty skúšky verzie ${version}`} className="space-y-1">
           {cards.map((change, i) => card(change.version, change, i + 1))}
         </ol>
+      )}
+      {atDeploy.length > 0 && (
+        <div className="space-y-1 border-t border-[var(--color-border-default)] pt-3">
+          <h3 className="text-xs font-semibold text-[var(--color-text-secondary)]">Skúša sa pri nasadení na PROD</h3>
+          <p className="text-xs text-[var(--color-text-muted)]">{AT_DEPLOY_APART}</p>
+          <ol aria-label="Karty skúšané pri nasadení na PROD" className="space-y-1">
+            {atDeploy.map((change, i) => card(change.version, change, cards.length + i + 1, true))}
+          </ol>
+        </div>
       )}
       {filing && <PreparedTicketDialog slug={slug} prepared={filing} onClose={() => setFiling(null)} />}
     </section>

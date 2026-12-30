@@ -145,6 +145,9 @@ describe("the cards of the UAT test (DEV-982)", () => {
       sections: [],
       changes: ["Export do CSV pri zozname faktúr.", "Rýchlejšie hľadanie."],
     });
+    // DEV-1124: the cards on the page are the ones the server names to try (``items``).
+    const items = ["Export do CSV pri zozname faktúr.", "Rýchlejšie hľadanie."];
+    vi.mocked(getUatChecks).mockResolvedValue({ ...PROGRESS, items, total: 2, untested: items });
     render(cards());
 
     expect(await screen.findByText(/Návod na skúšku pre túto verziu nevznikol/)).toBeInTheDocument();
@@ -193,6 +196,8 @@ describe("the cards of the UAT test (DEV-982)", () => {
     const rows = [
       { customer_id: "tata", customer_name: "TATA", uat_url: tataUrl, uat_version: "1.0.1" },
     ] as unknown as DeployMatrixRow[];
+    // DEV-1124: the cards on the page are the ones the server names to try (``items``).
+    vi.mocked(getUatChecks).mockResolvedValue({ ...PROGRESS, version_number: "1.0.1", items: ["Stav aplikácie"] });
     render(cards(rows, "author-asistent"));
 
     const card = await open("Stav aplikácie");

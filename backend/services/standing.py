@@ -13,7 +13,7 @@ words the facts with the labels Riadiace centrum uses.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -155,42 +155,29 @@ class _Tried:
 def _tried_at(db: Session, project: Project, customer: Customer) -> Optional[_Tried]:
     """DEV-694 — the test at one customer: ``None`` while its UAT carries nothing it has not accepted, or nobody has
     recorded anything yet. Read only where a record exists, so a project nobody tests reads no guide."""
-    from backend.services import claude_agent, deploy, uat_checks  # deploy reads the standing's neighbours
+    from backend.services import deploy, uat_checks  # deploy reads the standing's neighbours
 
     numbers = deploy.uat_versions_to_test(db, project, customer.id)
     # The version on UAT accepted — the test is over (DEV-633 reads it the same way).
     if not numbers or numbers[-1] in deploy.accepted_versions(db, customer.id):
         return None
-    versions = {
-        v.version_number: v
-        for v in db.execute(
-            select(Version).where(Version.project_id == project.id, Version.version_number.in_(numbers))
-        ).scalars()
-    }
     begun = db.execute(
-        select(func.count(UatCheck.id)).where(
-            UatCheck.customer_id == customer.id, UatCheck.version_id.in_([v.id for v in versions.values()])
+        select(func.count(UatCheck.id))
+        .join(Version, Version.id == UatCheck.version_id)
+        .where(
+            UatCheck.customer_id == customer.id,
+            Version.project_id == project.id,
+            Version.version_number.in_(numbers),
         )
     ).scalar_one()
     if not begun:
         return None
-    found = []
-    for number in numbers:
-        version = versions.get(number)
-        if version is None:
-            continue
-        changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
-            db, version, claude_agent.PROJECTS_ROOT / project.slug
-        )
-        # DEV-995: of an earlier version only the cards carried into the version on UAT count — as the page shows.
-        since = uat_checks.carried_since(db, customer.id, project, number)
-        progress = uat_checks.progress(db, customer.id, version, changes, same_for_all, requires, at_deploy, since)
-        # DEV-1092: a card the live run still tries is not tried yet — the UAT page shows it waiting (DEV-1084).
-        left = uat_checks.live_run_still_tries(db, customer.id, version.id)
-        if left:
-            progress = replace(progress, checks={k: v for k, v in progress.checks.items() if k not in left})
-        found.append((number, progress))
-    combined = uat_checks.combine(found)
+    # DEV-995: of an earlier version only the cards carried into the version on UAT count; DEV-1092: a card the live
+    # run still tries is not tried yet — as the page shows it; DEV-1124: a replaced card or one tried at the deployment
+    # to PROD is not counted. The same reading the acceptance asks (uat_checks.acceptance_progress).
+    combined = uat_checks.acceptance_progress(db, customer, project, numbers[-1])
+    if combined is None:
+        return None
     tried = [i for i in combined.items if combined.checks.get(i) and combined.checks[i].status in (TESTED, BROKEN)]
     return _Tried(numbers[-1], combined.tested, len(tried), len(combined.items))
 
@@ -270,6 +257,8 @@ def _tab(db: Session, project: Project) -> Optional[StripTab]:
     tab.customers_on_uat = len(on_uat)
     tab.customers_accepted = len(accepted)
     tab.step = STEP_PROD_DEPLOY if len(accepted) == len(on_uat) else STEP_UAT_TEST
+    if tab.step == STEP_PROD_DEPLOY:
+        tab.prod_blocked = _prod_blocked(db, project, accepted)
     tab.skusac = _skusac(db, version, on_uat)
     if len(on_uat) == 1:
         [customer] = on_uat
@@ -278,6 +267,29 @@ def _tab(db: Session, project: Project) -> Optional[StripTab]:
         if found is not None:
             tab.tested, tab.total = found.tested, found.total
     return tab
+
+
+def _prod_blocked(db: Session, project: Project, accepted: list[Customer]) -> Optional[str]:
+    """DEV-1130 — why the deploy to PROD would be refused at every customer that accepted the version, in a few words
+    (:func:`deploy_readiness.in_short` — the reading of the PROD page and of the deploy itself); ``None`` when it can go
+    at one of them. 30.12.2026 NEX Finance 1.0.0 at MÁGERSTAV, needing NEX DualBook in PROD, which runs nowhere there:
+    the strip said „Akceptované · čaká na nasadenie do PROD“. The Director: „Verzia bude pripravená na PROD ak je všetko
+    zelené.“"""
+    from backend.services import claude_agent, deploy_readiness, env_contract
+
+    tree = claude_agent.PROJECTS_ROOT / project.slug
+    contract = env_contract.for_project(tree)
+    legacy = env_contract.declares_legacy_admin(tree)
+    said: list[tuple[str, str]] = []
+    for customer in accepted:
+        readiness = deploy_readiness.of_customer(db, contract, customer, "prod", legacy_admin=legacy)
+        why = deploy_readiness.in_short(readiness, environment="prod")
+        if why is None:
+            return None
+        said.append((customer.name, why))
+    if len(said) == 1:
+        return said[0][1]
+    return "; ".join(f"{name}: {why}" for name, why in said) or None
 
 
 def _skusac(db: Session, version: Version, customers: list[Customer]) -> Optional[str]:

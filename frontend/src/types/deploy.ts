@@ -144,6 +144,9 @@ export interface DeployMatrixRow {
   /** DEV-1113: why a deploy to this UAT would cut off the run of Tester UAT going there now — the actions that restart
    *  the installation are greyed out with it; null when nothing would be cut off. */
   uat_tester_busy?: string | null;
+  /** DEV-1130: why „Akceptovať“ of the version on this UAT waits — a card to try in UAT not „Vyskúšané“ yet, counted;
+   *  the button is greyed with it and the acceptance route refuses by the same sentence. null when it may go. */
+  acceptance_refusal?: string | null;
 }
 
 /**

@@ -56,6 +56,7 @@ from backend.schemas.deploy import (
     UatGuideAddressRead,
     UatGuideLoginRead,
     UatGuideRead,
+    UatGuideReplacedRead,
     UatGuideSectionRead,
     UatProgressRead,
 )
@@ -239,6 +240,7 @@ def get_uat_guide(
                 files=s.files,
                 programs=s.programs,
                 available_from=s.available_from.isoformat() if s.available_from else None,
+                replaces=[UatGuideReplacedRead(title=title, version=number) for title, number in s.replaced],
             )
             for s in found.guide.sections
         ],
@@ -817,8 +819,8 @@ async def installation_drift_take(
     return _deploy_result(event, url, bumped_to, outcome.warnings)
 
 
-def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required: bool = True):
-    """``(customer, version, changes to try)`` for one customer's project; ``None`` (or 404) when one is missing."""
+def _uat_scope(db: Session, customer_id: UUID, version_number: str):
+    """``(customer, version, changes to try)`` for one customer's project; 404 when one is missing."""
     customer = db.get(Customer, customer_id)
     version = (
         db.execute(
@@ -828,9 +830,7 @@ def _uat_scope(db: Session, customer_id: UUID, version_number: str, *, required:
         else None
     )
     if version is None:
-        if required:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
-        return None
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
     project = db.get(Project, customer.project_id)
     changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
         db, version, claude_agent.PROJECTS_ROOT / project.slug
@@ -855,22 +855,15 @@ def _not_on_uat(db: Session, customer: Customer, version_number: str) -> Optiona
     return uat_checks.NOT_ON_UAT.format(version=version_number, customer=customer.name, running=running)
 
 
-def _acceptance_detail(db: Session, customer_id: UUID, version_number: str) -> Optional[str]:
-    """What the acceptance of *version_number* keeps about testing — across the versions the guide asked to try
-    (:func:`deploy_service.uat_versions_to_test`) when it ends with this one, else this version alone (DEV-276)."""
+def _acceptance_progress(db: Session, customer_id: UUID, version_number: str) -> Optional[uat_checks.Progress]:
+    """What the acceptance of *version_number* covers — across the versions the guide asked to try
+    (:func:`deploy_service.uat_versions_to_test`) when it ends with this one, else this version alone (DEV-276) —
+    :func:`uat_checks.acceptance_progress`."""
     customer = db.get(Customer, customer_id)
     project = db.get(Project, customer.project_id) if customer is not None else None
-    to_try = deploy_service.uat_versions_to_test(db, project, customer_id) if project is not None else []
-    numbers = to_try if to_try and to_try[-1] == version_number else [version_number]
-    found = []
-    for number in numbers:
-        scope = _uat_scope(db, customer_id, number, required=False)
-        if scope is not None:
-            since = _carried_since(db, customer, number)
-            found.append(
-                (number, uat_checks.progress(db, customer_id, scope[1], scope[2], scope[3], scope[4], scope[5], since))
-            )
-    return uat_checks.acceptance_detail(uat_checks.combine(found)) if found else None
+    if project is None:
+        return None
+    return uat_checks.acceptance_progress(db, customer, project, version_number)
 
 
 def _check_read(c: uat_checks.Check) -> UatCheckRead:
@@ -904,7 +897,7 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
         unclear=found.unclear,
         postponed=found.postponed,
         waiting=found.waiting,
-        replaced_by=found.replaced_by,
+        at_deploy=found.at_deploy,
     )
 
 
@@ -992,9 +985,18 @@ def accept_customer_uat(
     authz.assert_customer_access(db, current_user, customer_id)
     # DEV-91: the acceptance keeps what was tested — the same count the manager saw before confirming. DEV-276: of
     # every version the UAT carries that the customer has not accepted, as the guide and the question count them.
-    detail = _acceptance_detail(db, customer_id, payload.version_number)
+    found = _acceptance_progress(db, customer_id, payload.version_number)
+    detail = uat_checks.acceptance_detail(found) if found is not None else None
     try:
-        event = deploy_service.accept(db, customer_id, payload.version_number, current_user.id, detail=detail)
+        # DEV-1130: only when every card to try in UAT is „Vyskúšané“ — the button says the same before the click.
+        event = deploy_service.accept(
+            db,
+            customer_id,
+            payload.version_number,
+            current_user.id,
+            detail=detail,
+            not_ready=uat_checks.acceptance_refusal(found),
+        )
         db.commit()
     except ValueError as exc:
         db.rollback()

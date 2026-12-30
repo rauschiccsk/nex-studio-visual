@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { onServerChange } from "nex-shared";
 import {
   CheckCircle2,
   ExternalLink,
@@ -257,6 +258,14 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
     const timer = window.setInterval(() => load(true), SETTINGS.UAT_TESTER_BUSY_POLL_MS);
     return () => window.clearInterval(timer);
   }, [testerHolds, load]);
+  // DEV-1130 — a card recorded anywhere on the screen changes whether „Akceptovať“ may go: the rows are read again
+  // quietly, so the button lights up with the last green card (and greys again when a card is taken back).
+  useEffect(() => {
+    if (environment !== "uat") return;
+    return onServerChange(({ path }) => {
+      if (/^\/customers\/[^/]+\/uat-checks/.test(path)) load(true);
+    });
+  }, [environment, load]);
 
   // DEV-115 — which rows have a deploy running, asked from the SERVER (backend/services/deploy_progress.py). The
   // click's own `busy` lives only in this page: Director 14.10.2026 left for Zásobník mid-deploy and came back to the
@@ -716,6 +725,10 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                 const redeploy = !!chosen && !!current && chosen === current;
                 const accepted =
                   environment === "uat" && !!row.uat_version && row.accepted_versions.includes(row.uat_version);
+                // DEV-1130 — „Akceptovať“ only when every card to try in UAT is „Vyskúšané“; until then greyed with the
+                // server's sentence, which the acceptance route refuses by too. The Director's goal: „Verzia bude
+                // pripravená na PROD ak je všetko zelené.“
+                const notGreen = !accepted && canAccept ? (row.acceptance_refusal ?? null) : null;
                 return (
                   <tr key={row.customer_id} className="align-top max-md:block max-md:py-2">
                     {/* Customer */}
@@ -972,7 +985,7 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           <button
                             onClick={() => handleAccept(row)}
                             // DEV-633: an accepted version is done — the badge says so, the button does not offer it again.
-                            disabled={isBusy || !row.uat_version || !canAccept || accepted}
+                            disabled={isBusy || !row.uat_version || !canAccept || accepted || notGreen !== null}
                             title={
                               progress
                                 ? RUNNING_REASON
@@ -980,9 +993,11 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                                 ? ACCEPT_ROLE_REASON
                                 : accepted && row.uat_version
                                   ? `Verzia ${fmtVer(row.uat_version)} je už akceptovaná`
-                                  : row.uat_version
-                                    ? `Akceptovať UAT verziu ${fmtVer(row.uat_version)}`
-                                    : "Najprv nasaď verziu na UAT"
+                                  : notGreen
+                                    ? notGreen
+                                    : row.uat_version
+                                      ? `Akceptovať UAT verziu ${fmtVer(row.uat_version)}`
+                                      : "Najprv nasaď verziu na UAT"
                             }
                             className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-40"
                           >
@@ -1039,6 +1054,9 @@ export default function DeployMatrixPage({ environment }: DeployMatrixPageProps)
                           </button>
                         )}
                       </div>
+                      {environment === "uat" && notGreen && (
+                        <div className="mt-1 text-right text-[11px] text-[var(--color-text-muted)]">{notGreen}</div>
+                      )}
                       {/* v4.0.54: this line used to be PROD-only and hardcoded to the acceptance gate — so on
                           UAT (the incident tab) a disabled button got no visible line at all, and on PROD it
                           asserted a cause that was often not the real one. Now both tabs get a line, and it

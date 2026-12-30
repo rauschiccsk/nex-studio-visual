@@ -51,18 +51,12 @@ REPLACED = "nahradená zmenou „{title}“ verzie {version} — skúša sa tá"
 
 
 class Replaced(str):
-    """DEV-1098 — why a card a newer version replaced waits (:data:`REPLACED`), knowing the card that replaced it — its
-    title, its version and whether it is the same at every customer — so the replaced card follows it
-    (:func:`progress`). Wherever a reason is read, it is the sentence."""
+    """DEV-1098 — why a card a newer version replaced by its card is not tried (:data:`REPLACED`). Wherever a reason is
+    read (Tester UAT leaves the card out by it), it is the sentence; :func:`progress` leaves the card out of the list
+    (DEV-1124, :func:`is_replaced`)."""
 
-    title: str
-    version: str
-    same_for_all: bool
-
-    def __new__(cls, title: str, version: str, same_for_all: bool) -> Replaced:
-        made = super().__new__(cls, REPLACED.format(title=title, version=version))
-        made.title, made.version, made.same_for_all = title, version, same_for_all
-        return made
+    def __new__(cls, title: str, version: str) -> Replaced:
+        return super().__new__(cls, REPLACED.format(title=title, version=version))
 
 
 #: DEV-769 — what a UAT tester may not record: the Manažér decides what waits, and a record of somebody else stays.
@@ -70,6 +64,24 @@ TESTER_POSTPONES = "Odložiť skúšku smie len Manažér — tester zapíše �
 TESTER_OVER_POSTPONED = "Túto zmenu odložil Manažér — tester jeho rozhodnutie neprepíše."
 TESTER_TAKES_BACK_FOREIGN = "Späť smie tester vziať len svoj vlastný záznam."
 REPLACED_BY_NOTE = "nahradená: {why}"
+
+
+class ReplacedByNote(str):
+    """DEV-1124 — why a card the project's note of replacements (:data:`uat_guide.SUPPLEMENT_PATH`) replaced by a
+    sentence is not tried (:data:`REPLACED_BY_NOTE`); no newer card is named, so nothing could ever make it green."""
+
+
+def is_replaced(reason: Optional[str]) -> bool:
+    """DEV-1124 — the reason says a newer version replaced the card — by its card (:class:`Replaced`) or by a sentence
+    of the project's note (:class:`ReplacedByNote`)."""
+    return isinstance(reason, (Replaced, ReplacedByNote))
+
+
+#: DEV-1130 — „Akceptovať“ only when every card to try in UAT is „Vyskúšané“ (one the same for all, green at another
+#: customer, counts — DEV-634; a card tried at the deployment to PROD does not count — DEV-1124). 30.12.2026 NEX Finance
+#: 1.0.0 at MÁGERSTAV was accepted with three cards „Nefunguje“. The Director: „Verzia bude pripravená na PROD ak je
+#: všetko zelené.“
+NOT_ALL_GREEN = "Akceptovať sa dá, až keď sú v UAT všetky karty vyskúšané — zostáva {left} z {total}: {what}."
 #: DEV-595 — 02.12.2026 checks of Orthodox Typikon 1.1.1 were recorded at SKIT o.z. before 1.1.1 reached its UAT; what
 #: was tried was 1.1.0. ``running`` is „ (beží tam 1.1.0)“, or empty without a UAT installation.
 NOT_ON_UAT = (
@@ -112,8 +124,10 @@ class Progress:
     #: DEV-995 — a card carried into a newer version: what was recorded for it before that version came to UAT. The
     #: card waits to be tried again; the record is its history, not its result.
     previous: dict[str, Check] = field(default_factory=dict)
-    #: DEV-1098 — a waiting card a newer version replaced: the title of the card that replaced it.
-    replaced_by: dict[str, str] = field(default_factory=dict)
+    #: DEV-1124 — the cards tried at the deployment to PROD („Kedy: pri nasadení“, DEV-727), apart from ``items``: the
+    #: UAT page shows them at the end of its list in grey, and „everything green“ in UAT does not count them. Their
+    #: records are among ``checks`` — the PROD page reads them there.
+    at_deploy: list[str] = field(default_factory=list)
 
     @property
     def tested(self) -> int:
@@ -185,12 +199,12 @@ def replaced_in(db: Session, version: Version, repo: Path) -> dict[str, str]:
         for section in found.guide.sections:
             for title, old in section.replaced:
                 if old == version.version_number:
-                    out.setdefault(title, Replaced(section.title, other.version_number, section.same_for_all is True))
+                    out.setdefault(title, Replaced(section.title, other.version_number))
     note = uat_guide.read_at(repo, "HEAD", uat_guide.SUPPLEMENT_PATH)
     for section in uat_guide.parse(note or "").sections:
         for title, old in section.replaced:
             if old == version.version_number:
-                out.setdefault(title, REPLACED_BY_NOTE.format(why=section.title))
+                out.setdefault(title, ReplacedByNote(REPLACED_BY_NOTE.format(why=section.title)))
     return out
 
 
@@ -310,16 +324,13 @@ def progress(
     newer version — the others are done and leave; a record a carried card got before that moment is its history
     (``previous``) and the card waits to be tried again, since the newer version may have changed it.
 
-    DEV-1098 — a card a newer version replaced (a :class:`Replaced` reason in *at_deploy*) follows the card that
-    replaced it: once that one works here (:func:`_replacement_works`) it is done and leaves, like a carried card that
-    is green; until then it waits and ``replaced_by`` names that card."""
-    reasons = at_deploy if isinstance(at_deploy, Mapping) else {}
-    done = {
-        item
-        for item, reason in reasons.items()
-        if isinstance(reason, Replaced) and item in changes and _replacement_works(db, customer_id, version, reason)
-    }
-    changes = [i for i in changes if i not in done]
+    DEV-1124 — a card a newer version replaced (its reason in *at_deploy* is :func:`is_replaced`) leaves the list
+    entirely: it is never tried, so it neither waits nor counts. 30.12.2026 NEX DualBook 0.8.3 at ICC s.r.o.: 25 such
+    cards stood yellow „Teraz sa nedá“; the Director: „Ak neskúšajú a ani sa nedá potom aký zmyseľ je v tom, že dávame
+    ich do zoznamu?“ — on the proposal: „Súhlasím“. That changes DEV-1098, where such a card waited until the card that
+    replaced it was green. A card tried at the deployment to PROD goes to ``at_deploy``, apart from ``items``."""
+    why = at_deploy if isinstance(at_deploy, Mapping) else {item: AT_DEPLOY_WAITS for item in at_deploy}
+    changes = [i for i in changes if not is_replaced(why.get(i))]
     rows = db.execute(
         select(UatCheck, User, *_EVIDENCE)
         .outerjoin(User, User.id == UatCheck.checked_by)
@@ -337,36 +348,15 @@ def progress(
         changes = [i for i in changes if not (i in recorded and _green_before(recorded[i], carried_since))]
         previous = {i: c for i, c in recorded.items() if i in changes and _ensure_aware(c.updated_at) < carried_since}
         recorded = {i: c for i, c in recorded.items() if i in changes and i not in previous}
-    needs = {item: need for item, need in (requires or {}).items() if item in changes and item not in recorded}
+    # DEV-727 / DEV-1124: a change tried at a deployment is tried at the deployment to PROD — apart from the UAT list,
+    # never counted as not tried in UAT; a plain collection *at_deploy* is such changes.
+    at_prod = [i for i in changes if why.get(i) == AT_DEPLOY_WAITS]
+    items = [i for i in changes if i not in at_prod]
+    needs = {item: need for item, need in (requires or {}).items() if item in items and item not in recorded}
     waiting = waiting_for(db, customer_id, needs)
-    # DEV-727: a change tried at a deployment waits for the deployment to PROD — never counted as not tried in UAT.
-    # DEV-749/750: one tried only from a day on waits for the day, one replaced by a newer version is not offered;
-    # *at_deploy* then carries why (``scope_for``), a plain collection is tried at the deployment.
-    why = at_deploy if isinstance(at_deploy, Mapping) else {item: AT_DEPLOY_WAITS for item in at_deploy}
-    waiting.update({item: reason for item, reason in why.items() if item in changes and item not in recorded})
-    replaced_by = {item: reason.title for item, reason in waiting.items() if isinstance(reason, Replaced)}
-    return Progress(items=list(changes), checks=recorded, waiting=waiting, previous=previous, replaced_by=replaced_by)
-
-
-def _replacement_works(db: Session, customer_id: uuid.UUID, version: Version, replaced: Replaced) -> bool:
-    """DEV-1098 — the card that replaced a card of *version* works at the customer as the UAT page shows it: by the
-    customer's own record of it that is not a postponement, else — a change the same for all (DEV-634) — by the record
-    of another customer."""
-    newer = db.execute(
-        select(Version).where(Version.project_id == version.project_id, Version.version_number == replaced.version)
-    ).scalar_one_or_none()
-    if newer is None:
-        return False
-    row = db.execute(
-        select(UatCheck).where(
-            UatCheck.customer_id == customer_id, UatCheck.version_id == newer.id, UatCheck.item == replaced.title
-        )
-    ).scalar_one_or_none()
-    if row is not None and row.status != POSTPONED:
-        return row.status == TESTED
-    same = {replaced.title} if replaced.same_for_all else set()
-    found = _elsewhere(db, customer_id, newer, [replaced.title], same, {}).get(replaced.title)
-    return found is not None and found.status == TESTED
+    # DEV-749: one tried only from a day on waits for the day; *at_deploy* then carries why (``scope_for``).
+    waiting.update({item: reason for item, reason in why.items() if item in items and item not in recorded})
+    return Progress(items=items, checks=recorded, waiting=waiting, previous=previous, at_deploy=at_prod)
 
 
 def _ensure_aware(moment: datetime) -> datetime:
@@ -600,6 +590,7 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
     checks: dict[str, Check] = {}
     waiting: dict[str, str] = {}
     previous: dict[str, Check] = {}
+    at_deploy: list[str] = []
     for number, found in per_version:
         for item in found.items:
             named = f"{number}: {item}"
@@ -610,7 +601,8 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
                 waiting[named] = found.waiting[item]
             if item in found.previous:
                 previous[named] = replace(found.previous[item], item=named)
-    return Progress(items=items, checks=checks, waiting=waiting, previous=previous)
+        at_deploy.extend(f"{number}: {item}" for item in found.at_deploy)
+    return Progress(items=items, checks=checks, waiting=waiting, previous=previous, at_deploy=at_deploy)
 
 
 def acceptance_detail(found: Progress) -> str:
@@ -630,7 +622,63 @@ def acceptance_detail(found: Progress) -> str:
         parts.append("Nefunguje: " + _listed(found.broken) + ".")
     if found.unclear:
         parts.append("Nebolo jasné: " + _listed(found.unclear) + ".")
+    if found.at_deploy:
+        parts.append("Pri nasadení na PROD sa vyskúša: " + _listed(found.at_deploy) + ".")
     return " ".join(parts)
+
+
+def acceptance_refusal(found: Optional[Progress]) -> Optional[str]:
+    """DEV-1130 — why the version cannot be accepted yet (:data:`NOT_ALL_GREEN`): a card to try in UAT that is not
+    „Vyskúšané“ — not working, postponed, waiting for its day or for another app, or not tried; ``None`` when every one
+    is (or there is none to try). The acceptance route refuses by it and the „Akceptovať“ buttons are greyed with it."""
+    if found is None or not found.items:
+        return None
+    parts = [
+        (label, count)
+        for label, count in (
+            ("nefunguje", len(found.broken)),
+            ("odložené", len(found.postponed)),
+            ("teraz sa nedá", sum(1 for i in found.items if i in found.waiting and i not in found.checks)),
+            ("neotestované", len(found.untested)),
+        )
+        if count
+    ]
+    left = sum(count for _label, count in parts)
+    if not left:
+        return None
+    what = ", ".join(f"{label} {count}" for label, count in parts)
+    return NOT_ALL_GREEN.format(left=left, total=len(found.items), what=what)
+
+
+def acceptance_progress(db: Session, customer: Customer, project: Project, version_number: str) -> Optional[Progress]:
+    """What the acceptance of *version_number* at *customer* covers: every version the customer's UAT carries and has
+    not accepted when it ends with this one (DEV-276), else this version alone — as the UAT page shows it: a card the
+    live run of Tester UAT still tries is not tried yet (DEV-1092). One reading for the acceptance record, its refusal
+    (DEV-1130), the „Akceptovať“ buttons and the strip; ``None`` when the version is not there."""
+    from backend.services import claude_agent, deploy  # deploy reads the UAT checks — asked only here
+
+    to_try = deploy.uat_versions_to_test(db, project, customer.id)
+    numbers = to_try if to_try and to_try[-1] == version_number else [version_number]
+    versions = {
+        v.version_number: v
+        for v in db.execute(
+            select(Version).where(Version.project_id == project.id, Version.version_number.in_(numbers))
+        ).scalars()
+    }
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    found: list[tuple[str, Progress]] = []
+    for number in numbers:
+        version = versions.get(number)
+        if version is None:
+            continue
+        changes, same_for_all, requires, waits = scope_for(db, version, repo)
+        since = carried_since(db, customer.id, project, number)
+        one = progress(db, customer.id, version, changes, same_for_all, requires, waits, since)
+        left = live_run_still_tries(db, customer.id, version.id)
+        if left:
+            one = replace(one, checks={k: v for k, v in one.checks.items() if k not in left})
+        found.append((number, one))
+    return combine(found) if found else None
 
 
 def _with_why(changes: Mapping[str, str]) -> str:

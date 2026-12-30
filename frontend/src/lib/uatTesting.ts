@@ -27,6 +27,9 @@ export function acceptanceTesting(progress: UatProgress): string {
   // DEV-550: what worked but was not clear to the person — the same sentence the acceptance record keeps.
   const unclear = progress.unclear ?? [];
   if (unclear.length) parts.push(`Nebolo jasné: ${listed(unclear)}.`);
+  // DEV-1124: the cards tried at the deployment to PROD — apart from the count, as the acceptance record says them.
+  const atDeploy = progress.at_deploy ?? [];
+  if (atDeploy.length) parts.push(`Pri nasadení na PROD sa vyskúša: ${listed(atDeploy)}.`);
   return parts.join(" ") + " ";
 }
 
@@ -69,6 +72,7 @@ export function combineProgress(progresses: UatProgress[]): UatProgress {
     waiting: Object.fromEntries(
       progresses.flatMap((p) => Object.entries(p.waiting ?? {}).map(([i, why]) => [named(p, i), why])),
     ),
+    at_deploy: progresses.flatMap((p) => (p.at_deploy ?? []).map((i) => named(p, i))),
   };
 }
 
@@ -91,6 +95,23 @@ export interface Change {
   files?: string[];
   /** DEV-1075 — programs of the test set (`skuska/<meno>.py`) that prepare the data no screen can make. */
   programs?: string[];
+  /** DEV-727 — tried at the deployment to PROD („Kedy: pri nasadení“). */
+  at_deploy?: boolean | null;
+  /** DEV-1124 — the cards of older versions this one replaces (they left the list). */
+  replaces?: { title: string; version: string }[];
+}
+
+/**
+ * DEV-1124 — what a card says about the older cards it replaces, which left the list of cards to try. 30.12.2026 the
+ * Director: „Ak neskúšajú a ani sa nedá potom aký zmyseľ je v tom, že dávame ich do zoznamu?“ — on the proposal, which
+ * has the card that replaced them say which: „Súhlasím“.
+ */
+export function replacesSaid(replaces: { title: string; version: string }[]): string {
+  const [only] = replaces;
+  if (!only) return "";
+  if (replaces.length === 1) return `Nahrádza kartu „${only.title}“ z verzie ${only.version} — tá sa už neskúša.`;
+  const named = replaces.map((r) => `„${r.title}“ (${r.version})`).join(", ");
+  return `Nahrádza karty ${named} — tie sa už neskúšajú.`;
 }
 
 /** The changes of a guide — its sections, or the release note's changes of a version from before the guide. */
@@ -103,6 +124,7 @@ export function changesOf(guide: UatGuide | undefined): Change[] {
         preparation: s.preparation ?? [],
         files: s.files ?? [],
         programs: s.programs ?? [],
+        replaces: s.replaces ?? [],
       }))
     : (guide?.changes ?? []).map((c) => ({ title: c, steps: [], expected: [] }));
 }

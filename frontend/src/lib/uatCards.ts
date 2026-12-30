@@ -16,7 +16,9 @@ export type CardState =
   | "later"
   | "human"
   | "unfinished"
-  | "open";
+  | "open"
+  // DEV-1124 — tried at the deployment to PROD: in the grey part at the end of the list, never counted in UAT.
+  | "at_deploy";
 
 export const CARD_LABELS: Record<CardState, string> = {
   tested: "Vyskúšané",
@@ -28,6 +30,7 @@ export const CARD_LABELS: Record<CardState, string> = {
   human: "Pre človeka",
   unfinished: "Tester nedokončil",
   open: "Čaká",
+  at_deploy: "Pri nasadení do PROD",
 };
 
 export const CARD_TONES: Record<CardState, string> = {
@@ -40,6 +43,7 @@ export const CARD_TONES: Record<CardState, string> = {
   human: "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]",
   unfinished: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
   open: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
+  at_deploy: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
 };
 
 /**
@@ -57,6 +61,7 @@ export const CARD_ROWS: Record<CardState, string> = {
   human: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
   unfinished: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
   open: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-surface)]",
+  at_deploy: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
 };
 
 export const CARD_ICONS: Record<CardState, string> = {
@@ -69,6 +74,7 @@ export const CARD_ICONS: Record<CardState, string> = {
   human: "👤",
   unfinished: "⏹️",
   open: "⏳",
+  at_deploy: "🚀",
 };
 
 /** What Tester UAT found for the card in its latest run of the version — only a run of that very version counts. */
@@ -122,7 +128,8 @@ export function cardState(
   return "open";
 }
 
-/** „Vyskúšané 5 · Nefunguje 1 · Čaká 12“ — the states the cards are in, in the order of CARD_LABELS, none left out. */
+/** „Vyskúšané 5 · Nefunguje 1 · Čaká 12“ — the states the cards are in, in the order of CARD_LABELS, none left out (the
+ *  page gives it the cards to try in UAT only — not the grey ones tried at the deployment to PROD, DEV-1124). */
 export function stateCounts(states: CardState[]): string {
   return (Object.keys(CARD_LABELS) as CardState[])
     .map((s) => [s, states.filter((x) => x === s).length] as const)

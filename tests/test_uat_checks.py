@@ -116,14 +116,19 @@ def test_a_record_can_be_taken_back_and_an_unknown_change_is_refused(client, pro
 
 
 def test_the_acceptance_records_what_was_tested(client, project):  # noqa: F811
+    """DEV-1130 — the acceptance waits until everything is green (``test_DEV1130…``); then it records the count."""
     _db, _owner, _version, customer, _other = _world(project)
     _put(client, customer, ISDOC, "broken", "Kód chýba.")
 
+    refused = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
+    _put(client, customer, ISDOC, "tested")
+    _put(client, customer, DETAIL, "tested")
     accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
 
+    assert refused.status_code == 409, refused.text
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["detail"] == (
-        f"UAT akceptované — PROD otvorené. Otestované 0 z 2. Neotestované: {DETAIL}. Nefunguje: {ISDOC}."
+        "UAT akceptované — PROD otvorené. Otestované 2 z 2."
         # DEV-449: the acceptance that opens the first PROD renames the version to 1.0.0 and says so.
         " Verzia sa pre prvé PROD premenovala na v1.0.0 — PROD sa nasadí, keď kontroly (CI) tohto premenovania prejdú."
     )
@@ -146,8 +151,10 @@ def test_whether_a_working_change_was_clear_is_kept_and_named_at_the_acceptance(
     assert put.status_code == 200, put.text
     assert {c["item"]: c["clear"] for c in found["checks"]} == {DETAIL: False, ISDOC: None}  # a broken one is not asked
     assert found["unclear"] == [DETAIL]
+    # DEV-1130: accepted only once everything is green — the fixed change works now.
+    _put(client, customer, ISDOC, "tested")
     accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
-    assert f"Nefunguje: {ISDOC}. Nebolo jasné: {DETAIL}." in accepted.json()["detail"]
+    assert "Otestované 2 z 2. Nebolo jasné: Detail faktúry v Chrome 109." in accepted.json()["detail"]
 
 
 def test_an_older_version_is_tried_by_the_changes_of_its_release_note(client, project):  # noqa: F811

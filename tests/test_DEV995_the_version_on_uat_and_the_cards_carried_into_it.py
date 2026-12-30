@@ -135,12 +135,14 @@ def test_the_acceptance_counts_the_cards_the_page_shows(client, project):  # noq
     _record(db, customer, v020, ISDOC, BROKEN, BEFORE, note="Kód chýba.")
     _record(db, customer, v030, EXPORT, TESTED, AFTER)
 
-    accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.3.0"})
+    found = uat_checks.acceptance_progress(db, customer, _project(db, customer), "0.3.0")
 
-    assert accepted.status_code == 200, accepted.text
-    assert accepted.json()["detail"].startswith(
+    assert uat_checks.acceptance_detail(found).startswith(
         f"UAT akceptované — PROD otvorené. Otestované 1 z 2. Neotestované: 0.2.0: {ISDOC}."
     )
+    # DEV-1130: the carried card not tried yet holds the acceptance back.
+    refused = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.3.0"})
+    assert (refused.status_code, refused.json()["detail"]) == (409, uat_checks.acceptance_refusal(found))
 
 
 def test_the_moment_a_version_came_is_its_first_deployment_after_another_version(project):  # noqa: F811

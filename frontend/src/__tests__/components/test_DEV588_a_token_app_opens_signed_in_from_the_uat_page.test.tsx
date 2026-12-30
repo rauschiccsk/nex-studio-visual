@@ -130,7 +130,9 @@ beforeEach(() => {
     addresses: [{ customer_id: "cust-icc", placeholder: "<adresa-inštalácie>", url: APP }],
     logins: [],
   });
-  deploy.getUatChecks.mockReset().mockResolvedValue({ checks: [], total: 1, tested: 0, untested: [], broken: [] });
+  // DEV-1124: the cards on the page are the ones the server names to try (``items``).
+  const items = SECTIONS.map((s) => s.title);
+  deploy.getUatChecks.mockReset().mockResolvedValue({ items, checks: [], total: 1, tested: 0, untested: [], broken: [] });
   deploy.uatLaunch.mockReset().mockResolvedValue({ launch_url: LAUNCH });
   opened.mockReset();
   vi.spyOn(window, "open").mockImplementation((...args) => {

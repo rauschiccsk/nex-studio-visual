@@ -230,15 +230,20 @@ def test_a_change_the_same_for_all_postponed_here_takes_the_record_of_another_cu
 
 
 def test_the_acceptance_names_what_waits_and_what_was_postponed_and_why(client, project):  # noqa: F811
-    _db, customer, _at = _world(project, dualbook_on_uat="0.4.0")
+    db, customer, _at = _world(project, dualbook_on_uat="0.4.0")
     _put(client, customer, MAIL, "postponed", "Poštový server ešte nie je nastavený.")
     _put(client, customer, THEMES, "tested")
 
-    accepted = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
+    found = uat_checks.acceptance_progress(db, customer, db.get(Project, customer.project_id), "0.2.0")
+    refused = client.post(f"/api/v1/customers/{customer.id}/accept", json={"version_number": "0.2.0"})
 
-    assert accepted.status_code == 200, accepted.text
-    assert accepted.json()["detail"].startswith(
+    assert uat_checks.acceptance_detail(found).startswith(
         "UAT akceptované — PROD otvorené. Otestované 1 z 3."
         f" Čaká: {START} (čaká na NEX DualBook 0.5.0 v UAT — teraz tam beží 0.4.0)."
         f" Odložené: {MAIL} (Poštový server ešte nie je nastavený)."
+    )
+    # DEV-1130: a change waiting or postponed is not green — the acceptance waits for it.
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "Akceptovať sa dá, až keď sú v UAT všetky karty vyskúšané — zostáva 2 z 3: odložené 1, teraz sa nedá 1.",
     )

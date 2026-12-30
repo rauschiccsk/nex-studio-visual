@@ -913,6 +913,17 @@ def _tried_at_any_customer(db: Session, project: Project) -> list[str]:
     return tried
 
 
+def _acceptance_refusal(db: Session, customer: Customer, project: Project, uat_version: Optional[str]) -> Optional[str]:
+    """DEV-1130 — why „Akceptovať“ of the version on the customer's UAT waits (:func:`uat_checks.acceptance_refusal`);
+    ``None`` with nothing on UAT or the version accepted already — read only then, so a row with nothing to accept reads
+    no guide."""
+    if uat_version is None or uat_version in accepted_versions(db, customer.id):
+        return None
+    from backend.services import uat_checks  # the UAT checks read deploy — asked only here
+
+    return uat_checks.acceptance_refusal(uat_checks.acceptance_progress(db, customer, project, uat_version))
+
+
 def build_matrix(
     db: Session,
     project: Project,
@@ -1046,6 +1057,7 @@ def build_matrix(
                 "uat_missing": _missing(customer, "uat"),
                 "prod_missing": _missing(customer, "prod"),
                 "uat_tester_busy": skusac_runner.deploy_would_interrupt(db, customer, project, user),
+                "acceptance_refusal": _acceptance_refusal(db, customer, project, uat_version),
             }
         )
 
@@ -1384,6 +1396,7 @@ def accept(
     actor_id: Optional[UUID],
     *,
     detail: Optional[str] = None,
+    not_ready: Optional[str] = None,
 ) -> DeployEvent:
     """Record a Manažér's UAT acceptance for a (customer, version) pair (§3.5).
 
@@ -1393,9 +1406,13 @@ def accept(
     successful UAT deploy of that version first (you cannot accept what was never
     deployed to UAT).
 
+    DEV-1130 — *not_ready*: why the version's UAT test is not all green yet (:func:`uat_checks.acceptance_refusal`,
+    the route reads it); refused before anything is written — the acceptance of a project's first PROD graduates the
+    version (:func:`_graduate_at_acceptance`), which no rollback takes back.
+
     Raises:
-        ValueError: customer/version not found, or no successful UAT deploy of
-            that version exists yet (router → 404 / 409).
+        ValueError: customer/version not found, no successful UAT deploy of that version exists yet, or its UAT test is
+            not all green (router → 404 / 409).
     """
     customer = _get_customer(db, customer_id)
     version = _resolve_version(db, customer.project_id, version_number)
@@ -1415,6 +1432,8 @@ def accept(
             f"Verziu {version_number!r} nemožno akceptovať: u tohto zákazníka nebola úspešne nasadená na UAT "
             f"(na UAT je {uat_version or 'žiadna verzia'})."
         )
+    if not_ready:
+        raise ConflictError(not_ready)
 
     event = DeployEvent(
         customer_id=customer_id,
