@@ -158,13 +158,19 @@ def start_argv() -> list[str]:
     return ["run", "-d", *args[:image_at], "--label", f"{LABEL}={spec()}", *args[image_at:]]
 
 
-def _docker(*args: str, timeout: float = _DOCKER_TIMEOUT) -> tuple[int, str]:
-    """``docker <args>`` — its exit code and what it said. A seam for the tests."""
+def run_docker(*args: str, timeout: float = _DOCKER_TIMEOUT) -> tuple[int, str]:
+    """``docker <args>`` — its exit code and what it said. DEV-1128: the mail server of UAT runs Docker the same way
+    (:mod:`backend.services.uat_mail_server`)."""
     try:
         done = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, f"Docker neodpovedal: {type(exc).__name__}"
     return done.returncode, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
+
+
+def _docker(*args: str, timeout: float = _DOCKER_TIMEOUT) -> tuple[int, str]:
+    """:func:`run_docker` — a seam for the tests."""
+    return run_docker(*args, timeout=timeout)
 
 
 def _name() -> tuple[bool, str]:
@@ -183,7 +189,8 @@ def _started_at(text: str) -> Optional[float]:
     return whole + float(f"0.{match.group(2) or 0}")
 
 
-def _last_line(text: str) -> str:
+def last_line(text: str) -> str:
+    """The last line of what Docker said, as a sentence ends with it."""
     return (text.strip().splitlines() or ["bez výpisu"])[-1][:300]
 
 
@@ -192,7 +199,7 @@ def _start() -> tuple[bool, str]:
     _docker("rm", "-f", container)
     code, out = _docker(*start_argv())
     if code != 0:
-        return False, f"Skúšobná schránka pošty UAT sa nespustila: {_last_line(out)}"
+        return False, f"Skúšobná schránka pošty UAT sa nespustila: {last_line(out)}"
     return True, ""
 
 
@@ -216,7 +223,7 @@ def ensure() -> tuple[bool, str]:
     )
     have, running, started = (out.split("|") + ["", "", ""])[:3] if code == 0 else ("", "", "")
     if code != 0 and "no such" not in out.lower():
-        return False, f"Skúšobná schránka pošty UAT sa nedá overiť: {_last_line(out)}"
+        return False, f"Skúšobná schránka pošty UAT sa nedá overiť: {last_line(out)}"
     if have != spec() or running.strip() != "true":
         ready, problem = _start()
         if not ready:
@@ -224,7 +231,7 @@ def ensure() -> tuple[bool, str]:
     elif _renewed_since(started):
         code, out = _docker("restart", container)
         if code != 0:
-            return False, f"Skúšobná schránka pošty UAT sa po obnove certifikátu nereštartovala: {_last_line(out)}"
+            return False, f"Skúšobná schránka pošty UAT sa po obnove certifikátu nereštartovala: {last_line(out)}"
     named, said = _name()
     if not named:
         # The sentences of the names are written for a deploy; the mailbox takes e-mail whatever its page does.

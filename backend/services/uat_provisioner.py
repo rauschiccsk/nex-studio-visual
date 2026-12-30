@@ -74,6 +74,7 @@ from backend.services import (
     prod_machines,
     project_surfaces,
     remote_instance,
+    uat_mail_server,
 )
 from backend.services.deploy_notices import checked, information, warning, warnings_of
 
@@ -1115,6 +1116,12 @@ CUSTOMER_SETTINGS_RENEWED = (
 )
 #: DEV-873 — what a deploy says when it dropped from an installation the settings the customer has switched off in PROD.
 CUSTOMER_SETTINGS_SWITCHED_OFF = "Nastavenia, ktoré má zákazník v PROD vypnuté, sa z inštalácie odstránili: {what}."
+#: DEV-1128 — what a deploy into an existing UAT says when it pointed the app's mail servers (``@uat-mail``) at the test
+#: servers of UAT; the variables are named, the values are the cockpit's own.
+UAT_MAIL_POINTED = (
+    "Pošta aplikácie v UAT ide odteraz cez skúšobné servery UAT — sťahuje sa zo skúšobného poštového servera UAT a "
+    "posiela do skúšobnej schránky pošty UAT: {keys}."
+)
 #: DEV-272 — what a deploy into an existing installation says when it paired the app with its Manager anew.
 PAIRING_RENEWED = "Aplikácia sa znova prepojila s NEX Managerom zákazníka ({what}) — otvorenie z neho vyskúšaj."
 #: The pairing values in words, in the order the sentence names them — never a value.
@@ -1589,7 +1596,8 @@ def generate_uat_env(
             continue
         if key_str in (public_urls or {}):
             # DEV-164: a Web project's further address — ``@public-url-admin`` gets the administration's. DEV-410/508:
-            # the address of the customer's NEX Knowledge and the key it has just issued to the app.
+            # the address of the customer's NEX Knowledge and the key it has just issued to the app. DEV-1128: in UAT
+            # the test mail servers (``@uat-mail``).
             rendered[key_str] = (public_urls or {})[key_str]
             continue
         if key_str in link_keys:
@@ -5310,6 +5318,10 @@ def provision_uat(
         if per_customer and customer_slug
         else ({}, [])
     )
+    # DEV-1128 — the app's mail servers in UAT are the cockpit's test servers (``@uat-mail``): it downloads from the
+    # mail server of UAT what Tester UAT sends it and sends through the test mailbox, so nothing reaches a real person.
+    # PROD keeps the example's values, as a line without a marker.
+    uat_mail_values = uat_mail_server.env_values(contract) if environment == "uat" else {}
     if per_customer and customer_slug and KNOWLEDGE_URL_ENV in env_example:
         knowledge_dir = (prod_root if environment == "prod" else uat_root) / customer_slug / KNOWLEDGE_PROJECT
         knowledge_url = knowledge_address(knowledge_dir, deploy_host)
@@ -5401,7 +5413,7 @@ def provision_uat(
         settings_switched_off=settings_switched_off,
         public_url_keys=frozenset(contract.public_url_keys),
         public_url=f"https://{public_host}",
-        public_urls=further_public_urls | knowledge_values | app_values,
+        public_urls=further_public_urls | knowledge_values | app_values | uat_mail_values,
         link_keys=frozenset(link.key for link in contract.app_links),
     )
 
@@ -5826,6 +5838,12 @@ def provision_uat(
         env_riadky.update({key: url for key, url in knowledge_values.items() if key in env_riadky})
         # DEV-585 — the links to the customer's other apps likewise: UAT from UAT, PROD from PROD, on every deploy.
         env_riadky.update({key: value for key, value in app_values.items() if key in env_riadky})
+        # DEV-1128 — the test mail servers of UAT likewise, on every deploy: a server the installation had before the
+        # marker (the real one) is not its own setting. Said on the deploy that changed it.
+        mail_pointed = [k for k, v in uat_mail_values.items() if k in env_riadky and pred_nasadenim.get(k) != v]
+        env_riadky.update({key: value for key, value in uat_mail_values.items() if key in env_riadky})
+        if mail_pointed:
+            warnings.append(information(UAT_MAIL_POINTED.format(keys=", ".join(sorted(mail_pointed)))))
         env_riadky.update(ingress_values)  # DEV-409 — the entry's address and the tunnel's run key, every deploy
         # DEV-330 — said against the installation as it was before this deploy: a key the version adds (NEX Websites
         # 1.1.0 asks the Manager with a key 1.0 never had) is written by the version bump above, before the pairing.

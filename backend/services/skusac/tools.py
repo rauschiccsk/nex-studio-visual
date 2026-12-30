@@ -8,6 +8,7 @@ prompt.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import re
@@ -28,7 +29,7 @@ from backend.db.models.skusac import (
     REASON_OTHER,
     TESTED,
 )
-from backend.services import uat_mailbox
+from backend.services import uat_mail_server, uat_mailbox
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
 from backend.services.skusac import accounts, step_words
 
@@ -91,6 +92,13 @@ def download_said(item: Any) -> str:
 
 #: DEV-1074 — the methods an interface is called with.
 API_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+#: DEV-1128 — one e-mail address, as an app's mail-settings screen shows its mailbox: no name, no second address,
+#: nothing that would end a header.
+MAIL_ADDRESS = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+")
+#: DEV-1128 — the subject and the text of the e-mail ``send_mail`` sends, when the agent gives none.
+MAIL_SUBJECT = "Súbor {file} zo skúšobnej sady"
+MAIL_TEXT = "V prílohe je súbor {file} zo skúšobnej sady verzie. Poslal ho Tester UAT z NEX Studio Visual."
 
 
 def api_url(path: str, addresses: list[str]) -> str:
@@ -197,6 +205,22 @@ class CardSession:
     parts: list[ComeBack] = field(default_factory=list)
     #: DEV-1126 — the run's two accounts (:func:`accounts.for_project`): the agent names them by their role.
     run_accounts: Optional[accounts.Accounts] = None
+
+    def file(self, name: Optional[str]) -> bytes:
+        """The card's file *name* from the version's test set, as the card names it on its line ``Súbor`` — the one way
+        a tool takes a file it hands on (``upload``; DEV-1128 ``send_mail``)."""
+        if name not in self.files:
+            raise ToolError(
+                f"Súbor {name} karta nemenuje; smieš použiť len "
+                + (", ".join(self.files) if self.files else "nič — karta súbor nemá")
+                + "."
+            )
+        data = self.read_file(name)
+        if data is None:
+            raise ToolError(f"Súbor {name} v skúšobnej sade overeného commitu verzie nie je.")
+        if len(data) > settings.skusac_upload_mb * 1024 * 1024:
+            raise ToolError(f"Súbor {name} je väčší než {settings.skusac_upload_mb} MB.")
+        return data
 
     def username(self, role: Any) -> str:
         """The run's account with *role* as the agent names it — „admin“ or „user“."""
@@ -415,19 +439,35 @@ def build_tools(card: CardSession) -> list[Tool]:
 
     async def upload(args: dict) -> str:
         name = _text(args, "file")
-        if name not in card.files:
-            raise ToolError(
-                f"Súbor {name} karta nemenuje; smieš nahrať len "
-                + (", ".join(card.files) if card.files else "nič — karta súbor nemá")
-                + "."
-            )
-        data = card.read_file(name)
-        if data is None:
-            raise ToolError(f"Súbor {name} v skúšobnej sade overeného commitu verzie nie je.")
-        if len(data) > settings.skusac_upload_mb * 1024 * 1024:
-            raise ToolError(f"Súbor {name} je väčší než {settings.skusac_upload_mb} MB.")
-        encoded = base64.b64encode(data).decode("ascii")
+        encoded = base64.b64encode(card.file(name)).decode("ascii")
         return await browse("upload", args, selector=_text(args, "selector"), name=name, data=encoded)
+
+    async def send_mail(args: dict) -> str:
+        """DEV-1128 — a card's file by e-mail into the mailbox the app downloads in UAT: through the mail server of UAT,
+        which keeps every e-mail and relays none, never another host."""
+        name = _text(args, "file")
+        data = card.file(name)
+        to = str(_text(args, "to")).strip()
+        if not MAIL_ADDRESS.fullmatch(to):
+            raise ToolError(
+                "Adresa je jedna e-mailová adresa schránky, ktorú aplikácia sťahuje, ako ju ukazuje obrazovka "
+                "nastavení pošty aplikácie (napríklad faktury@firma.sk)."
+            )
+        file_name = str(name).rsplit("/", 1)[-1]
+        subject = _text(args, "subject", required=False) or MAIL_SUBJECT.format(file=file_name)
+        text = _text(args, "text", required=False) or MAIL_TEXT.format(file=file_name)
+        card.count()
+        ready, problem = await asyncio.to_thread(uat_mail_server.ensure)
+        if not ready:
+            raise ToolError(
+                f"E-mail neodišiel — {problem.rstrip('. ')}. Kartu, ktorá ho potrebuje, zapíš „pre_cloveka“ s týmto "
+                "dôvodom."
+            )
+        try:
+            await asyncio.to_thread(uat_mail_server.send, to, str(name), data, subject, text)
+        except uat_mail_server.MailServerUnavailable as exc:
+            raise ToolError(str(exc)) from exc
+        return f"Poslané na {to} s prílohou {file_name} — aplikácia si ho stiahne pri najbližšom načítaní."
 
     async def api(args: dict) -> str:
         method = str(args.get("method") or "GET").upper()
@@ -785,6 +825,26 @@ def build_tools(card: CardSession) -> list[Tool]:
             },
             mail,
             step_words.of("mail"),
+        ),
+        Tool(
+            "send_mail",
+            "Pošle e-mail so súborom zo skúšobnej sady verzie, ktorý karta menuje (riadok Súbor), v prílohe — do "
+            "skúšobného poštového servera UAT, odkiaľ si aplikácia v UAT sťahuje poštu. to = adresa schránky, ktorú "
+            "aplikácia sťahuje, ako ju ukazuje obrazovka nastavení pošty aplikácie. subject a text sú nepovinné. "
+            "E-mail neodíde nikam mimo UAT.",
+            {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "description": "súbor z riadku Súbor karty"},
+                    "to": {"type": "string", "description": "adresa schránky, ktorú aplikácia sťahuje"},
+                    "subject": {"type": "string"},
+                    "text": {"type": "string"},
+                },
+                "required": ["file", "to"],
+                "additionalProperties": False,
+            },
+            send_mail,
+            step_words.of("send_mail"),
         ),
         Tool(
             "come_back",

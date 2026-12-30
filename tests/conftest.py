@@ -689,3 +689,18 @@ def _a_test_mailbox_that_runs(monkeypatch):
 
     monkeypatch.setattr(uat_mailbox, "_docker", _docker)
     monkeypatch.setattr(uat_mailbox, "_name", lambda: (True, ""))
+
+
+@pytest.fixture(autouse=True)
+def _a_test_mail_server_that_runs(monkeypatch):
+    """DEV-1128: where the cockpit keeps the test mailbox it keeps the mail server of UAT too — and before every e-mail
+    Tester sends. By DEFAULT the suite's server already runs as this version starts it — no test reaches a real Docker.
+    A test about the server sets its own (``tests/test_DEV1128_skusac_sends_a_cards_file_by_mail.py``)."""
+    from backend.services import uat_mail_server
+
+    def _docker(*args: str, timeout: float = 0) -> tuple[int, str]:
+        if args[0] == "inspect":
+            return 0, f"{uat_mail_server.spec()}|true"
+        return 1, "Docker v skúškach nebeží."
+
+    monkeypatch.setattr(uat_mail_server, "_docker", _docker)

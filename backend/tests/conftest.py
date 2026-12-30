@@ -50,6 +50,7 @@ from tests.conftest import (  # noqa: F401
     _a_backend_reached_by_its_own_name,
     _a_gate_that_lets_only_tailscale_in,
     _a_machine_with_room,
+    _a_test_mail_server_that_runs,
     _a_test_mailbox_that_runs,
     _an_app_that_reads_no_knowledge,
     _deterministic_host_port_probe,

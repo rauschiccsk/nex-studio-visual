@@ -76,6 +76,7 @@ from backend.services import (
     system_setting,
     uat_checks,
     uat_guide,
+    uat_mail_server,
     uat_mailbox,
     uat_provisioner,
     uat_tickets,
@@ -1037,6 +1038,9 @@ class _Context:
     #: when the mailbox is not ready, and then why (:func:`uat_mailbox.ensure`).
     mail_addresses: dict[str, str] = field(default_factory=dict)
     mailbox_problem: str = ""
+    #: DEV-1128 — why the mail server of UAT did not run before the run (:func:`uat_mail_server.ensure`); empty when it
+    #: did. The tool ``send_mail`` tries again before each e-mail.
+    mail_server_problem: str = ""
     #: DEV-1088 — when the run's time ends (UTC): a card put off comes back before it.
     ends_at: Optional[datetime] = None
 
@@ -1054,14 +1058,28 @@ def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
     )
 
 
-def mail_text(addresses: dict[str, str], problem: str, run_accounts: accounts.Accounts) -> str:
+def mail_text(
+    addresses: dict[str, str], problem: str, run_accounts: accounts.Accounts, server_problem: str = ""
+) -> str:
     """DEV-1017 — the e-mail of the run as the agent reads it: its accounts' (*run_accounts*) addresses in the test
-    mailbox of UAT and how an app is pointed at it; or why there is none."""
+    mailbox of UAT and how an app is pointed at it; or why there is none. DEV-1128 — and why the mail server of UAT,
+    which the tool ``send_mail`` sends to, did not run before the run (*server_problem*)."""
+    sending = (
+        [
+            f"Poslanie e-mailu aplikácii (nástroj send_mail) pred behom nešlo — {server_problem.rstrip('. ')}; "
+            "nástroj server skúsi spustiť znova."
+        ]
+        if server_problem
+        else []
+    )
     if not addresses:
         why = problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
-        return (
-            f"Pošta: kontá Testera v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, "
-            "zapíš „pre_cloveka“ s týmto dôvodom."
+        return "\n".join(
+            [
+                f"Pošta: kontá Testera v tomto behu e-mailovú adresu nemajú — {why}. Kartu, ktorá chce overiť e-mail, "
+                "zapíš „pre_cloveka“ s týmto dôvodom.",
+                *sending,
+            ]
         )
     words = {accounts.ADMIN_ROLE: "konto správcu (admin)", accounts.USER_ROLE: "konto používateľa (user)"}
     lines = ["Pošta (nástroj mail) — e-maily z UAT chodia do skúšobnej schránky pošty UAT, nikomu inému:"]
@@ -1069,7 +1087,7 @@ def mail_text(addresses: dict[str, str], problem: str, run_accounts: accounts.Ac
         f"- {words.get(run_accounts.role_of(name) or '', name)}: {address}" for name, address in addresses.items()
     ]
     lines.append(f"- server pošty UAT, keď ho karta v aplikácii nastavuje: {uat_mailbox.server_said()}")
-    return "\n".join(lines)
+    return "\n".join([*lines, *sending])
 
 
 def finishing_text(parts: list[tools.ComeBack]) -> str:
@@ -1118,7 +1136,7 @@ def card_prompt(
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
-            mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts),
+            mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts, ctx.mail_server_problem),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
             f"## História karty\n{history}",
@@ -1204,6 +1222,9 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
 
     # DEV-1017 — before the accounts: their addresses are in the mailbox only when it takes e-mail.
     mailbox_ready, mailbox_problem = uat_mailbox.ensure()
+    # DEV-1128 — the mail server of UAT, which an app pointed at it downloads from and the tool ``send_mail`` sends to;
+    # reported to the agent, never fatal.
+    _sending, mail_server_problem = uat_mail_server.ensure()
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
         customer = db.get(Customer, run.customer_id)
@@ -1239,6 +1260,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
             }
         else:
             ctx.mailbox_problem = mailbox_problem
+        ctx.mail_server_problem = mail_server_problem
         ctx.doors = accounts.doors(db, customer, project, ctx.mail_addresses or None)
         # DEV-1131 — the app as Tester's accounts reach it: the administration of a project with a public web.
         ctx.entry = entry.way(

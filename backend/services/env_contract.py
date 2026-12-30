@@ -23,6 +23,11 @@ The app says it in its own ``.env.example``, in a comment of the block right abo
 * ``# @group: „text“`` — DEV-672: the name of the group the settings below it belong to, until the next ``@group``
   (blank lines do not end it); the customer form shows them together under it.
 * ``# @hint: „text“`` — DEV-672: one sentence about the setting right below it, shown at its field.
+* ``# @uat-mail: <part>`` — DEV-1128: a setting of the app's mail servers, which the cockpit points in UAT at its own
+  test servers: ``imap-host`` / ``imap-port`` / ``imap-ssl`` the mail server the app downloads from, ``smtp-host`` /
+  ``smtp-port`` / ``smtp-tls`` the test mailbox it sends through (:func:`backend.services.uat_mail_server.env_values`).
+  In PROD the line keeps the example's value, as a line without a marker. It is not the customer's to enter, so it is
+  no setting of the customer form.
 
 The text is in quotes because it is shown to a person (the cockpit's language rule: Slovak only in displayed text).
 """
@@ -66,6 +71,19 @@ INGRESS_PREFIX = re.compile(r"^/[A-Za-z0-9._~/-]*/$")
 #: DEV-672 — markers that describe the form, not a setting: the group of the settings below, a setting's sentence.
 GROUP = "group"
 HINT = "hint"
+
+#: DEV-1128 — the marker of a mail server's setting the cockpit writes in UAT, and the parts it names. 30.12.2026 17
+#: cards of Tester UAT stayed for a person: NEX Inbox downloads its mailbox over IMAP from the server its settings name,
+#: in UAT the real one, and Tester had nowhere to send it a file. Director on the proposal of a test mail server for UAT
+#: that the cockpit points the installations of UAT at: „súhlasím“.
+UAT_MAIL = "uat-mail"
+IMAP_HOST = "imap-host"
+IMAP_PORT = "imap-port"
+IMAP_SSL = "imap-ssl"
+SMTP_HOST = "smtp-host"
+SMTP_PORT = "smtp-port"
+SMTP_TLS = "smtp-tls"
+UAT_MAIL_PARTS = (IMAP_HOST, IMAP_PORT, IMAP_SSL, SMTP_HOST, SMTP_PORT, SMTP_TLS)
 
 #: ``# @<word> [required][: text]`` — any ``# @word`` is a marker, so a misspelt one is reported, not ignored.
 _MARKER = re.compile(r"^#\s*@([\w-]+)(?:\s+(required))?\s*(?::\s*(.*?))?\s*$")
@@ -114,6 +132,9 @@ class Contract:
     settings: tuple[Setting, ...]
     #: Sentences for the manager about markers that mean nothing — misspelt, or standing above no variable.
     problems: tuple[str, ...]
+    #: DEV-1128 — ``(variable, part)`` of each ``@uat-mail`` marker: written by the cockpit in UAT, never a setting of
+    #: the customer, so outside :attr:`settings` (which the customer form shows).
+    uat_mail: tuple[tuple[str, str], ...] = ()
 
     def of_kind(self, *kinds: str) -> list[Setting]:
         return [s for s in self.settings if s.kind in kinds]
@@ -167,6 +188,7 @@ def parse(text: str) -> Contract:
     block; a blank line ends the block."""
     settings: list[Setting] = []
     problems: list[str] = []
+    uat_mail: list[tuple[str, str]] = []  # DEV-1128 — (variable, part)
     pending: list[tuple[int, str, bool, str]] = []  # (line, kind, required, label) waiting for their variable
     group = ""  # DEV-672 — holds until the next @group
     hint: tuple[int, str] | None = None  # DEV-672 — (line, sentence) waiting for its variable
@@ -189,6 +211,16 @@ def parse(text: str) -> Contract:
                         )
                 elif word == HINT:
                     hint = (number, _label(label, ""))
+                elif word == UAT_MAIL:
+                    part = _label(label, "")
+                    if part in UAT_MAIL_PARTS:
+                        pending.append((number, UAT_MAIL, False, part))
+                    else:
+                        problems.append(
+                            f"značka @uat-mail na riadku {number} potrebuje jednu z častí "
+                            + ", ".join(UAT_MAIL_PARTS)
+                            + (f", nie „{part}“" if part else "")
+                        )
                 elif word not in _KINDS:
                     problems.append(f"neznáma značka „@{word}“ na riadku {number}")
                 else:
@@ -204,6 +236,9 @@ def parse(text: str) -> Contract:
             pending = []  # DEV-508 — no one's to enter: the card does not ask for it, the deploy does not wait for it
             continue
         for n, kind, required, label in pending:
+            if kind == UAT_MAIL:
+                uat_mail.append((key, label))
+                continue
             if kind == PUBLIC_INGRESS and not INGRESS_PREFIX.match(_label(label, "")):
                 problems.append(f"značka @public-ingress na riadku {n} potrebuje predponu ciest, napr. „/public/v1/“")
                 continue
@@ -230,7 +265,7 @@ def parse(text: str) -> Contract:
         pending = []
     waiting = [n for n, *_ in pending] + ([hint[0]] if hint else [])
     problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n in sorted(waiting))
-    return Contract(settings=tuple(settings), problems=tuple(problems))
+    return Contract(settings=tuple(settings), problems=tuple(problems), uat_mail=tuple(uat_mail))
 
 
 def unnamed_settings(contract: Contract) -> list[str]:

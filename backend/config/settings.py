@@ -270,6 +270,26 @@ class Settings(BaseSettings):
     uat_mailbox_max_messages: int = 20000
     uat_mailbox_memory: str = "256m"
     uat_mailbox_timeout_seconds: float = 15.0
+    # DEV-1128 — the mail server of UAT on this machine (:mod:`backend.services.uat_mail_server`): it keeps every e-mail
+    # in its recipient's mailbox, relays none, and gives every mailbox over IMAP — an app in UAT downloads from it what
+    # Tester UAT sends (the tool ``send_mail``). Its name is its container's and its alias on the UAT Traefik's network;
+    # it has no name in DNS and no published port. The image is pinned; its two ports are those of GreenMail's test
+    # setup it is started with (``greenmail.setup.test.smtp`` / ``…imap``), measured live 30.12.2026.
+    uat_mail_server_image: str = "greenmail/standalone:2.1.5"
+    uat_mail_server_name: str = "uat-mail-server"
+    uat_mail_server_smtp_port: int = 3025
+    uat_mail_server_imap_port: int = 3143
+    uat_mail_server_memory: str = "384m"
+    uat_mail_server_pids: int = 256
+    uat_mail_server_tmp_mb: int = 64
+    #: How long one e-mail Tester sends may take; how long a server just started may take to listen, asked again after
+    #: each pause.
+    uat_mail_server_timeout_seconds: float = 15.0
+    uat_mail_server_start_seconds: float = 30.0
+    uat_mail_server_retry_seconds: float = 1.0
+    #: Who the e-mail Tester sends is from — an address of the test mailbox (``@uat_mailbox_name``), so an app's answer
+    #: to it stays in UAT too.
+    uat_mail_server_sender: str = "tester-uat"
     # DEV-980 — the agent Tester UAT: each card is tried by its own short session of the agent (a fresh context and a
     # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
     # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.

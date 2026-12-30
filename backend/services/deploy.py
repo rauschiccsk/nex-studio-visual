@@ -109,6 +109,7 @@ from backend.services import (
     project_surfaces,
     public_ingress,
     remote_instance,
+    uat_mail_server,
     uat_mailbox,
     uat_provisioner,
 )
@@ -1858,6 +1859,10 @@ async def _deploy_from(
         _ready, mailbox_problem = await asyncio.to_thread(uat_mailbox.ensure)
         if mailbox_problem and mailbox_problem not in warnings:
             warnings.append(deploy_notices.warning(mailbox_problem))
+        # DEV-1128 — and the mail server of UAT, which an app pointed at it (``@uat-mail``) downloads its mailbox from.
+        _ready, mail_server_problem = await asyncio.to_thread(uat_mail_server.ensure)
+        if mail_server_problem and mail_server_problem not in warnings:
+            warnings.append(deploy_notices.warning(mail_server_problem))
 
     # v4.0.58 — prove the UAT instance is actually OPENABLE, i.e. that a launch ticket can be minted for it.
     # Runs only where the cockpit's "Spustiť" applies (UAT + token), and only on an otherwise-successful

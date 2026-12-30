@@ -332,6 +332,14 @@ def _api(a: dict) -> str:
     return f"volá rozhranie aplikácie {method} {path} {key}"
 
 
+def _send_mail(a: dict) -> str:
+    """DEV-1128 — „posiela e-mailom súbor 2612501.pdf do schránky faktury@firma.sk“."""
+    name = _name(str(a.get("file") or "").rsplit("/", 1)[-1])
+    to = _name(str(a.get("to") or ""))
+    said = f"posiela e-mailom súbor {name}" if name else "posiela e-mail so súborom"
+    return f"{said} do schránky {to}" if to else said
+
+
 #: DEV-1017 — whose mail the tool ``mail`` reads.
 _MAIL = {"admin": "číta poštu konta správcu", "user": "číta poštu konta bežného používateľa"}
 
@@ -364,6 +372,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "folder": _folder,
     "api": _api,
     "mail": lambda a: _MAIL.get(str(a.get("account")), "číta poštu kont Testera"),
+    "send_mail": _send_mail,
     "come_back": _come_back,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"
