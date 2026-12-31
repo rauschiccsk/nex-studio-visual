@@ -1014,6 +1014,9 @@ class _Context:
     mail_server_problem: str = ""
     #: DEV-1088 — when the run's time ends (UTC): a card put off comes back before it.
     ends_at: Optional[datetime] = None
+    #: DEV-1279 — what the app's own program said it did to make Tester's accounts valid (:func:`accounts.prepare`);
+    #: empty when the app has none.
+    accounts_prepared: str = ""
 
     @property
     def passwords(self) -> list[str]:
@@ -1117,7 +1120,12 @@ def card_prompt(
             f"z {total} · dnes {local_time(now).strftime('%d.%m.%Y')} · teraz {tools.clock(now)}",
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
-            f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
+            f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}"
+            + (
+                f"\nKontá Testera pripravila aplikácia vlastným programom: {ctx.secret_filter(ctx.accounts_prepared)}"
+                if ctx.accounts_prepared
+                else ""
+            ),
             mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts, ctx.mail_server_problem, mailbox),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
@@ -1248,6 +1256,10 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
             ctx.mailbox_problem = mailbox_problem
         ctx.mail_server_problem = mail_server_problem
         ctx.doors = accounts.doors(db, customer, project, ctx.mail_addresses or None)
+        # DEV-1279 — after the accounts are made: the app's own program makes them valid by the app's rules.
+        program = uat_guide.repo_file(found.repo, found.sha, accounts.PREPARE_PROGRAM)
+        if program is not None and ctx.doors:
+            ctx.accounts_prepared = accounts.prepare(_app_dir(customer, project), ctx.run_accounts, program)
         # DEV-1131 — the app as Tester's accounts reach it: the administration of a project with a public web.
         ctx.entry = entry.way(
             project.name,

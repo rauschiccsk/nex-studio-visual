@@ -167,6 +167,15 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   inštalácie, jeho prepojení či prenosu jeho starých záznamov, skúša u každého. Presný tvar a hranice karty sú
   v zadaní každej úlohy.
   Verifikácia bez návodu neprejde; verzia bez viditeľnej zmeny má jediný riadok `Nie je čo skúšať: …`.
+- **Kontá Testera UAT (DEV-1279).** Pred skúškou NEX Studio Visual založí Testerovi UAT v aplikácii dve vlastné kontá
+  cez šablónu — správcu `skusac-<projekt>` a bežného používateľa `skusac-<projekt>-pouzivatel`, obe aktívne. Keď
+  aplikácii samotné konto šablóny nestačí (vlastné schvaľovanie kont, členstvo, pozvánka, priradenie k útvaru), napíš
+  program `docs/specs/uat/tester_accounts.py`. NEX Studio Visual ho spustí v backende inštalácie UAT hneď po založení
+  kont, nikdy v PROD. Na vstupe (stdin) dostane JSON `{"accounts": [{"username": "…", "role": "admin"}, {"username":
+  "…", "role": "user"}]}`. Kódom aplikácie urobí obe kontá platnými podľa jej pravidiel tak, aby správca mohol
+  všetko, čo správca, a používateľ všetko, čo bežný platný používateľ, ktorého karty návodu potrebujú. Dá sa spustiť
+  opakovane, posledným riadkom výstupu po slovensky povie, čo urobil, a keď to nevie, skončí chybou — beh Testera sa
+  vtedy zastaví s touto vetou. Aplikácia, ktorej stačí šablóna, program nemá.
 - **Fakturácia podľa úloh (DEV-75).** Súpis dodávky účtuje každý dodaný riadok podľa kategórie úlohy, ktorej commit
   ho napísal — úlohu pozná len zo značky `(TASK #celok.funkcia.úloha)` v predmete commitu, preto ju nesie každý
   commit úlohy. V pláne navrhni `billing_category`: `request` (požiadavka zákazníka), `bug` (oprava chyby v už

@@ -783,9 +783,16 @@ class VersionGuide:
 def test_set_file(repo: Path, version_number: str, sha: Optional[str], name: str) -> Optional[bytes]:
     """DEV-751 — a file of the version's test set (``skuska/<meno>``) as the verified commit has it; ``None`` when the
     name is outside the set, the version is not verified, or the commit has no such file."""
-    if not sha or not _FILE_RE.match(name):
+    if not _FILE_RE.match(name):
         return None
-    rel = (Path(relative_path(version_number)).parent / name).as_posix()
+    return repo_file(repo, sha, (Path(relative_path(version_number)).parent / name).as_posix())
+
+
+def repo_file(repo: Path, sha: Optional[str], rel: str) -> Optional[bytes]:
+    """The file *rel* of the repository as the commit *sha* has it; ``None`` without a commit, or when it has no
+    such file."""
+    if not sha:
+        return None
     try:
         done = subprocess.run(
             ["git", "-C", str(repo), "show", f"{sha}:{rel}"], capture_output=True, timeout=GIT_TIMEOUT_S, check=False

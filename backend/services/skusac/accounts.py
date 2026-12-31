@@ -33,6 +33,7 @@ from typing import Any, Optional
 import yaml
 from sqlalchemy.orm import Session
 
+from backend.config.settings import settings
 from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
 from backend.services import launch_pairing, project_surfaces, uat_provisioner
@@ -158,6 +159,16 @@ print(json.dumps({"ok": True, "accounts": names, "granted": granted, "ids": ids}
 """
 
 
+#: DEV-1279 — the app's own program that makes Tester's accounts valid by the app's rules (an approval, a membership,
+#: an invitation), beside the guides of its versions; read from the verified commit of the version tried.
+PREPARE_PROGRAM = "docs/specs/uat/tester_accounts.py"
+PREPARE_FAILED = "program aplikácie {path} na prípravu Testerových kont skončil chybou: {why}"
+PREPARE_TIMED_OUT = "program aplikácie {path} na prípravu Testerových kont nedobehol do {seconds} sekúnd"
+PREPARE_NOT_TEXT = "program aplikácie {path} na prípravu Testerových kont nie je text v UTF-8"
+#: When the app's program prints nothing.
+PREPARED_DONE = "hotovo"
+
+
 class AccountsUnavailable(RuntimeError):
     """The accounts could not be made — said to the Manažér as it is, never with a password."""
 
@@ -221,6 +232,50 @@ def _run_program(container: str, payload: dict[str, Any]) -> str:
     return run_in_container(container, PROGRAM, payload)
 
 
+def _uat_backend(installation_dir: Path) -> str:
+    """The backend container of the UAT installation at *installation_dir* — refused outside UAT, before anything
+    runs."""
+    uat_root = uat_provisioner.UAT_ROOT.resolve()
+    if not installation_dir.resolve().is_relative_to(uat_root):
+        raise AccountsUnavailable(f"Kontá Testera zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
+    container = backend_container(installation_dir)
+    if container is None:
+        raise AccountsUnavailable(f"V inštalácii {installation_dir} som nenašiel backend aplikácie.")
+    return container
+
+
+def prepare(installation_dir: Path, run_accounts: Accounts, program: bytes) -> str:
+    """DEV-1279 — run the app's own *program* (:data:`PREPARE_PROGRAM`) in the backend of its UAT installation at
+    *installation_dir*, after the run's accounts were made: it gets their usernames and roles on stdin (never a
+    password) and makes them valid by the app's rules. What it said in its last line.
+
+    30.12.2026 Orthodox Register 0.3.0: an account is valid only when the eparchy's management approved it, so
+    Tester's two accounts waited for the approval, saw only the overview, and 86 of 92 cards stayed undone.
+
+    Raises:
+        AccountsUnavailable: outside UAT, no backend, a program that is not text, failed or did not finish — a
+            sentence that names the program; the run stops with it.
+    """
+    container = _uat_backend(installation_dir)
+    try:
+        source = program.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise AccountsUnavailable(PREPARE_NOT_TEXT.format(path=PREPARE_PROGRAM)) from exc
+    payload = {"accounts": [{"username": a.username, "role": a.role} for a in run_accounts]}
+    seconds = settings.skusac_data_program_seconds
+    try:
+        said = run_in_container(container, source, payload, timeout=seconds)
+    except AccountsUnavailable as exc:
+        why = str(exc).split(": ", 1)[-1]
+        raise AccountsUnavailable(PREPARE_FAILED.format(path=PREPARE_PROGRAM, why=why)) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise AccountsUnavailable(PREPARE_TIMED_OUT.format(path=PREPARE_PROGRAM, seconds=seconds)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        why = getattr(exc, "strerror", None) or type(exc).__name__
+        raise AccountsUnavailable(PREPARE_FAILED.format(path=PREPARE_PROGRAM, why=why)) from exc
+    return said or PREPARED_DONE
+
+
 def ensure(
     installation_dir: Path, run_accounts: Accounts, *, grant_modules: bool, emails: Optional[dict[str, str]] = None
 ) -> Made:
@@ -228,12 +283,7 @@ def ensure(
     with fresh passwords for this run, and their ids there. ``grant_modules`` — NEX Manager: give both accounts every
     app. ``emails`` — DEV-1017: the accounts' addresses in the test mailbox of UAT for this run, by username; without
     them an account keeps its own."""
-    uat_root = uat_provisioner.UAT_ROOT.resolve()
-    if not installation_dir.resolve().is_relative_to(uat_root):
-        raise AccountsUnavailable(f"Kontá Testera zakladám len v UAT ({uat_root}), nie v {installation_dir}.")
-    container = backend_container(installation_dir)
-    if container is None:
-        raise AccountsUnavailable(f"V inštalácii {installation_dir} som nenašiel backend aplikácie.")
+    container = _uat_backend(installation_dir)
     passwords = {account.username: secrets.token_urlsafe(24) for account in run_accounts}
     payload = {
         "grant_modules": grant_modules,
