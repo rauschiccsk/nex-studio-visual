@@ -513,6 +513,11 @@ class Cards:
         number, sha = self.files_at[title]
         return partial(uat_guide.test_set_file, self.repo, number, sha)
 
+    def test_set(self, title: str) -> Callable[[], dict[str, bytes]]:
+        """DEV-1309 — the whole test set beside the guide the card came from, for its data program."""
+        number, sha = self.files_at[title]
+        return partial(uat_guide.test_set_files, self.repo, number, sha)
+
 
 def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     """The cards of the version's guide (the verified commit's) that do not wait — not tried at the deployment, from a
@@ -1004,6 +1009,8 @@ class _Context:
     origins: dict[str, UUID] = field(default_factory=dict)
     #: DEV-1064 — each card's files for the upload tool (:meth:`Cards.file_reader`).
     file_readers: dict[str, Callable[[str], Optional[bytes]]] = field(default_factory=dict)
+    #: DEV-1309 — each card's whole test set for its data program (:meth:`Cards.test_set`).
+    test_sets: dict[str, Callable[[], dict[str, bytes]]] = field(default_factory=dict)
     #: DEV-1067 — how a person gets into the app (:func:`entry.way`), asked before the first card.
     entry: Optional[entry.Way] = None
     #: DEV-1002 — the customer's NEX Manager, read-only for the browser unless it is the app tried (:class:`Guard`).
@@ -1369,6 +1376,7 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
             other_apps=fence.other_apps(db, customer, project),
             origins=found.origins,
             file_readers={title: found.file_reader(title) for title in found.files_at},
+            test_sets={title: found.test_set(title) for title in found.files_at},
         )
         if mailbox_ready:
             folder = deploy._customer_dir_slug(customer)
@@ -1987,7 +1995,7 @@ async def _card(
                     data_program.prepare,
                     ctx.backend_container,
                     section.programs,
-                    ctx.file_readers[section.title],
+                    ctx.test_sets[section.title],
                     section.title,
                 )
             except data_program.DataNotPrepared as exc:

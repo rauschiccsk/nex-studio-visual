@@ -253,6 +253,9 @@ class Settings(BaseSettings):
     skusac_download_read_kb: int = 1024
     #: DEV-1075 — the longest a program of the test set may prepare a card's data in the app's UAT backend.
     skusac_data_program_seconds: int = 300
+    #: DEV-1309 — how much longer than its program the run of an app's program as a file may take in the container:
+    #: laying out its files in a temporary folder and removing them after it.
+    skusac_app_program_margin_seconds: int = 30
     #: DEV-1017 — how many e-mails one answer of the tool ``mail`` carries (the newest), and how much of each text.
     skusac_mail_count: int = 6
     skusac_mail_text_chars: int = 3000

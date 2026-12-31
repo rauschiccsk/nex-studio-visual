@@ -22,9 +22,11 @@ him, while the cockpit knew TATA's; Career Asistent 1.1.0 wrote ICC's address ou
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import subprocess
+import zipfile
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date
@@ -173,7 +175,9 @@ BRIEF_RULE = (
     "DOKLAD“; NEX Studio Visual ho Manažérovi ponúkne na stiahnutie)\n"
     "Príprava údajov: skuska/<meno>.py (len keď karta potrebuje stav, ktorý sa na obrazovkách vytvoriť nedá — "
     "napríklad evidencia od už skončeného obdobia DPH, pohyb na výpise bez páru, doklad z NEX Genesis s upozornením: "
-    "program v Pythone vedľa návodu v `skuska/`, ktorý NEX Studio Visual spustí v backende inštalácie UAT pred kartou; "
+    "program v Pythone vedľa návodu v `skuska/`, ktorý NEX Studio Visual spustí v backende inštalácie UAT pred kartou "
+    "ako súbor, z pracovného priečinka backendu, s celou skúšobnou sadou verzie vedľa seba (`__file__` aj súbory v "
+    '`skuska/` platia ako pri vlastnej skúške) a na vstupe (stdin) dostane JSON `{{"card": "<nadpis karty>"}}`; '
     "stav pripraví kódom aplikácie, dá sa spustiť opakovane, posledným riadkom výstupu po slovensky povie, čo "
     "pripravil, a keď ho pripraviť nevie, skončí chybou)\n"
     "1. <krok — kam kliknúť, čo zadať; tlačidlá presne tak, ako sú na obrazovke>\n"
@@ -826,6 +830,21 @@ def test_set_archive(repo: Path, version_number: str, sha: Optional[str]) -> Opt
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def test_set_files(repo: Path, version_number: str, sha: Optional[str]) -> dict[str, bytes]:
+    """DEV-1309 — every file of the version's test set as the commit *sha* has it, by its name beside the guide
+    (``skuska/<meno>``) — what a program of the set finds around itself when it runs; empty when there is none."""
+    archive = test_set_archive(repo, version_number, sha)
+    if archive is None:
+        return {}
+    beside = Path(relative_path(version_number)).parent.as_posix() + "/"
+    with zipfile.ZipFile(io.BytesIO(archive)) as files:
+        return {
+            item.filename.removeprefix(beside): files.read(item)
+            for item in files.infolist()
+            if not item.is_dir() and item.filename.startswith(beside)
+        }
 
 
 def for_commit(repo: Path, version_number: str, sha: Optional[str]) -> VersionGuide:

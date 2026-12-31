@@ -45,29 +45,33 @@ class NoBackend(DataNotPrepared):
     project's test set — no ticket „Chýba príprava v UAT“ goes to the project for it."""
 
 
-def prepare(container: Optional[str], programs: list[str], read: Callable[[str], Optional[bytes]], card: str) -> str:
-    """Run the card's *programs* (paths of its test set, read by *read*) one after another in the app's backend
-    *container*; what the last one said. Each gets ``{"card": <title>}`` on stdin.
+def prepare(container: Optional[str], programs: list[str], test_set: Callable[[], dict[str, bytes]], card: str) -> str:
+    """Run the card's *programs* (paths in its test set) one after another in the app's backend *container*; what the
+    last one said. Each gets ``{"card": <title>}`` on stdin.
+
+    DEV-1309 — each runs as a file with the whole test set the card came from beside it (*test_set*: its files by
+    name, ``skuska/<meno>``), the way the app's own tests run it: ``__file__`` and the files beside the program are
+    there (:func:`accounts.run_app_program`).
 
     Raises:
         DataNotPrepared: no container, a program the set does not have or that is not text, or one that failed.
     """
     if container is None:
         raise NoBackend(NO_CONTAINER)
-    sources = []
+    files = test_set()
     for path in programs:
-        content = read(path)
+        content = files.get(path)
         if content is None:
             raise DataNotPrepared(MISSING.format(path=path))
         try:
-            sources.append((path, content.decode("utf-8")))
+            content.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise DataNotPrepared(NOT_TEXT.format(path=path)) from exc
     said = DONE
-    for path, source in sources:
+    for path in programs:
         seconds = settings.skusac_data_program_seconds
         try:
-            said = accounts.run_in_container(container, source, {"card": card}, timeout=seconds) or DONE
+            said = accounts.run_app_program(container, files, path, {"card": card}, timeout=seconds) or DONE
         except accounts.AccountsUnavailable as exc:
             why = str(exc).split(": ", 1)[-1]
             raise DataNotPrepared(FAILED.format(path=path, why=why)) from exc

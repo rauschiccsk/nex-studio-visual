@@ -188,8 +188,8 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
 - **Kontá Testera UAT (DEV-1279).** Pred skúškou NEX Studio Visual založí Testerovi UAT v aplikácii dve vlastné kontá
   cez šablónu — správcu `skusac-<projekt>` a bežného používateľa `skusac-<projekt>-pouzivatel`, obe aktívne. Keď
   aplikácii samotné konto šablóny nestačí (vlastné schvaľovanie kont, členstvo, pozvánka, priradenie k útvaru), napíš
-  program `docs/specs/uat/tester_accounts.py`. NEX Studio Visual ho spustí v backende inštalácie UAT hneď po založení
-  kont, nikdy v PROD. Na vstupe (stdin) dostane JSON `{"accounts": [{"username": "…", "role": "admin"}, {"username":
+  program `docs/specs/uat/tester_accounts.py`. NEX Studio Visual ho spustí ako súbor (DEV-1309) v backende inštalácie
+  UAT, z jeho pracovného priečinka, hneď po založení kont, nikdy v PROD. Na vstupe (stdin) dostane JSON `{"accounts": [{"username": "…", "role": "admin"}, {"username":
   "…", "role": "user"}]}`. Kódom aplikácie urobí obe kontá platnými podľa jej pravidiel tak, aby správca mohol
   všetko, čo správca, a používateľ všetko, čo bežný platný používateľ, ktorého karty návodu potrebujú. Dá sa spustiť
   opakovane, posledným riadkom výstupu po slovensky povie, čo urobil, a keď to nevie, skončí chybou — beh Testera sa

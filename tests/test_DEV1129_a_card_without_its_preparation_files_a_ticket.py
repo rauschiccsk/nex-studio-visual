@@ -273,10 +273,10 @@ def test_a_cards_history_names_its_preparation_ticket(world) -> None:  # noqa: F
 
 
 def test_a_data_program_that_failed_files_the_preparation_ticket(wired, staged, plane, monkeypatch) -> None:  # noqa: F811
-    def run_in_container(container, program, payload, timeout):
+    def run_app_program(container, files, program, payload, timeout):
         raise accounts.AccountsUnavailable(f"program v kontajneri {container} skončil chybou: KeyError: 'vat_periods'")
 
-    monkeypatch.setattr(accounts, "run_in_container", run_in_container)
+    monkeypatch.setattr(accounts, "run_app_program", run_app_program)
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     _drive(run.id)

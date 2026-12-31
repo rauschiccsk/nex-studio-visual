@@ -20,11 +20,14 @@ before anything runs.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import json
 import re
 import secrets
 import subprocess
+import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -221,10 +224,87 @@ def run_in_container(container: str, program: str, payload: dict[str, Any], time
         timeout=timeout,
         check=False,
     )
+    return _last_line(done, container)
+
+
+def _last_line(done: subprocess.CompletedProcess[str], container: str) -> str:
+    """What a program in *container* said in its last line; :class:`AccountsUnavailable` with the last line of its
+    error when it failed."""
     if done.returncode != 0:
         tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["bez výpisu"]
         raise AccountsUnavailable(f"program v kontajneri {container} skončil chybou: {tail[0][:300]}")
     return (done.stdout.strip().splitlines() or [""])[-1]
+
+
+#: DEV-1309 — the exit code of :data:`_AS_FILE` when the app's program did not finish in its time.
+_TIMED_OUT = 124
+#: DEV-1309 — what runs an app's own program in its backend as a file: it lays out the files it gets (a zip) in a
+#: temporary folder, starts the program from the backend's working folder with the payload on stdin, passes on what
+#: the program wrote and how it ended, and removes the folder — also when the program fails or does not finish.
+_AS_FILE = """
+import base64, io, json, os, shutil, subprocess, sys, tempfile, zipfile
+job = json.load(sys.stdin)
+folder = tempfile.mkdtemp(prefix="nsv-skuska-")
+code = 1
+try:
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(job["files"]))) as files:
+        files.extractall(folder)
+    try:
+        done = subprocess.run(
+            [sys.executable, os.path.join(folder, job["program"])],
+            input=json.dumps(job["payload"]).encode("utf-8"),
+            capture_output=True,
+            timeout=job["seconds"],
+        )
+    except subprocess.TimeoutExpired:
+        code = job["timed_out"]
+    else:
+        sys.stdout.buffer.write(done.stdout)
+        sys.stderr.buffer.write(done.stderr)
+        code = done.returncode
+finally:
+    shutil.rmtree(folder, ignore_errors=True)
+sys.exit(code)
+"""
+
+
+def run_app_program(
+    container: str, files: dict[str, bytes], program: str, payload: dict[str, Any], timeout: float
+) -> str:
+    """DEV-1309 — run the app's own *program* in its backend *container* as a file, the way the app's own tests run
+    it: *files* (by their names, *program* among them) laid out in a temporary folder there, the program started from
+    the backend's working folder with *payload* on stdin, the folder removed after it. What it said in its last line.
+
+    31.12.2026, NEX HelpDesk 1.2.2 at ICC s.r.o.: the program of its test set found the app's code by ``__file__``, as a
+    Python program may; NEX Studio Visual sent it as text (``python3 -c``), where ``__file__`` does not exist, and five
+    cards stayed untried — while the app's own test, which runs the program as a file, passed.
+
+    Raises:
+        AccountsUnavailable: the program failed — with the last line of its error.
+        subprocess.TimeoutExpired: it did not finish in *timeout* seconds.
+    """
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    job = {
+        "files": base64.b64encode(packed.getvalue()).decode("ascii"),
+        "program": program,
+        "payload": payload,
+        "seconds": timeout,
+        "timed_out": _TIMED_OUT,
+    }
+    done = subprocess.run(
+        ["docker", "exec", "-i", container, "python3", "-c", _AS_FILE],
+        input=json.dumps(job),
+        capture_output=True,
+        text=True,
+        timeout=timeout + settings.skusac_app_program_margin_seconds,
+        check=False,
+    )
+    if done.returncode == _TIMED_OUT:
+        raise subprocess.TimeoutExpired(program, timeout)
+    return _last_line(done, container)
 
 
 def _run_program(container: str, payload: dict[str, Any]) -> str:
@@ -258,13 +338,15 @@ def prepare(installation_dir: Path, run_accounts: Accounts, program: bytes) -> s
     """
     container = _uat_backend(installation_dir)
     try:
-        source = program.decode("utf-8")
+        program.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AccountsUnavailable(PREPARE_NOT_TEXT.format(path=PREPARE_PROGRAM)) from exc
     payload = {"accounts": [{"username": a.username, "role": a.role} for a in run_accounts]}
     seconds = settings.skusac_data_program_seconds
+    name = Path(PREPARE_PROGRAM).name
     try:
-        said = run_in_container(container, source, payload, timeout=seconds)
+        # DEV-1309 — as a file, the way the app's own tests run it.
+        said = run_app_program(container, {name: program}, name, payload, timeout=seconds)
     except AccountsUnavailable as exc:
         why = str(exc).split(": ", 1)[-1]
         raise AccountsUnavailable(PREPARE_FAILED.format(path=PREPARE_PROGRAM, why=why)) from exc

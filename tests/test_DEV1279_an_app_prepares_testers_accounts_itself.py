@@ -37,13 +37,13 @@ def container(monkeypatch):
     seen: list[tuple] = []
     answer: dict = {"line": SAID}
 
-    def run(name, source, payload, timeout=0):
-        seen.append((name, source, payload, timeout))
+    def run(name, files, program, payload, timeout=0):
+        seen.append((name, files, program, payload, timeout))
         if isinstance(answer["line"], BaseException):
             raise answer["line"]
         return answer["line"]
 
-    monkeypatch.setattr(accounts, "run_in_container", run)
+    monkeypatch.setattr(accounts, "run_app_program", run)
     return seen, answer
 
 
@@ -57,8 +57,9 @@ def test_the_program_runs_in_the_apps_uat_backend_with_names_and_roles_never_a_p
     said = accounts.prepare(folder, REGISTER, PROGRAM)
 
     assert said == SAID
-    ((name, source, payload, timeout),) = seen
-    assert name == "uat-mager-orthodox-register-backend" and source == PROGRAM.decode("utf-8")
+    ((name, files, program, payload, timeout),) = seen
+    assert name == "uat-mager-orthodox-register-backend"
+    assert (files, program) == ({"tester_accounts.py": PROGRAM}, "tester_accounts.py"), "DEV-1309 — as a file"
     assert payload == {
         "accounts": [
             {"username": "skusac-orthodox-register", "role": "admin"},

@@ -114,26 +114,39 @@ def test_the_auditor_and_the_unfit_guide_finding_know_the_program() -> None:
 # -- the program -----------------------------------------------------------------------------------------------------
 
 
+#: The version's test set — DEV-1309: a program runs with all of it beside itself.
+SET = {
+    PROGRAM: SOURCE.encode(),
+    "skuska/druhy.py": b"print('druhy')\n",
+    "skuska/zly.py": b"\xff\xfe",
+    "skuska/vypis.xml": b"<vypis/>",
+}
+
+
 def _read(path: str) -> bytes | None:
-    return {PROGRAM: SOURCE.encode(), "skuska/druhy.py": b"print('druhy')\n", "skuska/zly.py": b"\xff\xfe"}.get(path)
+    return SET.get(path)
+
+
+def _set() -> dict[str, bytes]:
+    return dict(SET)
 
 
 def test_the_programs_run_one_after_another_in_the_apps_backend_with_the_card(monkeypatch) -> None:
     ran = []
 
-    def run_in_container(container, program, payload, timeout):
-        ran.append((container, program, payload, timeout))
+    def run_app_program(container, files, program, payload, timeout):
+        ran.append((container, files, program, payload, timeout))
         return f"hotový {len(ran)}"
 
-    monkeypatch.setattr(accounts, "run_in_container", run_in_container)
+    monkeypatch.setattr(accounts, "run_app_program", run_app_program)
     monkeypatch.setattr(settings, "skusac_data_program_seconds", 123)
 
-    said = data_program.prepare(CONTAINER, [PROGRAM, "skuska/druhy.py"], _read, CARD)
+    said = data_program.prepare(CONTAINER, [PROGRAM, "skuska/druhy.py"], _set, CARD)
 
     assert ran == [
-        (CONTAINER, SOURCE, {"card": CARD}, 123),
-        (CONTAINER, "print('druhy')\n", {"card": CARD}, 123),
-    ]
+        (CONTAINER, SET, PROGRAM, {"card": CARD}, 123),
+        (CONTAINER, SET, "skuska/druhy.py", {"card": CARD}, 123),
+    ], "DEV-1309 — each program as a file, with the whole test set beside it"
     assert said == "hotový 2"
 
 
@@ -160,19 +173,19 @@ def test_the_programs_run_one_after_another_in_the_apps_backend_with_the_card(mo
 def test_data_that_could_not_be_prepared_say_why(monkeypatch, container, programs, raised, why) -> None:
     ran = []
 
-    def run_in_container(container, program, payload, timeout):
+    def run_app_program(container, files, program, payload, timeout):
         ran.append(program)
         if raised is not None:
             raise raised
         return SAID
 
-    monkeypatch.setattr(accounts, "run_in_container", run_in_container)
+    monkeypatch.setattr(accounts, "run_app_program", run_app_program)
 
     with pytest.raises(data_program.DataNotPrepared) as caught:
-        data_program.prepare(container, programs, _read, CARD)
+        data_program.prepare(container, programs, _set, CARD)
 
     assert str(caught.value) == why
-    assert ran == ([SOURCE] if raised is not None else []), "nothing runs before every program is read"
+    assert ran == ([PROGRAM] if raised is not None else []), "nothing runs before every program is read"
 
 
 def test_the_container_runner_waits_as_long_as_it_is_told(monkeypatch) -> None:
@@ -210,6 +223,7 @@ def staged(wired, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         uat_guide, "test_set_file", lambda repo, number, sha, name: _read(name) if sha == "abc123" else None
     )
+    monkeypatch.setattr(uat_guide, "test_set_files", lambda repo, number, sha: _set() if sha == "abc123" else {})
     monkeypatch.setattr(accounts, "backend_container", lambda folder: CONTAINER)
 
     def read_settings(container, program, payload):
@@ -225,16 +239,16 @@ def test_the_program_runs_after_the_settings_are_read_and_the_agent_reads_what_i
     staged,
     monkeypatch,
 ) -> None:
-    def run_in_container(container, program, payload, timeout):
-        staged.append(("program", container, program, payload))
+    def run_app_program(container, files, program, payload, timeout):
+        staged.append(("program", container, program, payload, files))
         return SAID
 
-    monkeypatch.setattr(accounts, "run_in_container", run_in_container)
+    monkeypatch.setattr(accounts, "run_app_program", run_app_program)
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     _drive(run.id)
 
-    assert staged == ["settings", "settings", ("program", CONTAINER, SOURCE, {"card": CARD}), "settings"]
+    assert staged == ["settings", "settings", ("program", CONTAINER, PROGRAM, {"card": CARD}, SET), "settings"]
     [call] = wired.seen.prompts
     assert data_program.PREPARED.format(programs=PROGRAM, said=SAID) in call.prompt
     [result] = wired.db.query(SkusacResult).filter(SkusacResult.run_id == run.id).all()
@@ -242,10 +256,10 @@ def test_the_program_runs_after_the_settings_are_read_and_the_agent_reads_what_i
 
 
 def test_a_card_whose_data_could_not_be_prepared_goes_to_a_person_untried(wired, staged, monkeypatch) -> None:  # noqa: F811
-    def run_in_container(container, program, payload, timeout):
+    def run_app_program(container, files, program, payload, timeout):
         raise accounts.AccountsUnavailable(f"program v kontajneri {container} skončil chybou: KeyError: 'vat_periods'")
 
-    monkeypatch.setattr(accounts, "run_in_container", run_in_container)
+    monkeypatch.setattr(accounts, "run_app_program", run_app_program)
     run = runner.prepare(wired.db, wired.customer, wired.version, wired.owner)
 
     _drive(run.id)
