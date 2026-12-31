@@ -91,7 +91,7 @@ from backend.services.plane_gateway import PlaneError, PlaneNotFound
 from backend.services.poradca.context import known_secret_values
 from backend.services.poradca.mcp_server import McpServer
 from backend.services.poradca.secrets_filter import SecretFilter
-from backend.services.skusac import accounts, agent, app_settings, data_program, entry, fence, tools
+from backend.services.skusac import accounts, agent, app_settings, data_program, entry, fence, personal_state, tools
 from backend.services.skusac.browser import (
     CHROMIUM,
     ENGINE_WORDS,
@@ -1116,6 +1116,40 @@ def finishing_text(parts: list[tools.ComeBack]) -> str:
     )
 
 
+#: DEV-1288 — what every other card is told while a card put off holds what it changed in the app. 31.12.2026, NEX
+#: Legal Watch 0.2.2 at ICC: the card „Nočná kontrola a varovania“ switched off both sources of regulations and was put
+#: off till the night run; meanwhile „Predpis, ktorý sa nepodarilo posúdiť…“ met „Nie je zapnutý žiadny zdroj.“ and
+#: wrote down missing preparation — only the card put off was told its settings stay changed.
+HELD_TEXT = (
+    "## Čo drží odložená karta\n"
+    "Karta toho istého behu čaká na neskoršiu udalosť a dovtedy nechala v aplikácii zmenené toto; NEX Studio Visual "
+    "to vráti, keď sa tá karta dokončí:\n{cards}\n"
+    "Keď tvoja karta potrebuje niečo z toho v pôvodnom stave, odlož ju nástrojom come_back na čas po návrate tej "
+    "karty — chýbajúcu prípravu ani chybu aplikácie pre to nezapisuj."
+)
+HELD_CARD = "- karta „{card}“, vráti sa o {at}: {held}"
+
+
+def held_text(come_backs: Collection[Mapping[str, Any]], item: str) -> str:
+    """DEV-1288 — the cards put off (*come_backs* of the run) that hold something changed, told to the card *item*;
+    ``""`` when none does."""
+    cards = [
+        HELD_CARD.format(
+            card=c["card"], at=tools.clock(datetime.fromisoformat(str(c["at"]))), held=", ".join(c["settings"])
+        )
+        for c in come_backs
+        if c.get("card") != item and c.get("settings")
+    ]
+    return HELD_TEXT.format(cards="\n".join(cards)) if cards else ""
+
+
+def _held(run_id: UUID, item: str) -> str:
+    """DEV-1288 — :func:`held_text` of the run as it stands."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        return held_text((run.come_backs or []) if run is not None else [], item)
+
+
 def card_prompt(
     ctx: _Context,
     section: uat_guide.Section,
@@ -1125,6 +1159,7 @@ def card_prompt(
     prepared: Optional[str] = None,
     parts: Optional[list[tools.ComeBack]] = None,
     mailbox: Optional[tools.Mailbox] = None,
+    held: str = "",
 ) -> str:
     addresses = "\n".join(
         f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
@@ -1147,6 +1182,7 @@ def card_prompt(
             *([BANK_TEXT] if ctx.bank_user else []),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
+            *([ctx.secret_filter(held)] if held else []),
             f"## História karty\n{history}",
             "Vyskúšaj kartu podľa pravidiel Testera UAT a zapíš výsledok nástrojom record_result.",
         ]
@@ -1676,6 +1712,10 @@ class _Later:
     usage: Optional[UsageMetadata]
     #: DEV-1286 — where the card sent a file before it was put off: remembered when the card passes at the end.
     mailed_to: Optional[str] = None
+    #: DEV-1289 — the personal data of Tester's accounts before the card, which go back when it ends as its settings
+    #: do; what to say when they could not be read.
+    personal_before: Optional[dict[str, personal_state.Table]] = None
+    personal_unread: str = ""
 
     @property
     def come_back(self) -> tools.ComeBack:
@@ -1723,12 +1763,17 @@ async def _sleep(seconds: float) -> None:
 
 
 async def _give_up(ctx: _Context, later: _Later, reason: str) -> None:
-    """DEV-1088 — a card put off the run does not come back to: its settings go back, it is saved unfinished."""
+    """DEV-1088 — a card put off the run does not come back to: its settings go back, it is saved unfinished.
+    DEV-1289 — its personal data too."""
     put_back = ""
     if later.settings_before is not None and ctx.settings_container is not None:
         put_back = await asyncio.to_thread(
             app_settings.put_back, ctx.settings_container, later.settings_before, ctx.run_accounts
         )
+    personal = await asyncio.to_thread(
+        personal_state.put_back, ctx.settings_container, later.personal_before, ctx.run_accounts
+    )
+    put_back = " ".join(filter(None, [put_back, personal, later.personal_unread]))
     await asyncio.to_thread(_drop_come_back, ctx.run_id, later.section.title)
     await asyncio.to_thread(
         _save,
@@ -1800,6 +1845,8 @@ async def _card(
     network_made = False
     closed: Optional[str] = None
     settings_before: Optional[dict[str, app_settings.Setting]] = finishing.settings_before if finishing else None
+    personal_before = finishing.personal_before if finishing else None
+    personal_unread = finishing.personal_unread if finishing else ""
     unprepared: Optional[tools.CardResult] = None
     prepared: Optional[str] = None
     failed = False
@@ -1807,6 +1854,11 @@ async def _card(
     try:
         if ctx.settings_container is not None and finishing is None:
             settings_before = await asyncio.to_thread(app_settings.read, ctx.settings_container)
+        if finishing is None:
+            # DEV-1289 — Tester's accounts' personal data, read before the program as the settings are.
+            personal_before, personal_unread = await asyncio.to_thread(
+                personal_state.read_before, ctx.settings_container, ctx.run_accounts
+            )
         if section.programs and finishing is None:
             # DEV-1075 — after the settings are read: what the program changes in them goes back with the card's own.
             try:
@@ -1824,6 +1876,7 @@ async def _card(
                 unprepared = tools.CardResult(HUMAN, not_prepared, None, None, None, reason)
                 return None, None
         history = await asyncio.to_thread(_history, ctx, section.title)
+        held = await asyncio.to_thread(_held, ctx.run_id, section.title)
         await browser.start()
         browser.hide(*ctx.passwords)
         card = _card_session(browser, ctx, section, await asyncio.to_thread(_mailbox, ctx.run_id))
@@ -1842,7 +1895,15 @@ async def _card(
         network_made = True
         call = agent.CardCall(
             prompt=card_prompt(
-                ctx, section, index, total, history, prepared, finishing.parts if finishing else None, card.mailbox
+                ctx,
+                section,
+                index,
+                total,
+                history,
+                prepared,
+                finishing.parts if finishing else None,
+                card.mailbox,
+                held,
             ),
             charter=CHARTER.read_text(encoding="utf-8"),
             session_id=uuid4(),
@@ -1897,8 +1958,13 @@ async def _card(
                 card.steps + (finishing.steps if finishing else 0),
                 merge_usage(finishing.usage, usage) if finishing else usage,
                 card.mailed_to,
+                personal_before,
+                personal_unread,
             )
             labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before, ctx.run_accounts)
+            labels += await asyncio.to_thread(
+                personal_state.held, ctx.settings_container, personal_before, ctx.run_accounts
+            )
             await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels, len(later.parts))
         else:
             put_back = ""
@@ -1907,6 +1973,11 @@ async def _card(
                 put_back = await asyncio.shield(
                     asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before, ctx.run_accounts)
                 )
+            # DEV-1289 — and what it changed in the personal data of Tester's accounts.
+            personal = await asyncio.shield(
+                asyncio.to_thread(personal_state.put_back, ctx.settings_container, personal_before, ctx.run_accounts)
+            )
+            put_back = " ".join(filter(None, [put_back, personal, personal_unread]))
             if closed is None:
                 await asyncio.shield(
                     asyncio.to_thread(

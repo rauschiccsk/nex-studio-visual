@@ -58,6 +58,7 @@ from tests.conftest import (  # noqa: F401
     _isolate_system_setting_cache,
     _names_that_lead_to_their_machine,
     _no_check_from_the_internet,
+    _tester_accounts_with_no_personal_data,
     db_connection,
     db_session,
     host_ports,

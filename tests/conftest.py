@@ -704,3 +704,18 @@ def _a_test_mail_server_that_runs(monkeypatch):
         return 1, "Docker v skúškach nebeží."
 
     monkeypatch.setattr(uat_mail_server, "_docker", _docker)
+
+
+@pytest.fixture(autouse=True)
+def _tester_accounts_with_no_personal_data(monkeypatch):
+    """DEV-1289: around every card Tester reads and puts back the personal data of its accounts in the app. By DEFAULT
+    the suite's apps keep none — no test reaches a real Docker. A test about them sets its own
+    (``tests/test_DEV1289_skusac_puts_back_its_accounts_personal_data.py``)."""
+    from backend.services.skusac import personal_state
+
+    def _run(container: str, program: str, payload: dict) -> dict:
+        if program == personal_state.READ:
+            return {"ok": True, "tables": {}}
+        return {"ok": True, "done": [], "failed": []}
+
+    monkeypatch.setattr(personal_state, "_run", _run)

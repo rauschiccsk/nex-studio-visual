@@ -116,7 +116,8 @@ def later(wired, monkeypatch, tmp_path):  # noqa: F811
         if "## Dokončenie odloženej karty" in call.prompt:
             mode = "finish"
         else:
-            mode = "later" if DETAIL in call.prompt else "works"
+            # DEV-1288 — by the card's heading: another card is told the name of a card put off.
+            mode = "later" if f"## Karta: {DETAIL}" in call.prompt else "works"
         seen.events.append(f"agent {mode}")
         return [sys.executable, str(script), str(poradca_sandbox.run_dir(token) / agent.SOCKET_NAME), mode]
 
@@ -419,7 +420,7 @@ def test_a_card_whose_time_came_meanwhile_is_finished_before_the_next_card(later
 
     def a_long_isdoc(*, token, network, call):
         line = argv(token=token, network=network, call=call)
-        if ISDOC in call.prompt:
+        if f"## Karta: {ISDOC}" in call.prompt:
             runner_now = runner._now()
             monkeypatch.setattr(runner, "_now", lambda: runner_now + timedelta(minutes=20))
             monkeypatch.setattr(tools, "_now", lambda: runner_now + timedelta(minutes=20))

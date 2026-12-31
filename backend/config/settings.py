@@ -336,6 +336,8 @@ class Settings(BaseSettings):
     skusac_agent_pids: int = 256
     #: The largest file of a version's test set the browser uploads into a form.
     skusac_upload_mb: int = 20
+    #: DEV-1289 — the most personal rows of Tester's accounts in one table of an app it keeps to put back after a card.
+    skusac_personal_rows_most: int = 5000
     # DEV-210: how long the measured history of builds behind the forecast of an agent's work is held — the task plan
     # asks for it at every new message of a build, and the history moves only when a build does.
     build_forecast_history_ttl_seconds: int = 600

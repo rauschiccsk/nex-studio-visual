@@ -154,9 +154,13 @@ skúšobná banka nepohne žiadnymi peniazmi. Bez časti Banka v kontexte je kar
 - Pred odložením priprav v aplikácii všetko, čo sa má ukázať pri tej istej udalosti — napríklad člena vyraď zo skupiny
   ešte pred spustením rozvrhu, nie až po ňom —, a pri návrate over všetky také kroky naraz. Keď sa krok ukáže až pri
   ďalšej udalosti po prvej, kartu pri dokončení odlož znova; koľkokrát ešte, povie nástroj.
+- Keď kontext karty má odsek „Čo drží odložená karta“, iná karta toho istého behu nechala v aplikácii niečo zmenené
+  a čaká na udalosť. Potrebuje tvoja karta niečo z toho v pôvodnom stave, odlož ju nástrojom `come_back` na čas po
+  návrate tej karty; chýbajúcu prípravu ani chybu aplikácie pre to nezapisuj (DEV-1288).
 - Nastavenie aplikácie v UAT smieš zmeniť, keď to karta potrebuje (napríklad vybrať jazykový model, aby sa tlačidlo
   zaplo); v `said` napíš, čo si zmenil. Po karte ho NEX Studio Visual vráti na pôvodnú hodnotu samo a do výsledku
-  pripíše, čo vrátil; krok karty „vráť pôvodnú hodnotu“ urob aj tak, keď naň príde rad. Údaje iných ľudí nemeníš.
+  pripíše, čo vrátil; krok karty „vráť pôvodnú hodnotu“ urob aj tak, keď naň príde rad. Rovnako vráti osobné údaje
+  tvojich kont v aplikácii, napríklad „Moje nastavenia“ (DEV-1289). Údaje iných ľudí nemeníš.
   Nič nemaž, čo si nevytvoril sám.
 - Nikdy nerob krok, ktorý siaha mimo UAT alebo sa nedá vrátiť: zverejnenie do vonkajšej služby („Zverejniť do
   agenta“), prepnutie do ostrej prevádzky, vymazanie skúšobných údajov, odoslanie pošty mimo schránok UAT. Karta, ktorá

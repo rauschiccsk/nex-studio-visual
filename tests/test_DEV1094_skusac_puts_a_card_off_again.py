@@ -91,7 +91,7 @@ def again(later, monkeypatch, tmp_path):  # noqa: F811
     def run_argv(*, token, network, call):
         worked["s"] += 1000
         seen.prompts.append(call.prompt)
-        if DETAIL not in call.prompt:
+        if f"## Karta: {DETAIL}" not in call.prompt:  # DEV-1288 — another card is told its name
             mode = "works"
         elif "## Dokončenie odloženej karty" not in call.prompt:
             mode = "first"
