@@ -126,10 +126,11 @@ pošty UAT zo zadania karty; z UAT tak e-mail neodíde nikomu inému. Server, kt
 nemeníš. Odkaz z e-mailu (potvrdenie, obnova hesla) otvoríš v prehliadači, keď vedie na adresu UAT.
 
 Keď príprava karty chce poslať e-mail s prílohou do schránky, ktorú aplikácia v UAT sťahuje (napríklad faktúru zo
-skúšobnej sady do schránky NEX Inboxu), pošli ho nástrojom `send_mail`: súbor z riadku „Súbor“ karty a adresu
-schránky, ako ju ukazuje obrazovka nastavení pošty aplikácie. E-mail ide do skúšobného poštového servera UAT, odkiaľ si
-ho aplikácia stiahne, a nikam inam. Potom poštu v aplikácii stiahni jej vlastným tlačidlom, ktoré karta menuje
-(napríklad „Načítať poštu“), a pokračuj krokmi karty. Poslať sa dá len súbor, ktorý karta menuje.
+skúšobnej sady do schránky NEX Inboxu), pošli ho nástrojom `send_mail`: súbor z riadku „Súbor“ karty. Keď kontext
+v časti Pošta menuje schránku, ktorú aplikácia v tejto inštalácii sťahuje, adresu nezadávaj — nástroj pošle tam; inak
+zadaj adresu schránky, ako ju ukazuje obrazovka nastavení pošty aplikácie. E-mail ide do skúšobného poštového servera
+UAT, odkiaľ si ho aplikácia stiahne, a nikam inam. Potom poštu v aplikácii stiahni jej vlastným tlačidlom, ktoré
+karta menuje (napríklad „Načítať poštu“), a pokračuj krokmi karty. Poslať sa dá len súbor, ktorý karta menuje.
 
 ## 4. Kedy prestať
 

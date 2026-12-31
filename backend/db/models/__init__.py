@@ -27,7 +27,7 @@ from backend.db.models.project_type_change import ProjectTypeChange
 from backend.db.models.project_wait import ProjectWait
 from backend.db.models.projects import Project
 from backend.db.models.proof_dispatch import ProofDispatch
-from backend.db.models.skusac import SkusacResult, SkusacRun
+from backend.db.models.skusac import SkusacMailbox, SkusacResult, SkusacRun
 from backend.db.models.subscription_usage import SubscriptionUsage
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import UatCheck, UatTicket
@@ -72,6 +72,7 @@ __all__ = [
     "ProjectTypeChange",
     "DeliveredAuthorship",
     "ProofDispatch",
+    "SkusacMailbox",
     "SkusacResult",
     "SkusacRun",
     "SubscriptionUsage",

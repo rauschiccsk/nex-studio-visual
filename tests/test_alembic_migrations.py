@@ -81,6 +81,7 @@ def test_expected_domain_tables_present() -> None:
         "uat_tickets",  # DEV-624 tiket „Nefunguje v UAT“ k bodu skúšky
         "skusac_runs",  # DEV-980 beh Testera UAT nad kartami verzie u zákazníka
         "skusac_results",  # DEV-980 výsledok karty s dôkazom
+        "skusac_mailboxes",  # DEV-1286 schránka, ktorú inštalácia aplikácie v UAT sťahuje
         "proof_dispatches",  # DEV-627 dôkazy čakajúce na kontrolu na GitHube
         "subscription_usage",  # DEV-830 stav limitu predplatného Claude
     }

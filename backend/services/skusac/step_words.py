@@ -333,11 +333,14 @@ def _api(a: dict) -> str:
 
 
 def _send_mail(a: dict) -> str:
-    """DEV-1128 — „posiela e-mailom súbor 2612501.pdf do schránky faktury@firma.sk“."""
+    """DEV-1128 — „posiela e-mailom súbor 2612501.pdf do schránky faktury@firma.sk“; DEV-1286 — without an address
+    to the mailbox the app downloads, which a card proved."""
     name = _name(str(a.get("file") or "").rsplit("/", 1)[-1])
     to = _name(str(a.get("to") or ""))
     said = f"posiela e-mailom súbor {name}" if name else "posiela e-mail so súborom"
-    return f"{said} do schránky {to}" if to else said
+    if to:
+        return f"{said} do schránky {to}"
+    return f"{said} do schránky aplikácie" if name else said
 
 
 #: DEV-1017 — whose mail the tool ``mail`` reads.

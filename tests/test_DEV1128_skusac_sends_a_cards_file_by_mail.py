@@ -264,7 +264,9 @@ def test_an_address_that_is_not_one_mailbox_is_refused(monkeypatch, to) -> None:
     smtp = _smtp(monkeypatch)
     _card_session, named = _card()
 
-    with pytest.raises(ToolError, match="^(Chýba „to“\\.|Adresa je jedna e-mailová adresa schránky)"):
+    # DEV-1286 — no address is the mailbox a card proved; in an installation no card proved, the tool says where to
+    # find it (Director 31.12.2026: „Súhlasím“).
+    with pytest.raises(ToolError, match="^(Schránku, ktorú aplikácia v tejto inštalácii sťahuje|Adresa je jedna)"):
         _send(named, file=INVOICE, to=to)
 
     assert smtp.opened == []

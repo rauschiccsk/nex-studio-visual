@@ -125,3 +125,23 @@ class SkusacResult(Base, UUIDMixin, TimestampMixin):
         ),
         UniqueConstraint("run_id", "item", name="uq_skusac_results_item"),
     )
+
+
+class SkusacMailbox(Base, TimestampMixin):
+    """DEV-1286 — the mailbox an app's UAT installation downloads, as Tester's card proved it: the card sent a file
+    there (the tool ``send_mail``) and passed. The tool sends there by itself, and every later card is told it.
+
+    31.12.2026 NEX Inbox 2.5.2 at MÁGERSTAV: a card found the mailbox on the app's mail-settings screen, sent an invoice
+    there and passed; twenty minutes later, in the same run, the next card did not find it on the same screen, sent its
+    file to an address the app does not download and two cards stayed undone. Each card starts without the memory of
+    the others and the cockpit did not know the address — the app keeps it in its own settings. Director on the
+    proposal that Tester remembers the address it once delivered to in the installation: „Súhlasím“."""
+
+    __tablename__ = "skusac_mailboxes"
+
+    #: The customer's installation of the app — a customer belongs to one project.
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
+    address = Column(Text, nullable=False)
+    #: The card that proved it last, and its run; ``updated_at`` — when.
+    item = Column(Text, nullable=False)
+    run_id = Column(UUID(as_uuid=True), ForeignKey("skusac_runs.id", ondelete="SET NULL"), nullable=True)

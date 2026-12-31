@@ -46,6 +46,7 @@ from backend.db.models.skusac import (
     RUNNING,
     STOPPED,
     UNFINISHED,
+    SkusacMailbox,
     SkusacResult,
     SkusacRun,
 )
@@ -1029,11 +1030,16 @@ def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
 
 
 def mail_text(
-    addresses: dict[str, str], problem: str, run_accounts: accounts.Accounts, server_problem: str = ""
+    addresses: dict[str, str],
+    problem: str,
+    run_accounts: accounts.Accounts,
+    server_problem: str = "",
+    mailbox: Optional[tools.Mailbox] = None,
 ) -> str:
     """DEV-1017 — the e-mail of the run as the agent reads it: its accounts' (*run_accounts*) addresses in the test
     mailbox of UAT and how an app is pointed at it; or why there is none. DEV-1128 — and why the mail server of UAT,
-    which the tool ``send_mail`` sends to, did not run before the run (*server_problem*)."""
+    which the tool ``send_mail`` sends to, did not run before the run (*server_problem*). DEV-1286 — and the mailbox
+    the installation downloads, as a card proved it (*mailbox*), which ``send_mail`` sends to by itself."""
     sending = (
         [
             f"Poslanie e-mailu aplikácii (nástroj send_mail) pred behom nešlo — {server_problem.rstrip('. ')}; "
@@ -1042,6 +1048,11 @@ def mail_text(
         if server_problem
         else []
     )
+    if mailbox is not None:
+        sending.append(
+            f"Schránka, ktorú aplikácia v tejto inštalácii sťahuje: {mailbox.address} ({mailbox.proved()}) — nástroj "
+            "send_mail pošle tam, keď adresu nezadáš."
+        )
     if not addresses:
         why = problem.rstrip(". ") or "skúšobná schránka pošty UAT nie je pripravená"
         return "\n".join(
@@ -1093,6 +1104,7 @@ def card_prompt(
     history: str,
     prepared: Optional[str] = None,
     parts: Optional[list[tools.ComeBack]] = None,
+    mailbox: Optional[tools.Mailbox] = None,
 ) -> str:
     addresses = "\n".join(
         f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
@@ -1106,7 +1118,7 @@ def card_prompt(
             f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
             *([other_apps_text(ctx.other_apps)] if ctx.other_apps else []),
             f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
-            mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts, ctx.mail_server_problem),
+            mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts, ctx.mail_server_problem, mailbox),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
             f"## História karty\n{history}",
@@ -1118,9 +1130,12 @@ def card_prompt(
 # --- the run -------------------------------------------------------------------------------------------------------
 
 
-def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> tools.CardSession:
+def _card_session(
+    browser: Any, ctx: _Context, section: uat_guide.Section, mailbox: Optional[tools.Mailbox] = None
+) -> tools.CardSession:
     """The card's tools: the browser, the doors and the card's files — from the test set beside the guide the card
-    came from, an earlier version's for a carried card (DEV-1064)."""
+    came from, an earlier version's for a carried card (DEV-1064); DEV-1286 — the mailbox the installation downloads,
+    as a card proved it."""
     return tools.CardSession(
         browser,
         ctx.doors,
@@ -1131,6 +1146,7 @@ def _card_session(browser: Any, ctx: _Context, section: uat_guide.Section) -> to
         mail_addresses=ctx.mail_addresses,
         mailbox_problem=ctx.mailbox_problem,
         run_accounts=ctx.run_accounts,
+        mailbox=mailbox,
     )
 
 
@@ -1263,6 +1279,25 @@ def _set_current(run_id: UUID, item: Optional[str]) -> None:
         db.commit()
 
 
+def _mailbox(run_id: UUID) -> Optional[tools.Mailbox]:
+    """DEV-1286 — the mailbox the run's installation downloads, as a card proved it; read before every card, so the
+    card after the one that proved it knows it."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        row = db.get(SkusacMailbox, run.customer_id) if run is not None else None
+        return tools.Mailbox(row.address, row.item, row.updated_at) if row is not None else None
+
+
+def _remember_mailbox(db: Any, run_id: UUID, item: str, address: str) -> None:
+    """DEV-1286 — a card that sent a file to *address* passed: the installation downloads that mailbox."""
+    run = db.get(SkusacRun, run_id)
+    row = db.get(SkusacMailbox, run.customer_id)
+    if row is None:
+        db.add(SkusacMailbox(customer_id=run.customer_id, address=address, item=item, run_id=run_id))
+    else:
+        row.address, row.item, row.run_id, row.updated_at = address, item, run_id, _now()
+
+
 def _note_step(run_id: UUID, item: str, tool: str, target: str) -> None:
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
@@ -1307,6 +1342,10 @@ def _save(
         row.usage = _usage_payload(usage)
         db.add(row)
         db.commit()
+        mailed_to = getattr(card, "mailed_to", None)
+        if result is not None and result.outcome == TESTED and mailed_to:
+            _remember_mailbox(db, run_id, item, mailed_to)
+            db.commit()
         if section is None:
             return
         try:
@@ -1592,6 +1631,8 @@ class _Later:
     seconds: float
     steps: int
     usage: Optional[UsageMetadata]
+    #: DEV-1286 — where the card sent a file before it was put off: remembered when the card passes at the end.
+    mailed_to: Optional[str] = None
 
     @property
     def come_back(self) -> tools.ComeBack:
@@ -1742,8 +1783,9 @@ async def _card(
         history = await asyncio.to_thread(_history, ctx, section.title)
         await browser.start()
         browser.hide(*ctx.passwords)
-        card = _card_session(browser, ctx, section)
+        card = _card_session(browser, ctx, section, await asyncio.to_thread(_mailbox, ctx.run_id))
         card.parts = list(finishing.parts) if finishing else []
+        card.mailed_to = finishing.mailed_to if finishing else None
         if ctx.ends_at is not None:
             card.come_back_until = min(_now() + timedelta(minutes=settings.skusac_come_back_minutes), ctx.ends_at)
         run_path = await asyncio.to_thread(agent.prepare_run_dir, token)
@@ -1756,7 +1798,9 @@ async def _card(
         await build_db.create_fenced_network(network, agent.OWNER, token)
         network_made = True
         call = agent.CardCall(
-            prompt=card_prompt(ctx, section, index, total, history, prepared, finishing.parts if finishing else None),
+            prompt=card_prompt(
+                ctx, section, index, total, history, prepared, finishing.parts if finishing else None, card.mailbox
+            ),
             charter=CHARTER.read_text(encoding="utf-8"),
             session_id=uuid4(),
             model=settings.skusac_model or None,
@@ -1809,6 +1853,7 @@ async def _card(
                 time.monotonic() - started + (finishing.seconds if finishing else 0.0),
                 card.steps + (finishing.steps if finishing else 0),
                 merge_usage(finishing.usage, usage) if finishing else usage,
+                card.mailed_to,
             )
             labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before, ctx.run_accounts)
             await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels, len(later.parts))

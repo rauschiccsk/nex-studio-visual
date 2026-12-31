@@ -108,6 +108,11 @@ MAIL_ADDRESS = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+")
 #: DEV-1128 — the subject and the text of the e-mail ``send_mail`` sends, when the agent gives none.
 MAIL_SUBJECT = "Súbor {file} zo skúšobnej sady"
 MAIL_TEXT = "V prílohe je súbor {file} zo skúšobnej sady verzie. Poslal ho Tester UAT z NEX Studio Visual."
+#: DEV-1286 — ``send_mail`` without an address in an installation whose mailbox no card has proved yet.
+NO_MAILBOX = (
+    "Schránku, ktorú aplikácia v tejto inštalácii sťahuje, Tester ešte nepozná — žiadna karta na ňu zatiaľ úspešne "
+    "neposlala. Nájdi ju na obrazovke nastavení pošty aplikácie a zadaj ju (to)."
+)
 
 
 def api_url(path: str, addresses: list[str]) -> str:
@@ -132,6 +137,20 @@ def folder_said(entries: list[dict[str, Any]]) -> str:
 class Shot:
     png: bytes
     url: Optional[str]
+
+
+@dataclass
+class Mailbox:
+    """DEV-1286 — the mailbox the app's UAT installation downloads, as a card proved it (:class:`SkusacMailbox`): the
+    card that sent a file there and passed, and when."""
+
+    address: str
+    item: str
+    at: datetime
+
+    def proved(self) -> str:
+        """„overila ju karta „Faktúra poslaná e-mailom“ 31.12.2026“ — where the address comes from."""
+        return f"overila ju karta „{self.item}“ {local_time(self.at).strftime('%d.%m.%Y')}"
 
 
 @dataclass
@@ -214,6 +233,11 @@ class CardSession:
     parts: list[ComeBack] = field(default_factory=list)
     #: DEV-1126 — the run's two accounts (:func:`accounts.for_project`): the agent names them by their role.
     run_accounts: Optional[accounts.Accounts] = None
+    #: DEV-1286 — the mailbox the installation downloads, as a card proved it (``None``: no card has yet), which
+    #: ``send_mail`` sends to when the agent gives no address; and where this card sent last — remembered when it
+    #: passes.
+    mailbox: Optional[Mailbox] = None
+    mailed_to: Optional[str] = None
 
     def file(self, name: Optional[str]) -> bytes:
         """The card's file *name* from the version's test set, as the card names it on its line ``Súbor`` — the one way
@@ -456,7 +480,11 @@ def build_tools(card: CardSession) -> list[Tool]:
         which keeps every e-mail and relays none, never another host."""
         name = _text(args, "file")
         data = card.file(name)
-        to = str(_text(args, "to")).strip()
+        given = str(_text(args, "to", required=False) or "").strip()
+        known = card.mailbox
+        if not given and known is None:
+            raise ToolError(NO_MAILBOX)
+        to = given or known.address
         if not MAIL_ADDRESS.fullmatch(to):
             raise ToolError(
                 "Adresa je jedna e-mailová adresa schránky, ktorú aplikácia sťahuje, ako ju ukazuje obrazovka "
@@ -476,7 +504,14 @@ def build_tools(card: CardSession) -> list[Tool]:
             await asyncio.to_thread(uat_mail_server.send, to, str(name), data, subject, text)
         except uat_mail_server.MailServerUnavailable as exc:
             raise ToolError(str(exc)) from exc
-        return f"Poslané na {to} s prílohou {file_name} — aplikácia si ho stiahne pri najbližšom načítaní."
+        card.mailed_to = to
+        said = f"Poslané na {to} s prílohou {file_name} — aplikácia si ho stiahne pri najbližšom načítaní."
+        if known is None or to == known.address:
+            return said if given or known is None else f"{said} Je to schránka aplikácie — {known.proved()}."
+        return (
+            f"{said} Pozor: aplikácia v tejto inštalácii sťahuje schránku {known.address} ({known.proved()}); e-mail "
+            f"na {to} si stiahne, len keď sťahuje aj túto schránku."
+        )
 
     async def api(args: dict) -> str:
         method = str(args.get("method") or "GET").upper()
@@ -839,17 +874,21 @@ def build_tools(card: CardSession) -> list[Tool]:
             "send_mail",
             "Pošle e-mail so súborom zo skúšobnej sady verzie, ktorý karta menuje (riadok Súbor), v prílohe — do "
             "skúšobného poštového servera UAT, odkiaľ si aplikácia v UAT sťahuje poštu. to = adresa schránky, ktorú "
-            "aplikácia sťahuje, ako ju ukazuje obrazovka nastavení pošty aplikácie. subject a text sú nepovinné. "
-            "E-mail neodíde nikam mimo UAT.",
+            "aplikácia sťahuje: keď ju kontext v časti Pošta už menuje, nezadávaj ju — nástroj pošle tam; inak ju "
+            "zadaj, ako ju ukazuje obrazovka nastavení pošty aplikácie. subject a text sú nepovinné. E-mail neodíde "
+            "nikam mimo UAT.",
             {
                 "type": "object",
                 "properties": {
                     "file": {"type": "string", "description": "súbor z riadku Súbor karty"},
-                    "to": {"type": "string", "description": "adresa schránky, ktorú aplikácia sťahuje"},
+                    "to": {
+                        "type": "string",
+                        "description": "adresa schránky, ktorú aplikácia sťahuje — nepovinná, keď ju kontext menuje",
+                    },
                     "subject": {"type": "string"},
                     "text": {"type": "string"},
                 },
-                "required": ["file", "to"],
+                "required": ["file"],
                 "additionalProperties": False,
             },
             send_mail,
