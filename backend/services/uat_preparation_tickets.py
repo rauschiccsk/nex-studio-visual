@@ -31,8 +31,9 @@ from backend.db.models.projects import Project
 from backend.db.models.skusac import SkusacResult, SkusacRun
 from backend.db.models.uat_check import TESTED, TICKET_PREPARATION, UatCheck, UatTicket
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, prepared_tickets, uat_guide, version_tickets
+from backend.services import plane_tickets, prepared_tickets, uat_guide, unfixed_tickets, version_tickets
 from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound, TicketRef
+from backend.services.uat_checks import SKUSAC
 
 #: Where the ticket says it was founded from.
 SOURCE = "uat"
@@ -294,7 +295,22 @@ def add(
     (*nobody*: the sentence when the run has none). *version* is the card's own (DEV-995). The card's result names the
     ticket (``result.ticket``), or says why there is none (``result.ticket_error``)."""
     listed_already = card_ticket(db, run.customer_id, version.id, result.item)
+    if listed_already is not None and unfixed_tickets.closed_by_prod(db, listed_already.plane_issue_id):
+        # DEV-1291: a PROD deploy closed the ticket — it lists the card no more; the card joins or files another.
+        settle(db, listed_already.plane_issue_id)
+        listed_already = None
     if listed_already is not None:
+        # DEV-1291: the card still lacks its preparation — a finished version that was to prepare it did not.
+        unfixed_tickets.release(
+            db,
+            issue_id=listed_already.plane_issue_id,
+            identifier=listed_already.plane_identifier,
+            customer_id=run.customer_id,
+            tried_version_id=run.version_id,
+            item=result.item,
+            kind=TICKET_PREPARATION,
+            found_by=SKUSAC,
+        )
         result.ticket = listed_already.plane_identifier
         return
     customer = db.get(Customer, run.customer_id)

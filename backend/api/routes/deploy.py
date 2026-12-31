@@ -43,6 +43,7 @@ from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent, DeployRefusal
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
+from backend.db.models.uat_check import BROKEN as UAT_BROKEN
 from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.schemas.deploy import (
@@ -70,9 +71,11 @@ from backend.services import (
     env_contract,
     installation_drift,
     instance_adoption,
+    plane_tickets,
     uat_checks,
     uat_guide,
     uat_provisioner,
+    unfixed_tickets,
 )
 from backend.services import customer as customer_service
 from backend.services import deploy as deploy_service
@@ -958,6 +961,11 @@ def put_uat_check(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    # DEV-1291: a card found not working — its open ticket leaves the finished version that did not fix it.
+    if payload.status == UAT_BROKEN:
+        unfixed_tickets.release_marked(
+            db, customer_id=customer_id, version_id=row.id, item=payload.item, who=plane_tickets.person(current_user)
+        )
     db.commit()
     since = _carried_since(db, customer, payload.version_number)
     return _progress_read(

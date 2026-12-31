@@ -83,6 +83,7 @@ from backend.services import (
     uat_preparation_tickets,
     uat_provisioner,
     uat_tickets,
+    unfixed_tickets,
     version_tickets,
 )
 from backend.services.claude_agent import UsageMetadata, merge_usage
@@ -1457,17 +1458,35 @@ def _into_uat(
     if kind == TICKET_PREPARATION:
         uat_preparation_tickets.add(db, run, row, section, version, work_kind=TICKET_WORK_KIND, nobody=NO_MANAZER)
         return
-    open_ticket = db.execute(
-        select(UatTicket.plane_identifier).where(
-            UatTicket.customer_id == run.customer_id,
-            UatTicket.version_id == version.id,
-            UatTicket.item == row.item,
-            UatTicket.kind == kind,
-            UatTicket.followed_at.is_(None),
+    open_ticket = _still_open(
+        db,
+        db.execute(
+            select(UatTicket)
+            .where(
+                UatTicket.customer_id == run.customer_id,
+                UatTicket.version_id == version.id,
+                UatTicket.item == row.item,
+                UatTicket.kind == kind,
+                UatTicket.followed_at.is_(None),
+            )
+            .order_by(UatTicket.created_at)
         )
-    ).scalar()
+        .scalars()
+        .first(),
+    )
     if open_ticket is not None:
-        row.ticket = open_ticket
+        # DEV-1291: the card is broken again — a finished version that was to fix it did not; the ticket leaves it.
+        unfixed_tickets.release(
+            db,
+            issue_id=open_ticket.plane_issue_id,
+            identifier=open_ticket.plane_identifier,
+            customer_id=run.customer_id,
+            tried_version_id=run.version_id,
+            item=row.item,
+            kind=kind,
+            found_by=uat_checks.SKUSAC,
+        )
+        row.ticket = open_ticket.plane_identifier
         return
     user = db.get(User, run.started_by) if run.started_by is not None else None
     if user is None:
@@ -1502,6 +1521,16 @@ def _into_uat(
         kind=kind,
     )
     row.ticket = ref.identifier
+
+
+def _still_open(db: Session, ticket: Optional[UatTicket]) -> Optional[UatTicket]:
+    """DEV-1291 — the card's open ticket, ``None`` when it has none or a PROD deploy closed it: that ticket is done and
+    follows the card no more (``followed_at``), the card found not working again files a new one."""
+    if ticket is not None and unfixed_tickets.closed_by_prod(db, ticket.plane_issue_id):
+        ticket.followed_at = _now()
+        db.flush()
+        return None
+    return ticket
 
 
 def _ticket_kind(db: Session, customer_id: UUID, version: Version, row: SkusacResult, recorded: bool) -> Optional[str]:
@@ -1581,8 +1610,20 @@ def _entry_ticket(run_id: UUID, sentence: str) -> str:
     sentence that says which ticket it is, or why there is none."""
     with SessionLocal() as db:
         run = db.get(SkusacRun, run_id)
-        open_link = _entry_link(db, run)
+        open_link = _still_open(db, _entry_link(db, run))
         if open_link is not None:
+            # DEV-1291: still closed — a finished version that was to open the door did not; the ticket leaves it.
+            unfixed_tickets.release(
+                db,
+                issue_id=open_link.plane_issue_id,
+                identifier=open_link.plane_identifier,
+                customer_id=run.customer_id,
+                tried_version_id=run.version_id,
+                item=ENTRY_ITEM,
+                kind=TICKET_BROKEN,
+                found_by=uat_checks.SKUSAC,
+            )
+            db.commit()
             return ENTRY_TICKET_SEEN.format(identifier=open_link.plane_identifier)
         user = db.get(User, run.started_by) if run.started_by is not None else None
         if user is None:

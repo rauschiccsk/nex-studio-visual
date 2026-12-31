@@ -34,3 +34,26 @@ class VersionTicket(Base, UUIDMixin, TimestampMixin):
     review_followed_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     __table_args__ = (UniqueConstraint("plane_issue_id", name="uq_version_tickets_plane_issue_id"),)
+
+
+class UnfixedTicket(Base, UUIDMixin, TimestampMixin):
+    """DEV-1291 — a ticket a finished version did not fix: the card it reports was found not working again on a UAT
+    that carries the version, and the ticket left the version (:mod:`backend.services.unfixed_tickets`). The record
+    stays — which version did not fix which ticket, where and by whom it was found (``created_at``: when); Plane is told
+    apart, the ticket back to Todo with that sentence (``told_at``: once it was)."""
+
+    __tablename__ = "unfixed_tickets"
+
+    #: The finished version the ticket left.
+    version_id = Column(UUID(as_uuid=True), ForeignKey("versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    plane_issue_id = Column(String(64), nullable=False)
+    plane_identifier = Column(String(32), nullable=False)
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False)
+    #: The version on the customer's UAT when the card was found not working.
+    tried_version_id = Column(UUID(as_uuid=True), ForeignKey("versions.id", ondelete="CASCADE"), nullable=False)
+    item = Column(Text, nullable=False)
+    #: What the ticket reports (``backend.db.models.uat_check.TICKET_KINDS``) — what the card was found as.
+    kind = Column(String(12), nullable=False)
+    #: Who found it — Tester UAT or the person who marked the card.
+    found_by = Column(String(200), nullable=False)
+    told_at = Column(TIMESTAMP(timezone=True), nullable=True)
