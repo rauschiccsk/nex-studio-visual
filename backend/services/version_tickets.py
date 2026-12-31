@@ -110,6 +110,18 @@ def of_issue(db: Session, issue_id: str) -> Optional[VersionTicket]:
     return db.execute(select(VersionTicket).where(VersionTicket.plane_issue_id == issue_id)).scalar_one_or_none()
 
 
+def prod_closed(db: Session, project_id) -> set[str]:
+    """DEV-1294 — the project's tickets a PROD deploy closed (``closed_at``): one a person returned to work is offered
+    for a new version again (:func:`_reopened`)."""
+    return set(
+        db.execute(
+            select(VersionTicket.plane_issue_id)
+            .join(Version, Version.id == VersionTicket.version_id)
+            .where(Version.project_id == project_id, VersionTicket.closed_at.is_not(None))
+        ).scalars()
+    )
+
+
 def versions_of_project(db: Session, project_id) -> dict[str, str]:
     """``{issue id: "vX"}`` — the version each ticket of the project went into (DEV-455)."""
     rows = db.execute(
@@ -191,7 +203,7 @@ def _link(
     existing = of_issue(db, issue_id)
     if existing is not None and existing.version_id == version.id:
         return existing, False
-    if existing is not None:
+    if existing is not None and not _reopened(plane, existing):
         taken = db.get(Version, existing.version_id)
         raise TicketRefused(
             f"Tiket {existing.plane_identifier} už rieši verzia v{taken.version_number if taken else '?'}."
@@ -203,6 +215,10 @@ def _link(
     if refusal:
         raise TicketRefused(refusal)
     issue, text = project_ticket(plane, project.plane_module_id, project.name, issue_id)
+    if existing is not None:
+        # DEV-1294: reopened after the PROD deploy that closed it — that version did not solve it, the new one does.
+        db.delete(existing)
+        db.flush()
     link = VersionTicket(
         version_id=version.id,
         plane_issue_id=issue["id"],
@@ -215,6 +231,15 @@ def _link(
     db.add(link)
     db.flush()
     return link, True
+
+
+def _reopened(plane: PlaneGateway, link: VersionTicket) -> bool:
+    """DEV-1294 — did a person return the ticket to work after the PROD deploy that closed it (``closed_at``)? Then the
+    version did not solve it and the ticket may go into a new one. 31.12.2026 NEX Inbox: the PROD deploy of 2.5.2
+    closed DEV-747 as solved by 2.5.0, which had not touched it; back in Todo, the cockpit still refused it („už rieši
+    verzia v2.5.0“). A ticket Plane did not close at the deploy (no ``closed_at``) is not reopened — it waits for the
+    next PROD deploy."""
+    return link.closed_at is not None and not _closed_in_plane(plane, link.plane_issue_id, {})
 
 
 def _announce(

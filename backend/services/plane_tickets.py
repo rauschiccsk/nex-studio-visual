@@ -217,6 +217,8 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
     from backend.services import version_tickets
 
     in_versions = version_tickets.versions_of_project(db, project.id)
+    # DEV-1294: a ticket a PROD deploy closed and a person returned to work is in no version any more.
+    prod_closed = version_tickets.prod_closed(db, project.id)
     removable = version_tickets.removable(db, project.id)
     issues = gateway.module_tickets(module["id"])
     # DEV-571: the build of another project that stands on the ticket.
@@ -249,7 +251,9 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
                 url=gateway.ticket_url(issue),
                 text=ticket_text(issue),
                 fix_version=fixes.get(issue["id"]),
-                in_version=in_versions.get(issue["id"]),
+                in_version=None
+                if group not in CLOSED_GROUPS and issue["id"] in prod_closed
+                else in_versions.get(issue["id"]),
                 waited_by=waiting.get(issue["id"]),
                 removable_from=removable.get(issue["id"]),
             )
