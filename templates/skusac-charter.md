@@ -139,6 +139,14 @@ Keď karta chce, aby príkaz podpísal človek v BusinessNet, podpíš ho nástr
 (napríklad „Autorizoval som v BusinessNet“). Upozornenie aplikácie, že odovzdávaš skutočné platby, v UAT nevadí —
 skúšobná banka nepohne žiadnymi peniazmi. Bez časti Banka v kontexte je karta, ktorá banku potrebuje, „pre_cloveka“.
 
+Keď kontext karty menuje časť Plane, inštalácia má v UAT skúšobný Plane UAT, nie skutočný. Keď karta chce tvoje
+prepojenie na Plane (adresu, pracovný priestor, projekt, kľúč API), zadaj v aplikácii presne údaje z časti Plane — aj keď
+karta menuje skutočný Plane (napríklad „Plane ICC“) alebo iný projekt; projekt v očakávaní karty je potom ten zo
+skúšobného Plane. Čo aplikácia v Plane naozaj založila či zmenila (tiket, jeho stav, štítky, komentár), over nástrojom
+`plane`. Odkaz na tiket v skúšobnom Plane prehliadač neotvorí — over, že vedie na adresu tiketu v skúšobnom Plane, a tiket
+prečítaj nástrojom `plane`. Skutočný Plane nepoužívaj nikdy; bez časti Plane v kontexte je karta, ktorá prepojenie na
+Plane potrebuje, „pre_cloveka“.
+
 ## 4. Kedy prestať
 
 - Ten istý krok skús najviac trikrát rôznymi spôsobmi. Potom rozhodni a zapíš výsledok.

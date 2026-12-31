@@ -169,6 +169,14 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   a nikdy nepohne peniazmi —, aby Tester UAT vyskúšal sťahovanie výpisov aj odovzdanie príkazu. V PROD platí, čo zadal
   Manažér zákazníkovi. Adresa skúšobnej banky je `http://…` na sieti UAT; aplikácia ju musí prijať. Výpis, ktorý karta
   potrebuje, patrí do skúšobnej sady (riadok „Súbor“ karty) — Tester ho vloží do banky sám.
+- **Plane v UAT (DEV-1304).** NEX Studio Visual má pre každú inštaláciu v UAT skúšobný Plane UAT: odpovedá ako REST API
+  Plane `/api/v1/` (hlavička `X-Api-Key`; projekty pracovného priestoru, stavy, štítky, tikety — zoznam, podľa id aj
+  podľa kľúča `SKUS-3`, založenie, zmena —, komentáre) a nikdy nesiaha do skutočného Plane. Tester UAT dostane
+  v karte, ktorá menuje Plane, prepojenie naň (adresa `http://…` na sieti UAT, pracovný priestor, projekt, kľúč API)
+  a zadá ho v aplikácii tak, ako ho zadáva človek — aplikácia preto prijme adresu `http://` a karta prepojenie nechá
+  zadať na obrazovke (napríklad „Testovacie údaje: tvoje prepojenie na Plane“), nie natvrdo menovaný Plane, projekt
+  či kľúč. Čo aplikácia v Plane založila, Tester overí sám; očakávanie karty preto hovorí o tikete v Plane, nie
+  o konkrétnom čísle. Odkaz na tiket má tvar Plane `<adresa>/<pracovný priestor>/browse/<kľúč>/`.
 - **Návod na skúšku v UAT (DEV-90).** Manažér skúša verziu v UAT podľa `docs/specs/versions/v<N>/UAT_SKUSKA.md`.
   Úloha, ktorá mení to, čo používateľ vidí alebo robí, doň doplní zmenu: nadpis `## …`, `Obrazovka: …`, očíslované
   kroky (tlačidlá presne ako na obrazovke), `Očakávané: …` a `Zákazník: rovnaké pre všetkých` alebo

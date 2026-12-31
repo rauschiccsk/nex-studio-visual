@@ -80,6 +80,7 @@ from backend.services import (
     uat_guide,
     uat_mail_server,
     uat_mailbox,
+    uat_plane,
     uat_preparation_tickets,
     uat_provisioner,
     uat_tickets,
@@ -1022,10 +1023,23 @@ class _Context:
     #: DEV-1073 — the installation's technical user in the test bank of UAT (:func:`uat_bank.user_for`) when the
     #: verified commit points the app's bank at it (``@uat-bank``); empty otherwise.
     bank_user: str = ""
+    #: DEV-1304 — the installation's connection to the test Plane of UAT (:func:`uat_plane.connection`) when a card of
+    #: the run is about Plane (:func:`about_plane`); empty otherwise, and then why when the test Plane did not give it.
+    plane: dict[str, str] = field(default_factory=dict)
+    plane_problem: str = ""
+
+    @property
+    def plane_asked(self) -> bool:
+        """DEV-1304 — whether the run asked the test Plane of UAT for the installation's connection."""
+        return bool(self.plane or self.plane_problem)
 
     @property
     def passwords(self) -> list[str]:
-        return [p for door in self.doors for p in door.passwords.values()]
+        """What the run's records never show: the passwords of Tester's accounts and the key of the test Plane, which
+        the agent types into the app."""
+        return [p for door in self.doors for p in door.passwords.values()] + (
+            [self.plane["api_key"]] if self.plane.get("api_key") else []
+        )
 
 
 def other_apps_text(apps: dict[str, dict[str, str]]) -> str:
@@ -1090,6 +1104,49 @@ BANK_TEXT = (
     "- číslo klienta BusinessNet Connect v nastaveniach aplikácie môže byť ľubovoľné — keď ho karta potrebuje a "
     "chýba, zadaj napríklad 7958."
 )
+
+
+#: DEV-1304 — a card about Plane names it (Chat Desk „Overenie spojenia s Plane“, „Claude založí tiket v Plane“).
+PLANE_WORD = re.compile(r"\bPlane\b")
+
+
+def about_plane(section: uat_guide.Section) -> bool:
+    """DEV-1304 — whether the card is about Plane: the word in any of its lines."""
+    lines = [
+        section.title,
+        section.screen or "",
+        section.data or "",
+        section.requires or "",
+        *section.preparation,
+        *section.steps,
+        *section.expected,
+    ]
+    return any(PLANE_WORD.search(line) for line in lines)
+
+
+def plane_text(connection: dict[str, str], problem: str) -> str:
+    """DEV-1304 — the test Plane of UAT as the agent of a card about Plane reads it: the connection it enters in the app
+    wherever the card asks for its Plane, and how it checks what the app wrote; or why there is none."""
+    if not connection:
+        return (
+            f"Plane — skúšobný Plane UAT pred behom nešiel: {problem.rstrip('. ')}. Kartu, ktorá potrebuje prepojenie "
+            "na Plane, zapíš „pre_cloveka“ s týmto dôvodom; skutočný Plane nepoužívaj."
+        )
+    url, workspace = connection["url"], connection["workspace"]
+    return (
+        "Plane (nástroj plane) — v UAT je pre túto inštaláciu skúšobný Plane UAT, nie skutočný; tikety, ktoré v ňom "
+        "aplikácia založí, nikdy neodídu do skutočného Plane:\n"
+        "- keď karta chce tvoje prepojenie na Plane (adresa, pracovný priestor, projekt, kľúč API), zadaj v aplikácii "
+        "tieto údaje, aj keď karta menuje skutočný Plane alebo iný projekt:\n"
+        f"  Adresa Plane: {url}\n"
+        f"  Pracovný priestor: {workspace}\n"
+        f"  Projekt: {connection['project']}\n"
+        f"  Kľúč API: {connection['api_key']}\n"
+        "- čo aplikácia v Plane naozaj založila či zmenila (tikety, stav, štítky, komentáre), prečítaš nástrojom "
+        "plane;\n"
+        "- odkaz na tiket v skúšobnom Plane prehliadač neotvorí (smie len na adresy aplikácií) — over, že vedie na "
+        f"{url}/{workspace}/browse/<kľúč tiketu>/, a tiket prečítaj nástrojom plane."
+    )
 
 
 def finishing_text(parts: list[tools.ComeBack]) -> str:
@@ -1181,6 +1238,7 @@ def card_prompt(
             ),
             mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts, ctx.mail_server_problem, mailbox),
             *([BANK_TEXT] if ctx.bank_user else []),
+            *([plane_text(ctx.plane, ctx.plane_problem)] if ctx.plane_asked and about_plane(section) else []),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
             *([ctx.secret_filter(held)] if held else []),
@@ -1211,6 +1269,7 @@ def _card_session(
         run_accounts=ctx.run_accounts,
         mailbox=mailbox,
         bank_user=ctx.bank_user,
+        plane_workspace=ctx.plane.get("workspace", ""),
     )
 
 
@@ -1330,9 +1389,22 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         ctx.settings_container = _settings_container(customer, project)
         ctx.api_keys = api_keys(customer, project)
         ctx.bank_user = _bank_user(found.repo, found.sha, customer, project)
+        if any(about_plane(s) for s in found.sections):
+            ctx.plane, ctx.plane_problem = _plane(customer, project)
         run.status, run.started_at = RUNNING, _now()
         db.commit()
         return ctx, [(s.title, s) for s in found.sections]
+
+
+def _plane(customer: Customer, project: Project) -> tuple[dict[str, str], str]:
+    """DEV-1304 — the installation's connection to the test Plane of UAT and, when there is none, why; never fatal — the
+    cards about Plane then end for a person with the reason."""
+    from backend.services import deploy
+
+    try:
+        return uat_plane.connection(uat_plane.workspace_for(deploy._customer_dir_slug(customer), project.slug)), ""
+    except uat_plane.PlaneUnavailable as exc:
+        return {}, str(exc)
 
 
 def _bank_user(repo: Path, sha: Optional[str], customer: Customer, project: Project) -> str:

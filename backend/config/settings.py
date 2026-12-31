@@ -314,6 +314,22 @@ class Settings(BaseSettings):
     #: DEV-1073 — the format folder a statement Tester puts in the bank goes to (BusinessNet Connect keeps camt.053 of
     #: version 2 so; NEX DualBook reads every format folder unless its setting names one).
     uat_bank_statement_folder: str = "camt053v2"
+    # DEV-1304 — the test Plane of UAT on this machine (:mod:`backend.services.uat_plane`): it answers an app in UAT as
+    # Plane's REST API does (a workspace for each installation, one project, its states, labels, issues, comments) and
+    # never reaches a real Plane. It runs this backend's own image with :mod:`backend.services.uat_plane_server`; its
+    # name is its container's and its alias on the UAT Traefik's network, no name in DNS and no published port. What it
+    # keeps is in the Docker volume, so a new version of the cockpit starts it again without losing it.
+    uat_plane_name: str = "uat-plane"
+    uat_plane_port: int = 8080
+    uat_plane_volume: str = "nex-studio-visual-uat-plane"
+    uat_plane_memory: str = "128m"
+    uat_plane_pids: int = 64
+    uat_plane_tmp_mb: int = 16
+    #: The project every installation's workspace has — its identifier (the tickets' keys ``SKUS-1``) and its name.
+    uat_plane_project: str = "SKUS"
+    uat_plane_project_name: str = "Skúšky UAT"
+    #: How long one exchange of the cockpit with the test Plane may take.
+    uat_plane_timeout_seconds: float = 30.0
     # DEV-980 — the agent Tester UAT: each card is tried by its own short session of the agent (a fresh context and a
     # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
     # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.

@@ -384,6 +384,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "send_mail": _send_mail,
     "bank_statement": _bank_statement,
     "bank_sign": lambda a: "podpisuje v skúšobnej banke UAT posledný odovzdaný príkaz",
+    "plane": lambda a: "číta tikety v skúšobnom Plane UAT",
     "come_back": _come_back,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"

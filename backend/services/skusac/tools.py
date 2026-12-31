@@ -30,7 +30,7 @@ from backend.db.models.skusac import (
     REASON_OTHER,
     TESTED,
 )
-from backend.services import uat_bank, uat_mail_server, uat_mailbox
+from backend.services import uat_bank, uat_mail_server, uat_mailbox, uat_plane
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
 from backend.services.skusac import accounts, step_words
 
@@ -120,6 +120,12 @@ NO_BANK = (
     "ktorá banku potrebuje, zapíš „pre_cloveka“ s týmto dôvodom."
 )
 
+#: DEV-1304 — the tool ``plane`` in a run without the test Plane of UAT.
+NO_PLANE = (
+    "Skúšobný Plane UAT pre túto inštaláciu v tomto behu nie je — kontext ho v časti Plane nemenuje. Kartu, ktorá "
+    "potrebuje Plane, zapíš „pre_cloveka“ s týmto dôvodom."
+)
+
 
 def api_url(path: str, addresses: list[str]) -> str:
     """The address an interface is called on: a path on the app's main address, or a whole address of the app itself."""
@@ -189,6 +195,37 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _when(at: object) -> str:
+    """„31.12.2026 13:05“ — Plane's ISO time on the local clock; as it is when it is no time."""
+    try:
+        return local_time(datetime.fromisoformat(str(at).replace("Z", "+00:00"))).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return str(at)
+
+
+def plane_text(found: dict) -> str:
+    """DEV-1304 — the installation's workspace in the test Plane of UAT as the agent reads it
+    (:func:`uat_plane.read`)."""
+    issues = found.get("issues") or []
+    lines = [
+        f"Skúšobný Plane UAT — pracovný priestor {found.get('workspace')}, projekt {found.get('project')}",
+        f"Stavy: {', '.join(found.get('states') or [])}",
+        f"Štítky: {', '.join(found.get('labels') or [])}",
+        f"Tikety ({len(issues)}):" if issues else "Tikety: žiadne",
+    ]
+    for issue in issues:
+        labels = ", ".join(issue.get("labels") or []) or "žiadne"
+        lines.append(
+            f"- {issue.get('key')} „{issue.get('name')}“ · stav {issue.get('state')} · priorita "
+            f"{issue.get('priority')} · štítky: {labels} · založený {_when(issue.get('created_at'))}"
+        )
+        if issue.get("description"):
+            lines.append(textwrap.indent(f"Popis: {issue['description']}", "  "))
+        for comment in issue.get("comments") or []:
+            lines.append(textwrap.indent(f"Komentár {_when(comment.get('created_at'))}: {comment.get('text')}", "  "))
+    return "\n".join(lines)
+
+
 def come_back_at(text: str, now: datetime, until: datetime) -> datetime:
     """DEV-1088 — the moment „HH:MM“ (the local clock) next comes after *now*: refused when it is not a time, sooner
     than a minute from now, or past *until* — the latest the run can come back."""
@@ -246,6 +283,8 @@ class CardSession:
     mailed_to: Optional[str] = None
     #: DEV-1073 — the installation's technical user in the test bank of UAT; empty when the app is not pointed at it.
     bank_user: str = ""
+    #: DEV-1304 — the installation's workspace in the test Plane of UAT; empty when the run has none.
+    plane_workspace: str = ""
 
     def file(self, name: Optional[str]) -> bytes:
         """The card's file *name* from the version's test set, as the card names it on its line ``Súbor`` — the one way
@@ -551,6 +590,17 @@ def build_tools(card: CardSession) -> list[Tool]:
             f"Skúšobná banka UAT podpísala príkaz {signed} — v priečinku stavových súborov je nový súbor bez "
             "čakajúcich podpisov; aplikácia ho prečíta pri najbližšom čítaní stavu z banky."
         )
+
+    async def plane(args: dict) -> str:
+        """DEV-1304 — what the app really wrote in the installation's workspace of the test Plane of UAT."""
+        if not card.plane_workspace:
+            raise ToolError(NO_PLANE)
+        card.count()
+        try:
+            found = await asyncio.to_thread(uat_plane.read, card.plane_workspace)
+        except uat_plane.PlaneUnavailable as exc:
+            raise ToolError(f"{exc} Kartu, ktorá Plane potrebuje, zapíš „pre_cloveka“ s týmto dôvodom.") from exc
+        return plane_text(found)
 
     async def api(args: dict) -> str:
         method = str(args.get("method") or "GET").upper()
@@ -956,6 +1006,15 @@ def build_tools(card: CardSession) -> list[Tool]:
             {"type": "object", "properties": {}, "additionalProperties": False},
             bank_sign,
             step_words.of("bank_sign"),
+        ),
+        Tool(
+            "plane",
+            "Prečíta pracovný priestor inštalácie v skúšobnom Plane UAT — projekt, jeho stavy a štítky a každý tiket s "
+            "kľúčom, stavom, štítkami, popisom a komentármi —, aby si overil, čo aplikácia v Plane naozaj založila či "
+            "zmenila. Len v behu so skúšobným Plane UAT (kontext ho menuje v časti Plane).",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            plane,
+            step_words.of("plane"),
         ),
         Tool(
             "come_back",
