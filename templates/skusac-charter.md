@@ -132,6 +132,13 @@ zadaj adresu schránky, ako ju ukazuje obrazovka nastavení pošty aplikácie. E
 UAT, odkiaľ si ho aplikácia stiahne, a nikam inam. Potom poštu v aplikácii stiahni jej vlastným tlačidlom, ktoré
 karta menuje (napríklad „Načítať poštu“), a pokračuj krokmi karty. Poslať sa dá len súbor, ktorý karta menuje.
 
+Keď kontext menuje časť Banka, aplikácia je v UAT napojená na skúšobnú banku UAT, nie na skutočnú. Keď karta chce
+výpis v banke (napríklad „aspoň jeden denný výpis camt.053 v banke“), vlož súbor výpisu z riadku „Súbor“ karty
+nástrojom `bank_statement` a potom ho stiahni tlačidlom aplikácie, ktoré karta menuje (napríklad „Stiahnuť z banky“).
+Keď karta chce, aby príkaz podpísal človek v BusinessNet, podpíš ho nástrojom `bank_sign` a pokračuj krokmi karty
+(napríklad „Autorizoval som v BusinessNet“). Upozornenie aplikácie, že odovzdávaš skutočné platby, v UAT nevadí —
+skúšobná banka nepohne žiadnymi peniazmi. Bez časti Banka v kontexte je karta, ktorá banku potrebuje, „pre_cloveka“.
+
 ## 4. Kedy prestať
 
 - Ten istý krok skús najviac trikrát rôznymi spôsobmi. Potom rozhodni a zapíš výsledok.

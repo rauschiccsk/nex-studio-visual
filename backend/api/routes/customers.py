@@ -128,6 +128,7 @@ def customer_settings_contract(
                 group=s.group,
                 hint=s.hint,
                 labelled=s.labelled,
+                uat_bank=s.uat_bank,
             )
             for s in contract.settings
         ],

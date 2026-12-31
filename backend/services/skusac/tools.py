@@ -30,7 +30,7 @@ from backend.db.models.skusac import (
     REASON_OTHER,
     TESTED,
 )
-from backend.services import uat_mail_server, uat_mailbox
+from backend.services import uat_bank, uat_mail_server, uat_mailbox
 from backend.services.poradca.mcp_server import Tool, ToolError, ToolOutput
 from backend.services.skusac import accounts, step_words
 
@@ -112,6 +112,12 @@ MAIL_TEXT = "V prílohe je súbor {file} zo skúšobnej sady verzie. Poslal ho T
 NO_MAILBOX = (
     "Schránku, ktorú aplikácia v tejto inštalácii sťahuje, Tester ešte nepozná — žiadna karta na ňu zatiaľ úspešne "
     "neposlala. Nájdi ju na obrazovke nastavení pošty aplikácie a zadaj ju (to)."
+)
+
+#: DEV-1073 — a bank tool in an installation the cockpit has not pointed at the test bank of UAT.
+NO_BANK = (
+    "Aplikácia v UAT nie je napojená na skúšobnú banku UAT — jej nastavenia banky nemajú značku @uat-bank. Kartu, "
+    "ktorá banku potrebuje, zapíš „pre_cloveka“ s týmto dôvodom."
 )
 
 
@@ -238,6 +244,8 @@ class CardSession:
     #: passes.
     mailbox: Optional[Mailbox] = None
     mailed_to: Optional[str] = None
+    #: DEV-1073 — the installation's technical user in the test bank of UAT; empty when the app is not pointed at it.
+    bank_user: str = ""
 
     def file(self, name: Optional[str]) -> bytes:
         """The card's file *name* from the version's test set, as the card names it on its line ``Súbor`` — the one way
@@ -511,6 +519,37 @@ def build_tools(card: CardSession) -> list[Tool]:
         return (
             f"{said} Pozor: aplikácia v tejto inštalácii sťahuje schránku {known.address} ({known.proved()}); e-mail "
             f"na {to} si stiahne, len keď sťahuje aj túto schránku."
+        )
+
+    async def bank_statement(args: dict) -> str:
+        """DEV-1073 — a card's statement into today's folder of the installation in the test bank of UAT, which the
+        app downloads from as from BusinessNet Connect."""
+        if not card.bank_user:
+            raise ToolError(NO_BANK)
+        name = _text(args, "file")
+        data = card.file(name)
+        card.count()
+        try:
+            path = await asyncio.to_thread(uat_bank.put_statement, card.bank_user, str(name), data)
+        except uat_bank.BankUnavailable as exc:
+            raise ToolError(f"{exc} Kartu, ktorá banku potrebuje, zapíš „pre_cloveka“ s týmto dôvodom.") from exc
+        return (
+            f"Výpis {str(name).rsplit('/', 1)[-1]} je v skúšobnej banke UAT (dnešný priečinok, {path}) — aplikácia "
+            "ho stiahne pri najbližšom sťahovaní z banky."
+        )
+
+    async def bank_sign(args: dict) -> str:
+        """DEV-1073 — the installation's newest payment file signed as a person signs it in the bank."""
+        if not card.bank_user:
+            raise ToolError(NO_BANK)
+        card.count()
+        try:
+            signed = await asyncio.to_thread(uat_bank.sign, card.bank_user)
+        except uat_bank.BankUnavailable as exc:
+            raise ToolError(str(exc)) from exc
+        return (
+            f"Skúšobná banka UAT podpísala príkaz {signed} — v priečinku stavových súborov je nový súbor bez "
+            "čakajúcich podpisov; aplikácia ho prečíta pri najbližšom čítaní stavu z banky."
         )
 
     async def api(args: dict) -> str:
@@ -893,6 +932,30 @@ def build_tools(card: CardSession) -> list[Tool]:
             },
             send_mail,
             step_words.of("send_mail"),
+        ),
+        Tool(
+            "bank_statement",
+            "Vloží súbor výpisu zo skúšobnej sady verzie, ktorý karta menuje (riadok Súbor), do skúšobnej banky UAT — "
+            "do dnešného priečinka výpisov inštalácie, odkiaľ ho aplikácia stiahne pri najbližšom sťahovaní z banky "
+            "ako z BusinessNet Connect. Každé vloženie je nový súbor. Len v aplikácii napojenej na skúšobnú banku UAT "
+            "(kontext ju v časti Banka menuje).",
+            {
+                "type": "object",
+                "properties": {"file": {"type": "string", "description": "súbor výpisu z riadku Súbor karty"}},
+                "required": ["file"],
+                "additionalProperties": False,
+            },
+            bank_statement,
+            step_words.of("bank_statement"),
+        ),
+        Tool(
+            "bank_sign",
+            "Podpíše v skúšobnej banke UAT posledný príkaz, ktorý aplikácia odovzdala, ako ho podpíše človek "
+            "v BusinessNet — banka zapíše nový stavový súbor bez čakajúcich podpisov. Len v aplikácii napojenej na "
+            "skúšobnú banku UAT.",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            bank_sign,
+            step_words.of("bank_sign"),
         ),
         Tool(
             "come_back",

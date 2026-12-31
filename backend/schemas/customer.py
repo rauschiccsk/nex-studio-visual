@@ -299,6 +299,9 @@ class CustomerSettingRead(BaseModel):
     hint: str = ""
     #: DEV-672 — ``False`` when the app gave no name of its own and ``label`` is the variable.
     labelled: bool = True
+    #: DEV-1073 — the part of the test bank of UAT the cockpit writes into it in UAT (``@uat-bank``); empty for any
+    #: other. The customer's value then holds only in PROD.
+    uat_bank: str = ""
 
 
 class CustomerLanguageOption(BaseModel):

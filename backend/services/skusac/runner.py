@@ -75,6 +75,7 @@ from backend.services import (
     prepared_tickets,
     subscription_usage,
     system_setting,
+    uat_bank,
     uat_checks,
     uat_guide,
     uat_mail_server,
@@ -1017,6 +1018,9 @@ class _Context:
     #: DEV-1279 — what the app's own program said it did to make Tester's accounts valid (:func:`accounts.prepare`);
     #: empty when the app has none.
     accounts_prepared: str = ""
+    #: DEV-1073 — the installation's technical user in the test bank of UAT (:func:`uat_bank.user_for`) when the
+    #: verified commit points the app's bank at it (``@uat-bank``); empty otherwise.
+    bank_user: str = ""
 
     @property
     def passwords(self) -> list[str]:
@@ -1074,6 +1078,19 @@ def mail_text(
     return "\n".join([*lines, *sending])
 
 
+#: DEV-1073 — the bank of the run as the agent reads it, when the app is pointed at the test bank of UAT.
+BANK_TEXT = (
+    "Banka (nástroje bank_statement a bank_sign) — aplikácia je v UAT napojená na skúšobnú banku UAT, nie na skutočnú; "
+    "správa sa ako UniCredit BusinessNet Connect a nepohne žiadnymi peniazmi:\n"
+    "- výpis z karty (riadok Súbor) vložíš nástrojom bank_statement do dnešného priečinka banky — aplikácia ho stiahne "
+    "pri najbližšom sťahovaní z banky;\n"
+    "- príkaz, ktorý aplikácia odovzdá, banka hneď potvrdí stavovým súborom „302 (To sign)“ s počtom a súčtom platieb; "
+    "podpis človeka v BusinessNet urobíš nástrojom bank_sign;\n"
+    "- číslo klienta BusinessNet Connect v nastaveniach aplikácie môže byť ľubovoľné — keď ho karta potrebuje a "
+    "chýba, zadaj napríklad 7958."
+)
+
+
 def finishing_text(parts: list[tools.ComeBack]) -> str:
     """DEV-1088 — what the session that finishes a card put off is told: what it did and found, and what it checks.
     DEV-1094 — every earlier part of the card, each put off, and whether it may put the card off again."""
@@ -1127,6 +1144,7 @@ def card_prompt(
                 else ""
             ),
             mail_text(ctx.mail_addresses, ctx.mailbox_problem, ctx.run_accounts, ctx.mail_server_problem, mailbox),
+            *([BANK_TEXT] if ctx.bank_user else []),
             card_text(section, ctx.addresses, ctx.secret_filter(prepared) if prepared is not None else None),
             *([ctx.secret_filter(finishing_text(parts))] if parts else []),
             f"## História karty\n{history}",
@@ -1155,6 +1173,7 @@ def _card_session(
         mailbox_problem=ctx.mailbox_problem,
         run_accounts=ctx.run_accounts,
         mailbox=mailbox,
+        bank_user=ctx.bank_user,
     )
 
 
@@ -1273,9 +1292,21 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         ctx.backend_container = accounts.backend_container(_app_dir(customer, project))
         ctx.settings_container = _settings_container(customer, project)
         ctx.api_keys = api_keys(customer, project)
+        ctx.bank_user = _bank_user(found.repo, found.sha, customer, project)
         run.status, run.started_at = RUNNING, _now()
         db.commit()
         return ctx, [(s.title, s) for s in found.sections]
+
+
+def _bank_user(repo: Path, sha: Optional[str], customer: Customer, project: Project) -> str:
+    """DEV-1073 — the installation's technical user in the test bank of UAT when the verified commit points the app's
+    bank at it (``@uat-bank`` in its ``.env.example``, which the deploy into UAT wrote); empty otherwise."""
+    from backend.services import deploy
+
+    text = uat_guide.read_at(repo, sha, env_contract.CONTRACT_FILE) if sha else None
+    if text is None or not env_contract.parse(text).uat_bank:
+        return ""
+    return uat_bank.user_for(deploy._customer_dir_slug(customer), project.slug)
 
 
 def _history(ctx: _Context, item: str) -> str:

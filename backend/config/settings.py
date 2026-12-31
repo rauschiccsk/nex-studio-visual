@@ -290,6 +290,30 @@ class Settings(BaseSettings):
     #: Who the e-mail Tester sends is from — an address of the test mailbox (``@uat_mailbox_name``), so an app's answer
     #: to it stays in UAT too.
     uat_mail_server_sender: str = "tester-uat"
+    # DEV-1073 — the test bank of UAT on this machine (:mod:`backend.services.uat_bank`): it answers an app in UAT as
+    # UniCredit BusinessNet Connect does (WebDAV: statements, payment files, status files) and never reaches a real
+    # bank. It runs this backend's own image (:func:`build_sandbox.sandbox_image`) with
+    # :mod:`backend.services.uat_bank_server`; its name is its container's and its alias on the UAT Traefik's network,
+    # no name in DNS and no published port. What it keeps (the files of every installation and its OpenPGP keys) is in
+    # the Docker volume, so a new version of the cockpit starts it again without losing them.
+    uat_bank_name: str = "uat-bank"
+    uat_bank_port: int = 8080
+    uat_bank_volume: str = "nex-studio-visual-uat-bank"
+    uat_bank_memory: str = "256m"
+    uat_bank_pids: int = 128
+    uat_bank_tmp_mb: int = 64
+    #: The bank's rule (NEX DualBook ``pgp.check_key``): RSA keys valid for at most one year — the test bank makes them
+    #: for :attr:`uat_bank_key_days` and makes new ones when fewer than :attr:`uat_bank_renew_days` are left.
+    uat_bank_key_bits: int = 3072
+    uat_bank_key_days: int = 365
+    uat_bank_renew_days: int = 30
+    #: How long one exchange of the cockpit with the test bank may take (making a key takes seconds).
+    uat_bank_timeout_seconds: float = 120.0
+    #: The password of the technical user an app in UAT signs in with — the test bank takes any; it is no secret.
+    uat_bank_password: str = "uat-skusobna-banka"
+    #: DEV-1073 — the format folder a statement Tester puts in the bank goes to (BusinessNet Connect keeps camt.053 of
+    #: version 2 so; NEX DualBook reads every format folder unless its setting names one).
+    uat_bank_statement_folder: str = "camt053v2"
     # DEV-980 — the agent Tester UAT: each card is tried by its own short session of the agent (a fresh context and a
     # fresh browser), so one card's pages never crowd another's. The caps are the rule of when to stop: a card ends
     # after its time or its number of steps, the run after its time; a card cut off says so and the run goes on.

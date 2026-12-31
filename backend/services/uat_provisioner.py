@@ -74,6 +74,7 @@ from backend.services import (
     prod_machines,
     project_surfaces,
     remote_instance,
+    uat_bank,
     uat_mail_server,
 )
 from backend.services.deploy_notices import checked, information, warning, warnings_of
@@ -1121,6 +1122,17 @@ CUSTOMER_SETTINGS_SWITCHED_OFF = "Nastavenia, ktoré má zákazník v PROD vypnu
 UAT_MAIL_POINTED = (
     "Pošta aplikácie v UAT ide odteraz cez skúšobné servery UAT — sťahuje sa zo skúšobného poštového servera UAT a "
     "posiela do skúšobnej schránky pošty UAT: {keys}."
+)
+#: DEV-1073 — what a deploy into an existing UAT says when it pointed the app's bank (``@uat-bank``) at the test bank of
+#: UAT; the variables are named, never a value.
+UAT_BANK_POINTED = (
+    "Banka aplikácie v UAT je odteraz skúšobná banka UAT — výpisy sťahuje z nej a príkazy odovzdáva jej, nikdy "
+    "skutočnej banke: {keys}."
+)
+#: DEV-1073 — why a deploy into UAT of an app with ``@uat-bank`` did not start: without the test bank the app would keep
+#: the customer's real bank.
+UAT_BANK_REQUIRED = (
+    "{problem} Nasadenie do UAT sa preto nespustilo — aplikácia by v UAT ostala napojená na skutočnú banku."
 )
 #: DEV-272 — what a deploy into an existing installation says when it paired the app with its Manager anew.
 PAIRING_RENEWED = "Aplikácia sa znova prepojila s NEX Managerom zákazníka ({what}) — otvorenie z neho vyskúšaj."
@@ -5322,6 +5334,16 @@ def provision_uat(
     # mail server of UAT what Tester UAT sends it and sends through the test mailbox, so nothing reaches a real person.
     # PROD keeps the example's values, as a line without a marker.
     uat_mail_values = uat_mail_server.env_values(contract) if environment == "uat" else {}
+    # DEV-1073 — and the app's bank is the cockpit's test bank (``@uat-bank``), over whatever the customer entered: the
+    # installation signs in as its own technical user and gets its own signing key. No test bank, no deploy into UAT.
+    uat_bank_values: dict[str, str] = {}
+    if environment == "uat" and contract.uat_bank:
+        try:
+            uat_bank_values = uat_bank.installation_values(
+                contract, uat_bank.user_for(customer_slug or "", full_project_slug or project_slug)
+            )
+        except uat_bank.BankUnavailable as exc:
+            raise ValueError(UAT_BANK_REQUIRED.format(problem=str(exc))) from exc
     if per_customer and customer_slug and KNOWLEDGE_URL_ENV in env_example:
         knowledge_dir = (prod_root if environment == "prod" else uat_root) / customer_slug / KNOWLEDGE_PROJECT
         knowledge_url = knowledge_address(knowledge_dir, deploy_host)
@@ -5413,7 +5435,7 @@ def provision_uat(
         settings_switched_off=settings_switched_off,
         public_url_keys=frozenset(contract.public_url_keys),
         public_url=f"https://{public_host}",
-        public_urls=further_public_urls | knowledge_values | app_values | uat_mail_values,
+        public_urls=further_public_urls | knowledge_values | app_values | uat_mail_values | uat_bank_values,
         link_keys=frozenset(link.key for link in contract.app_links),
     )
 
@@ -5793,7 +5815,10 @@ def provision_uat(
             decided_elsewhere=frozenset(adresy),
         )
         # DEV-817 — what the Manager entered for the customer, over what the installation had; said by the form's words.
-        replaced = customer_settings_into_env(env_riadky, customer_values or {}, frozenset(contract.customer_keys))
+        # DEV-1073 — a bank setting the test bank of UAT writes is not the customer's here.
+        replaced = customer_settings_into_env(
+            env_riadky, customer_values or {}, frozenset(contract.customer_keys) - set(uat_bank_values)
+        )
         if replaced:
             warnings.append(
                 information(
@@ -5803,7 +5828,7 @@ def provision_uat(
                 )
             )
         # DEV-873 — what the customer has switched off in PROD leaves the installation; said by the form's words.
-        removed = switched_off_settings_out_of_env(env_riadky, settings_switched_off)
+        removed = switched_off_settings_out_of_env(env_riadky, settings_switched_off - set(uat_bank_values))
         if removed:
             warnings.append(
                 information(
@@ -5844,6 +5869,12 @@ def provision_uat(
         env_riadky.update({key: value for key, value in uat_mail_values.items() if key in env_riadky})
         if mail_pointed:
             warnings.append(information(UAT_MAIL_POINTED.format(keys=", ".join(sorted(mail_pointed)))))
+        # DEV-1073 — the test bank of UAT, on every deploy and whether the installation had the line or not: the
+        # customer's real bank never stays in UAT. Said on the deploy that changed it.
+        bank_pointed = [k for k, v in uat_bank_values.items() if pred_nasadenim.get(k) != v]
+        env_riadky.update(uat_bank_values)
+        if bank_pointed:
+            warnings.append(information(UAT_BANK_POINTED.format(keys=", ".join(sorted(bank_pointed)))))
         env_riadky.update(ingress_values)  # DEV-409 — the entry's address and the tunnel's run key, every deploy
         # DEV-330 — said against the installation as it was before this deploy: a key the version adds (NEX Websites
         # 1.1.0 asks the Manager with a key 1.0 never had) is written by the version bump above, before the pairing.

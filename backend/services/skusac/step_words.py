@@ -343,6 +343,12 @@ def _send_mail(a: dict) -> str:
     return f"{said} do schránky aplikácie" if name else said
 
 
+def _bank_statement(a: dict) -> str:
+    """DEV-1073 — „vkladá výpis vypis_0084.xml do skúšobnej banky UAT“."""
+    name = _name(str(a.get("file") or "").rsplit("/", 1)[-1])
+    return f"vkladá výpis {name} do skúšobnej banky UAT" if name else "vkladá výpis do skúšobnej banky UAT"
+
+
 #: DEV-1017 — whose mail the tool ``mail`` reads.
 _MAIL = {"admin": "číta poštu konta správcu", "user": "číta poštu konta bežného používateľa"}
 
@@ -376,6 +382,8 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "api": _api,
     "mail": lambda a: _MAIL.get(str(a.get("account")), "číta poštu kont Testera"),
     "send_mail": _send_mail,
+    "bank_statement": _bank_statement,
+    "bank_sign": lambda a: "podpisuje v skúšobnej banke UAT posledný odovzdaný príkaz",
     "come_back": _come_back,
     "record_result": lambda a: (
         f"zapisuje výsledok: {_RESULTS[str(a.get('result'))]}" if a.get("result") in _RESULTS else "zapisuje výsledok"

@@ -159,6 +159,16 @@ plne auditovať sám. **Nie som svojím vlastným sudcom.**
   z UAT neodišla pošta skutočnému človeku a Tester UAT mohol aplikácii poslať súbor e-mailom. Zapnutie šifrovania
   zapíše ako `true` alebo `false`, takže aplikácia tieto hodnoty musí prijať. V PROD ostane hodnota z `.env.example`
   (skutočný server zákazníka). Manažér tieto premenné nezadáva; schránka a jej heslo nie sú touto značkou.
+- **Napojenie na banku v UAT (DEV-1073).** Aplikácia napojená na UniCredit BusinessNet Connect (WebDAV) označí
+  nastavenia banky navyše k ich značke `@customer` / `@customer-secret` riadkom `# @uat-bank: <časť>` nad premennou;
+  časť je `webdav-url` (adresa), `webdav-user` (technický používateľ), `webdav-password` (jeho heslo), `signing-key`
+  (súkromný kľúč OpenPGP podpisujúceho používateľa, Base64), `signing-passphrase` (jeho heslo) alebo
+  `bank-public-key` (verejný kľúč banky OpenPGP, Base64). V UAT ich NEX Studio Visual pri každom nasadení nasmeruje na
+  skúšobnú banku UAT — správa sa ako BusinessNet Connect (výpisy v `statements/<klient>/<deň>/<formát>/`, príkazy cez
+  `upload/sepa/SEPA_Pain001_(XML)/<kódovanie>/`, stavové súbory v `upload/status/`), kľúče sú RSA s platnosťou rok
+  a nikdy nepohne peniazmi —, aby Tester UAT vyskúšal sťahovanie výpisov aj odovzdanie príkazu. V PROD platí, čo zadal
+  Manažér zákazníkovi. Adresa skúšobnej banky je `http://…` na sieti UAT; aplikácia ju musí prijať. Výpis, ktorý karta
+  potrebuje, patrí do skúšobnej sady (riadok „Súbor“ karty) — Tester ho vloží do banky sám.
 - **Návod na skúšku v UAT (DEV-90).** Manažér skúša verziu v UAT podľa `docs/specs/versions/v<N>/UAT_SKUSKA.md`.
   Úloha, ktorá mení to, čo používateľ vidí alebo robí, doň doplní zmenu: nadpis `## …`, `Obrazovka: …`, očíslované
   kroky (tlačidlá presne ako na obrazovke), `Očakávané: …` a `Zákazník: rovnaké pre všetkých` alebo

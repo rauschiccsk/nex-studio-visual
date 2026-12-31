@@ -5814,6 +5814,11 @@ export interface components {
             labelled: boolean;
             /** Required */
             required: boolean;
+            /**
+             * Uat Bank
+             * @default
+             */
+            uat_bank: string;
         };
         /**
          * CustomerSettingsContractRead

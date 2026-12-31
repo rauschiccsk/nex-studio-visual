@@ -630,12 +630,19 @@ class PoradcaTools:
                     else:
                         have = "dopĺňa NEX Studio Visual pri nasadení"
                     must = ", povinné" if s.required else ""
-                    lines.append(f"  {s.label} ({s.key}{must}): {have}" + (f"; v PROD: {prod}" if prod else ""))
+                    in_uat = "; v UAT: skúšobná banka UAT" if s.uat_bank else ""  # DEV-1073
+                    lines.append(
+                        f"  {s.label} ({s.key}{must}): {have}" + in_uat + (f"; v PROD: {prod}" if prod else "")
+                    )
                 blockers: dict[str, list[str]] = {}
                 for environment in ("uat", "prod"):
                     here = customer_service.environment_values(db, contract, c, environment)
                     blockers[environment] = env_contract.deploy_blockers(
-                        contract, template_keys=template_keys, values=here.values, switched_off=here.switched_off
+                        contract,
+                        template_keys=template_keys,
+                        values=here.values,
+                        switched_off=here.switched_off,
+                        written=contract.uat_written(environment),  # DEV-1073 — the test bank of UAT
                     )
                 # DEV-873 — one sentence while both environments stop on the same; else one for each.
                 same = blockers["uat"] == blockers["prod"]

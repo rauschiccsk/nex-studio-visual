@@ -28,6 +28,12 @@ The app says it in its own ``.env.example``, in a comment of the block right abo
   ``smtp-port`` / ``smtp-tls`` the test mailbox it sends through (:func:`backend.services.uat_mail_server.env_values`).
   In PROD the line keeps the example's value, as a line without a marker. It is not the customer's to enter, so it is
   no setting of the customer form.
+* ``# @uat-bank: <part>`` — DEV-1073: a setting of the app's connection to the bank, which the cockpit points in UAT at
+  its own test bank (:func:`backend.services.uat_bank.env_values`): ``webdav-url`` / ``webdav-user`` /
+  ``webdav-password`` the bank's address and the installation's technical user, ``signing-key`` /
+  ``signing-passphrase`` the installation's signing key, ``bank-public-key`` the bank's key to encrypt with. It stands
+  next to the setting's ``@customer`` / ``@customer-secret`` marker (the only one that may): in PROD the customer's
+  value is written, in UAT always the test bank's — a real bank never gets a file from UAT.
 
 The text is in quotes because it is shown to a person (the cockpit's language rule: Slovak only in displayed text).
 """
@@ -85,6 +91,18 @@ SMTP_PORT = "smtp-port"
 SMTP_TLS = "smtp-tls"
 UAT_MAIL_PARTS = (IMAP_HOST, IMAP_PORT, IMAP_SSL, SMTP_HOST, SMTP_PORT, SMTP_TLS)
 
+#: DEV-1073 — the marker of a bank setting the cockpit writes in UAT, and the parts it names. 30.12.2026 six cards of
+#: NEX DualBook stayed for a person: UAT had no connection to the bank. Director on the proposal of a test bank of UAT
+#: with BusinessNet Connect's interface that the cockpit points the installations of UAT at: „súhlasím“.
+UAT_BANK = "uat-bank"
+BANK_URL = "webdav-url"
+BANK_USER = "webdav-user"
+BANK_PASSWORD = "webdav-password"
+BANK_SIGNING_KEY = "signing-key"
+BANK_SIGNING_PASSPHRASE = "signing-passphrase"
+BANK_PUBLIC_KEY = "bank-public-key"
+UAT_BANK_PARTS = (BANK_URL, BANK_USER, BANK_PASSWORD, BANK_SIGNING_KEY, BANK_SIGNING_PASSPHRASE, BANK_PUBLIC_KEY)
+
 #: ``# @<word> [required][: text]`` — any ``# @word`` is a marker, so a misspelt one is reported, not ignored.
 _MARKER = re.compile(r"^#\s*@([\w-]+)(?:\s+(required))?\s*(?::\s*(.*?))?\s*$")
 #: A variable's line — also what Poradca's copy of the template keeps of it (``secret_files.names_only``, DEV-177).
@@ -125,6 +143,8 @@ class Setting:
     group: str = ""
     hint: str = ""
     labelled: bool = True
+    #: DEV-1073 — the part of the test bank the cockpit writes into it in UAT (``@uat-bank``); empty for any other.
+    uat_bank: str = ""
 
 
 @dataclass(frozen=True)
@@ -135,6 +155,13 @@ class Contract:
     #: DEV-1128 — ``(variable, part)`` of each ``@uat-mail`` marker: written by the cockpit in UAT, never a setting of
     #: the customer, so outside :attr:`settings` (which the customer form shows).
     uat_mail: tuple[tuple[str, str], ...] = ()
+    #: DEV-1073 — ``(variable, part)`` of each ``@uat-bank`` marker: written by the cockpit in UAT over the customer's
+    #: value; the customer's setting itself (``@customer``) stays in :attr:`settings` for PROD.
+    uat_bank: tuple[tuple[str, str], ...] = ()
+
+    def uat_written(self, environment: str) -> frozenset[str]:
+        """The variables the cockpit writes itself in *environment* — whatever the customer entered for them."""
+        return frozenset(key for key, _part in self.uat_bank) if environment == "uat" else frozenset()
 
     def of_kind(self, *kinds: str) -> list[Setting]:
         return [s for s in self.settings if s.kind in kinds]
@@ -189,15 +216,17 @@ def parse(text: str) -> Contract:
     settings: list[Setting] = []
     problems: list[str] = []
     uat_mail: list[tuple[str, str]] = []  # DEV-1128 — (variable, part)
+    uat_bank: list[tuple[str, str]] = []  # DEV-1073 — (variable, part)
+    bank: tuple[int, str] | None = None  # DEV-1073 — (line, part) waiting for its variable, beside its other marker
     pending: list[tuple[int, str, bool, str]] = []  # (line, kind, required, label) waiting for their variable
     group = ""  # DEV-672 — holds until the next @group
     hint: tuple[int, str] | None = None  # DEV-672 — (line, sentence) waiting for its variable
     for number, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line:
-            waiting = [n for n, *_ in pending] + ([hint[0]] if hint else [])
+            waiting = [n for n, *_ in pending] + ([hint[0]] if hint else []) + ([bank[0]] if bank else [])
             problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n in sorted(waiting))
-            pending, hint = [], None
+            pending, hint, bank = [], None, None
             continue
         if line.startswith("#"):
             marker = _MARKER.match(line)
@@ -221,6 +250,18 @@ def parse(text: str) -> Contract:
                             + ", ".join(UAT_MAIL_PARTS)
                             + (f", nie „{part}“" if part else "")
                         )
+                elif word == UAT_BANK:
+                    part = _label(label, "")
+                    if part not in UAT_BANK_PARTS:
+                        problems.append(
+                            f"značka @uat-bank na riadku {number} potrebuje jednu z častí "
+                            + ", ".join(UAT_BANK_PARTS)
+                            + (f", nie „{part}“" if part else "")
+                        )
+                    elif bank:
+                        problems.append(f"značky @uat-bank na riadkoch {bank[0]} a {number} stoja nad jednou premennou")
+                    else:
+                        bank = (number, part)
                 elif word not in _KINDS:
                     problems.append(f"neznáma značka „@{word}“ na riadku {number}")
                 else:
@@ -232,9 +273,13 @@ def parse(text: str) -> Contract:
         key = variable.group(1)
         sentence = hint[1] if hint else ""
         hint = None
+        bank_part = bank[1] if bank else ""
+        bank = None
         if key in COCKPIT_WRITTEN:
             pending = []  # DEV-508 — no one's to enter: the card does not ask for it, the deploy does not wait for it
             continue
+        if bank_part:
+            uat_bank.append((key, bank_part))
         for n, kind, required, label in pending:
             if kind == UAT_MAIL:
                 uat_mail.append((key, label))
@@ -258,14 +303,17 @@ def parse(text: str) -> Contract:
                     group=group,
                     hint=sentence,
                     labelled=bool(_label(label, "")),
+                    uat_bank=bank_part if kind in (CUSTOMER, CUSTOMER_SECRET) else "",
                 )
             )
         if len(pending) > 1:
             problems.append(f"premenná {key} má viac značiek naraz")
         pending = []
-    waiting = [n for n, *_ in pending] + ([hint[0]] if hint else [])
+    waiting = [n for n, *_ in pending] + ([hint[0]] if hint else []) + ([bank[0]] if bank else [])
     problems.extend(f"značka na riadku {n} nestojí nad žiadnou premennou" for n in sorted(waiting))
-    return Contract(settings=tuple(settings), problems=tuple(problems), uat_mail=tuple(uat_mail))
+    return Contract(
+        settings=tuple(settings), problems=tuple(problems), uat_mail=tuple(uat_mail), uat_bank=tuple(uat_bank)
+    )
 
 
 def unnamed_settings(contract: Contract) -> list[str]:
@@ -378,18 +426,20 @@ def deploy_blockers(
     template_keys: Sequence[str],
     values: Mapping[str, str],
     switched_off: AbstractSet[str] = frozenset(),
+    written: AbstractSet[str] = frozenset(),
 ) -> list[str]:
     """Why a deploy must not start — one sentence each, for the manager; ``[]`` = nothing stops it.
 
     ``template_keys`` are the variables of the app's ``.env.example``; ``values`` are what the manager entered for
     the customer (settings and secrets together) in the environment deployed; ``switched_off`` the settings switched
-    off there (DEV-873).
+    off there (DEV-873); ``written`` the settings the cockpit writes itself there (DEV-1073,
+    :meth:`Contract.uat_written`) — never missing.
     """
     blockers = [f"Nastavenia aplikácie (.env.example) sa nedajú prečítať: {p}." for p in contract.problems]
     missing = [
         label_in(s, switched_off)
         for s in contract.of_kind(CUSTOMER, CUSTOMER_SECRET)
-        if s.required and not values.get(s.key)
+        if s.required and not values.get(s.key) and s.key not in written
     ]
     if missing:
         blockers.append(

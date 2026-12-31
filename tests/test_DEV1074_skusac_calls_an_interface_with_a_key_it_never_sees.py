@@ -125,6 +125,7 @@ def test_each_card_gets_the_keys_and_the_apps_addresses() -> None:
         mail_addresses={},
         mailbox_problem="",
         run_accounts=None,
+        bank_user="",  # DEV-1073 — the session also carries the installation's user in the test bank of UAT
     )
 
     card = runner._card_session(object(), ctx, runner.uat_guide.Section(title="Karta"))  # type: ignore[arg-type]

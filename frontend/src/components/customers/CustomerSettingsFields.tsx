@@ -63,6 +63,8 @@ interface Props {
 
 /** DEV-929 — what a UAT tester reads in place of a secret field. @internal — exported for its test. */
 export const SECRET_BY_MANAZER = "Tajné kódy zadáva Manažér.";
+/** DEV-1073 — a bank setting the cockpit points in UAT at its test bank (`# @uat-bank`): the customer's value is PROD's. */
+const UAT_BANK_WRITTEN = "V UAT sem NEX Studio Visual zapisuje skúšobnú banku UAT — hodnota zákazníka platí len v PROD.";
 
 /** DEV-672 — the four states of a field, each with its colour and its word. */
 type FieldState = "missing" | "filled" | "stored" | "optional";
@@ -302,6 +304,11 @@ export default function CustomerSettingsFields({
                         </span>
                       </span>
                       {s.hint && <span className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">{s.hint}</span>}
+                      {s.uat_bank && (
+                        <span data-testid={`uat-bank-${s.key}`} className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">
+                          {UAT_BANK_WRITTEN}
+                        </span>
+                      )}
                       {secret && uatOnly ? (
                         <span data-testid={`secret-${s.key}`} className="mt-1 block text-[11px] text-[var(--color-text-secondary)]">
                           {SECRET_BY_MANAZER}

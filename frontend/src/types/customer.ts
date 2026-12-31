@@ -55,6 +55,9 @@ export interface CustomerSetting {
   hint?: string;
   /** DEV-672 — `false` when the app gave no name of its own and `label` is the variable itself. */
   labelled?: boolean;
+  /** DEV-1073 — the part of the test bank of UAT NEX Studio Visual writes into it in UAT (`# @uat-bank`); empty for any
+   *  other — the customer's value then holds only in PROD. */
+  uat_bank?: string;
 }
 
 /** DEV-72: what a project asks of each customer. */

@@ -1763,6 +1763,7 @@ export function registerFixtures(): void {
         group: "",
         hint: "",
         labelled: true,
+        uat_bank: "",
       },
       {
         key: "BOOTSTRAP_ADMIN_EMAIL",
@@ -1772,6 +1773,7 @@ export function registerFixtures(): void {
         group: "",
         hint: "",
         labelled: true,
+        uat_bank: "",
       },
       {
         key: "BOOTSTRAP_ADMIN_PASSWORD",
@@ -1781,6 +1783,7 @@ export function registerFixtures(): void {
         group: "",
         hint: "",
         labelled: true,
+        uat_bank: "",
       },
       {
         key: "INTAKE_IMAP_HOST",
@@ -1790,6 +1793,7 @@ export function registerFixtures(): void {
         group: "",
         hint: "",
         labelled: true,
+        uat_bank: "",
       },
       {
         key: "INTAKE_IMAP_PASSWORD",
@@ -1799,6 +1803,7 @@ export function registerFixtures(): void {
         group: "",
         hint: "",
         labelled: true,
+        uat_bank: "",
       },
     ],
     problems: [],

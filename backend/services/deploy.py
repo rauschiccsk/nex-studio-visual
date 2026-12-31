@@ -1714,6 +1714,7 @@ async def _deploy_from(
         template_keys=list(uat_provisioner._parse_env_file(_project_path / ".env.example")),
         values=customer_values,
         switched_off=here.switched_off,
+        written=contract.uat_written(environment),  # DEV-1073 — in UAT the test bank, whatever the customer entered
     )
     # DEV-585 — a required link to another app of the customer that does not run for them in this environment: its
     # address and key would stay empty. The matrix and Sprievodca say it before the click, from the same reading.
