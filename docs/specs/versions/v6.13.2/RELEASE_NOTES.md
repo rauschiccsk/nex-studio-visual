@@ -10,3 +10,10 @@ Tiket pri verzii, ktorá ešte nie je hotová alebo ešte nie je v UAT zákazní
 zavrelo nasadenie do PROD, je vyriešený — kartu nájdenú znova nefunkčnú Tester zapíše do nového tiketu. Doteraz
 v NEX Knowledge Tester dvakrát zapísal nefunkčnú kartu k tiketu verzie 1.6.1, tiket sa pri novej rýchlej oprave
 neponúkol a nasadenie verzie 1.6.2 do PROD by ho zavrelo. (DEV-1291)
+
+**Tiket, ktorý zavrelo nasadenie do PROD, hoci ho verzia nevyriešila, sa po vrátení do práce dá zaradiť do novej
+verzie.** Keď človek takýto tiket v Plane vráti medzi otvorené (Todo, Backlog…), karta „Plane tikety“ aj „Nová
+verzia“ ho znova ponúknu. Zaradením do novej verzie sa starý odkaz zruší a tiket dostane komentár a štítok novej
+verzie. Tiket, ktorý ostal v Done, ostáva pri verzii, ktorá ho vyriešila. Doteraz nasadenie NEX Inbox 2.5.2 zavrelo
+tiket o povýšení nástroja Claude Code ako vyriešený vo verzii 2.5.0, ktorá ho nevyriešila, a NEX Studio Visual ho po
+vrátení do Todo odmietal: „Tiket už rieši verzia v2.5.0.“ (DEV-1294)
