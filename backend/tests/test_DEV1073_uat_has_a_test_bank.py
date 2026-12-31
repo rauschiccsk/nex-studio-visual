@@ -11,12 +11,13 @@ from __future__ import annotations
 import base64
 import http.client
 import os
+import socket
 import subprocess
 import threading
 import uuid
 from datetime import timedelta
 from decimal import Decimal
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -668,3 +669,42 @@ def test_an_installation_never_sees_anothers_files_and_a_stranger_nothing(dav) -
     assert _call(dav, "GET", "/statements/7958/../../../keys/x.json")[0] == 404
     assert _call(dav, "GET", "/%2e%2e/keys/x.json")[0] == 404
     assert _call(dav, "DELETE", f"/statements/7958/{path}")[0] == 405
+
+
+# --- the bank's health -----------------------------------------------------------------------------------------------
+
+
+def test_the_bank_container_answers_its_health_check_for_itself_not_the_images() -> None:
+    """31.12.2026, 6.13.0 live: the bank inherited the image's health check — the backend of NEX Studio Visual on its
+    port, which does not run in the bank — and stood „unhealthy“."""
+    pairs = _pairs(uat_bank.start_argv())
+
+    assert ("--health-cmd", "python3 -m backend.services.uat_bank_server health") in pairs
+
+
+def test_the_health_command_is_well_while_the_server_answers_and_not_without_it(dav, monkeypatch) -> None:
+    monkeypatch.setattr(dav.bank, "PORT", dav.port)
+    assert dav.bank.main(["health"]) == 0
+
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(dav.bank, "PORT", free.getsockname()[1])
+    assert dav.bank.main(["health"]) == 1
+
+    # Something else on the port, which lets anybody in, is no bank either.
+    class Open(BaseHTTPRequestHandler):
+        def do_PROPFIND(self) -> None:
+            self.send_response(207)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args) -> None:
+            pass
+
+    stranger = ThreadingHTTPServer(("127.0.0.1", 0), Open)
+    threading.Thread(target=stranger.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(dav.bank, "PORT", stranger.server_address[1])
+        assert dav.bank.main(["health"]) == 1
+    finally:
+        stranger.shutdown()

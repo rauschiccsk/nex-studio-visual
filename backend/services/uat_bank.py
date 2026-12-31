@@ -72,6 +72,8 @@ def _start_args() -> list[str]:
         "--env", f"UAT_BANK_KEY_DAYS={settings.uat_bank_key_days}",
         "--env", f"UAT_BANK_RENEW_DAYS={settings.uat_bank_renew_days}",
         "--env", f"UAT_BANK_TIMEZONE={settings.display_timezone}",
+        # The image's own health check asks for the backend of NEX Studio Visual — the bank answers for itself.
+        "--health-cmd", "python3 -m backend.services.uat_bank_server health",
         "--entrypoint", "python3",
         image,
         "-m", "backend.services.uat_bank_server", "serve",

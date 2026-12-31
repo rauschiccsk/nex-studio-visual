@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import binascii
 import fcntl
+import http.client
 import json
 import os
 import re
@@ -73,6 +74,8 @@ _PART = re.compile(r"[^/\\\x00]{1,200}")
 #: The largest payment file the bank takes.
 MOST_BYTES = 20 * 1024 * 1024
 BANK_UID = "Skusobna banka UAT <banka@uat.invalid>"
+#: How long the health check of the container waits for the server's answer.
+HEALTH_SECONDS = 5
 #: The code a refused file carries: one the bank cannot decrypt, one that is no payment file.
 NOT_DECRYPTED = ("IBX00099", "FILE CANNOT BE DECRYPTED")
 NOT_PAIN = ("IBX00040", "INVALID FILE FORMAT")
@@ -465,11 +468,27 @@ def serve() -> None:
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 — only on the UAT network
 
 
+def healthy() -> bool:
+    """Whether the server answers on its port — a request without a password is refused 401, so the server is up and
+    deciding. The container's health check (``health``): the image's own checks the backend of NEX Studio Visual, which
+    does not run here, and the bank stood „unhealthy“ (31.12.2026, 6.13.0)."""
+    connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=HEALTH_SECONDS)
+    try:
+        connection.request("PROPFIND", "/", headers={"Depth": "0"})
+        return connection.getresponse().status == 401
+    except OSError:
+        return False
+    finally:
+        connection.close()
+
+
 def main(argv: list[str]) -> int:
     command, *args = argv or ["serve"]
     try:
         if command == "serve":
             serve()
+        elif command == "health" and not args:
+            return 0 if healthy() else 1
         elif command == "keys" and len(args) == 1:
             print(json.dumps(keys_for(args[0])))
         elif command == "put" and len(args) == 3:
@@ -477,7 +496,7 @@ def main(argv: list[str]) -> int:
         elif command == "sign" and len(args) == 1:
             print(json.dumps({"signed": sign(args[0])}))
         else:
-            print("usage: serve | keys <user> | put <user> <folder> <name> | sign <user>", file=sys.stderr)
+            print("usage: serve | health | keys <user> | put <user> <folder> <name> | sign <user>", file=sys.stderr)
             return 2
     except (Unknown, RuntimeError) as exc:
         print(f"uat-bank: {exc}", file=sys.stderr)
