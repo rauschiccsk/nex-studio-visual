@@ -8,3 +8,9 @@ menuje Plane, adresu, pracovný priestor, projekt a kľúč. Zadá ich v apliká
 menuje skutočný Plane. Čo aplikácia v Plane naozaj založila či zmenila, overí nástrojom `plane`. Kľúč v zázname behu
 nikto neuvidí. Skúšobné tikety tak nikdy neskončia v skutočnej evidencii a nikto nemusí na skúšky zadávať kľúč.
 (DEV-1304)
+
+**Prenesená karta sa skúša tak, ako ju má kód v UAT.** Karta, ktorá do verzie prešla zo staršej verzie, sa doteraz
+skúšala v znení, v akom bola staršia verzia hotová. Prípravu údajov či súbor, ktoré jej doplnila novšia verzia, Tester
+nevidel. NEX Archive tak dvakrát opravila prípravu dvoch kariet verzie 0.2.2 a karty aj tak ostali pre človeka. Tester
+teraz číta prenesenú kartu aj jej skúšobnú sadu z kódu verzie, ktorá je v UAT. Ktoré karty sa prenášajú, sa nemení.
+Znenie staršej verzie platí len vtedy, keď kód v UAT kartu v jej návode už nemá. (DEV-1307)

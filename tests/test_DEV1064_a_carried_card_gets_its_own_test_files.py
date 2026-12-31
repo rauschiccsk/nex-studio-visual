@@ -51,8 +51,8 @@ def _world(project):  # noqa: F811
     assert guide_020.count(FILE) == 1
     v020 = _verified(db, v010.project_id, "0.2.0", _commit(root, "0.2.0", guide_020, "ISDOC from 0.2.0"))
     guide_030 = f"# Návod na skúšku v UAT\n\n## {EXPORT}\nSúbor: {FILE}\n1. Klikni Export.\n"
-    # The 0.3.0 commit also changes 0.2.0's file: a carried card reads its set as 0.2.0's verified commit had it, the
-    # same commit its guide is read from.
+    # The 0.3.0 commit also changes 0.2.0's file: DEV-1307 — a carried card reads its own set (0.2.0's) as the code in
+    # UAT (0.3.0's verified commit) has it, the same commit its guide is read from.
     later = {"0.2.0": "changed after 0.2.0 was verified"}
     v030 = _verified(db, v010.project_id, "0.3.0", _commit(root, "0.3.0", guide_030, "ISDOC from 0.3.0", later))
     customer = Customer(project_id=v010.project_id, name="MÁGERSTAV", slug="magerstav")
@@ -74,7 +74,7 @@ def test_a_carried_card_reads_its_file_from_the_version_it_came_from(project):  
     cards = runner.cards_to_try(db, customer, v030)
 
     assert [s.title for s in cards.sections] == [EXPORT, ISDOC]
-    assert cards.file_reader(ISDOC)(FILE) == b"ISDOC from 0.2.0"
+    assert cards.file_reader(ISDOC)(FILE) == b"changed after 0.2.0 was verified", "0.2.0's set, as in UAT's code"
 
 
 def test_the_version_s_own_card_reads_its_own_file(project):  # noqa: F811
@@ -110,4 +110,4 @@ def test_the_run_hands_each_card_its_own_files(project, monkeypatch):  # noqa: F
     ctx, cards = runner._load(run.id)
 
     read = {title: runner._card_session(None, ctx, section).read_file(FILE) for title, section in cards}
-    assert read == {EXPORT: b"ISDOC from 0.3.0", ISDOC: b"ISDOC from 0.2.0"}
+    assert read == {EXPORT: b"ISDOC from 0.3.0", ISDOC: b"changed after 0.2.0 was verified"}

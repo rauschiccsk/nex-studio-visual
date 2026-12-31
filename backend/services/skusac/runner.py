@@ -549,7 +549,7 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
         {s.title: version.id for s in own},
         {s.title: (version.version_number, sha) for s in own},
     )
-    for section, origin, origin_sha in _carried_cards(db, customer, project, version, repo):
+    for section, origin, origin_sha in _carried_cards(db, customer, project, version, repo, sha):
         # A card of the version itself with the same title is the same change — tried once, as the version's.
         if section.title not in cards.origins:
             cards.sections.append(section)
@@ -559,12 +559,18 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
 
 
 def _carried_cards(
-    db: Session, customer: Customer, project: Project, version: Version, repo: Path
+    db: Session, customer: Customer, project: Project, version: Version, repo: Path, in_uat: Optional[str] = None
 ) -> list[tuple[uat_guide.Section, Version, Optional[str]]]:
     """DEV-995 — the cards of the earlier versions the customer's UAT carries that are carried into *version* (not green
     when it came) and can be tried now — not waiting, not postponed since; the oldest version's first, each in its
     guide's order. The UAT page shows and numbers them so, after the version's own cards (one rule,
-    :func:`uat_checks.progress` with ``carried_since``; ``cards`` in ``components/deploy/UatCards.tsx``)."""
+    :func:`uat_checks.progress` with ``carried_since``; ``cards`` in ``components/deploy/UatCards.tsx``).
+
+    DEV-1307 — which cards are carried is read from the earlier version, as the UAT page reads it; what each says and
+    the commit its test set is read at come from the code in UAT (*in_uat*, the verified commit of *version*): a later
+    version fixes an earlier card's preparation in that card's own guide (31.12.2026, NEX Archive 0.2.3 and 0.2.4 put
+    the preparation of two cards of 0.2.2 into 0.2.2's guide and test set, and Tester, reading 0.2.2's commit, never
+    saw it). A card the code in UAT no longer has in that guide keeps its earlier version's text."""
     from backend.services import deploy
 
     numbers = deploy.uat_versions_to_test(db, project, customer.id)
@@ -581,11 +587,13 @@ def _carried_cards(
         found = uat_guide.for_commit(repo, number, sha)
         if found.source != uat_guide.GUIDE:
             continue
+        now = uat_guide.for_commit(repo, number, in_uat) if in_uat and in_uat != sha else None
+        current = {s.title: s for s in now.guide.sections} if now and now.source == uat_guide.GUIDE else {}
         changes, same_for_all, requires, at_deploy = uat_checks.scope_for(db, earlier, repo)
         since = uat_checks.carried_since(db, customer.id, project, number)
         carried = uat_checks.progress(db, customer.id, earlier, changes, same_for_all, requires, at_deploy, since)
         out.extend(
-            (s, earlier, sha)
+            (current[s.title], earlier, in_uat) if s.title in current else (s, earlier, sha)
             for s in found.guide.sections
             if s.title in carried.items
             and s.title not in carried.waiting
