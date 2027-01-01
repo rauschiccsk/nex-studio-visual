@@ -74,23 +74,32 @@ CI_STATE="$(gh run list -R "$CI_REPO" --workflow ci.yml --commit "$HEAD_SHA" --l
 [[ "$CI_STATE" == "completed success" ]] \
   || die "CI pre ${HEAD_SHA:0:7} nie je zelené (${CI_STATE:-žiadny beh}) — nasadzujem až po zelenom CI na GitHube."
 
-# ── What a restart would cut off (DEV-193, DEV-579) ─────────────────────────────────────────────────
+# ── What a restart would cut off (DEV-193, DEV-579, DEV-1333) ───────────────────────────────────────
 # Restarting the backend cut off whatever it was doing, so the update used to wait until nothing ran. Since 5.8.0 a
-# Staviteľ's turn outlives the restart and his build goes on by itself (DEV-577), Verifikácia and Poradca's answers
-# run again (DEV-578): the update waits only for the deploys to customers, which a restart would cut in half. Right
-# before the restart it announces itself, so the cockpit starts no new deploy meanwhile (DEV-579). A version that
+# Staviteľ's turn outlives the restart and his build goes on by itself (DEV-577); Verifikácia and Poradca's answers ran
+# again from the start (DEV-578) and a run of Tester UAT refused the update (DEV-998). Since DEV-1333 the update pauses
+# the work in flight right before the restart (``python -m backend.cli.update_pause begin`` in the backend's
+# container): nothing new starts, and what runs goes on to its nearest boundary — Tester finishes the card it tries,
+# Verifikácia its step, Poradca its answer, a deploy to a customer its end. The update waits for that, at most
+# UPDATE_WAIT_CAP; the new backend ends the pause at its start and everything paused goes on by itself from where it
+# stood. Over the cap the update says what still runs, withdraws the pause and stops without restarting. A version that
 # changes how the Staviteľ runs says so with docs/specs/versions/v<X>/WAIT_FOR_AGENTS.md (why, in a sentence) — then
 # the update waits for every agent as it always did.
-UPDATE_FLAG="/tmp/nex-studio-visual-update"
 BACKEND_CONTAINER="${PROJECT}-backend-1"
-#: How long the update waits for the deploys to customers that run (seconds), and how often it asks.
-DEPLOY_WAIT_CAP=1800
-DEPLOY_WAIT_STEP=15
-ANNOUNCED=0
+#: How long the update waits for the work in flight to reach its boundary (seconds) — Director 01.01.2027: 20 min
+#: (DEV-1331) — and how often it asks.
+UPDATE_WAIT_CAP=1200
+UPDATE_WAIT_STEP=15
+PAUSE=(docker exec "$BACKEND_CONTAINER" python -m backend.cli.update_pause)
+#: DEV-579 — how a cockpit from before DEV-1333 is told that the update is coming: a file in its own /tmp.
+LEGACY_UPDATE_FLAG="/tmp/nex-studio-visual-update"
+PAUSED=0  # the pause is begun in the cockpit's database
+LEGACY=0  # …or a cockpit from before DEV-1333 was told by its file
 RESTARTED=0
 
-# The counts "agents poradca deploys" on stdout. Status 1: the cockpit cannot say and the update goes on (it does not
-# run, or is too old to say); 2: it must not go on — said on stderr (a command substitution cannot ``die`` for us).
+# The counts "agents poradca deploys skusac verifikacia skusac_paused verifikacia_paused update_paused knows" on stdout
+# (``knows`` — the cockpit can pause its work, DEV-1333). Status 1: the cockpit cannot say and the update goes on (it
+# does not run, or is too old to say); 2: it must not go on — said on stderr (a command substitution cannot ``die``).
 busy_counts() {
   local body code
   body="$(mktemp)"
@@ -106,42 +115,58 @@ busy_counts() {
   python3 - "$body" <<'PY' || { rm -f "$body"; echo "ODMIETNUTÉ: kokpit odpovedal na otázku, či niečo beží, nečitateľne." >&2; return 2; }
 import json, sys
 n = json.load(open(sys.argv[1], encoding="utf-8"))
-print(*(int(n.get(k) or 0) for k in ("agents_working", "poradca_answering", "deploys_running", "skusac_running")))
+keys = ("agents_working", "poradca_answering", "deploys_running", "skusac_running", "verifikacia_running",
+        "skusac_paused", "verifikacia_paused", "update_paused")
+print(*(int(n.get(k) or 0) for k in keys), int("update_paused" in n))
 PY
   rm -f "$body"
 }
 
-# What runs, in a sentence: "agent pracuje na 1 stavbe, 2 nasadenia".
+# What runs, in a sentence: "agent pracuje na 1 stavbe, 2 nasadenia, 1 Verifikácia".
 busy_words() {
-  local agents="$1" poradca="$2" deploys="$3" skusac="${4:-0}" parts=()
+  local agents="$1" poradca="$2" deploys="$3" skusac="${4:-0}" verif="${5:-0}" parts=()
   (( agents )) && parts+=("agent pracuje na ${agents} $( (( agents == 1 )) && echo stavbe || echo stavbách)")
   (( poradca )) && parts+=("Poradca odpovedá na ${poradca} $( (( poradca == 1 )) && echo otázku || { (( poradca < 5 )) && echo otázky || echo otázok; })")
   (( deploys )) && parts+=("${deploys} $( (( deploys == 1 )) && echo nasadenie || { (( deploys < 5 )) && echo nasadenia || echo nasadení; })")
   (( skusac )) && parts+=("Tester UAT u ${skusac} $( (( skusac == 1 )) && echo zákazníka || echo zákazníkov)")
+  (( verif )) && parts+=("${verif} $( (( verif == 1 )) && echo Verifikácia || { (( verif < 5 )) && echo Verifikácie || echo Verifikácií; })")
   local IFS=","; echo "${parts[*]}" | sed 's/,/, /g'
 }
 
-announce_update() {
-  docker exec "$BACKEND_CONTAINER" touch "$UPDATE_FLAG" 2>/dev/null \
-    && ANNOUNCED=1 \
-    || echo "⚠️  aktualizáciu sa nepodarilo ohlásiť v kokpite — nové nasadenie by sa mohlo medzitým spustiť." >&2
-}
-
-withdraw_update() {
-  if [[ "$ANNOUNCED" == 1 && "$RESTARTED" != 1 ]]; then
-    docker exec "$BACKEND_CONTAINER" rm -f "$UPDATE_FLAG" 2>/dev/null || true
+# Right before the restart: nothing new starts in the cockpit from now on (DEV-1333; DEV-579 for an older cockpit).
+pause_work() {
+  if "${PAUSE[@]}" begin --wait-seconds "$UPDATE_WAIT_CAP" >/dev/null 2>&1; then
+    PAUSED=1
+  elif docker exec "$BACKEND_CONTAINER" touch "$LEGACY_UPDATE_FLAG" 2>/dev/null; then
+    LEGACY=1
+  else
+    echo "⚠️  aktualizáciu sa nepodarilo ohlásiť v kokpite — nová práca by sa mohla medzitým spustiť." >&2
   fi
 }
-trap withdraw_update EXIT
 
-# ``first`` before the build — it only says; ``final`` right before the restart — it announces and waits.
+# An update that stops before the restart gives the paused work back: it goes on where it waits.
+resume_work() {
+  [[ "$RESTARTED" == 1 ]] && return 0
+  if [[ "$PAUSED" == 1 ]]; then
+    "${PAUSE[@]}" withdraw >/dev/null 2>&1 || true
+  fi
+  if [[ "$LEGACY" == 1 ]]; then
+    docker exec "$BACKEND_CONTAINER" rm -f "$LEGACY_UPDATE_FLAG" 2>/dev/null || true
+  fi
+  return 0
+}
+trap resume_work EXIT
+
+# ``first`` before the build — it only says; ``final`` right before the restart — it pauses the work and waits until
+# everything in flight stands at its boundary.
 busy_check() {
-  local phase="$1" counts agents poradca deploys skusac said waited=0
+  local phase="$1" counts agents poradca deploys skusac verif skusac_paused verif_paused paused knows said builders
+  local old short waited=0
   [[ "$TARGET" == "frontend" ]] && return 0
-  [[ "$phase" == "final" ]] && announce_update
+  [[ "$phase" == "final" ]] && pause_work
   counts="$(busy_counts)" || { (( $? == 2 )) && exit 1; return 0; }
-  read -r agents poradca deploys skusac <<<"$counts"
-  said="$(busy_words "$agents" "$poradca" "$deploys" "$skusac")"
+  read -r agents poradca deploys skusac verif skusac_paused verif_paused paused knows <<<"$counts"
+  said="$(busy_words "$agents" "$poradca" "$deploys" "$skusac" "$verif")"
   if [[ -n "$VERSION" && -f "docs/specs/versions/v${VERSION}/WAIT_FOR_AGENTS.md" ]]; then
     [[ -z "$said" ]] && return 0
     if [[ -n "$FORCE_REASON" ]]; then
@@ -150,37 +175,76 @@ busy_check() {
     fi
     die "v kokpite práve beží: ${said}. Verzia v${VERSION} mení spôsob behu Staviteľa (docs/specs/versions/v${VERSION}/WAIT_FOR_AGENTS.md), takže reštart by to prerušil — počkaj, kým dobehne. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
   fi
-  if (( agents + poradca )); then
-    echo "ℹ️  $(busy_words "$agents" "$poradca" 0) — pracujú ďalej, aktualizácia ich neprerušuje (DEV-577, DEV-578)." >&2
+  # A cockpit from before DEV-1333: it cannot pause its work, its Verifikácia and Poradca ran again (DEV-578).
+  old=0; [[ "$LEGACY" == 1 || "$knows" == 0 ]] && old=1
+  # A Verifikácia is a build at work too; the Staviteľ's turns are the rest, and they outlive the restart (DEV-577).
+  builders=$(( agents > verif + verif_paused ? agents - verif - verif_paused : 0 ))
+  if (( old )); then
+    said="$(busy_words "$agents" "$poradca" 0)"
+    [[ -n "$said" ]] && echo "ℹ️  ${said} — pracujú ďalej, aktualizácia ich neprerušuje (DEV-577, DEV-578)." >&2
+  elif (( builders )); then
+    echo "ℹ️  $(busy_words "$builders" 0 0) — pracujú ďalej, aktualizácia ich neprerušuje (DEV-577)." >&2
   fi
-  # DEV-998 — a run of Tester UAT lives in the backend's process: a restart closes it unfinished, its cards
-  # „Tester nedokončil“. A run lasts up to hours, so the update is refused rather than waited for; after the
-  # announcement no new run starts (runner.UPDATING), so the final question sees every run there is.
-  if (( skusac )); then
+  # DEV-998 — a cockpit from before DEV-1333 cannot pause a run of Tester UAT: a restart would close it unfinished.
+  if (( skusac && old )); then
     if [[ -n "$FORCE_REASON" ]]; then
       echo "⚠️  nasadzujem napriek tomu, že beží: $(busy_words 0 0 0 "$skusac") — dôvod: ${FORCE_REASON}" >&2
     else
-      die "v NEX Studio Visual práve beží $(busy_words 0 0 0 "$skusac") — reštart by behy prerušil a ich karty by ostali „Tester nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
+      die "v NEX Studio Visual práve beží $(busy_words 0 0 0 "$skusac") a táto verzia kokpitu ho ešte nevie pozastaviť — reštart by behy prerušil a ich karty by ostali „Tester nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
     fi
   fi
-  (( deploys )) || return 0
+  # What the update waits for: an older cockpit's deploys only (Poradca and Verifikácia ran again there, DEV-578).
+  if (( old )); then
+    short=$deploys; said="$(busy_words 0 0 "$deploys")"
+  else
+    short=$(( poradca + deploys + skusac + verif )); said="$(busy_words 0 "$poradca" "$deploys" "$skusac" "$verif")"
+  fi
+  (( short )) || return 0
   if [[ "$phase" == "first" ]]; then
-    echo "ℹ️  beží $(busy_words 0 0 "$deploys") u zákazníkov — pred reštartom na ne počkám." >&2
+    echo "ℹ️  beží: ${said} — pred reštartom sa nové nezačne a rozbehnuté dobehne po najbližšiu hranicu; po aktualizácii pokračuje samo." >&2
     return 0
   fi
   if [[ -n "$FORCE_REASON" ]]; then
     echo "⚠️  nasadzujem napriek tomu, že beží: ${said} — dôvod: ${FORCE_REASON}" >&2
     return 0
   fi
-  while (( deploys )); do
-    (( waited >= DEPLOY_WAIT_CAP )) \
-      && die "nasadenia u zákazníkov bežia aj po $((DEPLOY_WAIT_CAP / 60)) min ($(busy_words 0 0 "$deploys")) — reštart by ich prerušil. Skús neskôr."
-    echo "… čakám, kým dobehne $(busy_words 0 0 "$deploys") u zákazníkov (nové sa medzitým nespustia)" >&2
-    sleep "$DEPLOY_WAIT_STEP"
-    waited=$((waited + DEPLOY_WAIT_STEP))
+  while (( short )); do
+    if (( ! old )) && [[ "$PAUSED" == 1 && "$paused" == 0 ]]; then
+      die "pozastavenie práce v kokpite medzitým skončilo (backend sa reštartoval, alebo ho niekto zrušil) — nič nereštartujem; aktualizáciu spusti znova."
+    fi
+    (( waited >= UPDATE_WAIT_CAP )) \
+      && die "ani po $((UPDATE_WAIT_CAP / 60)) min nie je na hranici: ${said} — reštart by to prerušil. Pozastavenie som zrušil, práca pokračuje; aktualizáciu skús neskôr."
+    echo "… čakám, kým dobehne po najbližšiu hranicu: ${said} (nové sa medzitým nezačne)" >&2
+    sleep "$UPDATE_WAIT_STEP"
+    waited=$((waited + UPDATE_WAIT_STEP))
     counts="$(busy_counts)" || { (( $? == 2 )) && exit 1; return 0; }
-    read -r agents poradca deploys skusac <<<"$counts"
+    read -r agents poradca deploys skusac verif skusac_paused verif_paused paused knows <<<"$counts"
+    if (( old )); then
+      short=$deploys; said="$(busy_words 0 0 "$deploys")"
+    else
+      short=$(( poradca + deploys + skusac + verif )); said="$(busy_words 0 "$poradca" "$deploys" "$skusac" "$verif")"
+    fi
   done
+  if (( skusac_paused + verif_paused )); then
+    echo "ℹ️  na hranici pozastavené: $(busy_words 0 0 0 "$skusac_paused" "$verif_paused") — po aktualizácii pokračuje samo, hotové sa neopakuje." >&2
+  fi
+  return 0
+}
+
+# After the restart (DEV-1333): the new backend ended the pause at its start and let the paused work go on. A pause
+# that stands is withdrawn here — the cockpit would start nothing new — and said; the update then ends with 1.
+pause_ended_after_restart() {
+  [[ "$PAUSED" == 1 ]] || return 0
+  local state
+  state="$("${PAUSE[@]}" status 2>/dev/null | head -1)" || state=""
+  if [[ "$state" == "none" ]]; then
+    echo "==> pozastavená práca pokračuje sama — nový backend pozastavenie ukončil"
+    return 0
+  fi
+  echo "⚠️  pozastavenie práce po reštarte neskončilo samo (${state:-kokpit neodpovedá}) — ruším ho, aby práca pokračovala." >&2
+  "${PAUSE[@]}" withdraw >/dev/null 2>&1 \
+    || echo "⚠️  ani zrušiť sa ho nepodarilo — over: docker exec ${BACKEND_CONTAINER} python -m backend.cli.update_pause status" >&2
+  return 1
 }
 busy_check first
 
@@ -270,11 +334,13 @@ echo "==> zmeny v compose:"
 diff "${COMPOSE}.bak-${CURRENT}" "$COMPOSE" || true
 
 # ── Up ──────────────────────────────────────────────────────────────────────────────────────────────
-RESTARTED=1  # DEV-579: the backend about to start is new — it carries no announcement to withdraw
+RESTARTED=1  # DEV-579, DEV-1333: the backend about to start is new — it ends the pause itself, nothing to withdraw
 docker compose -f "$COMPOSE" up -d --force-recreate --wait "${SERVICES[@]}"
 
 echo "==> nasadené v${VERSION}"
 docker ps --filter "label=com.docker.compose.project=${PROJECT}" --format '    {{.Names}}  {{.Image}}  {{.Status}}'
+PAUSE_LEFT=0
+pause_ended_after_restart || PAUSE_LEFT=1
 
 # ── Rozišli sa polovice? ────────────────────────────────────────────────────────────────────────────
 # ICCINT-128. Nasadenie jednej polovice je legitímne a pri zmenách bez obrazoviek aj odporúčané —
@@ -296,3 +362,6 @@ fi
 # image. A clean-up that cannot run says what stayed and leaves the deploy as it is.
 "${REPO_ROOT}/scripts/prune-cockpit-images.sh" "$VERSION" \
   || echo "⚠️  nasadenie je hotové, len staré obrazy kokpitu ostali (dôvod vyššie) — uprac ich: scripts/prune-cockpit-images.sh ${VERSION}" >&2
+
+# DEV-1333 — a pause the new backend did not end was withdrawn above; the update says so by how it ends.
+exit "$PAUSE_LEFT"

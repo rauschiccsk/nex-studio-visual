@@ -57,6 +57,7 @@ from backend.services import (
     app_languages,
     build_db,
     build_sandbox,
+    cockpit_update,
     dedo_questions,
     project_surfaces,
     subscription_usage,
@@ -533,6 +534,17 @@ async def _record_step(entry: _Running, message_id: UUID, tool: str, target: str
         db.commit()
 
 
+#: DEV-1333 — why an answer waits before it starts (the step „Čakám v rade“).
+WAITS_FOR_UPDATE = "NEX Studio Visual sa aktualizuje — odpoveď začne hneď po aktualizácii"
+
+
+async def _wait_out_update(entry: _Running, message_id: UUID) -> None:
+    """DEV-1333 — while an update is under way the answer waits, and says why."""
+    if await asyncio.to_thread(cockpit_update.announced):
+        await _record_step(entry, message_id, "rad", WAITS_FOR_UPDATE)
+        await cockpit_update.wait_out()
+
+
 async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: UUID, first: bool) -> None:
     entry = _running[message_id]
     started = time.monotonic()
@@ -593,8 +605,17 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
                 {"type": "queued", "message_id": str(message_id), "limit": limit},
             )
             await _record_step(entry, message_id, "rad", f"čakám — naraz bežia najviac {limit} otázky")
-        await _slots.acquire(limit)
-        acquired = True
+        # DEV-1333 — no answer starts while an update of NEX Studio Visual is under way: it waits here, and the restart
+        # the update brings asks it again after it (:func:`interrupted_answers`) — nothing of it had started. The
+        # update waits only for the answers that got a place (``_slots.active``).
+        while True:
+            await _wait_out_update(entry, message_id)
+            await _slots.acquire(limit)
+            acquired = True
+            if not await asyncio.to_thread(cockpit_update.announced):
+                break
+            await _slots.release()
+            acquired = False
         if entry.stop_requested:
             raise asyncio.CancelledError
         for title in carried_from:

@@ -4100,7 +4100,8 @@ export interface paths {
          *
          *     DEV-579: ``updating`` — aktualizácia NEX Studio Visual je ohlásená a backend sa o chvíľu reštartuje; každé
          *     otvorené okno to povie a nové nasadenie sa nespustí. Okno sa na tú istú adresu pýta pravidelne a podľa zmeny
-         *     čísla ponúkne načítanie novej verzie.
+         *     čísla ponúkne načítanie novej verzie. DEV-1333: ohlásenie je pozastavenie práce v databáze; keď databáza
+         *     neodpovedá, verzia sa povie aj tak — bez ohlásenia.
          */
         get: operations["running_version_api_v1_version_get"];
         put?: never;
@@ -9968,7 +9969,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "done" | "failed" | "stopped";
+            status: "queued" | "running" | "paused" | "done" | "failed" | "stopped";
             /** Steps */
             steps: components["schemas"]["SkusacStepRead"][];
             /** Version Number */

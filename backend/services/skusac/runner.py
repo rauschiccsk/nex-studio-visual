@@ -38,8 +38,10 @@ from backend.db.models.projects import Project
 from backend.db.models.skusac import DONE as RUN_DONE
 from backend.db.models.skusac import (
     FAILED,
+    GOING,
     HUMAN,
     LIVE,
+    PAUSED,
     QUEUED,
     REASON_DATA,
     REASON_OTHER,
@@ -85,6 +87,7 @@ from backend.services import (
     uat_provisioner,
     uat_tickets,
     unfixed_tickets,
+    usage_ledger,
     version_tickets,
 )
 from backend.services.claude_agent import UsageMetadata, merge_usage
@@ -236,6 +239,9 @@ class _Live:
     task: Optional[asyncio.Task] = None
     stop: bool = False
     container: Optional[str] = None
+    #: DEV-1333 — the run waits out an update at a card's boundary: a restart that ends this process meanwhile leaves
+    #: it paused for the next backend, not stopped.
+    paused: bool = False
 
 
 _live: dict[UUID, _Live] = {}
@@ -397,10 +403,10 @@ def _installation(customer: Customer) -> str:
 def _live_seats(
     db: Session, admitted: Collection[UUID], needs: bool = True
 ) -> tuple[list[tuple[SkusacRun, Seat]], list[tuple[SkusacRun, Seat]]]:
-    """The live runs with their seats: those going (trying cards, or let in by the queue and preparing — *admitted*)
-    and those waiting, in the queue's order (:attr:`SkusacRun.queue_position`, then when they were asked for). Each seat
-    carries what its run depends on (:func:`depends_on`) unless *needs* is false — DEV-1126: a going run's too, a run
-    waits also for one that depends on it."""
+    """The live runs with their seats: those going (trying cards, paused for an update — DEV-1333, or let in by the
+    queue and preparing — *admitted*) and those waiting, in the queue's order (:attr:`SkusacRun.queue_position`, then
+    when they were asked for). Each seat carries what its run depends on (:func:`depends_on`) unless *needs* is false —
+    DEV-1126: a going run's too, a run waits also for one that depends on it."""
     rows = db.execute(
         select(SkusacRun, Customer, Project, Version)
         .join(Customer, Customer.id == SkusacRun.customer_id)
@@ -414,7 +420,7 @@ def _live_seats(
     for run, customer, project, version in rows:
         met = depends_on(db, customer, project, version) if needs else {}
         seat = Seat(run.id, _installation(customer), project.slug, met)
-        (going if run.status == RUNNING or run.id in admitted else waiting).append((run, seat))
+        (going if run.status in GOING or run.id in admitted else waiting).append((run, seat))
     return going, waiting
 
 
@@ -458,12 +464,13 @@ class _Gate:
             try:
                 while True:
                     limit = await asyncio.to_thread(max_runs)
+                    updating = await asyncio.to_thread(cockpit_update.announced)  # DEV-998, DEV-1333
                     going, queued = await asyncio.to_thread(_read_seats, self.going.copy())
                     seat = next((s for s in queued if s.run_id == run_id), None)
                     if seat is None:  # its record is gone, or no longer waits — nothing to let in
                         raise SkusacRefused(GONE_FROM_QUEUE)
                     # Nothing waits from here to letting the run in: the deploys' record is read now (DEV-1113).
-                    if plan(going, queued, limit, deploying, cockpit_update.announced())[run_id] is None:
+                    if plan(going, queued, limit, deploying, updating)[run_id] is None:
                         self.going[run_id] = seat.installation
                         return
                     try:
@@ -473,6 +480,10 @@ class _Gate:
             except asyncio.CancelledError:
                 cond.notify_all()  # a run stopped while it waits leaves its turn to the runs behind it
                 raise
+
+    def admit(self, run_id: UUID, installation: str) -> None:
+        """DEV-1333 — a run an update paused goes on in the place it held: the queue counted it as going all along."""
+        self.going[run_id] = installation
 
     async def leave(self, run_id: UUID) -> None:
         cond = self._condition()
@@ -632,7 +643,7 @@ def prepare(db: Session, customer: Customer, version: Version, user: User) -> Sk
         SkusacRefused: the version does not run in the customer's UAT, a run of it is live (going or waiting), it has
             no guide, or every card waits.
     """
-    if cockpit_update.announced():  # DEV-998
+    if cockpit_update.announced(db):  # DEV-998, DEV-1333
         raise SkusacRefused(UPDATING)
     refused = not_on_uat(db, customer, version)
     if refused is not None:
@@ -684,6 +695,7 @@ async def stop(run_id: UUID) -> bool:
 def interrupted(db: Session) -> int:
     """At startup: the runs a restart cut off are failed with why (their containers the startup sweeps remove). DEV-1112
     — only the runs that got going; a run that still waits in the queue keeps its place and waits on (:func:`waiting`).
+    DEV-1333 — nor a run an update paused at a card's boundary: it goes on from its next card (:func:`paused`).
     """
     rows = db.scalars(select(SkusacRun).where(SkusacRun.status == RUNNING)).all()
     for run in rows:
@@ -700,6 +712,12 @@ def interrupted(db: Session) -> int:
     return len(rows)
 
 
+def paused(db: Session) -> list[UUID]:
+    """DEV-1333 — the runs an update paused at a card's boundary: after the restart each is sent on (:func:`send_on`)
+    and goes on from its next card, in the place it held."""
+    return list(db.scalars(select(SkusacRun.id).where(SkusacRun.status == PAUSED).order_by(SkusacRun.started_at)))
+
+
 def waiting(db: Session) -> list[UUID]:
     """DEV-1112 — the runs waiting in the queue, in its order: after a restart each is sent on again (:func:`launch`)
     and waits for its turn as before."""
@@ -709,7 +727,8 @@ def waiting(db: Session) -> list[UUID]:
 
 def send_on(waiting_runs: list[UUID]) -> None:
     """DEV-1112 — after a restart: each run that waited in the queue is driven by this process again and waits for its
-    turn (the queue's order is in the database, so the order they are sent on in does not matter)."""
+    turn (the queue's order is in the database, so the order they are sent on in does not matter). DEV-1333 — a run an
+    update paused goes on at once, in the place it held (:func:`_run`)."""
     for run_id in waiting_runs:
         launch(run_id)
 
@@ -741,7 +760,7 @@ def queue(db: Session) -> Queue:
         [seat for _run, seat in waiting_runs],
         limit,
         deploying,
-        cockpit_update.announced(),
+        cockpit_update.announced(db),
     )
     starting = sum(1 for wait in waits.values() if wait is None)
     return Queue(
@@ -1044,6 +1063,12 @@ class _Context:
     #: the run is about Plane (:func:`about_plane`); empty otherwise, and then why when the test Plane did not give it.
     plane: dict[str, str] = field(default_factory=dict)
     plane_problem: str = ""
+    #: DEV-1333 — of a run that goes on after an update: each card's number among the run's cards (its own list, as it
+    #: started) and how many there are; ``None`` for a run from its start, which numbers the cards it tries.
+    numbers: Optional[dict[str, int]] = None
+    #: DEV-1333 — the seconds of the run's time it had spent before it paused; what it spent meanwhile.
+    spent_before: float = 0.0
+    usage_before: Optional[UsageMetadata] = None
 
     @property
     def plane_asked(self) -> bool:
@@ -1343,7 +1368,11 @@ def _settings_container(customer: Customer, project: Project) -> Optional[str]:
 def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
     """The run starts: what it needs to try its cards. DEV-1112 — a run may have waited in the queue for long: whether
     its version still runs in the customer's UAT and which cards can be tried are read now, not when it was asked for
-    (results may have come meanwhile — from the run it waited for, or from a person)."""
+    (results may have come meanwhile — from the run it waited for, or from a person).
+
+    DEV-1333 — a run an update paused goes on: its accounts, mailbox and way in are prepared again as for a start, and
+    it tries the cards of its own list it has no result of yet, in its order — the finished ones keep their results, a
+    card that cannot be tried now (a person marked it meanwhile, it waits) is left as a new run would leave it."""
     from backend.services import deploy
 
     # DEV-1017 — before the accounts: their addresses are in the mailbox only when it takes e-mail.
@@ -1359,10 +1388,17 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         refused = not_on_uat(db, customer, version)
         if refused is not None:
             raise SkusacRefused(refused)
+        resumed = run.status == PAUSED
         found = cards_to_try(db, customer, version)
-        if not found.sections:
-            raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
-        run.cards = [s.title for s in found.sections]
+        if resumed:
+            done = set(db.scalars(select(SkusacResult.item).where(SkusacResult.run_id == run_id)))
+            sections = {s.title: s for s in found.sections}
+            tried = [(title, sections[title]) for title in run.cards or [] if title not in done and title in sections]
+        else:
+            if not found.sections:
+                raise SkusacRefused(NOTHING_NOW.format(version=version.version_number))
+            run.cards = [s.title for s in found.sections]
+            tried = [(s.title, s) for s in found.sections]
         ctx = _Context(
             run_id=run_id,
             project_name=project.name,
@@ -1407,11 +1443,17 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         ctx.settings_container = _settings_container(customer, project)
         ctx.api_keys = api_keys(customer, project)
         ctx.bank_user = _bank_user(found.repo, found.sha, customer, project)
-        if any(about_plane(s) for s in found.sections):
+        if any(about_plane(s) for _title, s in tried):
             ctx.plane, ctx.plane_problem = _plane(customer, project)
-        run.status, run.started_at = RUNNING, _now()
+        if resumed:
+            ctx.numbers = {title: number for number, title in enumerate(run.cards or [], 1)}
+            ctx.spent_before, ctx.usage_before = run.spent_seconds or 0.0, _usage_read(run.usage)
+            run.spent_seconds = None
+        else:
+            run.started_at = _now()
+        run.status = RUNNING
         db.commit()
-        return ctx, [(s.title, s) for s in found.sections]
+        return ctx, tried
 
 
 def _plane(customer: Customer, project: Project) -> tuple[dict[str, str], str]:
@@ -1783,25 +1825,43 @@ async def _run(run_id: UUID) -> None:
     ctx: Optional[_Context] = None
     later: list[_Later] = []
     try:
-        await _gate.enter(run_id)
+        # DEV-1333 — a run an update paused goes on in the place it held; any other waits for its turn (DEV-1112).
+        held_at = await asyncio.to_thread(_paused_at, run_id)
+        if held_at is None:
+            await _gate.enter(run_id)
+        else:
+            _gate.admit(run_id, held_at)
         try:
             ctx, cards = await asyncio.to_thread(_load, run_id)
             ctx.secret_filter = SecretFilter([*ctx.secret_values, *ctx.passwords])
-            await _get_in(ctx)
-            deadline = time.monotonic() + settings.skusac_run_seconds
-            ctx.ends_at = _now() + timedelta(seconds=settings.skusac_run_seconds)
+            usage = ctx.usage_before
+            total = len(ctx.numbers) if ctx.numbers is not None else len(cards)
+            if cards:
+                await _get_in(ctx)
+            # DEV-1333 — a run that goes on after an update has the rest of its time.
+            budget = settings.skusac_run_seconds - ctx.spent_before
+            deadline = time.monotonic() + budget
+            ctx.ends_at = _now() + timedelta(seconds=budget)
             for index, (item, section) in enumerate(cards, 1):
-                usage = merge_usage(usage, await _due(ctx, live, later, len(cards), deadline, wait=False))
+                usage = merge_usage(usage, await _due(ctx, live, later, total, deadline, wait=False))
+                # DEV-1333 — at a card's boundary the run pauses for an update; never while a card put off waits with
+                # the app's settings it changed, which live only in this process (DEV-1088) — the update waits for it.
+                if not later:
+                    spent_so_far = settings.skusac_run_seconds - (deadline - time.monotonic())
+                    held = await _pause_for_update(live, run_id, spent_so_far, usage)
+                    deadline += held
+                    ctx.ends_at += timedelta(seconds=held)
                 if time.monotonic() > deadline:
                     reason = RUN_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60)
                     await asyncio.to_thread(_save, run_id, item, None, reason, None, 0.0, None, ctx.secret_filter)
                     continue
                 await asyncio.to_thread(_set_current, run_id, item)
-                spent, put_off = await _card(ctx, live, section, index, len(cards))
+                number = ctx.numbers.get(item, index) if ctx.numbers is not None else index
+                spent, put_off = await _card(ctx, live, section, number, total)
                 usage = merge_usage(usage, spent)
                 if put_off is not None:
                     later.append(put_off)
-            usage = merge_usage(usage, await _due(ctx, live, later, len(cards), deadline, wait=True))
+            usage = merge_usage(usage, await _due(ctx, live, later, total, deadline, wait=True))
         finally:
             await _gate.leave(run_id)
         status = RUN_DONE
@@ -1824,8 +1884,69 @@ async def _run(run_id: UUID) -> None:
         # DEV-1088 — a card put off the run did not come back to: its settings go back, it ends unfinished.
         for left in later:
             await asyncio.shield(_give_up(ctx, left, LATER_LEFT))
-        await asyncio.to_thread(_finish, run_id, status, error, usage)
+        # DEV-1333 — the restart of an update ended this process while the run waited it out: it stays paused, and the
+        # next backend lets it go on (:func:`paused`). A run the Manažér stopped meanwhile is stopped.
+        if not live.paused or live.stop:
+            await asyncio.to_thread(_finish, run_id, status, error, usage)
         _live.pop(run_id, None)
+
+
+def _paused_at(run_id: UUID) -> Optional[str]:
+    """DEV-1333 — the installation of a run an update paused (:func:`_installation`); ``None`` for any other run."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        if run is None or run.status != PAUSED:
+            return None
+        return _installation(db.get(Customer, run.customer_id))
+
+
+async def _pause_for_update(live: _Live, run_id: UUID, spent: float, usage: Optional[UsageMetadata]) -> float:
+    """DEV-1333 — at a card's boundary, while an update of NEX Studio Visual is under way: the run pauses — ``paused``
+    with the time of its own it had spent and what its cards spent — and waits the update out here. The restart the
+    update brings ends this process meanwhile and the next backend lets the run go on from its next card; an update
+    withdrawn lets it go on here. Returns the seconds it waited (0 when no update is under way)."""
+    if not await asyncio.to_thread(cockpit_update.announced):
+        return 0.0
+    live.paused = True  # before the record: a restart while it is written leaves the run to the next backend
+    await _written(_mark, run_id, PAUSED, spent, usage)
+    held = await cockpit_update.wait_out()
+    live.paused = False
+    await _written(_mark, run_id, RUNNING, None, usage)
+    return held
+
+
+async def _written(write: Callable[..., None], *args: Any) -> None:
+    """DEV-1333 — a record of the run written off the loop is written before the run goes on, or ends: a run stopped or
+    cut off while it is written waits for it, so what it ends with (:func:`_finish`) comes after it, never before."""
+    job = asyncio.ensure_future(asyncio.to_thread(write, *args))
+    try:
+        await asyncio.shield(job)
+    except asyncio.CancelledError:
+        await job
+        raise
+
+
+def _mark(run_id: UUID, status: str, spent: Optional[float], usage: Optional[UsageMetadata]) -> None:
+    """DEV-1333 — the run pauses (*spent* seconds of its time, *usage* of its cards so far) or goes on."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        run.status, run.current, run.spent_seconds = status, None, spent
+        run.usage = _usage_payload(usage)
+        db.commit()
+
+
+def _usage_read(payload: Optional[Mapping[str, Any]]) -> Optional[UsageMetadata]:
+    """DEV-1333 — what a paused run's cards had spent, read back from its record (:func:`_usage_payload`)."""
+    if not payload:
+        return None
+    parts = [part for part in map(usage_ledger.UsagePart.from_payload, payload.get("parts") or []) if part is not None]
+    if parts:
+        return UsageMetadata.from_parts(parts)
+    return UsageMetadata(
+        input_tokens=int(payload.get("input_tokens") or 0),
+        output_tokens=int(payload.get("output_tokens") or 0),
+        model=payload.get("model"),
+    )
 
 
 @dataclass

@@ -9,6 +9,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.api.routes import health as _health
@@ -126,8 +127,9 @@ def _ask_poradca_again(interrupted: list) -> list[asyncio.Task]:
 
 
 def _send_skusac_on(waiting: list) -> None:
-    """DEV-1112 — the runs of Tester UAT that waited in the queue when the restart came wait on in it, in its order. A
-    hook: a test process never starts a run (it would start a browser and an agent)."""
+    """DEV-1112 — the runs of Tester UAT that waited in the queue when the restart came wait on in it, in its order;
+    DEV-1333 — a run an update paused goes on from its next card. A hook: a test process never starts a run (it would
+    start a browser and an agent)."""
     skusac_runner.send_on(waiting)
 
 
@@ -455,6 +457,11 @@ async def lifespan(app: FastAPI):
 
     db = SessionLocal()
     try:
+        # DEV-1333: the update that paused the work in flight has restarted this backend — its pause ends before
+        # anything looks at it, and what it paused goes on (below): a run of Tester UAT from its next card, a
+        # Verifikácia with its build (DEV-577) from the step after the one it finished.
+        if cockpit_update.end_after_restart(db):
+            logger.info("The update's pause of the work in flight ended with the restart")
         agent_terminal_service.mark_orphaned_on_startup(db)
         # F-007 §7.3 / CR-NS-021: a backend restart kills the build loop's background dispatch,
         # stranding the pipeline at build/agent_working. Flip such builds to awaiting_director so
@@ -487,10 +494,16 @@ async def lifespan(app: FastAPI):
         cut_off = skusac_runner.interrupted(db)
         if cut_off:
             logger.info("Tester UAT: %d run(s) cut off by the restart are closed with the reason", cut_off)
-        # DEV-1112: …and the runs that only waited in the queue wait on (sent on below, once the loop runs).
+        # DEV-1333: the runs an update paused at a card's boundary go on from their next card — first, in the places
+        # they held; DEV-1112: …and the runs that only waited in the queue wait on (both sent on below, once the loop
+        # runs).
+        skusac_paused = skusac_runner.paused(db)
+        if skusac_paused:
+            logger.info("Tester UAT: %d run(s) paused for the update go on from their next card", len(skusac_paused))
         skusac_waiting = skusac_runner.waiting(db)
         if skusac_waiting:
             logger.info("Tester UAT: %d run(s) waiting in the queue wait on after the restart", len(skusac_waiting))
+        skusac_waiting = skusac_paused + skusac_waiting
     finally:
         db.close()
 
@@ -691,6 +704,12 @@ def running_version() -> dict:
 
     DEV-579: ``updating`` — aktualizácia NEX Studio Visual je ohlásená a backend sa o chvíľu reštartuje; každé
     otvorené okno to povie a nové nasadenie sa nespustí. Okno sa na tú istú adresu pýta pravidelne a podľa zmeny
-    čísla ponúkne načítanie novej verzie.
+    čísla ponúkne načítanie novej verzie. DEV-1333: ohlásenie je pozastavenie práce v databáze; keď databáza
+    neodpovedá, verzia sa povie aj tak — bez ohlásenia.
     """
-    return {"version": settings.app_version, "updating": cockpit_update.announced()}
+    try:
+        updating = cockpit_update.announced()
+    except SQLAlchemyError:
+        logger.warning("Whether an update is under way could not be read", exc_info=True)
+        updating = False
+    return {"version": settings.app_version, "updating": updating}

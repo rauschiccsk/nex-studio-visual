@@ -29,12 +29,17 @@ from backend.db.models.uat_check import BROKEN, TESTED
 #: queue's order, and for its customer's UAT installation when another run goes there; it outlives a restart.
 QUEUED = "queued"
 RUNNING = "running"
+#: DEV-1333 — the run stopped at a card's boundary for an update of NEX Studio Visual: it keeps its place, the backend
+#: the update starts lets it go on from its next card (``spent_seconds`` — the time of the run it had spent).
+PAUSED = "paused"
 DONE = "done"
 #: The run could not go on — ``error`` says why in a sentence for the Manažér.
 FAILED = "failed"
 STOPPED = "stopped"
-RUN_STATUSES = (QUEUED, RUNNING, DONE, FAILED, STOPPED)
-LIVE = (QUEUED, RUNNING)
+RUN_STATUSES = (QUEUED, RUNNING, PAUSED, DONE, FAILED, STOPPED)
+LIVE = (QUEUED, RUNNING, PAUSED)
+#: DEV-1112 — the live runs that hold a place and their installation: a paused one goes on in it (DEV-1333).
+GOING = (RUNNING, PAUSED)
 
 # The card works as it says (TESTED) or does not — ``said`` tells what happened, ``quote`` what the screen showed
 # (BROKEN): the words of a person's record (:mod:`backend.db.models.uat_check`), so a result is recorded as one.
@@ -85,9 +90,12 @@ class SkusacRun(Base, UUIDMixin, TimestampMixin):
     queue_position = Column(Integer, nullable=True)
     started_at = Column(TIMESTAMP(timezone=True), nullable=True)
     finished_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    #: DEV-1333 — of a paused run: the seconds of its time (``skusac_run_seconds``) it had spent; the run goes on with
+    #: the rest.
+    spent_seconds = Column(Float, nullable=True)
 
     __table_args__ = (
-        CheckConstraint("status IN ('queued', 'running', 'done', 'failed', 'stopped')", name="ck_skusac_runs_status"),
+        CheckConstraint("status IN (" + ", ".join(f"'{s}'" for s in RUN_STATUSES) + ")", name="ck_skusac_runs_status"),
         # The UAT page asks for the latest run of a version at a customer — and a start, whether one is still live.
         Index("ix_skusac_runs_customer_version", "customer_id", "version_id"),
     )

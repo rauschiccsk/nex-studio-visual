@@ -12,6 +12,12 @@ DEV-579 (5.8.0): a Staviteľ's turn outlives the restart (DEV-577) and Verifiká
 the update waits only for the deploys to customers — announced first, so none starts meanwhile. A version that changes
 how the Staviteľ runs carries ``docs/specs/versions/v<X>/WAIT_FOR_AGENTS.md`` and waits for everything as before.
 Director 01.12.2026: „…aby som nemusel čakať pokiaľ niekto pracuje…“ — „Súhlasím“.
+
+DEV-1333: right before the restart the update pauses the work in flight (``python -m backend.cli.update_pause begin``)
+and waits until everything stands at its boundary — a card of Tester UAT, a step of Verifikácia, a Poradca answer, a
+deploy to a customer — at most 20 minutes (Director, DEV-1331). Over the cap it says what still runs, withdraws the
+pause and stops without restarting. A cockpit from before DEV-1333 (its ``/health/busy`` says nothing of a pause) is
+updated the DEV-579 way: announced by a file, only its deploys waited for.
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ from tests.test_orchestrator_v2_verifikacia import _make_version
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "deploy-prod.sh"
 
 
-# --- what the cockpit says -------------------------------------------------------------------------------------------
+# --- what the cockpit says --------------------------------------------------------------------------------------------
 
 
 def test_the_cockpit_counts_the_work_in_flight(db_session, monkeypatch, tmp_path):
@@ -59,6 +65,11 @@ def test_the_cockpit_counts_the_work_in_flight(db_session, monkeypatch, tmp_path
             "poradca_answering": 1,
             "deploys_running": 1,
             "skusac_running": 0,  # DEV-998 — its own test: test_DEV998_a_cockpit_deploy_does_not_cut_skusac_off.py
+            # DEV-1333 — their own tests: test_an_update_of_nsv_is_announced.py
+            "verifikacia_running": 0,
+            "skusac_paused": 0,
+            "verifikacia_paused": 0,
+            "update_paused": False,
         }
     finally:
         deploy_progress.skonci(tmp_path / "inbox")
@@ -77,7 +88,7 @@ def test_the_busy_route_answers_counts_only(client, db_session, monkeypatch):
     assert response.json() == {"agents_working": 0, "poradca_answering": 2, "deploys_running": 0}
 
 
-# --- what the deploy script does with it -----------------------------------------------------------------------------
+# --- what the deploy script does with it ------------------------------------------------------------------------------
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -148,7 +159,18 @@ def _deploy(repo: Path, tmp_path: Path, *args: str, code: str = "200", body: dic
     return done, log.read_text(encoding="utf-8").splitlines()
 
 
+#: What a cockpit from before DEV-1333 answers: it cannot pause its work.
 IDLE = {"agents_working": 0, "poradca_answering": 0, "deploys_running": 0}
+#: DEV-1333 — what the cockpit answers now: a pause begun (``update_paused``) or not, and what stands paused.
+QUIET = {
+    **IDLE,
+    "skusac_running": 0,
+    "verifikacia_running": 0,
+    "skusac_paused": 0,
+    "verifikacia_paused": 0,
+    "update_paused": False,
+}
+PAUSED = {**QUIET, "update_paused": True}
 #: The refusal that follows the question in a throwaway checkout — reaching it means the question let the deploy on.
 #: Which one depends on the machine: the live compose is there on ANDROS, not in CI.
 NEXT_REFUSAL = re.compile(
@@ -156,7 +178,7 @@ NEXT_REFUSAL = re.compile(
 )
 
 
-def test_agents_and_poradca_at_work_no_longer_stop_the_update(repo, tmp_path):
+def test_agents_and_poradca_at_work_no_longer_stop_the_update_of_an_older_cockpit(repo, tmp_path):
     """DEV-579 — they outlive it (DEV-577) or run again (DEV-578); the script says so and goes on."""
     done, _calls = _deploy(repo, tmp_path, "all", body={**IDLE, "agents_working": 1, "poradca_answering": 1})
 
@@ -181,11 +203,18 @@ def test_a_version_that_changes_how_the_staviter_runs_waits_for_every_agent(repo
     assert not [c for c in calls if c.startswith("docker")]
 
 
-def test_a_deploy_to_a_customer_is_waited_for_before_the_restart_not_refused(repo, tmp_path):
-    done, _calls = _deploy(repo, tmp_path, "all", body={**IDLE, "deploys_running": 2})
+def test_the_work_in_flight_is_said_before_the_build_and_waited_for_not_refused(repo, tmp_path):
+    """DEV-1333 — before the build the script only says what runs: it is paused right before the restart."""
+    body = {**QUIET, "agents_working": 2, "verifikacia_running": 1, "poradca_answering": 1, "deploys_running": 2}
+
+    done, _calls = _deploy(repo, tmp_path, "all", body={**body, "skusac_running": 1})
 
     assert NEXT_REFUSAL.search(done.stderr), done.stderr
-    assert "ℹ️  beží 2 nasadenia u zákazníkov — pred reštartom na ne počkám." in done.stderr
+    assert "ℹ️  agent pracuje na 1 stavbe — pracujú ďalej, aktualizácia ich neprerušuje (DEV-577)." in done.stderr
+    assert (
+        "ℹ️  beží: Poradca odpovedá na 1 otázku, 2 nasadenia, Tester UAT u 1 zákazníka, 1 Verifikácia — pred reštartom "
+        "sa nové nezačne a rozbehnuté dobehne po najbližšiu hranicu; po aktualizácii pokračuje samo."
+    ) in done.stderr
 
 
 def test_nothing_in_flight_lets_the_deploy_go_on(repo, tmp_path):
@@ -238,14 +267,14 @@ def test_it_asks_again_after_the_build_before_anything_live_changes():
     assert any(last_build < i < first_live_change for i in calls)
 
 
-# --- right before the restart: announced, and the running deploys waited for (DEV-579) -------------------------------
+# --- right before the restart: announced, and the running deploys waited for (DEV-579) --------------------------------
 
 #: The busy check of the script, run on its own: running the whole script that far would rewrite the live compose.
 _FINAL = """set -euo pipefail
 die() { echo "ODMIETNUTÉ: $*" >&2; exit 1; }
-PROJECT=nex-studio-visual-prod TARGET=all VERSION=9.9.9 FORCE_REASON="" BUSY_URL=http://127.0.0.1:9216/health/busy
+PROJECT=nex-studio-visual-prod TARGET=all VERSION=9.9.9 FORCE_REASON="${FORCE:-}" BUSY_URL=http://127.0.0.1:9216/health/busy
 eval "$(sed -n '/^# ── What a restart would cut off/,/^busy_check first$/p' "$1" | sed '$d')"
-DEPLOY_WAIT_CAP="${CAP:-1800}"  # ``sleep`` is a stub: the steps are counted, not waited
+UPDATE_WAIT_CAP="${CAP:-1200}"  # ``sleep`` is a stub: the steps are counted, not waited
 busy_check final
 echo "busy_check returned"
 [[ "${RESTART:-0}" == 1 ]] && RESTARTED=1
@@ -263,11 +292,15 @@ printf '200'
 """
 
 
-def _final(tmp_path: Path, bodies: list[dict], **env_extra: str) -> tuple:
+#: A ``docker`` stub for a cockpit from before DEV-1333: it has no command to pause its work, only its ``/tmp``.
+OLD_DOCKER = '[[ "$*" == *backend.cli.update_pause* ]] && exit 1\nexit 0'
+
+
+def _final(tmp_path: Path, bodies: list[dict], docker: str = "exit 0", **env_extra: str) -> tuple:
     bin_dir = tmp_path / f"bin-{uuid.uuid4().hex[:6]}"
     bin_dir.mkdir()
     log = tmp_path / f"calls-{uuid.uuid4().hex[:6]}.log"
-    _stub(bin_dir, "docker", "exit 0")
+    _stub(bin_dir, "docker", docker)
     _stub(bin_dir, "curl", _CURL_IN_TURN)
     _stub(bin_dir, "sleep", "exit 0")
     harness = tmp_path / "final.sh"
@@ -286,37 +319,164 @@ def _final(tmp_path: Path, bodies: list[dict], **env_extra: str) -> tuple:
     return done, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
-ANNOUNCE = "docker exec nex-studio-visual-prod-backend-1 touch /tmp/nex-studio-visual-update"
-WITHDRAW = "docker exec nex-studio-visual-prod-backend-1 rm -f /tmp/nex-studio-visual-update"
+BACKEND = "docker exec nex-studio-visual-prod-backend-1"
+PAUSE = f"{BACKEND} python -m backend.cli.update_pause begin --wait-seconds 1200"
+RESUME = f"{BACKEND} python -m backend.cli.update_pause withdraw"
+ANNOUNCE = f"{BACKEND} touch /tmp/nex-studio-visual-update"
+WITHDRAW = f"{BACKEND} rm -f /tmp/nex-studio-visual-update"
 
 
-def test_the_update_is_announced_then_waits_until_the_running_deploys_end(tmp_path):
-    bodies = [{**IDLE, "deploys_running": 2}, {**IDLE, "deploys_running": 1}, {**IDLE, "agents_working": 3}]
+def test_the_update_pauses_the_work_then_waits_until_all_of_it_stands_at_its_boundary(tmp_path):
+    bodies = [
+        {**PAUSED, "skusac_running": 2, "verifikacia_running": 1, "poradca_answering": 1, "deploys_running": 1},
+        {**PAUSED, "skusac_running": 1, "skusac_paused": 1, "verifikacia_paused": 1},
+        {**PAUSED, "skusac_paused": 2, "verifikacia_paused": 1, "agents_working": 3},
+    ]
 
     done, calls = _final(tmp_path, bodies, RESTART="1")
 
     assert done.returncode == 0, done.stderr
-    assert calls[0] == ANNOUNCE, "announced before the first question — no deploy may start in between"
+    assert calls[0] == PAUSE, "paused before the first question — nothing new may start in between"
+    assert len([c for c in calls if c.startswith("curl")]) == 3
+    assert done.stderr.count("… čakám, kým dobehne po najbližšiu hranicu") == 2
+    assert (
+        "… čakám, kým dobehne po najbližšiu hranicu: Poradca odpovedá na 1 otázku, 1 nasadenie, Tester UAT u 2 "
+        "zákazníkov, 1 Verifikácia (nové sa medzitým nezačne)"
+    ) in done.stderr
+    assert (
+        "ℹ️  na hranici pozastavené: Tester UAT u 2 zákazníkov, 1 Verifikácia — po aktualizácii pokračuje samo, hotové "
+        "sa neopakuje."
+    ) in done.stderr
+    assert "busy_check returned" in done.stdout
+    assert RESUME not in calls, "the backend restarted — the new one ends the pause itself"
+
+
+def test_an_update_that_does_not_restart_gives_the_paused_work_back(tmp_path):
+    done, calls = _final(tmp_path, [PAUSED])
+
+    assert done.returncode == 0, done.stderr
+    assert (calls[0], calls[-1]) == (PAUSE, RESUME)
+
+
+def test_work_that_does_not_reach_its_boundary_in_time_stops_the_update_without_a_restart(tmp_path):
+    """Over the cap: what still runs is said, the pause withdrawn, the backend not restarted."""
+    done, calls = _final(tmp_path, [{**PAUSED, "skusac_running": 1, "deploys_running": 1}], CAP="120")
+
+    assert done.returncode == 1
+    assert (
+        "ODMIETNUTÉ: ani po 2 min nie je na hranici: 1 nasadenie, Tester UAT u 1 zákazníka — reštart by to prerušil. "
+        "Pozastavenie som zrušil, práca pokračuje; aktualizáciu skús neskôr."
+    ) in done.stderr
+    assert done.stderr.count("… čakám, kým dobehne po najbližšiu hranicu") == 120 // 15
+    assert calls[-1] == RESUME
+    assert "busy_check returned" not in done.stdout, "nothing after the check — no restart"
+
+
+def test_the_cap_of_the_wait_is_twenty_minutes():
+    """Director, DEV-1331: the update waits at most 20 minutes for the work to reach its boundary."""
+    assert "\nUPDATE_WAIT_CAP=1200\n" in SCRIPT.read_text(encoding="utf-8")
+
+
+def test_a_pause_that_ended_meanwhile_is_not_taken_for_a_quiet_cockpit(tmp_path):
+    """The backend restarted under the update (or the pause was withdrawn): its work goes on unpaused — no restart."""
+    done, calls = _final(tmp_path, [{**PAUSED, "poradca_answering": 1}, {**QUIET, "poradca_answering": 1}])
+
+    assert done.returncode == 1
+    assert "ODMIETNUTÉ: pozastavenie práce v kokpite medzitým skončilo" in done.stderr
+    assert calls[-1] == RESUME
+    assert "busy_check returned" not in done.stdout
+
+
+def test_a_reason_restarts_without_waiting_for_the_boundary(tmp_path):
+    done, _calls = _final(tmp_path, [{**PAUSED, "skusac_running": 1}], FORCE="Director: oprava hneď", RESTART="1")
+
+    assert done.returncode == 0, done.stderr
+    assert "⚠️  nasadzujem napriek tomu, že beží: Tester UAT u 1 zákazníka — dôvod: Director: oprava hneď" in done.stderr
+    assert "… čakám" not in done.stderr
+
+
+# --- a cockpit from before DEV-1333: announced by its file, its deploys waited for (DEV-579) --------------------------
+
+
+def test_an_older_cockpit_is_announced_then_waited_for_until_its_running_deploys_end(tmp_path):
+    bodies = [{**IDLE, "deploys_running": 2}, {**IDLE, "deploys_running": 1}, {**IDLE, "agents_working": 3}]
+
+    done, calls = _final(tmp_path, bodies, docker=OLD_DOCKER, RESTART="1")
+
+    assert done.returncode == 0, done.stderr
+    assert calls[:2] == [PAUSE, ANNOUNCE], "announced before the first question — no deploy may start in between"
     assert len([c for c in calls if c.startswith("curl")]) == 3
     assert done.stderr.count("… čakám, kým dobehne") == 2
-    assert "… čakám, kým dobehne 2 nasadenia u zákazníkov (nové sa medzitým nespustia)" in done.stderr
+    assert "… čakám, kým dobehne po najbližšiu hranicu: 2 nasadenia (nové sa medzitým nezačne)" in done.stderr
     assert "busy_check returned" in done.stdout
     assert WITHDRAW not in calls, "the backend restarted — the new one carries no announcement"
 
 
-def test_an_update_that_does_not_restart_withdraws_its_announcement(tmp_path):
-    done, calls = _final(tmp_path, [IDLE])
+def test_an_update_of_an_older_cockpit_that_does_not_restart_withdraws_its_announcement(tmp_path):
+    done, calls = _final(tmp_path, [IDLE], docker=OLD_DOCKER)
 
     assert done.returncode == 0, done.stderr
-    assert (calls[0], calls[-1]) == (ANNOUNCE, WITHDRAW)
+    assert (calls[1], calls[-1]) == (ANNOUNCE, WITHDRAW)
 
 
-def test_deploys_that_do_not_end_stop_the_update_and_the_announcement_is_withdrawn(tmp_path):
-    done, calls = _final(tmp_path, [{**IDLE, "deploys_running": 1}], CAP="120")
+def test_deploys_of_an_older_cockpit_that_do_not_end_stop_the_update_and_withdraw_it(tmp_path):
+    done, calls = _final(tmp_path, [{**IDLE, "deploys_running": 1}], docker=OLD_DOCKER, CAP="120")
 
     assert done.returncode == 1
-    assert (
-        "ODMIETNUTÉ: nasadenia u zákazníkov bežia aj po 2 min (1 nasadenie) — reštart by ich prerušil." in done.stderr
-    )
+    assert "ODMIETNUTÉ: ani po 2 min nie je na hranici: 1 nasadenie — reštart by to prerušil." in done.stderr
     assert calls[-1] == WITHDRAW
     assert "busy_check returned" not in done.stdout
+
+
+# --- after the restart (DEV-1333) -------------------------------------------------------------------------------------
+
+#: The check after the restart, run on its own over the script's functions.
+_AFTER = """set -euo pipefail
+die() { echo "ODMIETNUTÉ: $*" >&2; exit 1; }
+PROJECT=nex-studio-visual-prod TARGET=all VERSION=9.9.9 FORCE_REASON="" BUSY_URL=http://127.0.0.1:9216/health/busy
+eval "$(sed -n '/^# ── What a restart would cut off/,/^busy_check first$/p' "$1" | sed '$d')"
+PAUSED=1 RESTARTED=1
+PAUSE_LEFT=0
+pause_ended_after_restart || PAUSE_LEFT=1
+echo "left=${PAUSE_LEFT}"
+"""
+
+
+def _after(tmp_path: Path, status: str) -> tuple:
+    bin_dir = tmp_path / f"bin-{uuid.uuid4().hex[:6]}"
+    bin_dir.mkdir()
+    log = tmp_path / f"calls-{uuid.uuid4().hex[:6]}.log"
+    _stub(bin_dir, "docker", f'[[ "$*" == *" status" ]] && echo "{status}"\nexit 0')
+    harness = tmp_path / "after.sh"
+    harness.write_text(_AFTER, encoding="utf-8")
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log)}
+    done = subprocess.run(
+        ["bash", str(harness), str(SCRIPT)], capture_output=True, text=True, env=env, timeout=60, cwd=tmp_path
+    )
+    return done, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def test_after_the_restart_the_update_sees_that_the_paused_work_went_on(tmp_path):
+    done, calls = _after(tmp_path, "none")
+
+    assert done.returncode == 0, done.stderr
+    assert "==> pozastavená práca pokračuje sama — nový backend pozastavenie ukončil" in done.stdout
+    assert "left=0" in done.stdout
+    assert RESUME not in calls
+
+
+def test_a_pause_the_new_backend_did_not_end_is_withdrawn_and_said(tmp_path):
+    done, calls = _after(tmp_path, "paused 2027-01-01T10:00:00+00:00 2027-01-01T10:30:00+00:00")
+
+    assert "left=1" in done.stdout, "the update ends with 1"
+    assert "⚠️  pozastavenie práce po reštarte neskončilo samo (paused 2027-01-01T10:00:00" in done.stderr
+    assert calls[-1] == RESUME
+
+
+def test_the_update_ends_by_what_the_check_after_the_restart_found():
+    lines = SCRIPT.read_text(encoding="utf-8").splitlines()
+    restart = next(i for i, line in enumerate(lines) if line.startswith("RESTARTED=1"))
+    check = next(i for i, line in enumerate(lines) if line.strip() == "pause_ended_after_restart || PAUSE_LEFT=1")
+
+    assert restart < check
+    assert lines[-1] == 'exit "$PAUSE_LEFT"'

@@ -80,6 +80,7 @@ from backend.services import (
     ci_status,
     claude_agent,
     cockpit_commit,
+    cockpit_update,
     conversation_images,
     database_schema,
     dead_code,
@@ -12337,7 +12338,11 @@ async def run_dispatch(
     # then escalate. Owns its own smoke → verdict → settle lifecycle, so it early-returns here (the v1 gate_g
     # Coordinator-relay verify_done / _infer_regate_entry_stage Director PASS/FAIL regate inference is replaced).
     if stage == "verifikacia":
-        return await _run_verifikacia_round(db, state, on_event=on_event, directive=directive, on_message=on_message)
+        # DEV-1333: the round runs in this process — ``/health/busy`` says whether it is at a boundary for an update.
+        with cockpit_update.verifying(version_id):
+            return await _run_verifikacia_round(
+                db, state, on_event=on_event, directive=directive, on_message=on_message
+            )
 
     # 4-phase dispatch. The v1 stage-specific routing (gate_e per-question round / build per-task loop /
     # task_plan incremental passes / kickoff triage / release publish) is collapsed: each phase owns its own
@@ -14931,6 +14936,40 @@ def _release_output_line(slug: str) -> str:
     )
 
 
+#: DEV-1333 — what the build says while its Verifikácia waits out an update of NEX Studio Visual at a boundary.
+VERIFICATION_WAITS_TO_BEGIN = "NEX Studio Visual sa aktualizuje — Verifikácia začne hneď po aktualizácii, sama."
+VERIFICATION_WAITS_FOR_AUDITOR = (
+    "NEX Studio Visual sa aktualizuje — Verifikácia sa pozastavila po skúške spustenia; po aktualizácii pokračuje sama "
+    "Auditorom, skúška spustenia sa neopakuje."
+)
+
+
+async def _verification_waits_for_update(
+    db: Session, version_id: uuid.UUID, said: str, *, on_message: Optional[MessageCallback] = None
+) -> None:
+    """DEV-1333 — a round at a boundary between its steps while an update is under way: it says so in the build's thread
+    (``paused_for_update`` — an update that sends the build on after it knows the round did not crash,
+    :func:`why_not_go_on_after_update`) and waits the update out (:func:`cockpit_update.hold_verification`). What it
+    keeps for the next round is committed with the message, before the restart can come."""
+    if not await asyncio.to_thread(cockpit_update.announced):
+        return
+    msg = _record_message(
+        db,
+        version_id=version_id,
+        stage="verifikacia",
+        author="system",
+        recipient="manazer",
+        kind="notification",
+        content=said,
+        payload={"phase": "verifikacia", "paused_for_update": True},
+    )
+    if on_message is not None:
+        await on_message(msg)
+    else:
+        db.commit()
+    await cockpit_update.hold_verification(version_id)
+
+
 async def _run_verifikacia_round(
     db: Session,
     state: PipelineState,
@@ -14979,6 +15018,10 @@ async def _run_verifikacia_round(
     slug = _project_slug_for_version(db, version_id)
     version_label = db.execute(select(Version.version_number).where(Version.id == version_id)).scalar_one()
 
+    # DEV-1333: an update of NEX Studio Visual under way — the round does not begin until it is over. The restart it
+    # brings cuts this dispatch off and the build goes on by itself after it (DEV-577), with nothing of it done.
+    await _verification_waits_for_update(db, version_id, VERIFICATION_WAITS_TO_BEGIN, on_message=on_message)
+
     # 0. DEV-180: a version is verified over its documents in git. What a phase's commit left on disk (Career
     # Asistent 1.1.0: the Vizuál's, killed by a 15 s cap) lands now and goes to GitHub, so CI runs over the version
     # with its documents. A commit that does not land is said to the Manažér; the verification goes on.
@@ -14997,9 +15040,15 @@ async def _run_verifikacia_round(
     # asserts a served note (not a placeholder / a 2nd-version list missing its own note). PASS-time commit
     # (:func:`_commit_release_note`) is unchanged — this is an idempotent pre-write.
     await _write_release_note_before_smoke(db, version_id, claude_agent.PROJECTS_ROOT / slug)
-    (smoke_ok, smoke_detail), acceptance = await _run_release_smoke(
-        slug, version_label, coverage_req, declared_assertions, unmatched_note, on_step=cockpit_steps(on_event)
-    )
+    # DEV-1333: a round an update paused before its Auditor ran the smoke over this very commit — its result stands and
+    # is in the thread already; the smoke is not run, nor said, again.
+    kept = cockpit_update.take_verification(db, version_id, _repo_head(claude_agent.PROJECTS_ROOT / slug))
+    if kept is not None:
+        (smoke_ok, smoke_detail), acceptance = kept
+    else:
+        (smoke_ok, smoke_detail), acceptance = await _run_release_smoke(
+            slug, version_label, coverage_req, declared_assertions, unmatched_note, on_step=cockpit_steps(on_event)
+        )
     # v4.0.14 (Director 2026-07-20): the BUILD-FACT for the Auditor. _run_release_smoke runs `docker compose up
     # --build`, which rebuilds the app image from the CURRENT working tree (HEAD) — a code change invalidates the
     # COPY layer; a no-op is a cache-hit on the SAME HEAD. So the acceptance ALWAYS runs the current code. Handing
@@ -15026,22 +15075,23 @@ async def _run_verifikacia_round(
             else f"Skúška spustenia (interné fixtúry) — {failure_framing.humanize_release_failure(smoke_detail)}"
         )
     )
-    smoke_msg = _record_message(
-        db,
-        version_id=version_id,
-        stage="verifikacia",
-        author="system",
-        recipient="manazer",
-        kind="notification",
-        content=smoke_content,
-        payload={
-            "phase": "verifikacia",
-            "smoke": {"pass": smoke_ok, "detail": smoke_detail},
-            **({} if smoke_ok else {"technical_detail": smoke_detail}),
-        },
-    )
-    if on_message is not None:
-        await on_message(smoke_msg)
+    if kept is None:
+        smoke_msg = _record_message(
+            db,
+            version_id=version_id,
+            stage="verifikacia",
+            author="system",
+            recipient="manazer",
+            kind="notification",
+            content=smoke_content,
+            payload={
+                "phase": "verifikacia",
+                "smoke": {"pass": smoke_ok, "detail": smoke_detail},
+                **({} if smoke_ok else {"technical_detail": smoke_detail}),
+            },
+        )
+        if on_message is not None:
+            await on_message(smoke_msg)
     if download_failed:
         # DEV-757: no code to fix and no verdict to give — said plainly, with the one button that runs it again.
         return await _settle_release_download_failed(db, state, smoke_detail, on_message=on_message)
@@ -15054,22 +15104,23 @@ async def _run_verifikacia_round(
             acc_content = "Automatická skúška po spustení — preskočená (nie sú definované kontroly)"
         else:
             acc_content = f"Automatická skúška po spustení — {failure_framing.humanize_release_failure(acc_detail)}"
-        acc_msg = _record_message(
-            db,
-            version_id=version_id,
-            stage="verifikacia",
-            author="system",
-            recipient="manazer",
-            kind="notification",
-            content=acc_content,
-            payload={
-                "phase": "verifikacia",
-                "release_acceptance": {"pass": acc_ok, "detail": acc_detail, "skipped": acc_skipped},
-                **({"technical_detail": acc_detail} if (not acc_ok and not acc_skipped) else {}),
-            },
-        )
-        if on_message is not None:
-            await on_message(acc_msg)
+        if kept is None:
+            acc_msg = _record_message(
+                db,
+                version_id=version_id,
+                stage="verifikacia",
+                author="system",
+                recipient="manazer",
+                kind="notification",
+                content=acc_content,
+                payload={
+                    "phase": "verifikacia",
+                    "release_acceptance": {"pass": acc_ok, "detail": acc_detail, "skipped": acc_skipped},
+                    **({"technical_detail": acc_detail} if (not acc_ok and not acc_skipped) else {}),
+                },
+            )
+            if on_message is not None:
+                await on_message(acc_msg)
         acc_line = "PASS" if acc_ok else ("SKIP" if acc_skipped else "FAIL")
         smoke_block = (
             _build_fact
@@ -15128,6 +15179,15 @@ async def _run_verifikacia_round(
         return await _settle_verifikacia_verdict(
             db, state, verdict="FAIL", runtime_floor_red=True, on_message=on_message
         )
+
+    # DEV-1333: the smoke is done — an update under way pauses the round before the Auditor's turn. What the smoke found
+    # over this commit is kept, so the round the restart sends on (DEV-577) begins with the Auditor; an update that gave
+    # up lets the round go on here.
+    if await asyncio.to_thread(cockpit_update.announced):
+        if _build_sha:  # without a commit to bind it to, the round after the restart runs its own smoke
+            cockpit_update.keep_verification(db, version_id, _build_sha, (smoke_ok, smoke_detail), acceptance)
+        await _verification_waits_for_update(db, version_id, VERIFICATION_WAITS_FOR_AUDITOR, on_message=on_message)
+        cockpit_update.drop_verification(db, version_id)
 
     # DEV-70: the browser image the Auditor checks with is the cockpit's to prepare — before the turn, off the main
     # loop (Docker waits), and a failure never stops the release check.
@@ -16398,12 +16458,16 @@ def why_not_go_on_after_update(db: Session, version_id: uuid.UUID) -> Optional[s
         .limit(1)
     ).scalar_one_or_none()
     if sent_on is not None:
+        # DEV-1333 — a Verifikácia that paused for the next update at a boundary did not crash either.
         heard = db.execute(
             select(PipelineMessage.id)
             .where(
                 PipelineMessage.version_id == version_id,
                 PipelineMessage.seq > sent_on,
-                PipelineMessage.author.in_((AI_AGENT_ROLE, AUDITOR_ROLE)),
+                or_(
+                    PipelineMessage.author.in_((AI_AGENT_ROLE, AUDITOR_ROLE)),
+                    PipelineMessage.payload["paused_for_update"].astext == "true",
+                ),
             )
             .limit(1)
         ).first()

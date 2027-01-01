@@ -354,6 +354,12 @@ class Settings(BaseSettings):
     #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
     #: at least this often, so a change applies without a restart.
     skusac_queue_recheck_seconds: float = 10.0
+    #: DEV-1333 — how often work paused at its boundary for an update of NEX Studio Visual asks whether the pause still
+    #: stands: withdrawn (the update gave up), it goes on at once; the restart the update brings ends it otherwise.
+    update_pause_poll_seconds: float = 5.0
+    #: DEV-1333 — how long a pause stands past the update's own wait before it is taken for the rest of an update that
+    #: died without withdrawing it: the restart of the backend after the wait fits in it.
+    update_pause_restart_margin_seconds: int = 600
     skusac_agent_memory: str = "1g"
     skusac_agent_pids: int = 256
     #: The largest file of a version's test set the browser uploads into a form.

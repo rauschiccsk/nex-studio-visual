@@ -186,8 +186,8 @@ def test_a_queued_run_says_how_many_go_at_once(wired):  # noqa: F811
 # --- DEV-998: a restart would cut runs off ---------------------------------------------------------------------------
 
 
-def test_no_run_starts_once_an_update_is_announced(wired, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(cockpit_update, "announced", lambda: True)
+def test_no_run_starts_once_an_update_is_announced(wired):  # noqa: F811
+    cockpit_update.begin(wired.db, 1200)  # DEV-1333 — the pause is in the database
 
     with pytest.raises(runner.SkusacRefused) as caught:
         runner.prepare(wired.db, wired.customer, wired.version, wired.owner)

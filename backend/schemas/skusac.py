@@ -55,7 +55,8 @@ class SkusacRunRead(BaseModel):
     id: UUID
     customer_id: UUID
     version_number: str
-    status: Literal["queued", "running", "done", "failed", "stopped"]
+    #: DEV-1333 — ``paused``: stopped at a card's boundary for an update of NEX Studio Visual; goes on after it.
+    status: Literal["queued", "running", "paused", "done", "failed", "stopped"]
     cards: list[str]
     current: Optional[str] = None
     #: The person who started the run — a name, ``None`` for a deleted account.

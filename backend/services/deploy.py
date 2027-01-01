@@ -1761,8 +1761,8 @@ async def _deploy_from(
         full_project_slug=project.slug,
     )
     # DEV-579 — an update of NEX Studio Visual is about to restart this backend: a deploy started now would be cut in
-    # half. The update waits for the deploys that already run; a new one waits for the update.
-    if cockpit_update.announced():
+    # half. The update waits for the deploys that already run; a new one waits for the update (DEV-1333: its pause).
+    if cockpit_update.announced(db):
         raise ValueError(cockpit_update.UPDATING)
     if deploy_progress.bezi(instalacia):
         raise ValueError(
