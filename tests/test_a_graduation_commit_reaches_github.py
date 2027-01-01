@@ -70,7 +70,9 @@ async def test_the_moved_release_notes_reach_github(db_session, monkeypatch, tmp
     event, bumped, work, origin = await _first_prod_deploy(db_session, monkeypatch, tmp_path)
 
     assert bumped == "1.0.0"
-    subject = "docs(release-notes): graduate the version folder v0.1.0 to v1.0.0"  # DEV-1336
+    subject = (
+        "docs(release-notes): graduate v0.1.0 to v1.0.0 - the notes move, the documents stay under both"  # DEV-1336
+    )
     assert _git(work, "log", "-1", "--format=%s") == subject
     assert _git(origin, "log", "-1", "--format=%s", "main") == subject
     assert _git(work, "rev-list", "--count", "origin/main..HEAD") == "0"

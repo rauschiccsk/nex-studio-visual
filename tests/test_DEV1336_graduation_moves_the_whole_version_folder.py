@@ -1,11 +1,14 @@
-"""DEV-1336 — the graduation to 1.0.0 moves the WHOLE version folder, a graduation that moved only the release notes is
+"""DEV-1336 — the graduation to 1.0.0 moves the release notes and copies the rest of the version folder, so the
+version's documents are under both numbers; a graduation that moved only the notes, or (6.15.0) the whole folder, is
 completed when the cockpit starts, and the graduated version's cards and what was tried are found under its new number.
 
 01.01.2027, NEX DualBook at MÁGERSTAV s.r.o.: the acceptance that opened the first PROD graduated 0.9.3 to 1.0.0 and
 moved only ``RELEASE_NOTES*.md`` to ``docs/specs/versions/v1.0.0``; ``CHANGES.md``, ``UAT_SKUSKA.md`` and the test set
 ``skuska/`` stayed under v0.9.3. The app's own tests read the newest version folder and failed on the graduation commit,
 so the cockpit rightly stopped the PROD deploy; the UAT page at 1.0.0 said the version had no test guide and
-„otestované 0 z 2“. Director, on fixing the move in the cockpit: „Súhlasím“.
+„otestované 0 z 2“. Director, on fixing the move in the cockpit: „Súhlasím“. 6.15.0 moved the whole folder, and
+NEX DualBook's tests that read the test set of 0.9.3 by its number (``v0.9.3/skuska/sprievodca_dph.py``) failed on the
+completing commit — an app's tests name both folders, so both keep the documents.
 """
 
 from __future__ import annotations
@@ -48,6 +51,12 @@ FOLDER = {
 }
 DATES = {"v0.9.2": "2026-12-20", "v0.9.3": "2026-12-30"}
 NOTES = ("RELEASE_NOTES.md", "RELEASE_NOTES.hu.md")
+#: What stays under the old number after the graduation — everything but the notes.
+KEPT = {name: text for name, text in FOLDER.items() if name not in NOTES}
+#: The folder under the new number after the graduation — everything, the notes headed by the new number.
+GRADUATED = {
+    name: text.replace("## v0.9.3 —", "## v1.0.0 —", 1) if name in NOTES else text for name, text in FOLDER.items()
+}
 
 
 def _git(root: Path, *args: str) -> str:
@@ -123,28 +132,32 @@ async def _graduated_at_acceptance(db_session, monkeypatch, tmp_path, *, tried=(
 
 
 # ---------------------------------------------------------------------------
-# 1. The graduation moves the whole folder
+# 1. The graduation moves the notes and copies the rest of the folder
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_dev1336_graduation_moves_every_file_and_subfolder_of_the_version(db_session, monkeypatch, tmp_path):
+async def test_dev1336_graduation_moves_the_notes_and_copies_every_other_file_of_the_version(
+    db_session, monkeypatch, tmp_path
+):
     _project, version, _customer, work, origin, checked = await _graduated_at_acceptance(
         db_session, monkeypatch, tmp_path
     )
     versions = work / VERSIONS
 
-    assert _tree(versions / "v1.0.0") == {
-        name: _headed(text) if name in NOTES else text for name, text in FOLDER.items()
-    }, "every file moved; only the notes' headings name the new number — CHANGES.md is as it was"
-    assert not (versions / "v0.9.3").exists()
+    assert _tree(versions / "v1.0.0") == GRADUATED, "every file; only the notes' headings name the new number"
+    assert _tree(versions / "v0.9.3") == KEPT, "the app's tests that name 0.9.3's test set read it there"
     assert _tree(versions / "v0.9.2") == {"RELEASE_NOTES.md": "## v0.9.2\n\n- Staršia verzia.\n"}
     dates = json.loads((versions / "release-dates.json").read_text(encoding="utf-8"))
     assert dates == {"v0.9.2": "2026-12-20", "v1.0.0": date.today().isoformat()}
     assert _git(work, "rev-list", "--count", f"{checked}..HEAD") == "1", "one commit"
-    assert _git(work, "log", "-1", "--format=%s") == "docs(release-notes): graduate the version folder v0.9.3 to v1.0.0"
+    assert (
+        _git(work, "log", "-1", "--format=%s")
+        == "docs(release-notes): graduate v0.9.3 to v1.0.0 - the notes move, the documents stay under both"
+    )
     assert sorted(_git(work, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()) == sorted(
-        [f"docs/specs/versions/{number}/{name}" for number in ("v0.9.3", "v1.0.0") for name in FOLDER]
+        [f"docs/specs/versions/v1.0.0/{name}" for name in FOLDER]
+        + [f"docs/specs/versions/v0.9.3/{name}" for name in NOTES]
         + ["docs/specs/versions/release-dates.json"]
     )
     assert _git(work, "status", "--porcelain") == ""
@@ -188,10 +201,8 @@ def test_dev1336_an_unfinished_graduation_is_completed_committed_and_published_o
 
     versions = work / VERSIONS
     assert completed == [f"{_project.slug} 1.0.0"]
-    assert _tree(versions / "v1.0.0") == {
-        name: _headed(text) if name in NOTES else text for name, text in FOLDER.items()
-    }
-    assert not (versions / "v0.9.3").exists()
+    assert _tree(versions / "v1.0.0") == GRADUATED
+    assert _tree(versions / "v0.9.3") == KEPT
     assert (versions / "release-dates.json").read_text(encoding="utf-8") == dates_before
     assert _git(work, "rev-list", "--count", f"{before}..HEAD") == "1"
     assert _git(work, "status", "--porcelain") == ""
@@ -222,6 +233,75 @@ def test_dev1336_a_graduated_version_without_leftovers_is_not_touched(db_session
     head, published, recorded = _git(work, "rev-parse", "HEAD"), _origin_head(origin), version.graduation_commit
 
     assert deploy_service.complete_graduations(db_session) == []
+    assert (_git(work, "rev-parse", "HEAD"), _origin_head(origin)) == (head, published)
+    assert version.graduation_commit == recorded
+    assert not deploy_log.records, [r.getMessage() for r in deploy_log.records]
+
+
+def _graduated_by_6_15_0(db_session, monkeypatch, tmp_path, *, subject: str, notes_before: bool = True):
+    """NEX DualBook after NEX Studio Visual 6.15.0 started: the rest of 0.9.3's folder moved to v1.0.0 by a commit with
+    *subject* — the old folder gone. Without *notes_before* 6.15.0 graduated the version itself and that commit moved
+    the notes too."""
+    if notes_before:
+        project, version, work, origin = _graduated_the_old_way(db_session, monkeypatch, tmp_path)
+    else:
+        _user, project, version, work, origin = _project_with_0_9_3(db_session, monkeypatch, tmp_path)
+        version.graduated_from, version.version_number = "0.9.3", "1.0.0"
+        version.status, version.release_date = "released", date(2026, 12, 31)
+    _write(work / VERSIONS / "v1.0.0", GRADUATED)
+    _git(work, "rm", "-q", "-r", str(VERSIONS / "v0.9.3"))
+    _git(work, "add", "-A")
+    _git(work, "commit", "-q", "-m", subject)
+    _git(work, "push", "-q", "origin", "main")
+    version.graduation_commit = _git(work, "rev-parse", "HEAD")
+    db_session.flush()
+    return project, version, work, origin
+
+
+@pytest.mark.parametrize("notes_before", [True, False], ids=["notes-moved-before", "6.15.0-moved-the-notes-too"])
+def test_dev1336_what_6_15_0_moved_out_of_the_old_folder_comes_back_once(
+    db_session, monkeypatch, tmp_path, deploy_log, notes_before
+):
+    project, version, work, origin = _graduated_by_6_15_0(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        subject="docs(release-notes): graduate the version folder v0.9.3 to v1.0.0",
+        notes_before=notes_before,
+    )
+    before = _git(work, "rev-parse", "HEAD")
+
+    assert deploy_service.complete_graduations(db_session) == [f"{project.slug} 1.0.0"]
+
+    versions = work / VERSIONS
+    assert _tree(versions / "v0.9.3") == KEPT, "the notes are the new number's alone"
+    assert _tree(versions / "v1.0.0") == GRADUATED
+    assert _git(work, "rev-list", "--count", f"{before}..HEAD") == "1"
+    assert _git(work, "status", "--porcelain") == ""
+    head = _git(work, "rev-parse", "HEAD")
+    assert _origin_head(origin) == head
+    assert version.graduation_commit == head
+
+    _unpublished_work(work)
+    unpublished = _git(work, "rev-parse", "HEAD")
+    deploy_log.clear()
+    assert deploy_service.complete_graduations(db_session) == []
+    assert not deploy_log.records, [r.getMessage() for r in deploy_log.records]
+    assert (_git(work, "rev-parse", "HEAD"), _origin_head(origin)) == (unpublished, head)
+
+
+def test_dev1336_a_file_the_old_folder_lost_otherwise_is_not_brought_back(
+    db_session, monkeypatch, tmp_path, deploy_log
+):
+    """Only what 6.15.0's graduation took goes back — a folder someone removed for another reason stays removed."""
+    _project, version, work, origin = _graduated_by_6_15_0(
+        db_session, monkeypatch, tmp_path, subject="docs: the old folder of 0.9.3 is not needed"
+    )
+    _unpublished_work(work)
+    head, published, recorded = _git(work, "rev-parse", "HEAD"), _origin_head(origin), version.graduation_commit
+
+    assert deploy_service.complete_graduations(db_session) == []
+    assert not (work / VERSIONS / "v0.9.3").exists()
     assert (_git(work, "rev-parse", "HEAD"), _origin_head(origin)) == (head, published)
     assert version.graduation_commit == recorded
     assert not deploy_log.records, [r.getMessage() for r in deploy_log.records]
