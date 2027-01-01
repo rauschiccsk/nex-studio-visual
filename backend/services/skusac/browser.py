@@ -162,6 +162,8 @@ def browser_argv(
 
 #: What a hidden value becomes in an answer — the same mark the browser itself uses.
 MASK = "••••••"
+#: DEV-1299 — the part of an answer where the worker says a step switched the language of Tester's own account.
+LANGUAGE_CHANGES = "language_changes"
 
 
 def masked(value: Any, hidden: set[str]) -> Any:
@@ -199,6 +201,9 @@ class FencedBrowser:
         self._lock = asyncio.Lock()
         self._stderr = bytearray()
         self._hidden: set[str] = set()
+        #: DEV-1299 — a step of this browser switched the language of Tester's own account (the worker's
+        #: ``language_changes``): the card's end switches it back.
+        self.language_changed = False
         self._stderr_task: Optional[asyncio.Task[None]] = None
 
     async def __aenter__(self) -> "FencedBrowser":
@@ -305,7 +310,11 @@ class FencedBrowser:
                 await proc.stdin.drain()
             except (BrokenPipeError, ConnectionResetError) as exc:
                 raise BrowserUnavailable(f"Prehliadač Testera skončil: {await self._stderr_tail()}") from exc
-            return masked(await self._answer(settings.skusac_browser_step_seconds + 15, op), self._hidden)
+            answer = masked(await self._answer(settings.skusac_browser_step_seconds + 15, op), self._hidden)
+        # DEV-1299 — the backend's to know, not the agent's: the card's end switches the language back.
+        if answer.pop(LANGUAGE_CHANGES, None):
+            self.language_changed = True
+        return answer
 
     async def close(self) -> None:
         """Stop the browser and remove the run's three docker objects. Never raises; safe to call twice."""

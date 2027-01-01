@@ -1847,6 +1847,8 @@ class _Later:
     #: do; what to say when they could not be read.
     personal_before: Optional[dict[str, personal_state.Table]] = None
     personal_unread: str = ""
+    #: DEV-1299 — the card switched the language of Tester's own account: it goes back when the card ends.
+    language_changed: bool = False
 
     @property
     def come_back(self) -> tools.ComeBack:
@@ -2091,6 +2093,7 @@ async def _card(
                 card.mailed_to,
                 personal_before,
                 personal_unread,
+                language_changed=browser.language_changed or bool(finishing and finishing.language_changed),
             )
             labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before, ctx.run_accounts)
             labels += await asyncio.to_thread(
@@ -2108,7 +2111,13 @@ async def _card(
             personal = await asyncio.shield(
                 asyncio.to_thread(personal_state.put_back, ctx.settings_container, personal_before, ctx.run_accounts)
             )
-            put_back = " ".join(filter(None, [put_back, personal, personal_unread]))
+            # DEV-1299 — and the language of Tester's own account, when the card switched it.
+            language = ""
+            if browser.language_changed or (finishing is not None and finishing.language_changed):
+                language = await asyncio.shield(
+                    asyncio.to_thread(accounts.restore_language, ctx.doors, ctx.run_accounts)
+                )
+            put_back = " ".join(filter(None, [put_back, personal, personal_unread, language]))
             if closed is None:
                 await asyncio.shield(
                     asyncio.to_thread(

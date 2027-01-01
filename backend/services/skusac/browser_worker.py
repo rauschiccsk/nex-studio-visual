@@ -39,6 +39,11 @@ GUARD_REFUSED = (
     "oprávnenia iných ľudí. Karta, ktorá to potrebuje, je pre človeka."
 )
 GUARD_OPEN_WRITES = ("/api/v1/auth/login", "/api/v1/auth/logout")
+#: DEV-1299 — the language of Tester's OWN account (nex-app-kit ``PUT /api/v1/auth/language`` changes only the account
+#: signed in, its body is the language alone): a card about a translation switches it in NEX Manager → Moje konto, and
+#: the cockpit switches it back after the card (``accounts.restore_language``). 31.12.2026, NEX DualBook 0.9.1 and 0.9.2
+#: at MÁGERSTAV: the switch to Magyar was refused and the card ended for a person.
+OWN_LANGUAGE = "/api/v1/auth/language"
 GUARD_LAUNCH = "/api/v1/module-launch/"
 READS = ("GET", "HEAD", "OPTIONS")
 #: DEV-1069 — a downloaded file's kind by its first bytes. A file none of them begins and that reads as UTF-8 is text,
@@ -256,6 +261,15 @@ def _ids_in(body, key):
     return [str(i).lower() for i in found]
 
 
+def _only_language(body):
+    """DEV-1299 — the body names a language and nothing else."""
+    try:
+        data = json.loads(body or "")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(data, dict) and list(data) == ["language"] and isinstance(data["language"], str)
+
+
 def guard_allows(method, path, body, own):
     """May Tester's browser send this request to the customer's NEX Manager? (:data:`GUARD_REFUSED`) — *own* are the
     ids of its two accounts there, lower-case."""
@@ -264,6 +278,8 @@ def guard_allows(method, path, body, own):
     path = path.rstrip("/")
     if method == "POST" and (path in GUARD_OPEN_WRITES or path.startswith(GUARD_LAUNCH)):
         return True
+    if method == "PUT" and path == OWN_LANGUAGE:
+        return _only_language(body)
     parts = path.split("/")
     if parts[:3] != ["", "api", "v1"] or len(parts) not in (6, 7):
         return False
@@ -294,6 +310,7 @@ class Worker:
             "downloads": [],
             "new_tabs": [],
             "refused_writes": [],
+            "language_changes": [],
         }
         guard = config.get("guard") or {}
         self.guarded = guard.get("host")
@@ -315,6 +332,7 @@ class Worker:
             context.add_init_script(script=FOLDER_SCRIPT)
         if self.guarded:
             context.route(lambda url: urlsplit(url).hostname == self.guarded, self._guard)
+        context.on("request", self._request)
         self.windows[name] = context
         self.window = name
         self.page = context.new_page()
@@ -335,6 +353,13 @@ class Worker:
         self._note("refused_writes", f"{request.method} {path}"[:200])
         refusal = {"code": GUARD_CODE, "message": GUARD_REFUSED, "detail": GUARD_REFUSED}
         route.fulfill(status=403, content_type="application/json", body=json.dumps(refusal, ensure_ascii=False))
+
+    def _request(self, request):
+        """DEV-1299 — a switch of Tester's own account's language, on any address: the backend switches it back after
+        the card (the answer's ``language_changes``)."""
+        address = urlsplit(request.url)
+        if request.method == "PUT" and address.path.rstrip("/") == OWN_LANGUAGE:
+            self._note("language_changes", address.hostname or "")
 
     # -- what happens on the page between steps ------------------------------------------------------------------
     def _note(self, kind, value):

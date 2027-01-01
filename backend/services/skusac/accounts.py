@@ -128,10 +128,19 @@ from nex_app_kit.passwords import hash_password, verify_password
 
 wanted = json.load(sys.stdin)
 names, granted = [], 0
+# DEV-1299 — an account in the installation's language: none of its own (a template without languages has no column).
+speaks = hasattr(User, "language")
 with kit._session_factory() as db:
     now = kit.clock()
     for account in wanted["accounts"]:
         user = db.scalars(select(User).where(User.username == account["username"])).first()
+        if wanted.get("language_only"):
+            # After a card: only its language goes back — its password and the rest stay as the card left them.
+            if user is not None:
+                if speaks:
+                    user.language = None
+                names.append(account["username"])
+            continue
         if user is None:
             user = User(username=account["username"], created_at=now, failed_logins=0, source="local",
                         role=account["role"], is_active=True, must_change_password=False)
@@ -144,6 +153,8 @@ with kit._session_factory() as db:
         user.failed_logins, user.locked_until, user.updated_at = 0, None, now
         if "email" in account:
             user.email = account["email"]
+        if speaks:
+            user.language = None
         names.append(account["username"])
     db.flush()
     if wanted["grant_modules"]:
@@ -172,6 +183,11 @@ PREPARE_NOT_TEXT = "program aplikácie {path} na prípravu Testerových kont nie
 PREPARED_DONE = "hotovo"
 
 
+#: DEV-1299 — what the card's result says of the language of Tester's accounts it switched.
+LANGUAGE_RESTORED = "Jazyk kont Testera je späť na predvolenom jazyku inštalácie."
+LANGUAGE_NOT_RESTORED = "Jazyk kont Testera sa nepodarilo vrátiť na predvolený: {why}"
+
+
 class AccountsUnavailable(RuntimeError):
     """The accounts could not be made — said to the Manažér as it is, never with a password."""
 
@@ -193,6 +209,8 @@ class Door:
     passwords: dict[str, str] = field(repr=False)
     #: DEV-1002 — the accounts' ids in that installation (:class:`Made`).
     ids: dict[str, str] = field(default_factory=dict)
+    #: DEV-1299 — the UAT installation the accounts are in, where their language goes back after a card.
+    installation: Optional[Path] = None
 
 
 def backend_container(installation_dir: Path) -> Optional[str]:
@@ -396,6 +414,36 @@ def ensure(
     return Made(passwords, {name: str(ids[name]) for name in names if ids.get(name)})
 
 
+def restore_language(doors: list[Door], run_accounts: Accounts) -> str:
+    """DEV-1299 — the language of the run's accounts back to the installation's default (none of their own) in every
+    installation they sign in to, after a card that switched it (NEX Manager → Moje konto). The same program as
+    :func:`ensure` makes it — only the language, no new password, so the windows signed in stay signed in; at the start
+    of a run :func:`ensure` puts it back itself. The sentence for the card's result — ``""`` without an installation to
+    put it back in; never raises."""
+    payload = {
+        "grant_modules": False,
+        "language_only": True,
+        "accounts": [{"username": a.username} for a in run_accounts],
+    }
+    done, failed = 0, []
+    for door in doors:
+        if door.installation is None:
+            continue
+        try:
+            container = _uat_backend(door.installation)
+            answer = json.loads(_run_program(container, payload))
+        except (AccountsUnavailable, OSError, subprocess.SubprocessError, ValueError) as exc:
+            failed.append(str(exc) or type(exc).__name__)
+            continue
+        if isinstance(answer, dict) and answer.get("accounts") == run_accounts.usernames:
+            done += 1
+        else:
+            failed.append(f"program v kontajneri {container} kontá nenašiel: {str(answer)[:200]}")
+    if failed:
+        return LANGUAGE_NOT_RESTORED.format(why="; ".join(failed))
+    return LANGUAGE_RESTORED if done else ""
+
+
 def app_address(customer: Customer, project: Project) -> str:
     """DEV-1131 — the address of the customer's UAT installation of *project* where Tester's accounts sign in: the
     frontend signed in to by name and password — the administration of a project with a public web, whose web is
@@ -426,13 +474,13 @@ def doors(db: Session, customer: Customer, project: Project, emails: Optional[di
     )
     if manager_address and manager_dir.is_dir():
         made = ensure(manager_dir, run_accounts, grant_modules=True, emails=emails)
-        found.append(Door(manager_address, made.passwords, made.ids))
+        found.append(Door(manager_address, made.passwords, made.ids, manager_dir))
     if project.auth_mode == "password" and project.slug != launch_pairing.MANAGER_PROJECT:
         app_dir = uat_provisioner.instance_dir_for(
             environment="uat", customer_slug=customer_dir, full_project_slug=project.slug
         )
         made = ensure(app_dir, run_accounts, grant_modules=False, emails=emails)
-        found.append(Door(app_address(customer, project), made.passwords, made.ids))
+        found.append(Door(app_address(customer, project), made.passwords, made.ids, app_dir))
     return found
 
 

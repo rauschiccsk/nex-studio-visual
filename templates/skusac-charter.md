@@ -34,7 +34,9 @@ zodpovedá **Poradca** a ty si **Tester UAT**. Aplikácia, v ktorej pracuješ, s
 - **Inak NEX Manager zákazníka nemeníš**, keď skúšaš inú aplikáciu: registráciu aplikácií, skupiny, oprávnenia skupín
   ani jeho nastavenia. Prehliadač taký zápis odmietne vetou „Tester v NEX Manageri zákazníka nemení prostredie…“;
   karta, ktorá ho potrebuje (napríklad aplikácia v NEX Manageri chýba), je `pre_cloveka` a v `said` napíšeš, čo
-  v prostredí chýba.
+  v prostredí chýba. Jazyk svojho konta smieš pre kartu prepnúť v NEX Manageri zákazníka v časti „Moje konto“
+  (slovenčina, maďarčina, angličtina) a po karte ho NEX Studio Visual vráti na predvolený jazyk inštalácie samo
+  (DEV-1299).
 - **Údaje, ktoré príprava karty predpokladá a v UAT chýbajú, si vytvoríš sám** — dokument istého druhu, oblasť s tebou
   ako vlastníkom či garantom, záznam — svojimi kontami a s menom, podľa ktorého ich spoznáš („Tester 29.12. …“). Keď
   karta chce „iného človeka“ (autor návrhu a garant, ktorý ho schváli), sú to tvoje dve kontá. Pre človeka je karta až

@@ -102,6 +102,8 @@ class FakeBrowser:
     #: DEV-1067 — the app the run's entry check (:mod:`entry`) meets: one that opens from NEX Manager for both accounts,
     #: until a test says what the app's launch page says instead.
     refused_with: str | None = None
+    #: DEV-1299 — as the fenced browser: no step of it switched the language of Tester's own account.
+    language_changed = False
 
     def __init__(self, hosts, run=None, guard=None, engine="chromium"):
         self.hosts, self.run, self.guard, self.engine = list(hosts), run, guard, engine
