@@ -26,10 +26,29 @@ from backend.db.models.projects import Project
 from backend.db.models.skusac import HUMAN, LIVE, REASON_OTHER, UNFINISHED, SkusacResult, SkusacRun
 from backend.db.models.uat_card_decision import BY_AGENT, BY_PERSON, BY_RULE, UatCardDecision
 from backend.db.models.versions import Version
-from backend.services import claude_agent, delivery_statement, deploy, uat_checks, uat_guide, uat_triage_agent
+from backend.services import (
+    claude_agent,
+    delivery_statement,
+    deploy,
+    uat_checks,
+    uat_guide,
+    uat_triage_agent,
+    vendor_report,
+)
 from backend.services.claude_agent import ClaudeAgentError
 from backend.services.uat_checks import title_key
-from backend.services.uat_triage import GROUPS, CardFacts, Verdict, classify
+from backend.services.uat_triage import (
+    GROUP_COCKPIT,
+    GROUPS,
+    RULE_COCKPIT_ERROR,
+    RULE_NOT_IN_GUIDE,
+    RULE_OUT_OF_TIME,
+    RULE_REFUSED_WRITE,
+    RULE_TESTER_LIMIT,
+    CardFacts,
+    Verdict,
+    classify,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +56,17 @@ AGENT_FAILED = "Agent, ktorý posudzuje skupinu karty po Testerovi UAT, neodpove
 NO_VERDICT = "Agent nezaradil kartu „{card}“ do žiadnej skupiny — skúsi sa znova."
 #: How long a pass waits on gathering the cards to judge.
 GATHER_CAP_SECONDS = 300
+
+#: A fault of the cockpit as its vendor reads it (:mod:`backend.services.vendor_report`) — what happened, by the rule.
+FAULT_TITLE = "Tester UAT: {what} — karta „{card}“"
+FAULT_WHAT = {
+    RULE_NOT_IN_GUIDE: "skúšal kartu, ktorú návod v UAT nemá",
+    RULE_REFUSED_WRITE: "stráž zakázala krok karty",
+    RULE_COCKPIT_ERROR: "karta sa nevyskúšala pre chybu NEX Studio Visual",
+    RULE_OUT_OF_TIME: "došiel čas",
+    RULE_TESTER_LIMIT: "nástroj Testera kartu neurobí",
+}
+FAULT_ANY = "chyba NEX Studio Visual"
 
 
 @dataclass(frozen=True)
@@ -166,8 +196,9 @@ def _decided(card: CardFacts, verdict: Verdict, rows: dict[str, UatCardDecision]
 
 
 async def settle_run(run_id: UUID, session_factory: Callable[[], Session]) -> None:
-    """At the end of a run of Tester UAT: its cards are sorted into their groups. Never raises — a run that ended must
-    not fail for what comes after it."""
+    """At the end of a run of Tester UAT: its cards are sorted into their groups, and a fault of the cockpit among them
+    is kept for the cockpit's vendor (:func:`_report`). Never raises — a run that ended must not fail for what comes
+    after it."""
     try:
         await asyncio.to_thread(_sort, run_id, session_factory)
     except Exception:  # noqa: BLE001 — the run is over; the sorting is read again on the next
@@ -177,11 +208,51 @@ async def settle_run(run_id: UUID, session_factory: Callable[[], Session]) -> No
 def _sort(run_id: UUID, session_factory: Callable[[], Session]) -> None:
     with session_factory() as db:
         sorted_ = _sorted_for_run(db, run_id)
+        _report(db, db.get(SkusacRun, run_id), sorted_)
+        db.commit()
         if sorted_:
             counts = Counter(card.verdict.group for card in sorted_)
             logger.info(
                 "skusac: run %s sorted its cards into groups %s", run_id, dict(sorted(counts.items(), key=_group_order))
             )
+
+
+def _report(db: Session, run: Optional[SkusacRun], sorted_: list[SortedCard]) -> None:
+    """DEV-1331 — a fault of the cockpit (group 5) is kept for its vendor, once: decided by the rule or by a person, or
+    the agent's verdict a person confirmed — never the agent's alone."""
+    for card in sorted_:
+        if card.verdict.group != GROUP_COCKPIT or (card.decided_by == BY_AGENT and not card.confirmed):
+            continue
+        facts = card.facts
+        vendor_report.enqueue(
+            db,
+            kind=card.verdict.rule,
+            version_id=facts.version_id,
+            card=facts.title,
+            title=FAULT_TITLE.format(what=FAULT_WHAT.get(card.verdict.rule, FAULT_ANY), card=facts.title),
+            body=_fault_text(card),
+            customer_id=run.customer_id if run is not None else None,
+            reported_by=run.started_by if run is not None else None,
+        )
+
+
+def _fault_text(card: SortedCard) -> str:
+    """What the vendor reads of a fault of the cockpit: why, the card and the version whose guide it is in, the
+    cockpit's version and what Tester found — no installation, no customer."""
+    facts = card.facts
+    lines = [
+        card.verdict.why,
+        "",
+        f"Karta: „{facts.title}“ z návodu verzie {facts.version_number}",
+        f"NEX Studio Visual: {settings.app_version}",
+    ]
+    if facts.said:
+        lines.append(f"Čo Tester zapísal: {facts.said}")
+    if facts.quote:
+        lines.append(f"Citát z obrazovky: {facts.quote}")
+    if facts.refused:
+        lines.append(f"Kroky, ktoré stráž zakázala: {', '.join(facts.refused)}")
+    return "\n".join(lines)
 
 
 def _sorted_for_run(db: Session, run_id: UUID) -> list[SortedCard]:

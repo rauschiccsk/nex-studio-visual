@@ -44,9 +44,8 @@ from backend.services.poradca.handoff import (
     withheld,
 )
 
-#: The DEV module of the cockpit itself and who solves its problems.
+#: The DEV module of the cockpit itself; who solves its problems is the setting ``cockpit_doer`` (DEV-1331).
 COCKPIT_MODULE = "NEX Studio Visual"
-COCKPIT_DOER = "Andros Dedo"
 #: The proposal a project ticket carries — the Director decides; the ticket starts nothing.
 WAY_WORDS = {"version": "do ďalšej verzie", "fast_fix": "do rýchlej opravy"}
 WAY_MISSING = "Vyber, či tiket navrhuješ do ďalšej verzie, alebo do rýchlej opravy."
@@ -270,8 +269,8 @@ def draft(db: Session, plane: PlaneGateway, message: PoradcaMessage, user: Optio
             ticket_type="Bug",
             work_kind=None,
             way=None,
-            responsible_options=[COCKPIT_DOER],
-            responsible=COCKPIT_DOER,
+            responsible_options=[settings.cockpit_doer],
+            responsible=settings.cockpit_doer,
             context=context_lines(db, message, conversation, project),
             similar=similar_tickets(plane, module, proposal.title),
         )
@@ -341,8 +340,8 @@ def found(
             source="poradca",
             title=title,
             description=f"{description.strip()}\n\nKontext z NEX Studio Visual:\n{context}",
-            labels=(*labels, f"{plane_responsible.RESPONSIBLE_GROUP}: {COCKPIT_DOER}"),
-            doer=COCKPIT_DOER,
+            labels=(*labels, f"{plane_responsible.RESPONSIBLE_GROUP}: {settings.cockpit_doer}"),
+            doer=settings.cockpit_doer,
             module_name=COCKPIT_MODULE,
         )
     else:

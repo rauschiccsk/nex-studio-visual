@@ -359,6 +359,19 @@ class Settings(BaseSettings):
     uat_triage_cards_at_once: int = 20
     uat_triage_enabled: bool = True
     uat_triage_interval_seconds: int = 600
+    #: DEV-1331 — where a fault of NEX Studio Visual itself goes, found by the sorting of the cards after Tester
+    #: UAT (group 5; ``backend.services.vendor_report``): ``plane_module`` — a ticket in the cockpit's module of the
+    #: Plane this installation has; ``http`` — a POST to the intake of the cockpit's vendor (``vendor_report_url``,
+    #: with ``vendor_report_token`` when set); ``none`` — nowhere, the faults stay in the cockpit. A failed attempt
+    #: is tried again after ``vendor_report_retry_seconds``, doubled each time, at most ``vendor_report_attempts``.
+    vendor_report_mode: str = "plane_module"
+    vendor_report_url: str = ""
+    vendor_report_token: str = Field(default="", repr=False)
+    vendor_report_attempts: int = 8
+    vendor_report_retry_seconds: int = 60
+    #: Who solves a problem of the cockpit itself — the ``Robí:`` line and the ``Zodpovedný`` label of its tickets
+    #: in Plane (the Poradca's and the faults found after Tester UAT).
+    cockpit_doer: str = "Andros Dedo"
     #: DEV-999 — how many runs go at once is the setting „Tester UAT — behy naraz“ in Nastavenia
     #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
     #: at least this often, so a change applies without a restart.

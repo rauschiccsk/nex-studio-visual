@@ -35,6 +35,7 @@ SOURCES = {
     "ideas": "z Projektanta",  # DEV-318 — the ticket of a project founded from an idea
     "uat": "zo skúšky na UAT",  # DEV-492 — a test that did not pass
     "dead_code": "z kontroly nepoužívaného kódu",  # DEV-492 — the cleanup of old dead code
+    "uat_triage": "z triedenia kariet po Testerovi UAT",  # DEV-1331 — a fault of the cockpit itself
 }
 
 

@@ -85,6 +85,7 @@ def test_expected_domain_tables_present() -> None:
         "unfixed_tickets",  # DEV-1291 tiket, ktorý hotová verzia neopravila
         "version_proposals",  # DEV-1329 návrh novej verzie, voľba človeka a dôvod zmeny
         "uat_card_decisions",  # DEV-1331 the agent's or a person's group of a card after Tester UAT
+        "cockpit_faults",  # DEV-1331 a fault of the cockpit on its way to the cockpit's vendor
         "proof_dispatches",  # DEV-627 dôkazy čakajúce na kontrolu na GitHube
         "subscription_usage",  # DEV-830 stav limitu predplatného Claude
     }
