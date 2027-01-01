@@ -559,6 +559,72 @@ class UatCheckRead(BaseModel):
     ticket_error: Optional[str] = None
 
 
+class UatGroupRead(BaseModel):
+    """DEV-1331 — a group a card that did not pass goes into after Tester UAT, as the UAT page names it."""
+
+    group: int
+    label: str
+
+
+class UatSortedCardRead(BaseModel):
+    """DEV-1331 — a card of the acceptance that did not pass after Tester UAT: its group, why, who decided it and its
+    one step (:mod:`backend.services.uat_next_step`)."""
+
+    #: The card as the acceptance names it — „0.2.0: <nadpis>“ when it covers several versions.
+    item: str
+    #: The card as its guide titles it — what ``checks`` and the guide carry.
+    title: str
+    #: The version whose guide the card is in.
+    version_number: str
+    #: 1–5 (:data:`backend.services.uat_triage.GROUPS`); ``None`` while the agent is yet to judge the card.
+    group: Optional[int] = None
+    label: str
+    why: str
+    decided_by: Literal["rule", "agent", "person"]
+    #: A person confirmed the group — always for a person's own choice; the agent's verdict waits for it.
+    confirmed: bool = False
+    #: The kind of the one step — the page draws its controls by it.
+    step: Literal["confirm", "person", "outside", "new_version", "agent"]
+    #: The step in a sentence for the Manažér.
+    said: str
+    #: Of groups 1 and 2 — the open tickets a new version takes for the card, oldest first.
+    tickets: list[str] = Field(default_factory=list)
+    #: Of group 5 — what the cockpit's vendor calls the fault, once it has it.
+    fault: Optional[str] = None
+    #: The rule left the card to the agent — a person confirms its verdict or chooses another group.
+    may_decide: bool = False
+
+
+class UatTriageRead(BaseModel):
+    """DEV-1331 — the acceptance of the version on the customer's UAT after Tester UAT: every card that did not pass in
+    its group with its one step, and the sentence above the cards."""
+
+    #: The version on UAT — the acceptance's.
+    version_number: str
+    #: The customer's latest run of Tester UAT: none yet, at work, or ended.
+    run: Literal["none", "live", "ended"]
+    #: Nothing holds the acceptance.
+    ready: bool
+    #: „Po Testerovi UAT u zákazníka …: …“ — after a run, while a card still holds the acceptance; else ``None``.
+    summary: Optional[str] = None
+    cards: list[UatSortedCardRead] = Field(default_factory=list)
+    #: The cards nothing was found about after the run — a new run tries them.
+    untried: list[str] = Field(default_factory=list)
+    #: The groups a person may choose from, in their order.
+    groups: list[UatGroupRead] = Field(default_factory=list)
+
+
+class UatCardGroupWrite(BaseModel):
+    """DEV-1331 — a person's decision about the group of a card the rule leaves to the agent: ``group`` empty confirms
+    the agent's verdict, a group with ``reason`` is the person's choice."""
+
+    #: The version whose guide the card is in.
+    version_number: str = Field(..., min_length=1, max_length=50)
+    item: str = Field(..., min_length=1, max_length=2000)
+    group: Optional[int] = Field(default=None, ge=1, le=5)
+    reason: Optional[str] = Field(default=None, max_length=4000)
+
+
 class UatProgressRead(BaseModel):
     """DEV-91 — the changes to try in one version for one customer, and how far the testing got."""
 
@@ -584,6 +650,9 @@ class UatProgressRead(BaseModel):
     #: at the end of its list in grey and „everything green“ in UAT does not count them; their records are in
     #: ``checks``. (A change a newer version replaced is in neither — it is never tried.)
     at_deploy: list[str] = Field(default_factory=list)
+    #: DEV-1331 — of the version on the customer's UAT: the acceptance after Tester UAT, every card that did not pass in
+    #: its group; ``None`` for an earlier version the UAT carries (its cards are in the acceptance of the one on UAT).
+    triage: Optional[UatTriageRead] = None
 
 
 class UatCheckWrite(BaseModel):

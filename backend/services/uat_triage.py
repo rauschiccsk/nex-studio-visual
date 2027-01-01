@@ -67,6 +67,8 @@ RULE_POSTPONED = "postponed"
 RULE_OLD_RESULT = "old_result"
 #: What the agent decided (:mod:`backend.services.uat_triage_agent`).
 RULE_AGENT = "agent"
+#: A person chose another group than the agent's, with why (:func:`backend.services.uat_card_decisions.decide`).
+RULE_PERSON = "person"
 
 # Why, in one sentence for the Manažér.
 WHY_NOT_IN_GUIDE = "Tester skúšal kartu, ktorú návod verzie v UAT nemá — chyba NEX Studio Visual, nie aplikácie."
@@ -85,6 +87,7 @@ WHY_WAITS = "Karta teraz čaká: {waiting}."
 WHY_POSTPONED = "Skúšku odložil človek: {note}."
 WHY_POSTPONED_SILENT = "Skúšku odložil človek."
 WHY_OLD_RESULT = "Výsledok je zo skoršieho behu bez druhu dôvodu — posúdi ho agent a potvrdí človek."
+WHY_PERSON = "Skupinu vybral človek: {reason}."
 
 
 @dataclass(frozen=True)

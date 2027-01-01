@@ -51,14 +51,18 @@ from backend.schemas.deploy import (
     DeployMatrix,
     DeployRequest,
     DeployResult,
+    UatCardGroupWrite,
     UatCheckRead,
     UatCheckWrite,
+    UatGroupRead,
     UatGuideAddressRead,
     UatGuideLoginRead,
     UatGuideRead,
     UatGuideReplacedRead,
     UatGuideSectionRead,
     UatProgressRead,
+    UatSortedCardRead,
+    UatTriageRead,
 )
 from backend.services import (
     ci_status,
@@ -71,8 +75,10 @@ from backend.services import (
     installation_drift,
     instance_adoption,
     plane_tickets,
+    uat_card_decisions,
     uat_checks,
     uat_guide,
+    uat_next_step,
     uat_provisioner,
     unfixed_tickets,
 )
@@ -882,7 +888,54 @@ def _check_read(c: uat_checks.Check) -> UatCheckRead:
     )
 
 
-def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressRead:
+def _triage_read(db: Session, customer: Customer, version_number: str) -> Optional[UatTriageRead]:
+    """DEV-1331 — the acceptance after Tester UAT, of the version on the customer's UAT only: every card that did not
+    pass in its group with why and its one step (:func:`uat_card_decisions.after_tester`). ``None`` for any other
+    version — an earlier one the UAT carries has its cards in the acceptance of the version on UAT."""
+    project = db.get(Project, customer.project_id)
+    to_try = deploy_service.uat_versions_to_test(db, project, customer.id)
+    if not to_try or to_try[-1] != version_number:
+        return None
+    found = uat_card_decisions.after_tester(db, customer, project, version_number)
+    if found is None:
+        return None
+    sentence, _idle = uat_next_step.standing_sentence(uat_card_decisions.standing_of(found, customer.name))
+    cards = []
+    for card in found.cards:
+        tickets = found.tickets.get(card.facts.item, ())
+        fault = found.faults.get(card.facts.item)
+        step, said = uat_next_step.card_step(card.verdict.group, card.decided_by, card.confirmed, tickets, fault)
+        cards.append(
+            UatSortedCardRead(
+                item=card.facts.item,
+                title=card.facts.title,
+                version_number=card.facts.version_number,
+                group=card.verdict.group,
+                label=uat_next_step.label_of(card.verdict.group),
+                why=card.verdict.why,
+                decided_by=card.decided_by,
+                confirmed=card.confirmed,
+                step=step,
+                said=said,
+                tickets=list(tickets),
+                fault=fault,
+                may_decide=uat_card_decisions.left_to_a_person(card),
+            )
+        )
+    return UatTriageRead(
+        version_number=found.version_number,
+        run=found.run,
+        ready=found.ready,
+        summary=sentence if found.run == uat_next_step.RUN_ENDED and not found.ready else None,
+        cards=cards,
+        untried=list(found.untried),
+        groups=[UatGroupRead(group=group, label=label) for group, label in uat_next_step.GROUP_LABELS.items()],
+    )
+
+
+def _progress_read(
+    version: Version, found: uat_checks.Progress, triage: Optional[UatTriageRead] = None
+) -> UatProgressRead:
     return UatProgressRead(
         version_number=version.version_number,
         items=found.items,
@@ -896,6 +949,7 @@ def _progress_read(version: Version, found: uat_checks.Progress) -> UatProgressR
         postponed=found.postponed,
         waiting=found.waiting,
         at_deploy=found.at_deploy,
+        triage=triage,
     )
 
 
@@ -907,10 +961,13 @@ def get_uat_checks(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> UatProgressRead:
-    """DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each."""
+    """DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each; DEV-1331 — of the
+    version on UAT, every card that did not pass after Tester UAT in its group, with why and its one step."""
     authz.assert_customer_access(db, current_user, customer_id)
-    _customer, row, scope = _uat_scope(db, customer_id, version)
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, *scope))
+    customer, row, scope = _uat_scope(db, customer_id, version)
+    return _progress_read(
+        row, uat_checks.progress(db, customer_id, row, *scope), _triage_read(db, customer, row.version_number)
+    )
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
@@ -959,7 +1016,46 @@ def put_uat_check(
             db, customer_id=customer_id, version_id=row.id, item=payload.item, who=plane_tickets.person(current_user)
         )
     db.commit()
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, *scope))
+    return _progress_read(
+        row, uat_checks.progress(db, customer_id, row, *scope), _triage_read(db, customer, row.version_number)
+    )
+
+
+@router.put("/customers/{customer_id}/uat-checks/group", response_model=UatProgressRead)
+def put_uat_card_group(
+    customer_id: UUID,
+    payload: UatCardGroupWrite,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> UatProgressRead:
+    """DEV-1331 — a person's decision about the group of a card the rule leaves to the agent, in the customer's latest
+    run of Tester UAT: confirm the agent's verdict (``group`` empty), or choose another group with why. The Manažér's —
+    a UAT tester may not (the route is not marked for one). Answers the version on UAT, its cards in their groups."""
+    customer = authz.assert_customer_access(db, current_user, customer_id)
+    project = db.get(Project, customer.project_id)
+    on_uat = deploy_service.current_version(db, customer.id, "uat")
+    if on_uat is None or payload.version_number not in deploy_service.uat_versions_to_test(db, project, customer.id):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=_not_on_uat(db, customer, payload.version_number) or uat_card_decisions.NO_SUCH_CARD,
+        )
+    try:
+        uat_card_decisions.decide(
+            db,
+            customer,
+            project,
+            payload.version_number,
+            payload.item,
+            current_user.id,
+            group=payload.group,
+            reason=payload.reason,
+        )
+    except uat_card_decisions.DecisionRefused as exc:
+        # Refused before anything is written (:func:`uat_card_decisions.decide`) — nothing to roll back.
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    db.commit()
+    _customer, row, scope = _uat_scope(db, customer_id, on_uat)
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, *scope), _triage_read(db, customer, on_uat))
 
 
 @router.post("/customers/{customer_id}/accept", response_model=DeployEventRead)

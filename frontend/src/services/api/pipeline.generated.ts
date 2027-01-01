@@ -563,7 +563,8 @@ export interface paths {
         };
         /**
          * Get Uat Checks
-         * @description DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each.
+         * @description DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each; DEV-1331 — of the
+         *     version on UAT, every card that did not pass after Tester UAT in its group, with why and its one step.
          */
         get: operations["get_uat_checks_api_v1_customers__customer_id__uat_checks_get"];
         /**
@@ -571,6 +572,28 @@ export interface paths {
          * @description DEV-91 — record that a change was tried or does not work (with what happened), or take the record back.
          */
         put: operations["put_uat_check_api_v1_customers__customer_id__uat_checks_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customer_id}/uat-checks/group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Uat Card Group
+         * @description DEV-1331 — a person's decision about the group of a card the rule leaves to the agent, in the customer's latest
+         *     run of Tester UAT: confirm the agent's verdict (``group`` empty), or choose another group with why. The Manažér's —
+         *     a UAT tester may not (the route is not marked for one). Answers the version on UAT, its cards in their groups.
+         */
+        put: operations["put_uat_card_group_api_v1_customers__customer_id__uat_checks_group_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -10432,6 +10455,21 @@ export interface components {
             label: string;
         };
         /**
+         * UatCardGroupWrite
+         * @description DEV-1331 — a person's decision about the group of a card the rule leaves to the agent: ``group`` empty confirms
+         *     the agent's verdict, a group with ``reason`` is the person's choice.
+         */
+        UatCardGroupWrite: {
+            /** Group */
+            group?: number | null;
+            /** Item */
+            item: string;
+            /** Reason */
+            reason?: string | null;
+            /** Version Number */
+            version_number: string;
+        };
+        /**
          * UatCheckRead
          * @description DEV-91 — what the manager recorded for one change in UAT: tried, or does not work (with what happened).
          */
@@ -10499,6 +10537,16 @@ export interface components {
             status?: ("tested" | "broken" | "postponed") | null;
             /** Version Number */
             version_number: string;
+        };
+        /**
+         * UatGroupRead
+         * @description DEV-1331 — a group a card that did not pass goes into after Tester UAT, as the UAT page names it.
+         */
+        UatGroupRead: {
+            /** Group */
+            group: number;
+            /** Label */
+            label: string;
         };
         /**
          * UatGuideAddressRead
@@ -10622,6 +10670,7 @@ export interface components {
              * @default 0
              */
             total: number;
+            triage?: components["schemas"]["UatTriageRead"] | null;
             /** Unclear */
             unclear?: string[];
             /** Untested */
@@ -10632,6 +10681,51 @@ export interface components {
             waiting?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * UatSortedCardRead
+         * @description DEV-1331 — a card of the acceptance that did not pass after Tester UAT: its group, why, who decided it and its
+         *     one step (:mod:`backend.services.uat_next_step`).
+         */
+        UatSortedCardRead: {
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /**
+             * Decided By
+             * @enum {string}
+             */
+            decided_by: "rule" | "agent" | "person";
+            /** Fault */
+            fault?: string | null;
+            /** Group */
+            group?: number | null;
+            /** Item */
+            item: string;
+            /** Label */
+            label: string;
+            /**
+             * May Decide
+             * @default false
+             */
+            may_decide: boolean;
+            /** Said */
+            said: string;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "confirm" | "person" | "outside" | "new_version" | "agent";
+            /** Tickets */
+            tickets?: string[];
+            /** Title */
+            title: string;
+            /** Version Number */
+            version_number: string;
+            /** Why */
+            why: string;
         };
         /** UatTesterAccount */
         UatTesterAccount: {
@@ -10653,6 +10747,30 @@ export interface components {
         UatTesterSet: {
             /** On */
             on: boolean;
+        };
+        /**
+         * UatTriageRead
+         * @description DEV-1331 — the acceptance of the version on the customer's UAT after Tester UAT: every card that did not pass in
+         *     its group with its one step, and the sentence above the cards.
+         */
+        UatTriageRead: {
+            /** Cards */
+            cards?: components["schemas"]["UatSortedCardRead"][];
+            /** Groups */
+            groups?: components["schemas"]["UatGroupRead"][];
+            /** Ready */
+            ready: boolean;
+            /**
+             * Run
+             * @enum {string}
+             */
+            run: "none" | "live" | "ended";
+            /** Summary */
+            summary?: string | null;
+            /** Untried */
+            untried?: string[];
+            /** Version Number */
+            version_number: string;
         };
         /**
          * UnpricedRead
@@ -12824,6 +12942,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UatCheckWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UatProgressRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_uat_card_group_api_v1_customers__customer_id__uat_checks_group_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UatCardGroupWrite"];
             };
         };
         responses: {

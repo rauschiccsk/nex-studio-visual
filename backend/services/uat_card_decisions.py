@@ -13,6 +13,7 @@ import asyncio
 import logging
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Callable, Optional
 from uuid import UUID
 
@@ -48,8 +49,10 @@ from backend.services.uat_triage import (
     RULE_COCKPIT_ERROR,
     RULE_NOT_IN_GUIDE,
     RULE_OUT_OF_TIME,
+    RULE_PERSON,
     RULE_REFUSED_WRITE,
     RULE_TESTER_LIMIT,
+    WHY_PERSON,
     CardFacts,
     Verdict,
     classify,
@@ -57,6 +60,14 @@ from backend.services.uat_triage import (
 
 logger = logging.getLogger(__name__)
 
+#: DEV-1331 — why a person's decision about the group of a card is refused (:func:`decide`).
+NO_SUCH_CARD = "Karta po Testerovi UAT nečaká na zaradenie — obnov stránku."
+NOT_THE_AGENTS = "Skupinu karty určilo pravidlo z výsledku Testera UAT — zmeniť ju nemožno."
+NOTHING_TO_CONFIRM = "Agent kartu ešte neposúdil — nie je čo potvrdiť. Skupinu môžeš vybrať sám, s dôvodom."
+OTHER_GROUP_WITHOUT_WHY = "Napíš, prečo karta patrí do tejto skupiny."
+NO_SUCH_GROUP = (
+    "Skupiny sú Chyba aplikácie, Chýba príprava, Skúška pre človeka, Mimo aplikácie a Chyba NEX Studio Visual."
+)
 AGENT_FAILED = "Agent, ktorý posudzuje skupinu karty po Testerovi UAT, neodpovedal: {error}"
 NO_VERDICT = "Agent nezaradil kartu „{card}“ do žiadnej skupiny — skúsi sa znova."
 #: How long a pass waits on gathering the cards to judge.
@@ -327,6 +338,112 @@ def _faults(db: Session, cards: list[SortedCard]) -> dict[str, Optional[str]]:
         ).all()
     )
     return {item: refs.get(print_) for item, print_ in prints.items()}
+
+
+def left_to_a_person(card: SortedCard) -> bool:
+    """The rule left the card to the agent — a person may confirm its verdict or choose another group (:func:`decide`);
+    a group the rule gave is the rule's."""
+    verdict = classify(card.facts)
+    return verdict is not None and verdict.needs_agent
+
+
+class DecisionRefused(ValueError):
+    """Why a person's decision about a card's group is refused — the sentence the person reads."""
+
+
+def decide(
+    db: Session,
+    customer: Customer,
+    project: Project,
+    card_version: str,
+    title: str,
+    user_id: UUID,
+    *,
+    group: Optional[int] = None,
+    reason: Optional[str] = None,
+) -> SortedCard:
+    """DEV-1331 — a person's decision about the group of a card the rule leaves to the agent, in the customer's latest
+    run: *group* ``None`` confirms the agent's verdict (and takes back the person's own other group), a group with
+    *reason* is the person's choice — stored as the person's, confirmed. A card the rule sorted is the rule's. A fault
+    of the cockpit decided so goes to the cockpit's vendor at once (:func:`_report`).
+
+    Raises:
+        DecisionRefused: the card is not the agent's, nothing to confirm, a group without why or no such group —
+            always before anything is written."""
+    if group is not None and group not in GROUPS:
+        raise DecisionRefused(NO_SUCH_GROUP)
+    on_uat = deploy.current_version(db, customer.id, "uat")
+    card = next(
+        (
+            c
+            for c in (triage(db, customer, project, on_uat) if on_uat else [])
+            if c.facts.version_number == card_version and title_key(c.facts.title) == title_key(title)
+        ),
+        None,
+    )
+    if card is None:
+        raise DecisionRefused(NO_SUCH_CARD)
+    facts = card.facts
+    if not left_to_a_person(card):
+        raise DecisionRefused(NOT_THE_AGENTS)
+    rows = {
+        row.decided_by: row
+        for row in db.execute(
+            select(UatCardDecision).where(
+                UatCardDecision.customer_id == customer.id,
+                UatCardDecision.version_id == facts.version_id,
+                UatCardDecision.run_id == facts.run_id,
+            )
+        ).scalars()
+        if title_key(row.item) == title_key(facts.title)
+    }
+    now = datetime.now(timezone.utc)
+    if group is None:
+        agent = rows.get(BY_AGENT)
+        if agent is None:
+            raise DecisionRefused(NOTHING_TO_CONFIRM)
+        agent.confirmed_by, agent.confirmed_at = user_id, now
+        if BY_PERSON in rows:
+            db.delete(rows[BY_PERSON])
+    else:
+        why = (reason or "").strip()
+        if not why:
+            raise DecisionRefused(OTHER_GROUP_WITHOUT_WHY)
+        db.execute(
+            insert(UatCardDecision)
+            .values(
+                customer_id=customer.id,
+                version_id=facts.version_id,
+                item=facts.title,
+                run_id=facts.run_id,
+                group=group,
+                rule=RULE_PERSON,
+                why=WHY_PERSON.format(reason=why.rstrip(".")),
+                decided_by=BY_PERSON,
+                confirmed_by=user_id,
+                confirmed_at=now,
+                override_reason=why,
+            )
+            .on_conflict_do_update(
+                constraint="uq_uat_card_decisions_card",
+                set_={
+                    "group": group,
+                    "why": WHY_PERSON.format(reason=why.rstrip(".")),
+                    "confirmed_by": user_id,
+                    "confirmed_at": now,
+                    "override_reason": why,
+                },
+            )
+        )
+    db.flush()
+    decided = next(
+        c
+        for c in triage(db, customer, project, on_uat)
+        if c.facts.version_number == card_version and title_key(c.facts.title) == title_key(title)
+    )
+    run = db.get(SkusacRun, facts.run_id) if facts.run_id is not None else None
+    _report(db, run, [decided])
+    return decided
 
 
 async def settle_run(run_id: UUID, session_factory: Callable[[], Session]) -> None:
