@@ -625,6 +625,28 @@ class UatCardGroupWrite(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=4000)
 
 
+class UatMoveRead(BaseModel):
+    """DEV-1331 — a card the Manažér marked „Vyskúša sa v PROD“: tried at the deployment to PROD, not in UAT."""
+
+    item: str
+    reason: str
+    moved_by: Optional[str] = None
+    moved_at: datetime
+    #: The ticket „Nefunguje v PROD“ a „Nefunguje“ at the deployment filed (its identifier).
+    ticket: Optional[str] = None
+    #: Why the ticket could not be filed just now — then the Manažér files it himself.
+    ticket_error: Optional[str] = None
+
+
+class UatProdMoveWrite(BaseModel):
+    """DEV-1331 — mark a card outside the app „Vyskúša sa v PROD“, always with why."""
+
+    #: The version whose guide the card is in.
+    version_number: str = Field(..., min_length=1, max_length=50)
+    item: str = Field(..., min_length=1, max_length=2000)
+    reason: Optional[str] = Field(default=None, max_length=4000)
+
+
 class UatProgressRead(BaseModel):
     """DEV-91 — the changes to try in one version for one customer, and how far the testing got."""
 
@@ -653,6 +675,8 @@ class UatProgressRead(BaseModel):
     #: DEV-1331 — of the version on the customer's UAT: the acceptance after Tester UAT, every card that did not pass in
     #: its group; ``None`` for an earlier version the UAT carries (its cards are in the acceptance of the one on UAT).
     triage: Optional[UatTriageRead] = None
+    #: DEV-1331 — of ``at_deploy``, the cards the Manažér marked „Vyskúša sa v PROD“, with why and who.
+    moved: list[UatMoveRead] = Field(default_factory=list)
 
 
 class UatCheckWrite(BaseModel):

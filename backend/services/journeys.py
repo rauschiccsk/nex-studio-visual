@@ -636,11 +636,53 @@ def _after_acceptance_facts(db: Session, project: Project, version: Version, eve
     at_deploy_open = tuple(
         title for title in at_deploy if in_prod and any((customer, title) not in recorded for customer in in_prod)
     )
+    moved, moved_open = _moved_to_prod(db, version, events)
     return {
         "prod_orders": prod_order.orders_of(db, project, version),
-        "at_deploy": at_deploy,
-        "at_deploy_open": at_deploy_open,
+        "at_deploy": at_deploy + tuple(title for title in moved if title not in at_deploy),
+        "at_deploy_open": at_deploy_open + tuple(title for title in moved_open if title not in at_deploy_open),
     }
+
+
+def _moved_to_prod(db: Session, version: Version, events: list[DeployEvent]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """DEV-1331 — the cards marked „Vyskúša sa v PROD“ at a customer that accepted the version — of the version or an
+    earlier one its acceptance carried —, and of them those still without a result („Funguje“ or „Nefunguje“) at a
+    customer that got the version in PROD."""
+    from backend.db.models.uat_check import BROKEN, TESTED
+    from backend.db.models.uat_prod_move import UatProdMove
+    from backend.services.version import number_order_key
+
+    accepted = {e.customer_id for e in events if e.event_type == "accept"}
+    if not accepted:
+        return (), ()
+    in_prod = {e.customer_id for e in events if e.environment == "prod" and e.event_type == "deploy"}
+    mine = number_order_key(version.version_number)
+    rows = [
+        (move, number)
+        for move, number in db.execute(
+            select(UatProdMove, Version.version_number)
+            .join(Version, Version.id == UatProdMove.version_id)
+            .where(Version.project_id == version.project_id, UatProdMove.customer_id.in_(accepted))
+            .order_by(UatProdMove.created_at, UatProdMove.id)
+        ).all()
+        if number_order_key(number) <= mine
+    ]
+    results = set(
+        db.execute(
+            select(UatCheck.customer_id, UatCheck.version_id, UatCheck.item).where(
+                UatCheck.customer_id.in_(in_prod), UatCheck.status.in_((TESTED, BROKEN))
+            )
+        ).all()
+    )
+    moved = tuple(dict.fromkeys(move.item for move, _number in rows))
+    still = tuple(
+        dict.fromkeys(
+            move.item
+            for move, _number in rows
+            if move.customer_id in in_prod and (move.customer_id, move.version_id, move.item) not in results
+        )
+    )
+    return moved, still
 
 
 def _missing(db: Session, project: Project) -> tuple[tuple[str, ...], tuple[str, ...]]:

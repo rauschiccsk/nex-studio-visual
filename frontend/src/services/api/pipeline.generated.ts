@@ -601,6 +601,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{customer_id}/uat-checks/to-prod": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Uat Card To Prod
+         * @description DEV-1331 — mark a card „Vyskúša sa v PROD“: only one that cannot be tried in UAT for a thing outside the app,
+         *     always with why, before the acceptance. It stops holding the acceptance and is tried at the deployment to PROD.
+         *     The Manažér's — a UAT tester may not. Answers the version on UAT.
+         */
+        put: operations["put_uat_card_to_prod_api_v1_customers__customer_id__uat_checks_to_prod_put"];
+        post?: never;
+        /**
+         * Delete Uat Card To Prod
+         * @description DEV-1331 — take „Vyskúša sa v PROD“ back before the acceptance: the card is tried in UAT again.
+         */
+        delete: operations["delete_uat_card_to_prod_api_v1_customers__customer_id__uat_checks_to_prod_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{customer_id}/uat-launch": {
         parameters: {
             query?: never;
@@ -10644,6 +10670,39 @@ export interface components {
             title: string;
         };
         /**
+         * UatMoveRead
+         * @description DEV-1331 — a card the Manažér marked „Vyskúša sa v PROD“: tried at the deployment to PROD, not in UAT.
+         */
+        UatMoveRead: {
+            /** Item */
+            item: string;
+            /**
+             * Moved At
+             * Format: date-time
+             */
+            moved_at: string;
+            /** Moved By */
+            moved_by?: string | null;
+            /** Reason */
+            reason: string;
+            /** Ticket */
+            ticket?: string | null;
+            /** Ticket Error */
+            ticket_error?: string | null;
+        };
+        /**
+         * UatProdMoveWrite
+         * @description DEV-1331 — mark a card outside the app „Vyskúša sa v PROD“, always with why.
+         */
+        UatProdMoveWrite: {
+            /** Item */
+            item: string;
+            /** Reason */
+            reason?: string | null;
+            /** Version Number */
+            version_number: string;
+        };
+        /**
          * UatProgressRead
          * @description DEV-91 — the changes to try in one version for one customer, and how far the testing got.
          */
@@ -10656,6 +10715,8 @@ export interface components {
             checks?: components["schemas"]["UatCheckRead"][];
             /** Items */
             items?: string[];
+            /** Moved */
+            moved?: components["schemas"]["UatMoveRead"][];
             /** Postponed */
             postponed?: string[];
             /** Previous */
@@ -12979,6 +13040,75 @@ export interface operations {
                 "application/json": components["schemas"]["UatCardGroupWrite"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UatProgressRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_uat_card_to_prod_api_v1_customers__customer_id__uat_checks_to_prod_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UatProdMoveWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UatProgressRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_uat_card_to_prod_api_v1_customers__customer_id__uat_checks_to_prod_delete: {
+        parameters: {
+            query: {
+                version: string;
+                item: string;
+            };
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

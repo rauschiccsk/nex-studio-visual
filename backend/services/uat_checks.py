@@ -23,6 +23,7 @@ from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.skusac import LIVE, SkusacResult, SkusacRun
 from backend.db.models.uat_check import BROKEN, POSTPONED, TESTED, UatCheck
+from backend.db.models.uat_prod_move import UatProdMove
 from backend.db.models.versions import Version
 from backend.services import delivery_statement, uat_guide
 from backend.services.people import person_name
@@ -72,6 +73,31 @@ REPLACED_BY_NOTE = "nahradená: {why}"
 class ReplacedByNote(str):
     """DEV-1124 — why a card the project's note of replacements (:data:`uat_guide.SUPPLEMENT_PATH`) replaced by a
     sentence is not tried (:data:`REPLACED_BY_NOTE`); no newer card is named, so nothing could ever make it green."""
+
+
+class MovedToProd(str):
+    """DEV-1331 — why a card the Manažér marked „Vyskúša sa v PROD“ waits (:mod:`backend.services.uat_prod_moves`): its
+    value is :data:`AT_DEPLOY_WAITS`, so every reader of the waits takes it as a card tried at the deployment to PROD —
+    apart from the UAT list and not counted by the acceptance (:func:`progress`), left out by Tester UAT, recorded at
+    the deployment (the route of the UAT checks) — and it carries the Manažér's reason (``reason``)."""
+
+    reason: str
+
+    def __new__(cls, reason: str) -> MovedToProd:
+        moved = super().__new__(cls, AT_DEPLOY_WAITS)
+        moved.reason = reason
+        return moved
+
+
+def moved_to_prod(db: Session, customer_id: uuid.UUID, version_id: uuid.UUID) -> dict[str, UatProdMove]:
+    """DEV-1331 — the cards of the version the Manažér marked „Vyskúša sa v PROD“ at the customer, by their title's key
+    (:func:`title_key`)."""
+    return {
+        title_key(row.item): row
+        for row in db.execute(
+            select(UatProdMove).where(UatProdMove.customer_id == customer_id, UatProdMove.version_id == version_id)
+        ).scalars()
+    }
 
 
 def is_replaced(reason: Optional[str]) -> bool:
@@ -131,6 +157,8 @@ class Progress:
     #: UAT page shows them at the end of its list in grey, and „everything green“ in UAT does not count them. Their
     #: records are among ``checks`` — the PROD page reads them there.
     at_deploy: list[str] = field(default_factory=list)
+    #: DEV-1331 — of ``at_deploy``, the cards the Manažér marked „Vyskúša sa v PROD“, with why (:class:`MovedToProd`).
+    moved: dict[str, str] = field(default_factory=dict)
 
     @property
     def tested(self) -> int:
@@ -359,12 +387,13 @@ def progress(
     # DEV-727 / DEV-1124: a change tried at a deployment is tried at the deployment to PROD — apart from the UAT list,
     # never counted as not tried in UAT; a plain collection *at_deploy* is such changes.
     at_prod = [i for i in changes if why.get(i) == AT_DEPLOY_WAITS]
+    moved = {i: why[i].reason for i in at_prod if isinstance(why.get(i), MovedToProd)}
     items = [i for i in changes if i not in at_prod]
     needs = {item: need for item, need in (requires or {}).items() if item in items and item not in recorded}
     waiting = waiting_for(db, customer_id, needs)
     # DEV-749: one tried only from a day on waits for the day; *at_deploy* then carries why (``scope_for``).
     waiting.update({item: reason for item, reason in why.items() if item in items and item not in recorded})
-    return Progress(items=items, checks=recorded, waiting=waiting, previous=previous, at_deploy=at_prod)
+    return Progress(items=items, checks=recorded, waiting=waiting, previous=previous, at_deploy=at_prod, moved=moved)
 
 
 def _ensure_aware(moment: datetime) -> datetime:
@@ -409,6 +438,12 @@ def carried_scope(db: Session, customer_id: uuid.UUID, project: Project, version
     changes, same_for_all, requires, waits = scope_for(db, version, repo)
     since = carried_since(db, customer_id, project, version.version_number)
     removed = removed_from_guide(db, customer_id, project, version, repo, changes) if since is not None else {}
+    # DEV-1331 — a card the Manažér marked „Vyskúša sa v PROD“ waits for the deployment, as one its guide marks so.
+    moved = moved_to_prod(db, customer_id, version.id)
+    for title in changes:
+        move = moved.get(title_key(title))
+        if move is not None and not is_replaced(waits.get(title)):
+            waits[title] = MovedToProd(move.reason)
     return Scope([c for c in changes if c not in removed], same_for_all, requires, waits, since)
 
 
@@ -687,6 +722,7 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
     waiting: dict[str, str] = {}
     previous: dict[str, Check] = {}
     at_deploy: list[str] = []
+    moved: dict[str, str] = {}
     for number, found in per_version:
         for item in found.items:
             named = f"{number}: {item}"
@@ -698,7 +734,8 @@ def combine(per_version: list[tuple[str, Progress]]) -> Progress:
             if item in found.previous:
                 previous[named] = replace(found.previous[item], item=named)
         at_deploy.extend(f"{number}: {item}" for item in found.at_deploy)
-    return Progress(items=items, checks=checks, waiting=waiting, previous=previous, at_deploy=at_deploy)
+        moved.update({f"{number}: {item}": why for item, why in found.moved.items()})
+    return Progress(items=items, checks=checks, waiting=waiting, previous=previous, at_deploy=at_deploy, moved=moved)
 
 
 def acceptance_detail(found: Progress) -> str:
@@ -718,8 +755,11 @@ def acceptance_detail(found: Progress) -> str:
         parts.append("Nefunguje: " + _listed(found.broken) + ".")
     if found.unclear:
         parts.append("Nebolo jasné: " + _listed(found.unclear) + ".")
-    if found.at_deploy:
-        parts.append("Pri nasadení na PROD sa vyskúša: " + _listed(found.at_deploy) + ".")
+    guide = [item for item in found.at_deploy if item not in found.moved]
+    if guide:
+        parts.append("Pri nasadení na PROD sa vyskúša: " + _listed(guide) + ".")
+    if found.moved:
+        parts.append("Vyskúša sa v PROD: " + _with_why(found.moved) + ".")
     return " ".join(parts)
 
 

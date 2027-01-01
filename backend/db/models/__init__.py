@@ -33,6 +33,7 @@ from backend.db.models.subscription_usage import SubscriptionUsage
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_card_decision import UatCardDecision
 from backend.db.models.uat_check import UatCheck, UatTicket
+from backend.db.models.uat_prod_move import UatProdMove
 from backend.db.models.update_pause import UpdatePause, VerificationCheckpoint
 from backend.db.models.user_layout import UserLayout
 from backend.db.models.user_note import UserNote
@@ -84,6 +85,7 @@ __all__ = [
     "SkusacRun",
     "SubscriptionUsage",
     "UatCardDecision",
+    "UatProdMove",
     "UatCheck",
     "UatTicket",
     "UpdatePause",

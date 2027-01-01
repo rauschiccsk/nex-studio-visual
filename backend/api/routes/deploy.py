@@ -60,6 +60,8 @@ from backend.schemas.deploy import (
     UatGuideRead,
     UatGuideReplacedRead,
     UatGuideSectionRead,
+    UatMoveRead,
+    UatProdMoveWrite,
     UatProgressRead,
     UatSortedCardRead,
     UatTriageRead,
@@ -79,6 +81,7 @@ from backend.services import (
     uat_checks,
     uat_guide,
     uat_next_step,
+    uat_prod_moves,
     uat_provisioner,
     unfixed_tickets,
 )
@@ -933,8 +936,40 @@ def _triage_read(db: Session, customer: Customer, version_number: str) -> Option
     )
 
 
+def _read(
+    db: Session,
+    customer: Customer,
+    version: Version,
+    scope: uat_checks.Scope,
+    ticket_errors: Optional[dict[str, str]] = None,
+) -> UatProgressRead:
+    """The UAT checks of *version* at the customer as the page reads them: what was tried, DEV-1331 — of the version on
+    UAT the cards in their groups, and the cards marked „Vyskúša sa v PROD“ (*ticket_errors*: why a ticket of one of
+    them could not be filed just now)."""
+    moved = [
+        UatMoveRead(
+            item=move.item,
+            reason=move.reason,
+            moved_by=move.moved_by,
+            moved_at=move.moved_at,
+            ticket=move.ticket,
+            ticket_error=(ticket_errors or {}).get(move.item),
+        )
+        for move in uat_prod_moves.of_version(db, customer.id, version)
+    ]
+    return _progress_read(
+        version,
+        uat_checks.progress(db, customer.id, version, *scope),
+        _triage_read(db, customer, version.version_number),
+        moved,
+    )
+
+
 def _progress_read(
-    version: Version, found: uat_checks.Progress, triage: Optional[UatTriageRead] = None
+    version: Version,
+    found: uat_checks.Progress,
+    triage: Optional[UatTriageRead] = None,
+    moved: Optional[list[UatMoveRead]] = None,
 ) -> UatProgressRead:
     return UatProgressRead(
         version_number=version.version_number,
@@ -950,6 +985,7 @@ def _progress_read(
         waiting=found.waiting,
         at_deploy=found.at_deploy,
         triage=triage,
+        moved=moved or [],
     )
 
 
@@ -965,9 +1001,7 @@ def get_uat_checks(
     version on UAT, every card that did not pass after Tester UAT in its group, with why and its one step."""
     authz.assert_customer_access(db, current_user, customer_id)
     customer, row, scope = _uat_scope(db, customer_id, version)
-    return _progress_read(
-        row, uat_checks.progress(db, customer_id, row, *scope), _triage_read(db, customer, row.version_number)
-    )
+    return _read(db, customer, row, scope)
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
@@ -1015,10 +1049,14 @@ def put_uat_check(
         unfixed_tickets.release_marked(
             db, customer_id=customer_id, version_id=row.id, item=payload.item, who=plane_tickets.person(current_user)
         )
+    # DEV-1331: a card marked „Vyskúša sa v PROD“ that does not work at the deployment files its ticket.
+    ticket_errors: dict[str, str] = {}
+    if payload.status == UAT_BROKEN and at_prod and isinstance(scope.waits.get(payload.item), uat_checks.MovedToProd):
+        _ticket, error = uat_prod_moves.file_broken(db, customer, row, payload.item, payload.note, current_user)
+        if error is not None:
+            ticket_errors[payload.item] = error
     db.commit()
-    return _progress_read(
-        row, uat_checks.progress(db, customer_id, row, *scope), _triage_read(db, customer, row.version_number)
-    )
+    return _read(db, customer, row, scope, ticket_errors)
 
 
 @router.put("/customers/{customer_id}/uat-checks/group", response_model=UatProgressRead)
@@ -1055,7 +1093,56 @@ def put_uat_card_group(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     db.commit()
     _customer, row, scope = _uat_scope(db, customer_id, on_uat)
-    return _progress_read(row, uat_checks.progress(db, customer_id, row, *scope), _triage_read(db, customer, on_uat))
+    return _read(db, customer, row, scope)
+
+
+@router.put("/customers/{customer_id}/uat-checks/to-prod", response_model=UatProgressRead)
+def put_uat_card_to_prod(
+    customer_id: UUID,
+    payload: UatProdMoveWrite,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> UatProgressRead:
+    """DEV-1331 — mark a card „Vyskúša sa v PROD“: only one that cannot be tried in UAT for a thing outside the app,
+    always with why, before the acceptance. It stops holding the acceptance and is tried at the deployment to PROD.
+    The Manažér's — a UAT tester may not. Answers the version on UAT."""
+    customer = authz.assert_customer_access(db, current_user, customer_id)
+    project = db.get(Project, customer.project_id)
+    try:
+        uat_prod_moves.mark(
+            db, customer, project, payload.version_number, payload.item, payload.reason, current_user.id
+        )
+    except uat_prod_moves.MoveRefused as exc:
+        # Refused before anything is written (:func:`uat_prod_moves.mark`) — nothing to roll back.
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    db.commit()
+    return _on_uat_read(db, customer, payload.version_number)
+
+
+@router.delete("/customers/{customer_id}/uat-checks/to-prod", response_model=UatProgressRead)
+def delete_uat_card_to_prod(
+    customer_id: UUID,
+    version: str,
+    item: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> UatProgressRead:
+    """DEV-1331 — take „Vyskúša sa v PROD“ back before the acceptance: the card is tried in UAT again."""
+    customer = authz.assert_customer_access(db, current_user, customer_id)
+    project = db.get(Project, customer.project_id)
+    try:
+        uat_prod_moves.take_back(db, customer, project, version, item)
+    except uat_prod_moves.MoveRefused as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    db.commit()
+    return _on_uat_read(db, customer, version)
+
+
+def _on_uat_read(db: Session, customer: Customer, fallback: str) -> UatProgressRead:
+    """The UAT checks of the version on the customer's UAT — whose answer carries the cards in their groups."""
+    on_uat = deploy_service.current_version(db, customer.id, "uat") or fallback
+    _customer, row, scope = _uat_scope(db, customer.id, on_uat)
+    return _read(db, customer, row, scope)
 
 
 @router.post("/customers/{customer_id}/accept", response_model=DeployEventRead)
