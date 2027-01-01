@@ -78,8 +78,9 @@ def _at(facts: Facts) -> tuple:
         ),
         (replace(FOUNDED, version_status="done", uat_deployed=True), ("uat", ["uat"], 7, "manazer", "/uat")),
         (
+            # DEV-1331: „Poradie nasadení“ stands before PROD — done when nothing must go to PROD first.
             replace(FOUNDED, version_status="done", uat_deployed=True, accepted=True),
-            ("prod", ["prod"], 8, "manazer", "/prod"),
+            ("prod", ["prod"], 9, "manazer", "/prod"),
         ),
     ],
     ids=[

@@ -23,7 +23,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, version_labels, version_tickets
+from backend.services import journeys, plane_tickets, version_labels, version_tickets
 from backend.services.plane_gateway import PlaneError
 
 CANCEL_FINISHED = "Verzia {number} je hotová — zrušiť sa dá len verzia, ktorá ešte nič neurobila."
@@ -104,6 +104,8 @@ def cancel(db: Session, version_id: UUID) -> Cancelled:
         else None
     )
     cancelled = Cancelled(version.version_number, project_name, tickets, started_from)
+    # DEV-1331: the version's journey of Sprievodca ends with it — cancelled, before the row lets go of it.
+    journeys.end_with_version(db, version_id)
     # Epics hold the version with ON DELETE RESTRICT (their feats and tasks go with them); every other row that
     # points at a version — its build, messages, tickets — cascades or lets go of it in the database.
     db.execute(delete(Epic).where(Epic.version_id == version_id))

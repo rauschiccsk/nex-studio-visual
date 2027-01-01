@@ -243,6 +243,9 @@ def create(
         user_id: Authenticated user performing the creation — reserved
             for a future ``created_by`` column; not persisted today.
 
+    DEV-1331: the version gets its journey of Sprievodca here (:func:`journeys.ensure_for_version`) — the only place a
+    version row is made (``tests/test_DEV1331_every_version_has_its_journey.py`` holds it so).
+
     Returns:
         The newly created and flushed :class:`Version` with its
         server-generated ``id``, ``status`` (``planned``),
@@ -265,6 +268,12 @@ def create(
     )
     db.add(version)
     db.flush()
+    # DEV-1331: the Sprievodca is the only way from the founding to PROD — every version is founded with its journey,
+    # here, where every way of founding one (a new project, Nová verzia, a fast fix, Dedo's brief, the move of a fast
+    # fix to a regular version) makes the row.
+    from backend.services import journeys  # the journeys read the builds and deploys — asked only here
+
+    journeys.ensure_for_version(db, version)
     return version
 
 

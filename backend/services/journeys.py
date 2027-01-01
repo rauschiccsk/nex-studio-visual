@@ -8,6 +8,12 @@ A journey stores only its links (idea, project, version). Which step it stands o
 screen to open are derived here from the cockpit's own records every time — the idea's state, the version's build
 (phase and whose turn), the deploys and the acceptance — so the journey says what really happened. The person always
 clicks; the cockpit only says where and opens the screen.
+
+DEV-1331 — the Sprievodca is the only way from the founding of a version to PROD, no longer a choice: every version has
+its journey, made with it (:func:`ensure_for_version`) and ended with it — in PROD, or cancelled with the version. After
+the acceptance it leads through the order of the deploys to PROD (:mod:`backend.services.prod_order`), the deploy and
+the checks tried at the deploy. Director 01.01.2027: „…skúsme to riešiť tak, že sprievodca nebude alternatívna voľba ale
+jediná cesta od založenia verzie až do PROD.“
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.core import authz
 from backend.db.models.customers import Customer
 from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
@@ -27,8 +34,9 @@ from backend.db.models.idea import Idea
 from backend.db.models.journeys import KIND_CHANGE_APP, KIND_NEW_APP, KINDS, Journey
 from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
+from backend.db.models.uat_check import UatCheck
 from backend.db.models.versions import Version
-from backend.services import action_labels
+from backend.services import action_labels, prod_order
 
 NEW_APP_STEPS: tuple[tuple[str, str], ...] = (
     ("napad", "Projektant"),
@@ -39,7 +47,10 @@ NEW_APP_STEPS: tuple[tuple[str, str], ...] = (
     ("programovanie", "Programovanie"),
     ("verifikacia", "Verifikácia"),
     ("uat", "UAT"),
+    # DEV-1331 — after the acceptance: what must be in PROD before the version, the deploy, the checks tried at it.
+    ("poradie", "Poradie nasadení"),
     ("prod", "PROD"),
+    ("skusky", "Skúšky pri nasadení"),
 )
 CHANGE_APP_STEPS: tuple[tuple[str, str], ...] = (
     ("napad", "Projektant"),
@@ -51,6 +62,12 @@ WAITS_MANAZER = "manazer"
 WAITS_AGENT = "agent"
 
 NOT_YOURS = "Cesta patrí inému kontu."
+PROJECT_NOT_YOURS = "Projekt patrí inému kontu — cestu jeho úpravy začať nemôžeš."
+#: DEV-1331 — the journey of a version ends with it: in PROD, or when the version is cancelled.
+ENDS_WITH_VERSION = (
+    "Cesta verzie sa nedá zrušiť — skončí s verziou: keď je verzia v PROD, alebo keď verziu zrušíš na jej stránke."
+)
+VERSION_HAS_JOURNEY = "Verzia už má svoju cestu Sprievodcu — pokračuj v nej."
 NO_SUCH_KIND = "Sprievodca pozná cestu „Nový projekt“ a „Úprava existujúceho projektu“."
 CHANGE_NEEDS_APP = "Pri úprave existujúceho projektu vyber projekt, ktorý chceš upraviť."
 VERSION_OF_ANOTHER_APP = "Verzia patrí inej aplikácii než táto cesta."
@@ -89,6 +106,14 @@ class Facts:
     #: DEV-584/585 — what the customers lack before a deploy to UAT / PROD, as sentences (the row asks for it).
     uat_missing: tuple[str, ...] = ()
     prod_missing: tuple[str, ...] = ()
+    #: DEV-1331 — the order of the deploys to PROD at each customer that accepted the version (:mod:`prod_order`).
+    prod_orders: tuple[prod_order.Order, ...] = ()
+    #: DEV-1331 — a newer version of the project is in PROD: this one never gets there (DEV-420), its journey ends.
+    prod_newer: Optional[str] = None
+    #: DEV-727 — the changes of the version's guide tried only at the moment of its deploy to PROD, and, once it is
+    #: there, those whose result is not recorded yet at a customer that got it.
+    at_deploy: tuple[str, ...] = ()
+    at_deploy_open: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,6 +166,9 @@ def _pinned(facts: Facts, path: str, label: str) -> Target:
 
 def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     """``(step key, sentence, whose turn, screen)`` for the work as the records have it."""
+    # DEV-1331: a journey made with its version has no talk with Projektant — the version is where it stands.
+    if facts.version_id is not None:
+        return _where_the_version_is(facts)
     new = facts.kind == KIND_NEW_APP
     idea_path = f"/projektant/{facts.idea_id}" if facts.idea_id else "/projektant"
     designer = "Otvoriť Projektanta"
@@ -167,7 +195,7 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
             sentence = "Dopíš s Projektantom zadanie zmeny. Keď bude hotové, ukážem ti, kde ho pridať do projektu."
         # DEV-580: with the name too — the bar pins only a project it can name, and the menu kept the previous one.
         return "napad", sentence, WAITS_MANAZER, _pinned(facts, idea_path, designer)
-    if facts.version_id is None and new:
+    if new:
         return (
             "aplikacia",
             "Aplikácia je založená, ale nemá prvú verziu — založ ju na stránke projektu.",
@@ -178,12 +206,23 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
                 project_slug=facts.project_slug,
             ),
         )
-    if facts.version_id is None:
+    return (
+        "nova_verzia",
+        f"Založ novú verziu aplikácie {facts.project_name} — tiket z rozhovoru s Projektantom do nej zaradím sám.",
+        WAITS_MANAZER,
+        _pinned(facts, f"/projects/{facts.project_slug}/versions/new", "Otvoriť Novú verziu"),
+    )
+
+
+def _where_the_version_is(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
+    """``(step key, sentence, whose turn, screen)`` of a journey with its version, from its build to PROD."""
+    if facts.prod_newer is not None and not facts.prod_deployed:
         return (
-            "nova_verzia",
-            f"Založ novú verziu aplikácie {facts.project_name} — tiket z rozhovoru s Projektantom do nej zaradím sám.",
-            WAITS_MANAZER,
-            _pinned(facts, f"/projects/{facts.project_slug}/versions/new", "Otvoriť Novú verziu"),
+            "",
+            f"V PROD beží novšia verzia {facts.prod_newer} — verzia {facts.version_number} tam už nepôjde, cesta sa "
+            "končí.",
+            None,
+            None,
         )
     if facts.version_status == "planned":
         return (
@@ -229,21 +268,68 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
             WAITS_MANAZER,
             _pinned(facts, "/uat", "Otvoriť UAT"),
         )
+    return _after_acceptance(facts)
+
+
+#: DEV-727 — what the PROD page offers of the changes tried at the deploy, said before the click.
+AT_DEPLOY_BEFORE = (
+    "Na stránke PROD pozri „Skúšky pri nasadení“ — čo návod chce „pred nasadením“, urob skôr, než stlačíš „Nasadiť“."
+)
+
+
+def _after_acceptance(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
+    """DEV-1331 — from the acceptance to „Hotovo“: the order of the deploys to PROD (what must be there first), the
+    deploy with the installations it makes deploy again, the changes tried at the deploy."""
+    orders = facts.prod_orders
     if not facts.prod_deployed:
+        waiting = [order for order in orders if not order.ready]
+        if orders and len(waiting) == len(orders):
+            order = waiting[0]
+            return "poradie", order.sentence, WAITS_MANAZER, _step_target(order.next_step)
+        said = ["Verzia je akceptovaná — nasaď ju do PROD."]
         if facts.prod_missing:
-            sentence = "Verzia je akceptovaná — pred nasadením do PROD: " + " ".join(facts.prod_missing)
-            return "prod", sentence, WAITS_MANAZER, _pinned(facts, "/prod", "Otvoriť PROD")
+            said = ["Verzia je akceptovaná — pred nasadením do PROD:", *facts.prod_missing]
+        going = next((order for order in orders if order.ready), None)
+        if going is not None and len(going.steps) > 1:
+            said.append(going.sentence)
+        if facts.at_deploy:
+            said.append(AT_DEPLOY_BEFORE)
+        return "prod", " ".join(said), WAITS_MANAZER, _pinned(facts, "/prod", "Otvoriť PROD")
+    # The installations in PROD whose link to this version's app is empty — deployed before it came there.
+    again = [s for order in orders for s in order.steps if s.kind == prod_order.AGAIN and s.cause == facts.project_slug]
+    if again:
+        step = again[0]
         return (
             "prod",
-            "Verzia je akceptovaná — nasaď ju do PROD.",
+            f"Verzia {facts.version_number} je v PROD — teraz nasaď znova {step.name} {step.version} u zákazníka "
+            f"{step.customer}: prepojenie na {facts.project_name} doplní NEX Studio Visual len pri nasadení.",
+            WAITS_MANAZER,
+            _step_target(step),
+        )
+    if facts.at_deploy_open:
+        return (
+            "skusky",
+            "Verzia je v PROD — na stránke PROD v časti „Skúšky pri nasadení“ over zmeny, ktoré sa dajú vyskúšať len "
+            "pri nasadení, a zapíš výsledok: " + ", ".join(f"„{title}“" for title in facts.at_deploy_open) + ".",
             WAITS_MANAZER,
             _pinned(facts, "/prod", "Otvoriť PROD"),
         )
     return "", f"Hotovo — verzia {facts.version_number} je v PROD.", None, None
 
 
-def derive(facts: Facts) -> View:
-    """Pure: the journey's steps, the one it stands on, the sentence what to do and the screen to open."""
+def _step_target(step: prod_order.Step) -> Target:
+    """The screen a step of the order is done on — the PROD page of its app, or its UAT page to accept it first."""
+    if step.kind == prod_order.MISSING:
+        return Target(path="/uat", label=f"Otvoriť UAT {step.name}", project_slug=step.app, project_name=step.name)
+    return Target(path="/prod", label=f"Otvoriť PROD {step.name}", project_slug=step.app, project_name=step.name)
+
+
+def derive(facts: Facts, uat_triage: Optional[object] = None) -> View:
+    """Pure: the journey's steps, the one it stands on, the sentence what to do and the screen to open.
+
+    *uat_triage* — DEV-1331, the next part: what the last run of Tester UAT found of each card that did not pass, sorted
+    into its group with the one step it offers; the UAT step will lead by it. ``None`` — not read yet, the UAT step says
+    what it said before."""
     labels = _labels(facts.kind)
     key, sentence, waits, target = _where(facts)
     keys = [k for k, _label in labels]
@@ -260,7 +346,8 @@ def derive(facts: Facts) -> View:
     elif facts.idea_title:
         title = facts.idea_title
     else:
-        title = "Nový projekt"
+        # DEV-1331: the journey made with a project's first version is named by the project.
+        title = facts.project_name or "Nový projekt"
     return View(
         title=title,
         steps=steps,
@@ -286,27 +373,119 @@ def start(db: Session, user: User, kind: str, project_id: Optional[UUID] = None)
         project = db.get(Project, project_id) if project_id else None
         if project is None:
             raise JourneyRefused(CHANGE_NEEDS_APP)
+        # DEV-1331: a journey of a project is read by the project's rights — only its owner or the admin starts one.
+        if not authz.is_owner_or_admin(user, authz.project_owner_id(project)):
+            raise JourneyRefused(PROJECT_NOT_YOURS)
     journey = Journey(user_id=user.id, kind=kind, project_id=project_id if kind == KIND_CHANGE_APP else None)
     db.add(journey)
     db.flush()
     return journey
 
 
+def may_see(db: Session, user: User, journey: Journey) -> bool:
+    """DEV-1331 — a journey of a project is the project's: its owner and the admin see it, as every other thing of the
+    project (:mod:`backend.core.authz`), whoever it was made for. A journey before its project (a talk with Projektant
+    about a new application) is its person's."""
+    project = db.get(Project, journey.project_id) if journey.project_id else None
+    if project is None:
+        return journey.user_id == user.id
+    return authz.is_owner_or_admin(user, authz.project_owner_id(project))
+
+
 def get_for(db: Session, user: User, journey_id: UUID) -> Journey:
     journey = db.get(Journey, journey_id)
-    if journey is None or journey.user_id != user.id:
+    if journey is None or not may_see(db, user, journey):
         raise JourneyRefused(NOT_YOURS)
     return journey
 
 
+def journey_for_version(db: Session, version_id: UUID) -> Optional[Journey]:
+    """DEV-1331 — the version's journey (one at most, ``ux_journeys_version``); ``None`` only for a version that was in
+    PROD before every version had one. The caller checks the project's rights (``authz.assert_version_access``)."""
+    return db.execute(select(Journey).where(Journey.version_id == version_id)).scalar_one_or_none()
+
+
 def open_of(db: Session, user: User) -> list[Journey]:
+    """The person's journeys under way, the newest first. DEV-1331: not of a project that is not worked on (archived or
+    paused, DEV-703/738) — every version there has its journey, and none of them waits on anybody."""
+    from backend.services import project_archive  # the archive reads the deploys — asked only here
+
     return list(
         db.execute(
             select(Journey)
+            .outerjoin(Project, Project.id == Journey.project_id)
             .where(Journey.user_id == user.id, Journey.finished_at.is_(None), Journey.cancelled_at.is_(None))
+            .where(Journey.project_id.is_(None) | project_archive.worked_on())
             .order_by(Journey.created_at.desc())
         ).scalars()
     )
+
+
+def ensure_for_version(db: Session, version: Version) -> Journey:
+    """DEV-1331 — the journey of a version just founded, from every way a version is founded (``version.create``).
+
+    The journey waiting for this version takes it: a journey under way on the project with no version yet, whose talk
+    with Projektant ended in the project — „Založ novú verziu …“ is its step. Otherwise the version gets a journey of
+    its own, the project owner's: of a new application for the project's first version, of a change for any later one.
+    """
+    found = journey_for_version(db, version.id)
+    if found is not None:
+        return found
+    waiting = db.execute(
+        select(Journey)
+        .join(Idea, Idea.id == Journey.idea_id)
+        .where(
+            Journey.project_id == version.project_id,
+            Journey.version_id.is_(None),
+            Journey.finished_at.is_(None),
+            Journey.cancelled_at.is_(None),
+            Idea.outcome_project_id == version.project_id,
+            Idea.deleted_at.is_(None),
+        )
+        .order_by(Journey.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if waiting is not None:
+        waiting.version_id = version.id
+        db.flush()
+        return waiting
+    project = db.get(Project, version.project_id)
+    earlier = db.execute(
+        select(Version.id).where(Version.project_id == version.project_id, Version.id != version.id).limit(1)
+    ).first()
+    journey = Journey(
+        user_id=authz.project_owner_id(project),
+        kind=KIND_CHANGE_APP if earlier is not None else KIND_NEW_APP,
+        project_id=version.project_id,
+        version_id=version.id,
+    )
+    db.add(journey)
+    db.flush()
+    return journey
+
+
+def _take_version(db: Session, journey: Journey, version: Version) -> bool:
+    """The journey takes the version it led to. The journey the version was founded with gives way when it carries no
+    talk with Projektant — it held only the version, which this journey now leads. ``False`` when another journey with
+    its own talk holds the version."""
+    holder = journey_for_version(db, version.id)
+    if holder is not None and holder.id != journey.id:
+        if holder.idea_id is not None:
+            return False
+        db.delete(holder)
+        db.flush()  # the unique index: the holder lets go before this journey takes the version
+    journey.project_id = version.project_id
+    journey.version_id = version.id
+    db.flush()
+    return True
+
+
+def end_with_version(db: Session, version_id: UUID) -> None:
+    """DEV-1331 — the version is cancelled (``version_cancel``): its journey ends with it, as cancelled."""
+    journey = journey_for_version(db, version_id)
+    if journey is not None and journey.cancelled_at is None:
+        journey.cancelled_at = datetime.now(timezone.utc)
+        db.flush()
 
 
 def link_idea(db: Session, user: User, journey: Journey, idea_id: UUID) -> None:
@@ -326,12 +505,15 @@ def link_idea(db: Session, user: User, journey: Journey, idea_id: UUID) -> None:
 def link_version(db: Session, journey: Journey, version: Version) -> None:
     if journey.project_id is not None and version.project_id != journey.project_id:
         raise JourneyRefused(VERSION_OF_ANOTHER_APP)
-    journey.project_id = version.project_id
-    journey.version_id = version.id
-    db.flush()
+    if not _take_version(db, journey, version):
+        raise JourneyRefused(VERSION_HAS_JOURNEY)
 
 
 def cancel(db: Session, journey: Journey) -> None:
+    """A journey before its version is cancelled by its person; DEV-1331 — the journey of a version ends only with the
+    version (:data:`ENDS_WITH_VERSION`)."""
+    if journey.version_id is not None:
+        raise JourneyRefused(ENDS_WITH_VERSION)
     journey.cancelled_at = datetime.now(timezone.utc)
     db.flush()
 
@@ -368,8 +550,9 @@ def facts_of(db: Session, journey: Journey) -> Facts:
         if journey.kind == KIND_CHANGE_APP:
             query = query.where(Version.created_at >= since)
         version = db.execute(query.limit(1)).scalar_one_or_none()
-        if version is not None:
-            journey.version_id = version.id
+        # DEV-1331: the version was founded with a journey of its own — this journey, with the talk, takes it over.
+        if version is not None and not _take_version(db, journey, version):
+            version = None
     db.flush()
     pipeline = (
         db.execute(select(PipelineState).where(PipelineState.version_id == version.id)).scalar_one_or_none()
@@ -381,6 +564,9 @@ def facts_of(db: Session, journey: Journey) -> Facts:
         version.status in ("done", "released") or (pipeline is not None and pipeline.current_stage == "done")
     )
     uat_missing, prod_missing = _missing(db, project) if project is not None and built else ((), ())
+    accepted = any(e.event_type == "accept" for e in events)
+    prod_deployed = any(e.environment == "prod" and e.event_type == "deploy" for e in events)
+    later = _after_acceptance_facts(db, project, version, events) if accepted and project is not None else {}
     return Facts(
         kind=journey.kind,
         idea_id=idea.id if idea is not None else None,
@@ -394,11 +580,58 @@ def facts_of(db: Session, journey: Journey) -> Facts:
         stage=pipeline.current_stage if pipeline is not None else None,
         build_status=pipeline.status if pipeline is not None else None,
         uat_deployed=any(e.environment == "uat" and e.event_type == "deploy" for e in events),
-        accepted=any(e.event_type == "accept" for e in events),
-        prod_deployed=any(e.environment == "prod" and e.event_type == "deploy" for e in events),
+        accepted=accepted,
+        prod_deployed=prod_deployed,
         uat_missing=uat_missing,
         prod_missing=prod_missing,
+        prod_newer=_newer_in_prod(db, project, version) if project and version and not prod_deployed else None,
+        **later,
     )
+
+
+def _newer_in_prod(db: Session, project: Project, version: Version) -> Optional[str]:
+    """DEV-1331 — the newest version of the project deployed to PROD when it is newer than *version*, else ``None``."""
+    from backend.services.version import number_order_key
+
+    numbers = db.execute(
+        select(DeployEvent.version_number).where(
+            DeployEvent.project_id == project.id,
+            DeployEvent.environment == "prod",
+            DeployEvent.event_type == "deploy",
+            DeployEvent.status == "ok",
+        )
+    ).scalars()
+    newest = max(numbers, key=number_order_key, default=None)
+    mine = number_order_key(version.version_number)
+    return newest if newest is not None and number_order_key(newest) > mine else None
+
+
+def _after_acceptance_facts(db: Session, project: Project, version: Version, events: list[DeployEvent]) -> dict:
+    """DEV-1331 — what the steps after the acceptance read: the order of the deploys to PROD at each customer that
+    accepted the version, and (DEV-727) its changes tried at the deploy — open while a customer that got the version in
+    PROD has no result of one."""
+    from backend.services import claude_agent, delivery_statement, uat_guide
+
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    sha, _source = delivery_statement.delivered_commit(db, version, repo)
+    found = uat_guide.for_commit(repo, version.version_number, sha)
+    at_deploy = tuple(s.title for s in found.guide.sections if s.at_deploy) if found.source == uat_guide.GUIDE else ()
+    in_prod = {e.customer_id for e in events if e.environment == "prod" and e.event_type == "deploy"}
+    recorded = set(
+        db.execute(
+            select(UatCheck.customer_id, UatCheck.item).where(
+                UatCheck.version_id == version.id, UatCheck.customer_id.in_(in_prod)
+            )
+        ).all()
+    )
+    at_deploy_open = tuple(
+        title for title in at_deploy if in_prod and any((customer, title) not in recorded for customer in in_prod)
+    )
+    return {
+        "prod_orders": prod_order.orders_of(db, project, version),
+        "at_deploy": at_deploy,
+        "at_deploy_open": at_deploy_open,
+    }
 
 
 def _missing(db: Session, project: Project) -> tuple[tuple[str, ...], tuple[str, ...]]:

@@ -147,6 +147,11 @@ def link_version(
 
 @router.post("/journeys/{journey_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
 def cancel_journey(journey_id: UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    # DEV-1331: the journey of a version ends only with the version — 409 with why (a comment, not the route's
+    # description: the OpenAPI schema the frontend's types come from stays as it is).
     journey = _journey(db, current_user, journey_id)
-    journeys.cancel(db, journey)
+    try:
+        journeys.cancel(db, journey)
+    except journeys.JourneyRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     db.commit()
