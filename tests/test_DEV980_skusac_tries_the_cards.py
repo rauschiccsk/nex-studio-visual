@@ -178,6 +178,10 @@ def wired(project, monkeypatch, short_dir, tmp_path):  # noqa: F811
     db.get(Project, customer.project_id).auth_mode = "token"
     db.flush()
     seen = types.SimpleNamespace(prompts=[], networks=[], removed=[], reaped=[], run_dirs=[], mode="result")
+    # Like the cockpit's SessionLocal (expire_on_commit=False, backend/db/session.py): a commit in one thread of the
+    # run must not expire what another thread holds, which would load it again on this one session while that
+    # thread uses it — a stopped run then failed its end now and then, under coverage (DEV-1331).
+    monkeypatch.setattr(db, "expire_on_commit", False)
     monkeypatch.setattr(runner, "SessionLocal", lambda: _Ctx(db))
     monkeypatch.setattr(runner, "FencedBrowser", FakeBrowser)
     monkeypatch.setattr(runner, "_gate", runner._Gate())  # DEV-999 — a fresh gate on this test's event loop
