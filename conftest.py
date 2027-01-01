@@ -14,7 +14,7 @@ import pytest
 from backend.api.dependencies import get_knowledge_base_writer
 from backend.config.settings import settings
 from backend.main import app
-from backend.services import deploy_notices, template_bootstrap
+from backend.services import deploy_notices, nexshared, template_bootstrap
 from backend.services.knowledge_base_writer import KnowledgeBaseWriter
 
 # DEV-85: ``TestClient(app)`` runs the app's real life cycle — the main-branch watch would ask GitHub and send Telegram
@@ -24,6 +24,15 @@ settings.kb_publish_enabled = False
 settings.build_reminders_enabled = False
 settings.ci_runner_cache_retention_enabled = False
 settings.plane_follow_enabled = False
+
+
+@pytest.fixture(autouse=True)
+def _library_releases_asked_anew():
+    """DEV-1329: GitHub's answers about the libraries' releases are shared a while in the process — each test starts
+    without them, so one test's answer (or its fake GitHub) never answers another."""
+    nexshared.forget_releases()
+    yield
+    nexshared.forget_releases()
 
 
 @pytest.fixture(autouse=True)

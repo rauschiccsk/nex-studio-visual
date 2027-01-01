@@ -12,6 +12,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 
+import { SETTINGS } from "@/config/settings";
 import { ApiError } from "@/services/api";
 import type { PlaneTicket } from "@/services/api/planeTickets";
 import type { GitStatus } from "@/services/api/projects";
@@ -567,6 +568,62 @@ describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", (
     expect(foundButton()).toBeDisabled();
   });
 
+  it("a ticket marked asks for the proposal at once — no pause after the click", async () => {
+    listPlaneTicketsMock.mockResolvedValue(planeAnswer([uatBug]));
+    await renderPage();
+    await proposed();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: /DEV-1326/ }));
+
+    expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ ticket_ids: ["x1326"] }));
+  });
+
+  it("the Zadanie asks once it has words, not again for every word typed on; the name never asks", async () => {
+    await renderPage();
+    await proposed();
+    await userEvent.type(zadanieBox(), "Nový");
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ intent: "Nový" })),
+    );
+    const asked = proposeVersionApiMock.mock.calls.length;
+
+    await userEvent.type(zadanieBox(), " modul platieb.");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Názov/ }), "Platby");
+    await new Promise((resolve) => setTimeout(resolve, SETTINGS.PROPOSAL_INTENT_PAUSE_MS + 200));
+
+    expect(proposeVersionApiMock).toHaveBeenCalledTimes(asked);
+  });
+
+  it("an answer a newer ask overtook is not shown", async () => {
+    listPlaneTicketsMock.mockResolvedValue(planeAnswer([uatBug]));
+    await renderPage();
+    await proposed();
+    let answerLate: (p: VersionProposalRead) => void = () => {};
+    proposeVersionApiMock
+      .mockImplementationOnce(() => new Promise<VersionProposalRead>((resolve) => (answerLate = resolve)))
+      .mockResolvedValueOnce(FIRST);
+    const ticket = screen.getByRole("checkbox", { name: /DEV-1326/ });
+
+    await userEvent.click(ticket); // marked — its answer comes late
+    await userEvent.click(ticket); // unmarked again — answered at once
+    answerLate(DUALBOOK);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(within(await card()).getByText("Riadna verzia")).toBeInTheDocument();
+    expect(within(await card()).queryByText("Rýchla oprava")).not.toBeInTheDocument();
+  });
+
+  it("a word typed and deleted within the pause asks nothing — the proposal could not change", async () => {
+    await renderPage();
+    await proposed();
+    const asked = proposeVersionApiMock.mock.calls.length;
+
+    await userEvent.type(zadanieBox(), "a{Backspace}");
+    await new Promise((resolve) => setTimeout(resolve, SETTINGS.PROPOSAL_INTENT_PAUSE_MS + 200));
+
+    expect(proposeVersionApiMock).toHaveBeenCalledTimes(asked);
+  });
+
   it("„Výrazná zmena“ asks for a new major number; the Zadanie goes with the proposal and the founding", async () => {
     await renderPage();
     await proposed();
@@ -574,10 +631,11 @@ describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", (
     await userEvent.click(screen.getByRole("checkbox", { name: /Výrazná zmena aplikácie/ }));
     await userEvent.type(zadanieBox(), "Nový modul platieb.");
 
+    // The proposal hears that there are words (the rule reads only that); the founding gets them all.
     await waitFor(() =>
       expect(proposeVersionApiMock).toHaveBeenLastCalledWith(
         "p1",
-        expect.objectContaining({ major: true, intent: "Nový modul platieb." }),
+        expect.objectContaining({ major: true, intent: expect.stringMatching(/^Nový/) }),
       ),
     );
     await userEvent.click(foundButton());

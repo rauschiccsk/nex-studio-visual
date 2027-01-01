@@ -24,8 +24,16 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TypeVar
+
+from backend.config.settings import settings
+from backend.core.test_seam import for_tests
 
 #: The shared-kit remote — every app pins a tag of this repo.
 NEX_SHARED_URL = "https://github.com/rauschiccsk/nex-shared.git"
@@ -99,8 +107,54 @@ def count_behind(current: Optional[str], tags: list[str]) -> int:
     return sum(1 for t in tags if _SEMVER.match(t) and _key(t) > ck)
 
 
-def list_remote_tags(url: str = NEX_SHARED_URL, *, timeout: int = 30) -> list[str]:
-    """The nex-shared repo's version tags via ``git ls-remote --tags`` (``[]`` on failure)."""
+# DEV-1329 — what GitHub answered about a library's releases (its tags, its CHANGELOG), shared by the proposal of a
+# new version, the upgrade offers and the two status endpoints for ``settings.library_releases_cache_seconds``. „Nová
+# verzia“ asks the proposal again after every ticket marked, and each question took ~0.65 s (measured 01.01.2027). A
+# question that failed is never kept — the next ask tries again; within :func:`fresh_releases` GitHub is always asked.
+_Answer = TypeVar("_Answer")
+_releases: dict[tuple[str, str], tuple[float, object]] = {}
+_releases_lock = threading.Lock()
+_fresh: ContextVar[bool] = ContextVar("nexshared_fresh_releases", default=False)
+#: The clock the shared answers age by (a test seam).
+_clock = time.monotonic
+
+
+@contextmanager
+def fresh_releases() -> Iterator[None]:
+    """Within this block every question about the releases goes to GitHub and its answer is shared from then on — the
+    founding that takes an upgrade moves the pins to what is published now, not to an answer minutes old."""
+    token = _fresh.set(True)
+    try:
+        yield
+    finally:
+        _fresh.reset(token)
+
+
+@for_tests
+def forget_releases() -> None:
+    """Drop every shared answer (the tests start each from GitHub)."""
+    with _releases_lock:
+        _releases.clear()
+
+
+def _shared(what: str, url: str, ask: Callable[[], Optional[_Answer]]) -> Optional[_Answer]:
+    """The answer to *what* about *url* — the one shared while it is young enough, otherwise *ask*'s; ``None`` (the
+    question failed) is returned and not kept."""
+    key = (what, url)
+    if not _fresh.get():
+        with _releases_lock:
+            kept = _releases.get(key)
+        if kept is not None and _clock() - kept[0] < settings.library_releases_cache_seconds:
+            return kept[1]  # type: ignore[return-value]
+    answer = ask()
+    if answer is not None:
+        with _releases_lock:
+            _releases[key] = (_clock(), answer)
+    return answer
+
+
+def _ask_tags(url: str, timeout: int) -> Optional[list[str]]:
+    """The version tags of *url* via ``git ls-remote --tags``; ``None`` when git could not ask."""
     try:
         proc = subprocess.run(
             ["git", "ls-remote", "--tags", url],
@@ -110,15 +164,20 @@ def list_remote_tags(url: str = NEX_SHARED_URL, *, timeout: int = 30) -> list[st
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return []
+        return None
     if proc.returncode != 0:
-        return []
+        return None
     out: list[str] = []
     for line in proc.stdout.splitlines():
         m = _TAG_RE.search(line.strip())
         if m:
             out.append(m.group(1))
     return out
+
+
+def list_remote_tags(url: str = NEX_SHARED_URL, *, timeout: int = 30) -> list[str]:
+    """The repo's version tags via ``git ls-remote --tags`` (``[]`` on failure), shared a while (DEV-1329)."""
+    return list(_shared("tags", url, lambda: _ask_tags(url, timeout)) or [])
 
 
 #: DEV-1330 — the three lines every release section of nex-app-kit and nex-shared opens with, in their order: what
@@ -193,15 +252,21 @@ def parse_changelog_sections(text: str, current: Optional[str], latest: Optional
     return out
 
 
-def fetch_changelog(url: str = CHANGELOG_RAW_URL, *, timeout: int = 15) -> str:
-    """Fetch the raw CHANGELOG.md (``""`` on any failure — the prompt degrades gracefully)."""
+def _ask_changelog(url: str, timeout: int) -> Optional[str]:
+    """The raw CHANGELOG.md at *url*; ``None`` when it could not be read."""
     import urllib.request
 
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 — fixed https URL
             return resp.read().decode("utf-8", "replace")
     except Exception:  # noqa: BLE001 — network/parse failure → no changelog, never a crash
-        return ""
+        return None
+
+
+def fetch_changelog(url: str = CHANGELOG_RAW_URL, *, timeout: int = 15) -> str:
+    """Fetch the raw CHANGELOG.md (``""`` on any failure — the prompt degrades gracefully), shared a while
+    (DEV-1329)."""
+    return _shared("changelog", url, lambda: _ask_changelog(url, timeout)) or ""
 
 
 def status_for_source(

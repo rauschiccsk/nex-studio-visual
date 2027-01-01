@@ -23,7 +23,7 @@ from backend.db.models.projects import Project
 from backend.db.models.version_proposal import VersionProposal
 from backend.db.models.versions import Version
 from backend.schemas.version import VersionCreate
-from backend.services import delivery_statement, fast_fix, library_offers, library_upgrades, plane_tickets
+from backend.services import delivery_statement, fast_fix, library_offers, library_upgrades, nexshared, plane_tickets
 from backend.services import version as version_service
 from backend.services import version_proposal as rule
 from backend.services.plane_gateway import PlaneError, PlaneGateway
@@ -239,7 +239,9 @@ def found(db: Session, project: Project, user: User, confirmed: Confirmed, put_t
         FoundingRefused: a changed field without its reason, a choice the rule does not allow, a Zadanie that would
             overwrite a different one, an upgrade that failed — nothing is founded.
     """
-    proposed = propose(db, project, confirmed.asked)
+    # DEV-1329: the upgrades are taken from what GitHub says now — the page's proposal may rest on an older answer.
+    with nexshared.fresh_releases():
+        proposed = propose(db, project, confirmed.asked)
     changed = _check_choice(proposed, confirmed)
     chosen = confirmed.chosen
     intent = confirmed.asked.intent.strip()

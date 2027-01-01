@@ -20,6 +20,7 @@ import {
   foundProposedVersionApi,
   type VersionFounded,
 } from "@/services/api/versions";
+import { SETTINGS } from "@/config/settings";
 import { postPipelineActionApi } from "@/services/api/pipeline";
 import { actionLabel } from "@/components/controlCenter/actionLabel";
 import { useActiveContextStore } from "@/store/activeContextStore";
@@ -146,19 +147,29 @@ export default function NewVersionPage() {
     return () => { cancelled = true; };
   }, [slug]);
 
-  // The proposal follows what is marked — asked again (the Zadanie after a pause in typing) whenever it changes. The
-  // upgrades he keeps go with it: an upgrade left out may change the kind.
+  // The proposal follows only what can change it: the tickets marked, „Výrazná zmena“, the upgrades he keeps (one left
+  // out may change the kind) — asked at once — and whether the Zadanie has words at all (the rule reads nothing more
+  // of it), asked after a pause in typing. Every other field of the page never asks (DEV-1329: each ask reads GitHub).
   const projectId = project?.id ?? null;
   const ticketsLoaded = unassigned.tickets !== null || unassigned.error !== null;
   const pickedKey = shownPicked.join(",");
-  const keptKey = edits.upgrades ? edits.upgrades.join(",") : null;
+  const keptKey = JSON.stringify(edits.upgrades ?? null); // „as proposed“ (null) is not „none kept“ ([])
+  const hasIntent = zadanie.trim() !== "";
   const askRef = useRef({ picked: shownPicked, zadanie, major, kept: edits.upgrades ?? null });
   askRef.current = { picked: shownPicked, zadanie, major, kept: edits.upgrades ?? null };
+  // What the last ask carried: everything but the Zadanie, and whether the Zadanie had words. Only the newest ask's
+  // answer is shown — an ask left behind is never cancelled by a keystroke that changed nothing.
+  const asked = useRef<{ rest: string; hasIntent: boolean } | null>(null);
+  const askSeq = useRef(0);
   useEffect(() => {
     if (!projectId || !ticketsLoaded || founded) return;
-    let cancelled = false;
-    const t = setTimeout(() => {
+    const rest = [projectId, pickedKey, major, keptKey, upgradesKey].join("|");
+    const last = asked.current;
+    if (last && last.rest === rest && last.hasIntent === hasIntent) return; // nothing that changes the proposal
+    const askNow = () => {
       const ask = askRef.current;
+      asked.current = { rest, hasIntent: ask.zadanie.trim() !== "" };
+      const seq = ++askSeq.current;
       proposeVersionApi(projectId, {
         ticket_ids: ask.picked,
         intent: ask.zadanie.trim(),
@@ -166,16 +177,22 @@ export default function NewVersionPage() {
         accepted_upgrades: ask.kept,
       })
         .then((p) => {
-          if (cancelled) return;
+          if (seq !== askSeq.current) return;
           setProposal(p);
           setProposalError(null);
         })
         .catch((err: unknown) => {
-          if (!cancelled) setProposalError(humanizeApiError(err, "Návrh verzie sa nepodarilo zostaviť"));
+          if (seq === askSeq.current) setProposalError(humanizeApiError(err, "Návrh verzie sa nepodarilo zostaviť"));
         });
-    }, 300);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [projectId, ticketsLoaded, pickedKey, zadanie, major, keptKey, upgradesKey, founded]);
+    };
+    // Only the Zadanie gained or lost its words since the last ask — wait for a pause in typing.
+    if (last === null || last.rest !== rest) {
+      askNow();
+      return;
+    }
+    const t = setTimeout(askNow, SETTINGS.PROPOSAL_INTENT_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [projectId, ticketsLoaded, pickedKey, hasIntent, major, keptKey, upgradesKey, founded]);
 
   const chosen = proposal ? chosenOf(proposal, edits) : null;
   const changed = proposal && chosen ? changedFields(proposal, chosen) : [];

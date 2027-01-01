@@ -44,4 +44,9 @@ export const SETTINGS = {
    * an answer says itself how often to ask (``refresh_seconds``, how often the server asks GitHub).
    */
   CI_GATE_RUNS_RETRY_MS: 30 * 1000,
+  /**
+   * DEV-1329: how long „Nová verzia“ waits after the Zadanie gains or loses its words before it asks the proposal
+   * again — a marked ticket, „Výrazná zmena“ or an upgrade kept or left out ask at once.
+   */
+  PROPOSAL_INTENT_PAUSE_MS: 500,
 } as const;

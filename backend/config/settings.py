@@ -126,6 +126,9 @@ class Settings(BaseSettings):
     poetry_install_timeout_seconds: int = 300
     #: DEV-354 — how long the Príprava brief waits for what a library upgrade brought (git + the change notes).
     library_upgrades_cap_seconds: int = 60
+    #: DEV-1329 — how long GitHub's answer about the releases of nex-app-kit and nex-shared (tags, CHANGELOG) is shared
+    #: by the version proposal, the upgrade offers and the status endpoints: „Nová verzia“ asks after every click.
+    library_releases_cache_seconds: int = 300
     installation_status_cache_seconds: int = 120
     # DEV-395: the texts check of a multilingual app at Verifikácia — how long fetching the kit's checker from GitHub
     # and the parsing may take, and how much source it reads at most (a checkout larger than that is not measured).
