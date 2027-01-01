@@ -10253,7 +10253,7 @@ export interface components {
             /** Project Slug */
             project_slug: string;
             /** Skusac */
-            skusac?: ("queued" | "running") | null;
+            skusac?: ("queued" | "running" | "paused") | null;
             /**
              * Step
              * @enum {string}

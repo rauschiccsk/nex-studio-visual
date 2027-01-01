@@ -5,10 +5,14 @@ import { PHASE_LABELS, type BuildPhase } from "@/components/cockpit/labels";
 import { lightOf, waitsOnPerson, type Light } from "@/lib/buildLight";
 import type { StripTab } from "@/services/api/standing";
 
-/** DEV-1038 — Tester UAT is an agent too: while it tries the cards the agent works; in line for its turn, it waits. */
-const SKUSAC: Record<"queued" | "running", Light> = {
+/**
+ * DEV-1038 — Tester UAT is an agent too: while it tries the cards the agent works; in line for its turn, it waits.
+ * DEV-1333 — paused by an update of NEX Studio Visual at a card's boundary, it does not work: it goes on by itself.
+ */
+const SKUSAC: Record<NonNullable<StripTab["skusac"]>, Light> = {
   running: { label: "pracuje Tester UAT", turn: "working" },
   queued: { label: "Tester UAT čaká v rade", turn: "waits" },
+  paused: { label: "Tester UAT sa pozastavil pre aktualizáciu NEX Studio Visual a po nej pokračuje sám", turn: "paused" },
 };
 /** On UAT or on its way to PROD with no agent at work — the deploy, the test or the acceptance is the person's. */
 const PERSON: Light = { label: "čaká na teba", turn: "person" };

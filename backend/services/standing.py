@@ -26,7 +26,7 @@ from backend.db.models.deploy import DeployEvent
 from backend.db.models.foundation import User
 from backend.db.models.pipeline import PipelineState, waits_on_checks
 from backend.db.models.projects import Project
-from backend.db.models.skusac import GOING, LIVE, RUNNING, SkusacRun
+from backend.db.models.skusac import LIVE, PAUSED, QUEUED, RUNNING, SkusacRun
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.uat_check import BROKEN, TESTED, UatCheck
 from backend.db.models.user_layout import UserLayout
@@ -294,8 +294,8 @@ def _prod_blocked(db: Session, project: Project, accepted: list[Customer]) -> Op
 
 def _skusac(db: Session, version: Version, customers: list[Customer]) -> Optional[str]:
     """DEV-1038 — whether Tester UAT tries the version at one of *customers* now, or waits in line to: a run that works
-    outweighs one that waits. DEV-1333 — a run paused for an update of NEX Studio Visual works: it goes on by itself
-    after it."""
+    outweighs one that waits. DEV-1333 — a run an update of NEX Studio Visual paused at a card's boundary does not work
+    now, it goes on by itself after the update: ``paused``, between the two."""
     statuses = set(
         db.execute(
             select(SkusacRun.status).where(
@@ -305,7 +305,7 @@ def _skusac(db: Session, version: Version, customers: list[Customer]) -> Optiona
             )
         ).scalars()
     )
-    return RUNNING if statuses & set(GOING) else next(iter(statuses), None)
+    return next((status for status in (RUNNING, PAUSED, QUEUED) if status in statuses), None)
 
 
 def _waits_on_person(build: OpenVersionStanding) -> bool:
