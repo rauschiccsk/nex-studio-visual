@@ -2,7 +2,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { NexsharedUpgradePrompt } from "../components/controlCenter/NexsharedUpgradePrompt";
 import type { NexsharedStatus } from "@/services/api/projects";
-import { NOT_DESCRIBED } from "../components/controlCenter/UpgradeReleaseNotes";
 
 const status: NexsharedStatus = {
   current: "0.11.0",
@@ -106,7 +105,9 @@ describe("NexsharedUpgradePrompt (#3 auto-notify)", () => {
   it("says a release the library did not describe for the Manažér and shows its technical text", () => {
     render(<NexsharedUpgradePrompt status={status} onUpgrade={vi.fn()} onStay={vi.fn()} />);
 
-    expect(screen.getByText(NOT_DESCRIBED)).toBeInTheDocument();
+    expect(
+      screen.getByText("Knižnica túto verziu pre Manažéra neopísala — nižšie je jej technický záznam."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/slovenské labely/).closest("details")).toBeNull();
   });
 });

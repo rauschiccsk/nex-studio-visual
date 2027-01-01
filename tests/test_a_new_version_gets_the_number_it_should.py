@@ -100,12 +100,14 @@ def test_the_next_version_bumps_the_middle_number_and_never_rolls_to_a_new_major
     assert version_service.suggest_next_version_number(db_session, project.id) == expected
 
 
-def test_a_taken_number_is_skipped(db_session) -> None:
+def test_the_number_comes_from_the_highest_version_not_the_newest(db_session) -> None:
+    """DEV-1329: 1.9.0 was created after 1.10.0 (a fix of an older release) — the next regular version follows the
+    highest number. Until 01.01.2027 it followed the newest, and 1.10.0 being taken gave 1.10.1."""
     user = _make_user(db_session)
     project = _make_project(db_session, user, so_semverom=False)
-    _with_versions(db_session, project, "1.10.0", "1.9.0")  # 1.9.0 is the newest, 1.10.0 already exists
+    _with_versions(db_session, project, "1.10.0", "1.9.0")
 
-    assert version_service.suggest_next_version_number(db_session, project.id) == "1.10.1"
+    assert version_service.suggest_next_version_number(db_session, project.id) == "1.11.0"
 
 
 def test_the_new_version_screen_asks_the_cockpit_for_the_number(client, db_session) -> None:

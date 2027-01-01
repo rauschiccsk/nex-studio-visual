@@ -10,15 +10,13 @@ import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import {
   listVersions,
   getVersion,
-  createVersion,
+  proposeVersionApi,
+  foundProposedVersionApi,
+  getVersionProposalApi,
   updateVersion,
   readZadanie,
 } from "@/services/api/versions";
-import type {
-  Version,
-  VersionCreate,
-  VersionUpdate,
-} from "@/types/version";
+import type { Version, VersionUpdate } from "@/types/version";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -120,23 +118,52 @@ describe("readZadanie", () => {
   });
 });
 
-describe("createVersion", () => {
-  it("sends POST /projects/{projectId}/versions with body", async () => {
-    const payload: VersionCreate = {
-      version_number: "1.0.0",
-      name: "Initial release",
+describe("proposeVersionApi (DEV-1329)", () => {
+  it("sends POST /projects/{projectId}/version-proposal with what the person marked", async () => {
+    const ask = { ticket_ids: ["x1"], intent: "", major: false, accepted_upgrades: null };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ kind: { value: "fast_fix", reason: "r" } }));
+
+    await proposeVersionApi("proj-1", ask);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/projects/proj-1/version-proposal");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(ask);
+  });
+});
+
+describe("foundProposedVersionApi (DEV-1329)", () => {
+  it("sends POST /projects/{projectId}/versions/found-proposed with the choice and the reasons", async () => {
+    const confirmed = {
+      ticket_ids: ["x1"],
+      intent: "",
+      major: false,
+      replace_existing: false,
+      chosen: { kind: "version" as const, version_number: "0.3.0", work_kind: "fix" as const, upgrades: [] },
+      reasons: { upgrades: "Povýšime neskôr." },
     };
-    const created = makeVersion({ version_number: "1.0.0", name: "Initial release" });
+    const created = makeVersion({ version_number: "0.3.0" });
     fetchMock.mockResolvedValueOnce(jsonResponse(created));
 
-    const result = await createVersion("proj-1", payload);
+    const result = await foundProposedVersionApi("proj-1", confirmed);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/api/v1/projects/proj-1/versions");
+    expect(url).toContain("/api/v1/projects/proj-1/versions/found-proposed");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual(payload);
+    expect(JSON.parse(init.body as string)).toEqual(confirmed);
     expect(result).toEqual(created);
+  });
+});
+
+describe("getVersionProposalApi (DEV-1329)", () => {
+  it("sends GET /versions/{id}/proposal", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(null));
+
+    expect(await getVersionProposalApi("ver-1")).toBeNull();
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/versions/ver-1/proposal");
+    expect(init.method).toBe("GET");
   });
 });
 

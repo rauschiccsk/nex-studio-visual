@@ -27,7 +27,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -41,9 +41,7 @@ from backend.core.errors import NotFoundError, http_error
 from backend.core.offload import BlockingWorkTimedOut, run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
 from backend.db.models.foundation import User
-from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
-from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.rag.indexer import RAGIndexer
 from backend.schemas.dedo import (
@@ -77,7 +75,6 @@ from backend.schemas.project import (
     ReferenceDocRead,
     ReferenceDocsRead,
     TemplateOption,
-    UpgradeBrief,
 )
 from backend.schemas.project_board import BoardCard, BoardExtras
 from backend.schemas.version import VersionCreate
@@ -85,8 +82,7 @@ from backend.services import app_kit as app_kit_service
 from backend.services import (
     app_languages,
     conversation_images,
-    delivery_statement,
-    library_upgrades,
+    library_offers,
     orchestrator,
     plane_tickets,
     project_adoption,
@@ -103,7 +99,6 @@ from backend.services import dedo_message as dedo_message_service
 from backend.services import dedo_project_proposal as dedo_proposal_service
 from backend.services import deploy as deploy_service
 from backend.services import github_validation as github_validation_service
-from backend.services import nexshared as nexshared_service
 from backend.services import port_registry as port_registry_service
 from backend.services import project as project_service
 from backend.services import project_board as project_board_service
@@ -762,19 +757,7 @@ def get_nexshared_status(
     except ValueError as exc:
         raise http_error(exc) from exc
     authz.authorize_project(current_user, project)
-    return NexsharedStatus(**nexshared_status_of(project))
-
-
-def nexshared_status_of(project: Project) -> dict:
-    """The nex-shared status of *project* with each frontend by the name the Manažér knows it (DEV-161: Administrácia /
-    Web, not its directory) — the prompt's and the version proposal's (DEV-1329) one reading."""
-    if not project.source_path:
-        return {"current": None, "latest": None, "behind": 0, "up_to_date": False, "changelog": [], "frontends": []}
-    surfaces = project_surfaces_service.surfaces_of(project)
-    status_ = nexshared_service.status_for_source(project.source_path, directories=tuple(s.directory for s in surfaces))
-    labels = {s.directory: s.label for s in surfaces}
-    status_["frontends"] = [{**f, "label": labels[f["directory"]]} for f in status_["frontends"]]
-    return status_
+    return NexsharedStatus(**library_offers.nexshared_status(project))
 
 
 class _NexsharedUpgradeRequest(BaseModel):
@@ -796,24 +779,10 @@ def upgrade_nexshared(
     except ValueError as exc:
         raise http_error(exc) from exc
     authz.authorize_project(current_user, project)
-    if not project.source_path:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Projekt nemá zdrojovú cestu.")
-    directories = project_surfaces_service.frontend_directories(project.type)
-    if not nexshared_service.upgrade_source_pin(project.source_path, payload.target_version, directories=directories):
-        # Since the lockfile step exists, this covers far more than a bad pin: npm unreachable, the
-        # resolver failing, or the lockfile not actually reaching the target. Saying "neplatná verzia"
-        # for a network blip sent the Manager looking for a typo that was not there.
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Povýšenie sa nepodarilo dokončiť — verzia knižnice sa nezapísala do zámku "
-                "závislostí, takže by sa zostavovala pôvodná. V projekte sa nič nezmenilo. "
-                "Skús to znova; ak to potrvá, over dostupnosť GitHubu."
-            ),
-        )
-    committed = nexshared_service.commit_pin_upgrade(
-        project.source_path, payload.target_version, directories=directories
-    )
+    try:
+        committed = library_offers.accept_nexshared(project, payload.target_version)
+    except library_offers.UpgradeRefused as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     return {"upgraded": True, "target_version": payload.target_version, "committed": committed}
 
 
@@ -915,42 +884,10 @@ def get_app_kit_status(
 def _refuse_while_an_agent_works(db: Session, project: Project) -> None:
     """DEV-395/DEV-400: the kit's files are rewritten and committed only while no agent is at work in the checkout —
     they would change under its hands."""
-    working = db.execute(
-        select(Version.version_number)
-        .join(PipelineState, PipelineState.version_id == Version.id)
-        .where(Version.project_id == project.id, PipelineState.status == deploy_service.AGENT_WORKING_STATUS)
-        .limit(1)
-    ).scalar_one_or_none()
-    if working is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Agent práve pracuje na verzii {working} — šablónu povýš, keď dokončí ťah (súbory rámu by mu zmenili "
-                "pod rukami)."
-            ),
-        )
-
-
-@router.get("/{project_id}/upgrade-brief", response_model=UpgradeBrief)
-def get_upgrade_brief(
-    project_id: UUID,
-    version_number: str = Query(..., min_length=1, max_length=32),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> UpgradeBrief:
-    """DEV-440: the Zadanie of a new version ``version_number`` that only carries the libraries the Manažér upgraded
-    since the previous finished version — the cockpit writes it from their change notes, the Manažér approves it."""
     try:
-        project = project_service.get_by_id(db, project_id)
-    except ValueError as exc:
-        raise http_error(exc) from exc
-    authz.authorize_project(current_user, project)
-    if not project.source_path:
-        return UpgradeBrief()
-    coming = Version(id=uuid4(), project_id=project.id, version_number=version_number.strip())
-    steps = delivery_statement.base_plan(db, coming)
-    found = library_upgrades.upgrades(Path(project.source_path), steps)
-    return UpgradeBrief(text=library_upgrades.founding_brief(found))
+        library_offers.refuse_while_an_agent_works(db, project)
+    except library_offers.UpgradeRefused as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @router.post("/{project_id}/app-kit-upgrade", response_model=AppKitUpgradeResult)
@@ -967,21 +904,12 @@ def upgrade_app_kit(
     except ValueError as exc:
         raise http_error(exc) from exc
     authz.authorize_project(current_user, project)
-    if not project.template or not project.source_path:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Projekt nie je založený na šablóne aplikácie — nex-app-kit v ňom nie je čo povýšiť.",
-        )
-    # DEV-395: the upgrade is also offered beside the project's languages, while a version may be building.
-    _refuse_while_an_agent_works(db, project)
-    # DEV-414: the step that failed and what it found — not one sentence for every cause.
-    problem = app_kit_service.upgrade_problem(project.source_path, payload.target_version, project.template)
-    if problem is not None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Povýšenie šablóny sa nepodarilo dokončiť — {problem}. Rám ani server sa nezmenili.",
-        )
-    committed = app_kit_service.commit_upgrade(project.source_path, payload.target_version, project.slug)
+    # DEV-395: the upgrade is also offered beside the project's languages, while a version may be building — the
+    # acceptance refuses while an agent works; DEV-1329: the founding of a proposed version accepts it the same way.
+    try:
+        committed = library_offers.accept_app_kit(db, project, payload.target_version)
+    except library_offers.UpgradeRefused as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     return AppKitUpgradeResult(upgraded=True, target_version=payload.target_version, committed=committed)
 
 

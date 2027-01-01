@@ -28,6 +28,7 @@ from backend.db.models.versions import Version
 from backend.services import delivered_tokens as dt
 from backend.services import delivery_statement as st
 from backend.services import orchestrator, system_setting
+from tests import founding
 
 # ── 1. the tokenizer is the standard, and only the shipped one ────────────────
 
@@ -549,9 +550,7 @@ def test_a_fast_fix_and_a_new_version_carry_their_kind_from_the_start(client, pr
     proj_id = _v010.project_id
     _as(db, owner)
 
-    created = client.post(
-        f"/api/v1/projects/{proj_id}/versions", json={"version_number": "0.2.0", "work_kind": "change"}
-    )
+    created = founding.found(client, proj_id, number="0.2.0", work_kind="change")
     assert created.status_code in (200, 201), created.text
     assert db.get(Version, uuid.UUID(created.json()["id"])).work_kind == "change"
 

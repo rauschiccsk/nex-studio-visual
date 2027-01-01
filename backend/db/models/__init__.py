@@ -34,6 +34,7 @@ from backend.db.models.uat_check import UatCheck, UatTicket
 from backend.db.models.user_layout import UserLayout
 from backend.db.models.user_note import UserNote
 from backend.db.models.version_discount_change import VersionDiscountChange
+from backend.db.models.version_proposal import VersionProposal
 from backend.db.models.version_rate_change import VersionRateChange
 from backend.db.models.version_tickets import UnfixedTicket, VersionTicket
 from backend.db.models.versions import Version
@@ -42,6 +43,7 @@ __all__ = [
     "AgentTerminalSession",
     "UnfixedTicket",
     "VersionTicket",
+    "VersionProposal",
     "Agreement",
     "ProjectWait",
     "MaintenanceRun",

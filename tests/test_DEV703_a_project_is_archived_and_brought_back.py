@@ -22,6 +22,7 @@ from backend.db.models.versions import Version
 from backend.main import app
 from backend.services import deploy_progress, installations, orchestrator, project_archive
 from backend.services.orchestrator import OrchestratorConflict
+from tests import founding
 
 
 def _user(db, name: str = "z") -> User:
@@ -149,13 +150,16 @@ def test_no_version_is_founded_on_an_archived_project(client, db_session):
     db_session.flush()
     _as(db_session, owner)
 
-    new = client.post(f"/api/v1/projects/{project.id}/versions", json={"version_number": "0.2.0"})
-    fix = client.post(f"/api/v1/projects/{project.id}/fast-fixes", json={})
+    # DEV-1329: neither the proposal nor the founding — of a new version or of a fast fix — works on it.
+    asked = founding.ask(client, project.id)
+    new = founding.found_directly(client, project.id, number="0.2.0")
+    fix = founding.found_directly(client, project.id, number="0.1.1", kind=founding.FAST_FIX, work_kind="fix")
 
     told = (
         "Projekt NEX ProductCatalogs je archivovaný — nevyvíja sa. Ak na ňom chceš pracovať, vráť ho z archívu: "
         "Projekty → NEX ProductCatalogs → Vrátiť z archívu."
     )
+    assert (asked.status_code, asked.json()["detail"]) == (409, told)
     assert (new.status_code, new.json()["detail"]) == (409, told)
     assert (fix.status_code, fix.json()["detail"]) == (409, told)
 

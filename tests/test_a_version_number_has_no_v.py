@@ -23,6 +23,7 @@ from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.versions import VERSION_NUMBER_RULE, Version
 from backend.main import app
+from tests import founding
 
 MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "133_version_number_without_v.py"
 
@@ -94,7 +95,7 @@ def test_the_api_refuses_a_number_that_is_not_major_minor_patch(client, db_sessi
     project = _project(db_session)
     app.dependency_overrides[get_current_user] = lambda: db_session.get(User, project.created_by)
 
-    answer = client.post(f"/api/v1/projects/{project.id}/versions", json={"version_number": number})
+    answer = founding.found(client, project.id, number=number)
 
     assert answer.status_code == 422, answer.text
     assert VERSION_NUMBER_RULE in answer.text
@@ -105,7 +106,7 @@ def test_the_api_takes_a_bare_number(client, db_session):
     project = _project(db_session)
     app.dependency_overrides[get_current_user] = lambda: db_session.get(User, project.created_by)
 
-    answer = client.post(f"/api/v1/projects/{project.id}/versions", json={"version_number": "1.2.0"})
+    answer = founding.found(client, project.id, number="1.2.0")
 
     assert answer.status_code == 201, answer.text
     assert answer.json()["version_number"] == "1.2.0"

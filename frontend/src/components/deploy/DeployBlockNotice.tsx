@@ -24,7 +24,7 @@ import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { postPipelineActionApi } from "@/services/api/pipeline";
 import { actionLabel } from "@/components/controlCenter/actionLabel";
 import type { DeployBlock } from "@/types/deploy";
-import { DEDO_BRIEF_ANCHOR, FAST_FIX_PARAM } from "@/lib/projectLinks";
+import { DEDO_BRIEF_ANCHOR } from "@/lib/projectLinks";
 import { fmtVer } from "./version";
 
 export interface DeployBlockNoticeProps {
@@ -158,10 +158,11 @@ export default function DeployBlockNotice({ block, projectSlug, onReverifyStarte
           remedy =
             "K zákazníkovi ju nepustíme, kým chyba nie je opravená a kontroly neprejdú — oprav ju rýchlou " +
             "opravou alebo novou verziou: založ ju a zaraď do nej tiket s chybou. ";
+          // DEV-1329: „Nová verzia“ proposes whether the ticket makes a fast fix or a regular version.
           action = {
-            label: "Založiť rýchlu opravu",
+            label: "Založiť novú verziu",
             icon: "fix",
-            run: () => navigate(`/projects/${projectSlug}/versions/new?${FAST_FIX_PARAM}=1`),
+            run: () => navigate(`/projects/${projectSlug}/versions/new`),
           };
         }
         body = (

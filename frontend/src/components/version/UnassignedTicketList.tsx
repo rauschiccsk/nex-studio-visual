@@ -1,5 +1,6 @@
 // UnassignedTicketList — „Nezaradené tikety projektu“ (DEV-1109): every open ticket of the project no version solves
-// yet, with its identifier linked to Plane, its title, its column and who works on it, each to be picked.
+// yet, with its identifier linked to Plane, its title, its column and who works on it, each to be picked; DEV-1329: its
+// type, work kind, whether a test in UAT filed it, and a version's brief said to be no work.
 //
 // Director 30.12.2026: „Pri zakladaní novej verzie, je nepohodlné skákať z Verzie do Plane tiketov zaradiť tam tikety a
 // potom naspäť do Verzie. Spravme to tak, že kokpit na obrazovke, kde zakladáme novú verziu ponúkne nezaradené tikety,
@@ -22,6 +23,14 @@ interface Props {
   disabled?: boolean;
   children?: ReactNode;
 }
+
+/** DEV-1329 — a ticket the cockpit filed from a test in UAT, by what it reports. */
+const UAT_ORIGIN: Record<NonNullable<PlaneTicket["uat_origin"]>, string> = {
+  broken: "Nefunguje v UAT",
+  preparation: "Chýba príprava v UAT",
+};
+
+const badge = "rounded bg-[var(--color-surface-hover)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-secondary)]";
 
 /** Said when no open ticket is left to put in — whether the project has none or every one is in a version. */
 const NO_UNASSIGNED_TICKET = "Projekt nemá otvorený tiket, ktorý by ešte nebol zaradený v niektorej verzii.";
@@ -70,9 +79,11 @@ export default function UnassignedTicketList({ tickets, error, picked, onPickedC
                       {t.identifier}
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
-                    <span className="rounded bg-[var(--color-surface-hover)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-secondary)]">
-                      {t.state}
-                    </span>
+                    <span className={badge}>{t.state}</span>
+                    {/* DEV-1329: what decides the proposal — the type, the work kind and whether a test in UAT filed it. */}
+                    {t.ticket_type && <span className={badge}>{t.ticket_type}</span>}
+                    {t.work_kind_label && <span className={badge}>{t.work_kind_label}</span>}
+                    {t.uat_origin && <span className={badge}>{UAT_ORIGIN[t.uat_origin]}</span>}
                   </div>
                   <label htmlFor={id} className="block text-sm text-[var(--color-text-primary)]">
                     {t.title}
@@ -80,6 +91,11 @@ export default function UnassignedTicketList({ tickets, error, picked, onPickedC
                   <div className="text-xs text-[var(--color-text-muted)]">
                     Robí: {t.doer ? <span className="text-[var(--color-role-name,currentColor)]">{t.doer}</span> : "—"}
                   </div>
+                  {t.brief_of && (
+                    <div className="text-xs text-[var(--color-state-warning-fg)]">
+                      Zadanie verzie {t.brief_of} — nie je to práca pre novú verziu.
+                    </div>
+                  )}
                 </div>
               </li>
             );

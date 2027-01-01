@@ -2565,29 +2565,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/fast-fixes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Found Fast Fix
-         * @description DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts.
-         *
-         *     DEV-1109: the tickets picked on the same screen go in with it; more are put in on its page (or the „Plane tikety“
-         *     tab) and it starts from its page — their text is its brief.
-         */
-        post: operations["found_fast_fix_api_v1_projects__project_id__fast_fixes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/git-commit": {
         parameters: {
             query?: never;
@@ -2826,21 +2803,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/upgrade-brief": {
+    "/api/v1/projects/{project_id}/version-proposal": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Upgrade Brief
-         * @description DEV-440: the Zadanie of a new version ``version_number`` that only carries the libraries the Manažér upgraded
-         *     since the previous finished version — the cockpit writes it from their change notes, the Manažér approves it.
-         */
-        get: operations["get_upgrade_brief_api_v1_projects__project_id__upgrade_brief_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Propose Version
+         * @description DEV-1329 — what the cockpit proposes for the tickets the person marked (and his intent): the kind, the number,
+         *     the work kind and the upgrades, each with its reason (``version_proposal``). Director 01.01.2027: „Používateľ označí
+         *     čo chce urobiť a kokpit sám navrhne či to bude riadna alebo rýchla oprava.“ Nothing is founded or changed.
+         */
+        post: operations["propose_version_api_v1_projects__project_id__version_proposal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2872,25 +2850,32 @@ export interface paths {
          */
         get: operations["list_versions_api_v1_projects__project_id__versions_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/versions/found-proposed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         /**
-         * Create Version
-         * @description Create a new version for ``project_id``.
-         *
-         *     ``status`` defaults to ``planned`` via the DB ``server_default``
-         *     (DESIGN.md §4.0 Rule 1) — callers cannot override it here.
-         *     Concurrent creates that race on the same ``(project_id,
-         *     version_number)`` pair surface as HTTP 409 via the unique-constraint
-         *     pre-check in :func:`backend.services.version.create`.
-         *
-         *     v4.0.35: any authenticated user may create a version, but only for a
-         *     project they own (``created_by`` == self); ri/ha may create on any
-         *     project — enforced by the ownership check below.
-         *
-         *     DEV-1109: the open tickets picked on „Nová verzia“ (``ticket_ids``) go into the version as it is founded, by the
-         *     path of „Zaradiť do verzie“; a refused ticket founds nothing (409/400/502 with the sentence why), a ticket Plane did
-         *     not move is said in ``tickets[].plane_warning``.
+         * Found Proposed Version
+         * @description DEV-1329 — „Potvrdiť a založiť“: the proposal confirmed with one click. The server computes the proposal again,
+         *     refuses a changed field without its reason, takes the upgrades kept (the same acceptance as the upgrade buttons),
+         *     founds a regular version or a fast fix by their own paths with the picked tickets (DEV-1109), writes the Zadanie of
+         *     a regular version and records what was proposed, chosen and why. An upgrade that fails, a refused ticket or a
+         *     Zadanie that would overwrite a different one (409 with its text, ICCINT-71) founds nothing. A regular version is
+         *     started by the screen (``POST /pipeline/{id}/action`` ``start``); a fast fix waits for more tickets on its page.
          */
-        post: operations["create_version_api_v1_projects__project_id__versions_post"];
+        post: operations["found_proposed_version_api_v1_projects__project_id__versions_found_proposed_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4268,6 +4253,27 @@ export interface paths {
          *     obrazovka potrebuje vedieť dopredu, nie obrana.
          */
         get: operations["version_settings_api_v1_versions__version_id__nastavenia_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Version Proposal
+         * @description DEV-1329 — what the version was founded with and every field the person changed from the cockpit's proposal,
+         *     with his reason; ``null`` for a version founded another way (before DEV-1329, a brief, a fast fix moved on).
+         */
+        get: operations["get_version_proposal_api_v1_versions__version_id__proposal_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7026,19 +7032,6 @@ export interface components {
             version_id?: string | null;
         };
         /**
-         * FastFixCreate
-         * @description DEV-492 — „Nová verzia“ → „Rýchla oprava“: founded, not started; the cockpit numbers it (the next patch).
-         */
-        FastFixCreate: {
-            /**
-             * Ticket Ids
-             * @description DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.
-             */
-            ticket_ids?: string[];
-            /** Work Kind */
-            work_kind?: ("fix" | "change" | "gift") | null;
-        };
-        /**
          * FrontendLinkRead
          * @description DEV-164: one frontend's link of an installation — by the name the Manažér knows it.
          */
@@ -8173,6 +8166,11 @@ export interface components {
         /** PlaneTicketRead */
         PlaneTicketRead: {
             /**
+             * Brief Of
+             * @description DEV-1329: the version whose brief the ticket is — no work for a new version.
+             */
+            brief_of?: string | null;
+            /**
              * Closed
              * @description Done or cancelled — whatever the column is called.
              */
@@ -8225,6 +8223,11 @@ export interface components {
             ticket_type?: string | null;
             /** Title */
             title: string;
+            /**
+             * Uat Origin
+             * @description DEV-1329: the cockpit filed it from a test in UAT — „Nefunguje v UAT“ or „Chýba príprava v UAT“.
+             */
+            uat_origin?: ("broken" | "preparation") | null;
             /** Updated At */
             updated_at?: string | null;
             /** Url */
@@ -9552,6 +9555,92 @@ export interface components {
             url?: string | null;
         };
         /**
+         * ProposalChoice
+         * @description What the person founds — the proposal as it is, or with the fields he changed.
+         */
+        ProposalChoice: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "version" | "fast_fix";
+            /** Upgrades */
+            upgrades: string[];
+            /**
+             * Version Number
+             * @description Číslo verzie musí byť v tvare 1.2.3.
+             */
+            version_number: string;
+            /**
+             * Work Kind
+             * @enum {string}
+             */
+            work_kind: "fix" | "change" | "gift";
+        };
+        /**
+         * ProposalNote
+         * @description A ticket that is no work for the version, or depends on an unfinished one.
+         */
+        ProposalNote: {
+            /** Identifier */
+            identifier: string;
+            /** Text */
+            text: string;
+        };
+        /** ProposedKind */
+        ProposedKind: {
+            /**
+             * Reason
+             * @description Why the cockpit proposes it, in a sentence for the person.
+             */
+            reason: string;
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "version" | "fast_fix";
+        };
+        /** ProposedNumber */
+        ProposedNumber: {
+            /** Reason */
+            reason: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * ProposedUpgrade
+         * @description An upgrade the project is offered — proposed taken, with what it brings for the Manažér (DEV-1330).
+         */
+        ProposedUpgrade: {
+            /** Accepted */
+            accepted: boolean;
+            /** Changelog */
+            changelog: components["schemas"]["ChangelogEntry"][];
+            /** Changes Behavior */
+            changes_behavior: boolean;
+            /** Current */
+            current: string;
+            /** Label */
+            label: string;
+            /** Package */
+            package: string;
+            /** Reason */
+            reason: string;
+            summary: components["schemas"]["UpgradeSummary"];
+            /** Target */
+            target: string;
+        };
+        /** ProposedWorkKind */
+        ProposedWorkKind: {
+            /** Reason */
+            reason: string;
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "fix" | "change" | "gift";
+        };
+        /**
          * RateChangeRead
          * @description DEV-74 — one change of a version's own rates; ``None`` = the rate in Nastavenia.
          */
@@ -10589,15 +10678,6 @@ export interface components {
             tenant: string;
         };
         /**
-         * UpgradeBrief
-         * @description DEV-440: the Zadanie the cockpit writes for a version that only upgrades the frame's libraries; ``None``
-         *     without an upgrade since the previous finished version.
-         */
-        UpgradeBrief: {
-            /** Text */
-            text?: string | null;
-        };
-        /**
          * UpgradeSummary
          * @description DEV-1330 — an upgrade as a whole: it changes the app's behaviour when any of its releases does, a release that
          *     does not say counting as one that does (``undescribed`` names them).
@@ -11045,6 +11125,46 @@ export interface components {
             version_number: string;
         };
         /**
+         * VersionFoundProposed
+         * @description ``POST /projects/{id}/versions/found-proposed`` — one click: the server recomputes the proposal, a field changed
+         *     without a reason is refused, the kept upgrades are taken and the version is founded.
+         */
+        VersionFoundProposed: {
+            /** Accepted Upgrades */
+            accepted_upgrades?: string[] | null;
+            /** Based On */
+            based_on?: string | null;
+            chosen: components["schemas"]["ProposalChoice"];
+            /**
+             * Intent
+             * @default
+             */
+            intent: string;
+            /**
+             * Major
+             * @default false
+             */
+            major: boolean;
+            /** Name */
+            name?: string | null;
+            /** Reasons */
+            reasons?: {
+                [key: string]: string;
+            };
+            /**
+             * Replace Existing
+             * @default false
+             */
+            replace_existing: boolean;
+            /** Target Date */
+            target_date?: string | null;
+            /**
+             * Ticket Ids
+             * @description DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.
+             */
+            ticket_ids?: string[];
+        };
+        /**
          * VersionFounded
          * @description DEV-1109 — the founded version and the tickets put into it, each with the sentence when Plane did not move it.
          */
@@ -11112,40 +11232,70 @@ export interface components {
             version_number: string;
         };
         /**
-         * VersionFounding
-         * @description ``POST /projects/{id}/versions`` — a new version and the tickets it solves (DEV-1109).
+         * VersionOverride
+         * @description A field the person changed when founding, and why.
          */
-        VersionFounding: {
+        VersionOverride: {
+            /** Chosen */
+            chosen?: string | string[] | null;
+            /** Field */
+            field: string;
+            /** Proposed */
+            proposed?: string | string[] | null;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * VersionProposalAsk
+         * @description ``POST /projects/{id}/version-proposal`` — what the person marked on „Nová verzia“.
+         */
+        VersionProposalAsk: {
+            /** Accepted Upgrades */
+            accepted_upgrades?: string[] | null;
             /**
-             * Description
-             * @description Release notes / scope description.
+             * Intent
+             * @default
              */
-            description?: string | null;
+            intent: string;
             /**
-             * Name
-             * @description Optional human-readable release label, e.g. 'Pilot release'.
+             * Major
+             * @default false
              */
-            name?: string | null;
-            /**
-             * Target Date
-             * @description Planned release date.
-             */
-            target_date?: string | null;
+            major: boolean;
             /**
              * Ticket Ids
              * @description DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.
              */
             ticket_ids?: string[];
+        };
+        /** VersionProposalRead */
+        VersionProposalRead: {
+            fast_fix_number?: components["schemas"]["ProposedNumber"] | null;
+            kind: components["schemas"]["ProposedKind"];
+            /** Notes */
+            notes: components["schemas"]["ProposalNote"][];
+            regular_number: components["schemas"]["ProposedNumber"];
+            /** Upgrades */
+            upgrades: components["schemas"]["ProposedUpgrade"][];
+            version_number: components["schemas"]["ProposedNumber"];
+            work_kind: components["schemas"]["ProposedWorkKind"];
+        };
+        /**
+         * VersionProposalRecord
+         * @description ``GET /versions/{id}/proposal`` — what the version was founded with and every change of the proposal.
+         */
+        VersionProposalRecord: {
+            /** Chosen */
+            chosen: {
+                [key: string]: unknown;
+            };
             /**
-             * Version Number
-             * @description Semver-style version string, e.g. '1.0.0' or '1.1.0'.
+             * Created At
+             * Format: date-time
              */
-            version_number: string;
-            /**
-             * Work Kind
-             * @description DEV-50: 'fix' — fixes an error in delivered code (never billed); 'change' — new work or a change (billed). None: a new version counts as 'change'.
-             */
-            work_kind?: ("fix" | "change" | "gift") | null;
+            created_at: string;
+            /** Overrides */
+            overrides: components["schemas"]["VersionOverride"][];
         };
         /**
          * VersionRead
@@ -15925,41 +16075,6 @@ export interface operations {
             };
         };
     };
-    found_fast_fix_api_v1_projects__project_id__fast_fixes_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FastFixCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VersionFounded"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     commit_git_api_v1_projects__project_id__git_commit_post: {
         parameters: {
             query?: never;
@@ -16321,18 +16436,20 @@ export interface operations {
             };
         };
     };
-    get_upgrade_brief_api_v1_projects__project_id__upgrade_brief_get: {
+    propose_version_api_v1_projects__project_id__version_proposal_post: {
         parameters: {
-            query: {
-                version_number: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionProposalAsk"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16340,7 +16457,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpgradeBrief"];
+                    "application/json": components["schemas"]["VersionProposalRead"];
                 };
             };
             /** @description Validation Error */
@@ -16385,7 +16502,7 @@ export interface operations {
             };
         };
     };
-    create_version_api_v1_projects__project_id__versions_post: {
+    found_proposed_version_api_v1_projects__project_id__versions_found_proposed_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -16396,7 +16513,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionFounding"];
+                "application/json": components["schemas"]["VersionFoundProposed"];
             };
         };
         responses: {
@@ -18602,6 +18719,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["_VersionSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_version_proposal_api_v1_versions__version_id__proposal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionProposalRecord"] | null;
                 };
             };
             /** @description Validation Error */

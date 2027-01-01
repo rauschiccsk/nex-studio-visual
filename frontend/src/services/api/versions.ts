@@ -4,20 +4,20 @@
  * Maps to the backend routes defined in ``backend.api.routes.versions``:
  *
  *   - ``GET    /projects/{projectId}/versions``        → listVersions
- *   - ``POST   /projects/{projectId}/versions``        → createVersion (DEV-1109: with the tickets picked there)
+ *   - ``POST   /projects/{projectId}/version-proposal`` → proposeVersionApi (DEV-1329)
+ *   - ``POST   /projects/{projectId}/versions/found-proposed`` → foundProposedVersionApi (DEV-1329)
+ *   - ``GET    /versions/{id}/proposal``               → getVersionProposalApi (DEV-1329)
  *   - ``GET    /versions/{id}``                        → getVersion
  *   - ``GET    /projects/{projectId}/zadanie-na-disku`` → peekZadanieOnDisk
  *   - ``GET    /versions/{id}/nastavenia``             → getVersionSettings
  *   - ``PATCH  /versions/{id}``                        → updateVersion
- *   - ``POST   /projects/{projectId}/fast-fixes``      → foundFastFixApi (DEV-492)
  *   - ``GET    /versions/{id}/tickets``                → listVersionTicketsApi (DEV-492)
  *   - ``DELETE /versions/{id}``                        → cancelVersionApi (DEV-491, DEV-492)
  */
 
 import api from "../api";
-import type { Version, VersionCreate, VersionUpdate } from "../../types/version";
+import type { Version, VersionUpdate } from "../../types/version";
 import type { TaskPlanResponse } from "../../types/task-plan";
-import type { WorkKind } from "../../lib/workKind";
 import type { components } from "./pipeline.generated";
 import type { VersionTicket } from "./planeTickets";
 
@@ -25,6 +25,10 @@ export type VersionTicketItem = components["schemas"]["VersionTicketItem"];
 /** DEV-1109 — a founded version with the tickets put into it, each with the sentence when Plane did not move it. */
 export type VersionFounded = Version & { tickets?: VersionTicket[] };
 export type VersionCancelled = components["schemas"]["VersionCancelled"];
+export type VersionProposalAsk = components["schemas"]["VersionProposalAsk"];
+export type VersionProposalRead = components["schemas"]["VersionProposalRead"];
+export type VersionFoundProposed = components["schemas"]["VersionFoundProposed"];
+export type VersionProposalRecord = components["schemas"]["VersionProposalRecord"];
 
 /**
  * List every version belonging to a project, ordered by
@@ -44,18 +48,22 @@ export function getVersion(id: string): Promise<Version> {
   return api.get<Version>(`/versions/${id}`);
 }
 
-/** Create a new version scoped to the given project — DEV-1109: and put the picked tickets into it, or found nothing. */
-export function createVersion(
-  projectId: string,
-  data: VersionCreate,
-): Promise<VersionFounded> {
-  return api.post<VersionFounded>(`/projects/${projectId}/versions`, data);
+/** DEV-1329 — what the cockpit proposes for the tickets marked and the intent: kind, number, work kind and upgrades, each
+ * with its reason. Nothing is founded. */
+export function proposeVersionApi(projectId: string, ask: VersionProposalAsk): Promise<VersionProposalRead> {
+  return api.post<VersionProposalRead>(`/projects/${projectId}/version-proposal`, ask);
 }
 
-/** DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts. DEV-1109: the
- * tickets picked on the same screen go in with it. */
-export function foundFastFixApi(projectId: string, workKind: WorkKind, ticketIds: string[] = []): Promise<VersionFounded> {
-  return api.post<VersionFounded>(`/projects/${projectId}/fast-fixes`, { work_kind: workKind, ticket_ids: ticketIds });
+/** DEV-1329 — „Potvrdiť a založiť“: the server computes the proposal again, takes the upgrades kept and founds the version
+ * with its tickets; a changed field without its reason, a failed upgrade or a refused ticket founds nothing. */
+export function foundProposedVersionApi(projectId: string, confirmed: VersionFoundProposed): Promise<VersionFounded> {
+  return api.post<VersionFounded>(`/projects/${projectId}/versions/found-proposed`, confirmed);
+}
+
+/** DEV-1329 — what the version was founded with and each change of the proposal with its reason; ``null`` for a version
+ * founded another way. */
+export function getVersionProposalApi(versionId: string): Promise<VersionProposalRecord | null> {
+  return api.get<VersionProposalRecord | null>(`/versions/${versionId}/proposal`);
 }
 
 /** DEV-492 — the tickets the version solves, in the order they were put in (a fast fix starts from them). */

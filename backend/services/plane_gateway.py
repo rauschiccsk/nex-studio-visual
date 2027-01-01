@@ -329,6 +329,21 @@ class PlaneGateway:
     def get_ticket(self, issue_id: str) -> dict:
         return self._request("GET", self._project_path(f"issues/{issue_id}/"))
 
+    def blocked_by(self, issue_id: str) -> list[str]:
+        """DEV-1329 — the ids of the tickets this one depends on (Plane's relation „blocked by“, „Závisí od“).
+
+        Plane answers the relations of a work item as lists per relation type (measured 01.01.2027: ``blocked_by``,
+        ``blocking``, ``relates_to``, …); an entry is an id or an object carrying it."""
+        body = self._request("GET", self._project_path(f"work-items/{issue_id}/relations/"))
+        entries = body.get("blocked_by") if isinstance(body, dict) else None
+        found = []
+        for entry in entries or []:
+            if isinstance(entry, dict):
+                entry = entry.get("id") or entry.get("issue_id") or entry.get("related_issue")
+            if isinstance(entry, str) and entry:
+                found.append(entry)
+        return found
+
     def create_ticket(
         self,
         *,

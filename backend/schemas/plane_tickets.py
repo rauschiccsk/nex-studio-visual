@@ -40,6 +40,13 @@ class PlaneTicketRead(BaseModel):
         default=None,
         description="DEV-933: the version the ticket can still be taken out of — until it is deployed to PROD.",
     )
+    brief_of: Optional[str] = Field(
+        default=None, description="DEV-1329: the version whose brief the ticket is — no work for a new version."
+    )
+    uat_origin: Optional[Literal["broken", "preparation"]] = Field(
+        default=None,
+        description="DEV-1329: the cockpit filed it from a test in UAT — „Nefunguje v UAT“ or „Chýba príprava v UAT“.",
+    )
 
 
 class OpenVersionRead(BaseModel):

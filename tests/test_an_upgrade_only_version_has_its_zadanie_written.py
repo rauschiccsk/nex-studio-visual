@@ -14,7 +14,8 @@ from pathlib import Path
 
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
-from backend.services import delivery_statement, library_upgrades, nexshared
+from backend.services import delivery_statement, library_offers, library_upgrades, nexshared
+from tests import founding
 from tests.test_the_priprava_hears_what_an_upgrade_brought import _notes, _repo
 
 
@@ -75,9 +76,15 @@ def _as(user: User) -> None:
     app.dependency_overrides[get_current_user] = lambda: user
 
 
-def test_the_new_version_page_gets_the_written_zadanie_for_the_number_it_founds(
-    client, db_session, tmp_path, monkeypatch
-):
+def _zadanie(client, founded) -> str:
+    assert founded.status_code == 201, founded.text
+    answer = client.get(f"/api/v1/versions/{founded.json()['id']}/zadanie")
+    assert answer.status_code == 200, answer.text
+    return answer.json()["content"]
+
+
+def test_the_founded_version_gets_the_written_zadanie_for_its_number(client, db_session, tmp_path, monkeypatch):
+    """DEV-1329: the founding writes it — the upgrade the checkout already carries, nothing more offered."""
     project = _project(db_session, _repo(tmp_path / "p"))
     asked: list[str] = []
 
@@ -87,19 +94,21 @@ def test_the_new_version_page_gets_the_written_zadanie_for_the_number_it_founds(
 
     monkeypatch.setattr(delivery_statement, "base_plan", plan)
     monkeypatch.setattr(nexshared, "fetch_changelog", _notes)
+    monkeypatch.setattr(library_offers, "offered", lambda _project: [])
 
-    body = client.get(f"/api/v1/projects/{project.id}/upgrade-brief", params={"version_number": "1.1.0"}).json()
+    text = _zadanie(client, founding.found(client, project.id, number="1.1.0"))
 
     assert asked == ["1.1.0"], "the base is the finished version before the one being founded"
-    assert body["text"].startswith("# Povýšenie knižníc rámu aplikácie")
-    assert "z v0.9.0 na v0.11.2" in body["text"]
+    assert text.startswith("# Povýšenie knižníc rámu aplikácie")
+    assert "z v0.9.0 na v0.11.2" in text
 
 
-def test_a_project_without_a_checkout_gets_nothing(client, db_session, tmp_path):
-    project = _project(db_session, tmp_path / "none")
-    project.source_path = None
-    db_session.flush()
+def test_the_persons_zadanie_is_not_replaced_by_the_written_one(client, db_session, tmp_path, monkeypatch):
+    project = _project(db_session, _repo(tmp_path / "p"))
+    monkeypatch.setattr(delivery_statement, "base_plan", lambda _db, _version: [("tag", "1.0.0")])
+    monkeypatch.setattr(nexshared, "fetch_changelog", _notes)
+    monkeypatch.setattr(library_offers, "offered", lambda _project: [])
 
-    body = client.get(f"/api/v1/projects/{project.id}/upgrade-brief", params={"version_number": "1.1.0"}).json()
+    text = _zadanie(client, founding.found(client, project.id, number="1.1.0", intent="Nový prehľad faktúr."))
 
-    assert body == {"text": None}
+    assert text.strip() == "Nový prehľad faktúr."

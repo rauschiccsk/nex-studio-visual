@@ -5,7 +5,7 @@
 import type { ChangelogEntry, UpgradeSummary } from "@/services/api/projects";
 
 /** Said for a release that opens without the three lines for the Manažér (older releases). */
-export const NOT_DESCRIBED = "Knižnica túto verziu pre Manažéra neopísala — nižšie je jej technický záznam.";
+const NOT_DESCRIBED = "Knižnica túto verziu pre Manažéra neopísala — nižšie je jej technický záznam.";
 
 const BEHAVIOUR: Record<ChangelogEntry["changes_behavior"], string> = {
   yes: "áno",

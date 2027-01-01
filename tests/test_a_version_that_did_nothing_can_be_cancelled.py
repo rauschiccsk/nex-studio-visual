@@ -20,6 +20,7 @@ from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
 from backend.services import fast_fix, pipeline_runner, plane_tickets, version_cancel
 from backend.tests.fake_plane import FakePlane, gateway_for
+from tests import founding
 from tests.test_a_ticket_goes_into_a_version_or_starts_a_fast_fix import TICKET_HTML
 from tests.test_dedo_proposal_before_the_work_starts import _bearer, _make_project, _make_user
 from tests.version_briefs import give_a_brief
@@ -69,7 +70,7 @@ def setup(db_session, plane):
 
 
 def _found_fix(client, user, project) -> Version:
-    r = client.post(f"/api/v1/projects/{project.id}/fast-fixes", headers=_bearer(user), json={"work_kind": "fix"})
+    r = founding.found(client, project.id, headers=_bearer(user), kind=founding.FAST_FIX, work_kind="fix")
     assert r.status_code == 201, r.text
     return uuid.UUID(r.json()["id"])
 

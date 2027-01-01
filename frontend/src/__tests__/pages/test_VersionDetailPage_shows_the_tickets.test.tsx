@@ -33,6 +33,8 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("@/services/api/projects", () => ({ listProjectsApi: listProjectsApiMock }));
 vi.mock("@/services/api/versions", () => ({
   getVersion: getVersionMock,
+  // DEV-1329: the page says what was changed from the cockpit's proposal — nothing for these versions.
+  getVersionProposalApi: vi.fn(() => Promise.resolve(null)),
   listVersionTicketsApi: listTicketsMock,
   readZadanie: vi.fn(() => Promise.resolve({ content: "" })),
   writeZadanie: vi.fn(),

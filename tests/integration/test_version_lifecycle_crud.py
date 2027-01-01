@@ -19,19 +19,18 @@ from __future__ import annotations
 
 import uuid
 
+from tests import founding
+
 # ---------------------------------------------------------------------------
 # Scenario 1 — Create version (status=planned)
 # ---------------------------------------------------------------------------
 
 
 class TestCreateVersion:
-    """POST /api/v1/projects/{project_id}/versions → 201, status=planned."""
+    """POST /api/v1/projects/{project_id}/versions/found-proposed → 201, status=planned (DEV-1329)."""
 
     def test_create_version_planned(self, client, project):
-        resp = client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        )
+        resp = founding.found(client, project.id, number="1.0.0")
         assert resp.status_code == 201, resp.text
         body = resp.json()
         assert body["status"] == "planned"
@@ -52,16 +51,10 @@ class TestDuplicateVersionNumber:
     """POST same version_number twice → 409 (duplicate / already exists)."""
 
     def test_duplicate_version_number(self, client, project):
-        resp1 = client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        )
+        resp1 = founding.found(client, project.id, number="1.0.0")
         assert resp1.status_code == 201, resp1.text
 
-        resp2 = client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        )
+        resp2 = founding.found(client, project.id, number="1.0.0")
         # The router maps "already exists" → 409
         assert resp2.status_code == 409, resp2.text
 
@@ -104,10 +97,7 @@ class TestVersionCRUD:
     def test_list_versions_by_project(self, client, project):
         # Create 2 versions
         for vn in ("5.0.0", "5.1.0"):
-            resp = client.post(
-                f"/api/v1/projects/{project.id}/versions",
-                json={"version_number": vn},
-            )
+            resp = founding.found(client, project.id, number=vn)
             assert resp.status_code == 201, resp.text
 
         # List returns array (no paginated envelope — version list is flat)
@@ -120,10 +110,7 @@ class TestVersionCRUD:
         assert version_numbers == {"5.0.0", "5.1.0"}
 
     def test_get_version_by_id(self, client, project):
-        resp = client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "6.0.0", "name": "Test Release"},
-        )
+        resp = founding.found(client, project.id, number="6.0.0", name="Test Release")
         assert resp.status_code == 201, resp.text
         version_id = resp.json()["id"]
 
@@ -139,10 +126,7 @@ class TestVersionCRUD:
         assert resp.status_code == 404
 
     def test_patch_version_description(self, client, project):
-        resp = client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "7.0.0"},
-        )
+        resp = founding.found(client, project.id, number="7.0.0")
         assert resp.status_code == 201, resp.text
         version_id = resp.json()["id"]
 

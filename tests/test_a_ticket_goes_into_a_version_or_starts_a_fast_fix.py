@@ -23,6 +23,7 @@ from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
 from backend.services import deploy, pipeline_runner, plane_tickets
 from backend.tests.fake_plane import FakePlane, gateway_for
+from tests import founding
 from tests.test_dedo_proposal_before_the_work_starts import _bearer, _make_project, _make_user
 
 TICKET_HTML = (
@@ -189,7 +190,7 @@ def test_when_the_ticket_does_not_take_the_comment_the_link_stays(client, setup,
 
 
 def _founded_fix(client, user, project) -> dict:
-    r = client.post(f"/api/v1/projects/{project.id}/fast-fixes", headers=_bearer(user), json={"work_kind": "fix"})
+    r = founding.found(client, project.id, headers=_bearer(user), kind=founding.FAST_FIX, work_kind="fix")
     assert r.status_code == 201, r.text
     return r.json()
 

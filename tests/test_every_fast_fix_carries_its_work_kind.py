@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from backend.db.models.versions import Version
-from backend.services import fast_fix
+from tests import founding
 from tests.test_dedo_proposal_before_the_work_starts import (  # noqa: F401 — fixtures
     _bearer,
     _make_project,
@@ -33,20 +33,27 @@ def _numbers(db, project_id) -> list[str]:
     return sorted(db.execute(select(Version.version_number).where(Version.project_id == project_id)).scalars().all())
 
 
-def _found(client, user, project, **body):
-    return client.post(f"/api/v1/projects/{project.id}/fast-fixes", headers=_bearer(user), json=body)
+def _found(client, user, project, work_kind):
+    return founding.found(client, project.id, headers=_bearer(user), kind=founding.FAST_FIX, work_kind=work_kind)
 
 
 def test_a_fast_fix_is_founded_only_with_the_work_kind(client, db_session):
-    """DEV-492: the work kind is chosen when the fast fix is founded („Nová verzia“ → „Rýchla oprava“)."""
+    """DEV-492, DEV-1329: the work kind is decided when the fast fix is founded — the cockpit proposes it, a founding
+    without it is refused and founds nothing."""
     user = _make_user(db_session)
     project = _make_project(db_session, user)
     db_session.commit()
     before = _numbers(db_session, project.id)
+    number = founding.ask(client, project.id, headers=_bearer(user)).json()["fast_fix_number"]["value"]
+    body = {
+        "ticket_ids": [],
+        "chosen": {"kind": founding.FAST_FIX, "version_number": number, "upgrades": []},
+        "reasons": {"kind": founding.REASON},
+    }
 
-    refused = _found(client, user, project)
+    refused = client.post(f"/api/v1/projects/{project.id}/versions/found-proposed", headers=_bearer(user), json=body)
 
-    assert (refused.status_code, refused.json()["detail"]) == (400, fast_fix.WORK_KIND_REQUIRED)
+    assert refused.status_code == 422, refused.text
     assert _numbers(db_session, project.id) == before, "a fix was founded without a work kind"
 
     founded = _found(client, user, project, work_kind="change")

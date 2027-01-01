@@ -52,6 +52,7 @@ from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import auth as auth_service
 from backend.services import dedo_message, orchestrator, pipeline_runner
+from tests import founding
 
 # (pytest ``asyncio_mode = auto`` — async tests run without an explicit mark.)
 
@@ -818,11 +819,13 @@ class TestAFastFixIsATicketNotAProposal:
         _user, version, _state = _build(db_session, version_number="0.1.0")
         db_session.commit()
 
-        founded = client.post(
-            f"/api/v1/projects/{version.project_id}/fast-fixes", headers=_dedo_auth(), json={"work_kind": "fix"}
+        asked = founding.ask(client, version.project_id, headers=_dedo_auth())
+        founded = founding.found_directly(
+            client, version.project_id, headers=_dedo_auth(), number="0.1.1", kind=founding.FAST_FIX, work_kind="fix"
         )
         started = client.post(f"/api/v1/pipeline/{version.id}/action", headers=_dedo_auth(), json={"action": "start"})
 
+        assert asked.status_code in (401, 403), asked.text
         assert founded.status_code in (401, 403), founded.text
         assert started.status_code in (401, 403), started.text
 

@@ -18,6 +18,7 @@ from sqlalchemy import select
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
 from backend.services import git_state, unsaved_work
+from tests import founding
 from tests.test_dedo_proposal_before_the_work_starts import (  # noqa: F401 — fixtures
     _bearer,
     _make_project,
@@ -93,9 +94,7 @@ def test_the_new_version_page_cannot_found_over_unsaved_work(client, db_session,
     project = _project_in(db_session, user, workspace)
     before = _numbers(db_session, project.id)
 
-    answer = client.post(
-        f"/api/v1/projects/{project.id}/versions", headers=_bearer(user), json={"version_number": "1.6.0"}
-    )
+    answer = founding.found(client, project.id, headers=_bearer(user), number="1.6.0")
 
     _assert_refused_for_unsaved_work(answer, project.id)
     assert _numbers(db_session, project.id) == before
@@ -121,7 +120,7 @@ def test_a_fast_fix_cannot_be_founded_over_unsaved_work(client, db_session, work
     project = _project_in(db_session, user, workspace)
     before = _numbers(db_session, project.id)
 
-    answer = client.post(f"/api/v1/projects/{project.id}/fast-fixes", headers=_bearer(user), json={"work_kind": "fix"})
+    answer = founding.found(client, project.id, headers=_bearer(user), kind=founding.FAST_FIX, work_kind="fix")
 
     _assert_refused_for_unsaved_work(answer, project.id)
     assert _numbers(db_session, project.id) == before and no_dispatch == []
@@ -135,9 +134,7 @@ def test_the_cockpits_own_files_alone_do_not_stop_founding(client, db_session, w
     user = _make_user(db_session)
     project = _project_in(db_session, user, workspace)
 
-    answer = client.post(
-        f"/api/v1/projects/{project.id}/versions", headers=_bearer(user), json={"version_number": "1.6.0"}
-    )
+    answer = founding.found(client, project.id, headers=_bearer(user), number="1.6.0")
 
     assert answer.status_code == 201, answer.text
 
@@ -147,9 +144,7 @@ def test_once_the_work_is_saved_the_version_is_founded(client, db_session, works
     project = _project_in(db_session, user, workspace)
     assert client.post(f"/api/v1/projects/{project.id}/git-commit", headers=_bearer(user), json={}).status_code == 200
 
-    answer = client.post(
-        f"/api/v1/projects/{project.id}/versions", headers=_bearer(user), json={"version_number": "1.6.0"}
-    )
+    answer = founding.found(client, project.id, headers=_bearer(user), number="1.6.0")
 
     assert answer.status_code == 201, answer.text
 
@@ -165,9 +160,7 @@ def test_a_check_that_cannot_be_made_refuses_founding_and_says_so(client, db_ses
     project = _project_in(db_session, user, workspace)
     before = _numbers(db_session, project.id)
 
-    answer = client.post(
-        f"/api/v1/projects/{project.id}/versions", headers=_bearer(user), json={"version_number": "1.6.0"}
-    )
+    answer = founding.found(client, project.id, headers=_bearer(user), number="1.6.0")
 
     assert (answer.status_code, answer.json()["detail"]) == (
         409,
@@ -280,8 +273,7 @@ def test_no_route_founds_a_version_without_asking_about_unsaved_work_first():
     unchecked = _founders(functions, stop=checked | set(EXEMPT))
 
     assert {
-        ("backend.api.routes.versions", "create_version"),
-        ("backend.api.routes.versions", "found_fast_fix"),
-    } <= every_founder & routes, "the scan does not see the routes that found a version — it would prove nothing"
+        ("backend.api.routes.versions", "found_proposed_version"),
+    } <= every_founder & routes, "the scan does not see the route that founds a version — it would prove nothing"
     assert set(EXEMPT) <= every_founder, "an exemption names a function that no longer founds a version"
     assert sorted(unchecked & routes) == []

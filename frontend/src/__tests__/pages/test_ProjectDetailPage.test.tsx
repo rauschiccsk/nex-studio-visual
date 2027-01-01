@@ -57,7 +57,7 @@ const {
   // DEV-558: what this window has pinned in the left panel.
   pinnedMock: { selectedProject: null as { slug: string; name: string } | null },
   authStateMock: { user: { role: "ri", username: "admin", id: "u-admin" } as { role: string; username: string; id: string } | null },
-  // DEV-57: where the manager arrived from — a link may carry `?rychla-oprava=1` or `#zadanie-od-deda`.
+  // DEV-57: where the manager arrived from — a link may carry `#zadanie-od-deda`.
   locationMock: { search: "", hash: "" },
 }));
 

@@ -83,6 +83,7 @@ def test_expected_domain_tables_present() -> None:
         "skusac_results",  # DEV-980 výsledok karty s dôkazom
         "skusac_mailboxes",  # DEV-1286 schránka, ktorú inštalácia aplikácie v UAT sťahuje
         "unfixed_tickets",  # DEV-1291 tiket, ktorý hotová verzia neopravila
+        "version_proposals",  # DEV-1329 návrh novej verzie, voľba človeka a dôvod zmeny
         "proof_dispatches",  # DEV-627 dôkazy čakajúce na kontrolu na GitHube
         "subscription_usage",  # DEV-830 stav limitu predplatného Claude
     }

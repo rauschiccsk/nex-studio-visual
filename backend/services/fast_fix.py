@@ -26,7 +26,6 @@ Design notes:
 
 from __future__ import annotations
 
-import re
 from typing import Optional, get_args
 from uuid import UUID
 
@@ -46,33 +45,11 @@ from backend.services import epic as epic_service
 from backend.services import feat as feat_service
 from backend.services import task as task_service
 from backend.services import version as version_service
+from backend.services import version_proposal
 
-# Optional leading ``v`` + a strict ``major.minor.patch`` core. A pre-release / build suffix
-# (``-rc1`` / ``+meta``) is tolerated for parsing but dropped from the bumped result.
-_SEMVER = re.compile(r"^(?P<prefix>v?)(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)")
-
-
-def _parse_semver(version_number: str) -> Optional[tuple[str, int, int, int]]:
-    """``(prefix, major, minor, patch)`` for a ``[v]X.Y.Z[...]`` string, or ``None`` if unparseable."""
-    m = _SEMVER.match(version_number.strip())
-    if m is None:
-        return None
-    return m.group("prefix"), int(m.group("major")), int(m.group("minor")), int(m.group("patch"))
-
-
-def bump_patch(version_number: str) -> str:
-    """Return the next PATCH version for ``version_number`` (``vX.Y.Z → vX.Y.Z+1``).
-
-    Preserves an optional leading ``v`` and drops any pre-release / build suffix.
-
-    Raises:
-        ValueError: If ``version_number`` is not a parseable ``[v]X.Y.Z`` semver.
-    """
-    parsed = _parse_semver(version_number)
-    if parsed is None:
-        raise ValueError(f"Číslo verzie {version_number!r} nemá tvar X.Y.Z — rýchla oprava ho nevie zvýšiť.")
-    prefix, major, minor, patch = parsed
-    return f"{prefix}{major}.{minor}.{patch + 1}"
+# DEV-1329: the number of a fast fix is the rule of the version proposal — one place for every number of a version.
+_parse_semver = version_proposal.parse_semver
+bump_patch = version_proposal.bump_patch
 
 
 def latest_finished_version(db: Session, project_id: UUID) -> Version:

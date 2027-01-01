@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.db.models.versions import VERSION_NUMBER_PATTERN, VERSION_NUMBER_RULE
 from backend.schemas.delivery_statement import WorkKind
 from backend.schemas.plane_tickets import VersionTicketRead
+from backend.schemas.project import ChangelogEntry, UpgradeSummary
 
 # Mirrors the CHECK constraint
 # ``status IN ('planned', 'active', 'done', 'released')``
@@ -108,12 +109,6 @@ PickedTickets = Annotated[
         description="DEV-1109: the Plane ids of the open tickets the version solves, put in as it is founded.",
     ),
 ]
-
-
-class VersionFounding(VersionCreate):
-    """``POST /projects/{id}/versions`` — a new version and the tickets it solves (DEV-1109)."""
-
-    ticket_ids: PickedTickets
 
 
 class VersionUpdate(BaseModel):
@@ -206,15 +201,6 @@ class VersionRead(BaseModel):
     )
 
 
-class FastFixCreate(BaseModel):
-    """DEV-492 — „Nová verzia“ → „Rýchla oprava“: founded, not started; the cockpit numbers it (the next patch)."""
-
-    #: DEV-56: decided when the fix is founded — without it no fast fix is founded (400 with the sentence why).
-    work_kind: Optional[WorkKind] = None
-    #: DEV-1109 — its tickets picked on the same screen; it is started from them on its page.
-    ticket_ids: PickedTickets
-
-
 class VersionFounded(VersionRead):
     """DEV-1109 — the founded version and the tickets put into it, each with the sentence when Plane did not move it."""
 
@@ -235,3 +221,115 @@ class VersionCancelled(BaseModel):
 
     version_number: str
     plane_warning: Optional[str] = None
+
+
+# ── DEV-1329: the cockpit proposes the new version ───────────────────────────────────────────────────────────────
+
+#: A regular version or a fast fix — the words the screen and the founding use (``version_proposal.KINDS``).
+VersionKind = Literal["version", "fast_fix"]
+
+
+class VersionProposalAsk(BaseModel):
+    """``POST /projects/{id}/version-proposal`` — what the person marked on „Nová verzia“."""
+
+    ticket_ids: PickedTickets
+    #: The intent in his words — the Zadanie of a regular version.
+    intent: str = ""
+    #: „Výrazná zmena“ — the only way to a new major number; never inferred.
+    major: bool = False
+    #: The packages of the offered upgrades he keeps; ``None`` — as proposed, all of them.
+    accepted_upgrades: Optional[list[str]] = None
+
+
+class ProposedKind(BaseModel):
+    value: VersionKind
+    reason: str = Field(description="Why the cockpit proposes it, in a sentence for the person.")
+
+
+class ProposedNumber(BaseModel):
+    value: str
+    reason: str
+
+
+class ProposedWorkKind(BaseModel):
+    value: WorkKind
+    reason: str
+
+
+class ProposedUpgrade(BaseModel):
+    """An upgrade the project is offered — proposed taken, with what it brings for the Manažér (DEV-1330)."""
+
+    package: str
+    label: str
+    current: str
+    target: str
+    changes_behavior: bool
+    accepted: bool
+    reason: str
+    changelog: list[ChangelogEntry]
+    summary: UpgradeSummary
+
+
+class ProposalNote(BaseModel):
+    """A ticket that is no work for the version, or depends on an unfinished one."""
+
+    identifier: str
+    text: str
+
+
+class VersionProposalRead(BaseModel):
+    kind: ProposedKind
+    version_number: ProposedNumber
+    work_kind: ProposedWorkKind
+    upgrades: list[ProposedUpgrade]
+    notes: list[ProposalNote]
+    #: The number each kind would get, with its reason — the screen switches it with the kind.
+    regular_number: ProposedNumber
+    #: ``None``: no fast fix is possible (the project has no finished version).
+    fast_fix_number: Optional[ProposedNumber] = None
+
+
+class ProposalChoice(BaseModel):
+    """What the person founds — the proposal as it is, or with the fields he changed."""
+
+    kind: VersionKind
+    version_number: str = Field(description=VERSION_NUMBER_RULE)
+    work_kind: WorkKind
+    #: The packages of the offered upgrades he keeps.
+    upgrades: list[str]
+
+    @field_validator("version_number")
+    @classmethod
+    def _number_has_its_shape(cls, value: str) -> str:
+        return _version_number(value)
+
+
+class VersionFoundProposed(VersionProposalAsk):
+    """``POST /projects/{id}/versions/found-proposed`` — one click: the server recomputes the proposal, a field changed
+    without a reason is refused, the kept upgrades are taken and the version is founded."""
+
+    chosen: ProposalChoice
+    #: The reason for every field changed, by its name (``kind``, ``version_number``, ``work_kind``, ``upgrades``).
+    reasons: dict[str, str] = Field(default_factory=dict)
+    name: Optional[str] = Field(default=None, max_length=255)
+    target_date: Optional[date] = None
+    #: ICCINT-71 / DEV-40: how the Zadanie may meet a different one on disk — as ``PUT /versions/{id}/zadanie``.
+    replace_existing: bool = False
+    based_on: Optional[str] = None
+
+
+class VersionOverride(BaseModel):
+    """A field the person changed when founding, and why."""
+
+    field: str
+    proposed: Optional[str | list[str]] = None
+    chosen: Optional[str | list[str]] = None
+    reason: str
+
+
+class VersionProposalRecord(BaseModel):
+    """``GET /versions/{id}/proposal`` — what the version was founded with and every change of the proposal."""
+
+    chosen: dict
+    overrides: list[VersionOverride]
+    created_at: datetime

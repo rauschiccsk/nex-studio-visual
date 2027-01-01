@@ -52,6 +52,8 @@ class FakePlane:
         #: Every register the account sees — only of a member may it read the tickets.
         self.registers: list[dict] = [{"id": "p1", "identifier": "DEV", "is_member": True}]
         self.members: list[dict] = []
+        #: DEV-1329 — the ids of the tickets each ticket depends on (Plane's relation „blocked by“).
+        self.blocked_by: dict[str, list[str]] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -118,6 +120,10 @@ class FakePlane:
             self.issues[issue["id"]] = issue
             return httpx.Response(201, json=issue)
         parts = path.removeprefix(P + "/").strip("/").split("/")
+        if parts[0] == "work-items" and parts[2:] == ["relations"]:
+            # As Plane answers it (measured 01.01.2027): a list per relation type.
+            relations = {kind: [] for kind in ("blocked_by", "blocking", "duplicate", "relates_to")}
+            return httpx.Response(200, json={**relations, "blocked_by": self.blocked_by.get(parts[1], [])})
         if parts[0] == "issues" and len(parts) == 2:
             if method == "PATCH" and not self.ignore_patch:
                 self.issues[parts[1]].update(body)

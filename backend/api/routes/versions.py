@@ -13,9 +13,9 @@ than a single resource prefix:
   /projects/{id}/versions``). Each row carries the
   ``epic_count`` / ``epics_done`` aggregates that drive
   the ``VersionsPage`` UI cards. Authenticated users only.
-* ``POST   /projects/{project_id}/versions`` → create a new version.
-  Status defaults to ``planned`` (DESIGN.md §4.0 Rule 1). ``ri`` role
-  only (DESIGN.md §2.6 ``POST /projects/{id}/versions``).
+* ``POST   /projects/{project_id}/version-proposal`` → the cockpit's proposal of the new version from the tickets
+  the person marked (DEV-1329); ``POST /projects/{project_id}/versions/found-proposed`` founds it — the only door
+  „Nová verzia“ founds a version or a fast fix through. Status defaults to ``planned`` (DESIGN.md §4.0 Rule 1).
 * ``GET    /versions/{version_id}`` → version detail with all EPICs and
   BUGs eagerly loaded for the ``VersionDetailPage`` UI. Authenticated
   users only.
@@ -64,10 +64,18 @@ from backend.db.models.versions import VERSION_NUMBER_PATTERN, VERSION_NUMBER_RU
 from backend.db.session import get_db
 from backend.schemas.plane_tickets import VersionTicketRead
 from backend.schemas.version import (
-    FastFixCreate,
+    ProposalNote,
+    ProposedKind,
+    ProposedNumber,
+    ProposedUpgrade,
+    ProposedWorkKind,
     VersionCancelled,
     VersionFounded,
-    VersionFounding,
+    VersionFoundProposed,
+    VersionOverride,
+    VersionProposalAsk,
+    VersionProposalRead,
+    VersionProposalRecord,
     VersionRead,
     VersionTicketItem,
     VersionUpdate,
@@ -82,11 +90,12 @@ from backend.services import (
     project_archive,
     unsaved_work,
     version_cancel,
+    version_founding,
     version_tickets,
 )
 from backend.services import delivery_statement as statements
-from backend.services import fast_fix as fast_fix_service
 from backend.services import version as version_service
+from backend.services import version_proposal as proposal_rule
 from backend.services.plane_gateway import PlaneError
 
 router = APIRouter(tags=["Versions"])
@@ -164,49 +173,140 @@ def list_versions(
     return [VersionRead.model_validate(row) for row in rows]
 
 
+def _asked(payload: VersionProposalAsk) -> version_founding.Asked:
+    return version_founding.Asked(
+        ticket_ids=list(dict.fromkeys(payload.ticket_ids)),
+        intent=payload.intent,
+        major=payload.major,
+        accepted=payload.accepted_upgrades,
+    )
+
+
+def _number_read(number: Optional[proposal_rule.Proposed]) -> Optional[ProposedNumber]:
+    return None if number is None else ProposedNumber(value=number.value, reason=number.reason)
+
+
+def _proposal_read(proposed: version_founding.Proposed) -> VersionProposalRead:
+    proposal = proposed.proposal
+    return VersionProposalRead(
+        kind=ProposedKind(value=proposal.kind.value, reason=proposal.kind.reason),
+        version_number=ProposedNumber(value=proposal.version_number.value, reason=proposal.version_number.reason),
+        work_kind=ProposedWorkKind(value=proposal.work_kind.value, reason=proposal.work_kind.reason),
+        upgrades=[
+            ProposedUpgrade(
+                package=u.package,
+                label=u.label,
+                current=u.current,
+                target=u.target,
+                changes_behavior=u.changes_behavior,
+                accepted=u.accepted,
+                reason=u.reason,
+                **proposed.release_notes[u.package],
+            )
+            for u in proposal.upgrades
+        ],
+        notes=[ProposalNote(identifier=n.identifier, text=n.text) for n in proposal.notes],
+        regular_number=_number_read(proposal.numbers[proposal_rule.REGULAR]),
+        fast_fix_number=_number_read(proposal.numbers[proposal_rule.FAST_FIX]),
+    )
+
+
+@router.post("/projects/{project_id}/version-proposal", response_model=VersionProposalRead)
+def propose_version(
+    project_id: UUID,
+    payload: VersionProposalAsk,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_shu_or_above),
+) -> VersionProposalRead:
+    """DEV-1329 — what the cockpit proposes for the tickets the person marked (and his intent): the kind, the number,
+    the work kind and the upgrades, each with its reason (``version_proposal``). Director 01.01.2027: „Používateľ označí
+    čo chce urobiť a kokpit sám navrhne či to bude riadna alebo rýchla oprava.“ Nothing is founded or changed."""
+    project = authz.assert_project_id_access(db, current_user, project_id)
+    refused = project_archive.work_refusal(project)
+    if refused:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
+    try:
+        proposed = version_founding.propose(db, project, _asked(payload))
+    except PlaneError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    return _proposal_read(proposed)
+
+
+def _clash_detail(clash: version_service.ZadanieWouldBeOverwritten) -> dict:
+    """ICCINT-71: 409 with the existing text IN the answer, not a description of it — the cockpit shows it."""
+    return {
+        "message": (
+            f"Pre túto verziu už zadanie existuje ({len(clash.existing.splitlines())} riadkov, "
+            f"{clash.rel_path}). Neprepísal som ho. Pozri, čo v ňom je, a rozhodni sa: doplniť, "
+            "alebo nahradiť."
+        ),
+        "existing": clash.existing,
+        "relative_path": clash.rel_path,
+    }
+
+
 @router.post(
-    "/projects/{project_id}/versions",
+    "/projects/{project_id}/versions/found-proposed",
     response_model=VersionFounded,
     status_code=status.HTTP_201_CREATED,
 )
-def create_version(
+def found_proposed_version(
     project_id: UUID,
-    payload: VersionFounding,
+    payload: VersionFoundProposed,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_shu_or_above),
 ) -> VersionFounded:
-    """Create a new version for ``project_id``.
-
-    ``status`` defaults to ``planned`` via the DB ``server_default``
-    (DESIGN.md §4.0 Rule 1) — callers cannot override it here.
-    Concurrent creates that race on the same ``(project_id,
-    version_number)`` pair surface as HTTP 409 via the unique-constraint
-    pre-check in :func:`backend.services.version.create`.
-
-    v4.0.35: any authenticated user may create a version, but only for a
-    project they own (``created_by`` == self); ri/ha may create on any
-    project — enforced by the ownership check below.
-
-    DEV-1109: the open tickets picked on „Nová verzia“ (``ticket_ids``) go into the version as it is founded, by the
-    path of „Zaradiť do verzie“; a refused ticket founds nothing (409/400/502 with the sentence why), a ticket Plane did
-    not move is said in ``tickets[].plane_warning``.
-    """
+    """DEV-1329 — „Potvrdiť a založiť“: the proposal confirmed with one click. The server computes the proposal again,
+    refuses a changed field without its reason, takes the upgrades kept (the same acceptance as the upgrade buttons),
+    founds a regular version or a fast fix by their own paths with the picked tickets (DEV-1109), writes the Zadanie of
+    a regular version and records what was proposed, chosen and why. An upgrade that fails, a refused ticket or a
+    Zadanie that would overwrite a different one (409 with its text, ICCINT-71) founds nothing. A regular version is
+    started by the screen (``POST /pipeline/{id}/action`` ``start``); a fast fix waits for more tickets on its page."""
     project = authz.assert_project_id_access(db, current_user, project_id)
     # DEV-703: nothing is founded on an archived project; DEV-175: a version is founded only over saved work.
     refused = project_archive.work_refusal(project) or unsaved_work.refusal(project.id, project.source_path)
     if refused:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
+    tickets: list[VersionTicketRead] = []
+
+    def put(version: Version, ticket_ids: list[str]) -> None:
+        tickets.extend(_put_picked_tickets(db, project, version, ticket_ids, current_user))
+
+    confirmed = version_founding.Confirmed(
+        asked=_asked(payload),
+        chosen=proposal_rule.Choice(
+            kind=payload.chosen.kind,
+            version_number=payload.chosen.version_number.strip(),
+            work_kind=payload.chosen.work_kind,
+            upgrades=tuple(payload.chosen.upgrades),
+        ),
+        reasons=payload.reasons,
+        name=(payload.name or "").strip() or None,
+        target_date=payload.target_date,
+        replace_existing=payload.replace_existing,
+        based_on=payload.based_on,
+    )
     try:
-        version = version_service.create(db, project_id, payload, current_user.id)
-        # DEV-1109: the tickets picked on the same screen go in with it — or nothing is founded.
-        tickets = _put_picked_tickets(db, project, version, payload.ticket_ids, current_user)
+        founded = version_founding.found(db, project, current_user, confirmed, put)
         db.commit()
-    except ValueError as exc:
+    except version_founding.FoundingRefused as exc:
         db.rollback()
-        raise http_error(exc) from exc
+        detail = exc.detail
+        if isinstance(detail, version_service.ZadanieWouldBeOverwritten):
+            detail = _clash_detail(detail)
+        raise HTTPException(
+            status_code=exc.status_code, detail=detail if isinstance(detail, dict) else str(detail)
+        ) from exc
+    except PlaneError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     except HTTPException:
         db.rollback()
         raise
+    except ValueError as exc:
+        db.rollback()
+        raise http_error(exc, default=status.HTTP_400_BAD_REQUEST) from exc
+    version = founded.version
     db.refresh(version)
     return VersionFounded.model_validate(version).model_copy(update={"tickets": tickets})
 
@@ -246,41 +346,21 @@ def get_version(
     )
 
 
-@router.post(
-    "/projects/{project_id}/fast-fixes",
-    response_model=VersionFounded,
-    status_code=status.HTTP_201_CREATED,
-)
-def found_fast_fix(
-    project_id: UUID,
-    payload: FastFixCreate,
+@router.get("/versions/{version_id}/proposal", response_model=Optional[VersionProposalRecord])
+def get_version_proposal(
+    version_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_shu_or_above),
-) -> VersionFounded:
-    """DEV-492 — „Nová verzia“ → „Rýchla oprava“: the next patch version, founded and waiting; nothing starts.
-
-    DEV-1109: the tickets picked on the same screen go in with it; more are put in on its page (or the „Plane tikety“
-    tab) and it starts from its page — their text is its brief.
-    """
-    project = authz.assert_project_id_access(db, current_user, project_id)
-    # DEV-703: nothing is founded on an archived project; DEV-175: a version is founded only over saved work.
-    refused = project_archive.work_refusal(project) or unsaved_work.refusal(project.id, project.source_path)
-    if refused:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refused)
-    try:
-        version = fast_fix_service.create_patch_version(
-            db, project_id=project_id, user_id=current_user.id, work_kind=payload.work_kind
-        )
-        tickets = _put_picked_tickets(db, project, version, payload.ticket_ids, current_user)
-        db.commit()
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except HTTPException:
-        db.rollback()
-        raise
-    db.refresh(version)
-    return VersionFounded.model_validate(version).model_copy(update={"tickets": tickets})
+    current_user: User = Depends(get_current_user),
+) -> Optional[VersionProposalRecord]:
+    """DEV-1329 — what the version was founded with and every field the person changed from the cockpit's proposal,
+    with his reason; ``null`` for a version founded another way (before DEV-1329, a brief, a fast fix moved on)."""
+    authz.assert_version_access(db, current_user, version_id)
+    row = version_founding.recorded(db, version_id)
+    if row is None:
+        return None
+    return VersionProposalRecord(
+        chosen=row.chosen, overrides=[VersionOverride(**o) for o in row.overrides or []], created_at=row.created_at
+    )
 
 
 @router.get("/versions/{version_id}/tickets", response_model=list[VersionTicketItem])
@@ -568,18 +648,7 @@ def write_zadanie(
         # empty field over a file with 71 lines and lost a whole zákaznícka špecifikácia; the cure is that
         # he sees what is there before he decides, so the cockpit can offer it instead of guessing.
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "message": (
-                    f"Pre túto verziu už zadanie existuje ({len(clash.existing.splitlines())} riadkov, "
-                    f"{clash.rel_path}). Neprepísal som ho. Pozri, čo v ňom je, a rozhodni sa: doplniť, "
-                    "alebo nahradiť."
-                ),
-                "existing": clash.existing,
-                "relative_path": clash.rel_path,
-            },
-        ) from clash
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_clash_detail(clash)) from clash
     except ValueError as exc:
         db.rollback()
         raise http_error(exc) from exc

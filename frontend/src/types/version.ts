@@ -7,7 +7,6 @@
  * Status values come from the backend schema (``VersionRead.status``, the ``ck_versions_status`` CHECK constraint).
  */
 
-import type { WorkKind } from "@/lib/workKind";
 import type { components } from "@/services/api/pipeline.generated";
 
 /**
@@ -43,18 +42,6 @@ export interface Version {
   cancellable?: boolean;
   /** DEV-492 — why the version cannot be cancelled now, in words (`null` when it can). */
   cancel_refusal?: string | null;
-}
-
-/** Payload for creating a new version (``POST /projects/{id}/versions``). */
-export interface VersionCreate {
-  version_number: string;
-  name?: string;
-  description?: string;
-  target_date?: string;
-  /** DEV-50 — a fix of our own error (never billed), a change (billed); DEV-118 — or a gift. */
-  work_kind?: WorkKind;
-  /** DEV-1109 — the Plane ids of the open tickets picked on „Nová verzia“; they go in as the version is founded. */
-  ticket_ids?: string[];
 }
 
 /** Partial update for an existing version (``PATCH /versions/{id}``). */

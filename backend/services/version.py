@@ -62,7 +62,6 @@ Management and §4.0 Version Lifecycle Rules, and
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
@@ -75,6 +74,7 @@ from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic
 from backend.db.models.versions import Version
 from backend.schemas.version import VersionCreate, VersionUpdate
+from backend.services import version_proposal
 from backend.services.patch import apply_changes
 
 #: Filesystem root every project workspace lives under (mirrors
@@ -195,47 +195,19 @@ def unstarted_version(db: Session, project_id: UUID, version_number: str) -> Opt
     return next((v for v in unstarted_versions(db, project_id) if v.version_number == version_number), None)
 
 
-#: Bare-semver (optional leading ``v`` + optional patch) — the same shape the FE ``nextVersionNumber``
-#: helper accepts (NewVersionPage.tsx). Versions are stored WITHOUT the leading ``v``.
-_SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)(?:\.(\d+))?$")
-
-
 def suggest_next_version_number(db: Session, project_id: UUID) -> str:
-    """Suggest the next bare-semver version number for ``project_id`` — the ONE place the rule lives (DEV-149).
+    """The number of a new regular version of ``project_id`` — the rule of the version proposal
+    (:func:`version_proposal.next_regular_number`, DEV-1329): the next MINOR after the HIGHEST number of the project,
+    ``0.1.0`` when it has none, a taken number skipped.
 
-    Bumps the MINOR of the most recently CREATED version (``0.1.0`` when the project has none) — ``1.9.0`` →
-    ``1.10.0``. A new version changes how the product behaves; the MAJOR number carries a significant change — a large
-    new function or layer that changes how the app is used — and the Manažér writes it (KB ``ICC_STANDARDS.md`` §13,
-    changed by the Director 28.11.2026, DEV-493). Until 19.10.2026 the minor rolled to the next major at
-    ``.10``: Dedo proposed NEX Inbox 1.10.0 and the cockpit founded 2.0.0. Then bumps the PATCH to skip any
-    already-taken number so a mint never collides on the ``UNIQUE(project_id, version_number)`` pair. Falls back to
-    a patch bump of the latest when its number is not parseable semver. The new-version screen asks for this
-    (``GET /projects/{id}/versions/next-number``) instead of computing its own."""
-    latest = db.execute(
-        select(Version).where(Version.project_id == project_id).order_by(Version.created_at.desc()).limit(1)
-    ).scalar_one_or_none()
-    if latest is None:
-        candidate = "0.1.0"
-    else:
-        m = _SEMVER_RE.match(latest.version_number)
-        if m is None:
-            # Not semver — append a patch so the mint still produces a fresh, unique number.
-            candidate = f"{latest.version_number}.1"
-        else:
-            maj, minor = int(m.group(1)), int(m.group(2))
-            candidate = f"{maj}.{minor + 1}.0"
-
-    # Skip any already-taken number (a manually-created draft may already sit on the computed next).
-    guard = 0
-    while _get_by_project_and_version_number(db, project_id, candidate) is not None and guard < 1000:
-        guard += 1
-        m = _SEMVER_RE.match(candidate)
-        if m is None:
-            candidate = f"{candidate}.1"
-            continue
-        maj, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
-        candidate = f"{maj}.{minor}.{patch + 1}"
-    return candidate
+    A new version changes how the product behaves; the MAJOR number carries a significant change and only the person
+    chooses it (KB ``ICC_STANDARDS.md`` §13, changed by the Director 28.11.2026, DEV-493). DEV-149: until 19.10.2026 the
+    minor rolled to the next major at ``.10`` — Dedo proposed NEX Inbox 1.10.0 and the cockpit founded 2.0.0. Until
+    01.01.2027 it bumped the most recently CREATED version, so a fix of an older release founded later set it back. The
+    project page and Dedo's brief ask for it (``GET /projects/{id}/versions/next-number``); „Nová verzia“ reads it in
+    the proposal."""
+    numbers = db.execute(select(Version.version_number).where(Version.project_id == project_id)).scalars().all()
+    return version_proposal.next_regular_number(numbers)
 
 
 def create(
@@ -258,7 +230,7 @@ def create(
     :class:`~sqlalchemy.exc.IntegrityError`.
 
     The ``user_id`` parameter is accepted to match the service contract
-    used by the forthcoming ``POST /projects/{id}/versions`` router
+    used by the founding of a proposed version (``POST /projects/{id}/versions/found-proposed``, DEV-1329)
     (auth'd user performing the creation) and to leave room for a
     future ``created_by`` audit column; the current
     :class:`~backend.db.models.versions.Version` model does not yet
@@ -380,19 +352,48 @@ def write_zadanie(
     version_number, slug = row
 
     rel_path, abs_path = _zadanie_paths(slug, version_number)
-
-    if not replace_existing and abs_path.is_file():
-        existing = abs_path.read_text(encoding="utf-8")
-        # DEV-40: an edit of the very text the editor loaded is the Manažér's own decision, not a blind write.
-        # Without this every save after the first was refused — a saved Zadanie could not be edited at all.
-        informed_edit = based_on is not None and based_on.strip() == existing.strip()
-        # Identical content is not an overwrite — re-saving the same text must stay a no-op, not an error.
-        if existing.strip() and existing.strip() != content.strip() and not informed_edit:
-            raise ZadanieWouldBeOverwritten(rel_path, existing)
+    refusal = _overwrite_refusal(rel_path, abs_path, content, replace_existing=replace_existing, based_on=based_on)
+    if refusal is not None:
+        raise refusal
 
     abs_path.parent.mkdir(parents=True, exist_ok=True)
     abs_path.write_text(content, encoding="utf-8")
     return rel_path
+
+
+def _overwrite_refusal(
+    rel_path: str, abs_path: Path, content: str, *, replace_existing: bool, based_on: str | None
+) -> Optional[ZadanieWouldBeOverwritten]:
+    """Why writing *content* would destroy a different Zadanie on disk (ICCINT-71), or ``None`` — the one rule of
+    :func:`write_zadanie` and :func:`zadanie_clash`."""
+    if replace_existing or not abs_path.is_file():
+        return None
+    existing = abs_path.read_text(encoding="utf-8")
+    # DEV-40: an edit of the very text the editor loaded is the Manažér's own decision, not a blind write.
+    # Without this every save after the first was refused — a saved Zadanie could not be edited at all.
+    informed_edit = based_on is not None and based_on.strip() == existing.strip()
+    # Identical content is not an overwrite — re-saving the same text must stay a no-op, not an error.
+    if existing.strip() and existing.strip() != content.strip() and not informed_edit:
+        return ZadanieWouldBeOverwritten(rel_path, existing)
+    return None
+
+
+def zadanie_clash(
+    db: Session,
+    project_id: UUID,
+    version_number: str,
+    content: str,
+    *,
+    replace_existing: bool = False,
+    based_on: str | None = None,
+) -> Optional[ZadanieWouldBeOverwritten]:
+    """DEV-1329 — would the Zadanie of a version ``version_number`` not founded yet destroy a different one on disk?
+    Asked before the founding, so a clash founds nothing (the one-click founding writes the Zadanie after it)."""
+    slug = db.execute(select(Project.slug).where(Project.id == project_id)).scalar_one_or_none()
+    if slug is None:
+        raise NotFoundError(f"Projekt {project_id} neexistuje.")
+    rel_path, abs_path = _zadanie_paths(slug, version_number)
+    return _overwrite_refusal(rel_path, abs_path, content, replace_existing=replace_existing, based_on=based_on)
 
 
 def read_zadanie(db: Session, version_id: UUID) -> str:

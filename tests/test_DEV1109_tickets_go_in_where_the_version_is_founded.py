@@ -19,6 +19,7 @@ from backend.db.models.versions import Version
 from backend.services import orchestrator, plane_tickets
 from backend.services.plane_gateway import PlaneError
 from backend.tests.fake_plane import FakePlane, gateway_for
+from tests import founding
 from tests.test_a_ticket_goes_into_a_version_or_starts_a_fast_fix import _issue
 from tests.test_dedo_proposal_before_the_work_starts import _bearer, _make_project, _make_user
 
@@ -45,18 +46,13 @@ def setup(db_session, plane):
 
 
 def _found(client, user, project, ticket_ids, number="2.0.0"):
-    return client.post(
-        f"/api/v1/projects/{project.id}/versions",
-        headers=_bearer(user),
-        json={"version_number": number, "ticket_ids": ticket_ids},
-    )
+    """DEV-1329: „Nová verzia“ founds through the proposal — the server recomputes it with the tickets picked."""
+    return founding.found_directly(client, project.id, headers=_bearer(user), number=number, ticket_ids=ticket_ids)
 
 
 def _found_fix(client, user, project, ticket_ids):
-    return client.post(
-        f"/api/v1/projects/{project.id}/fast-fixes",
-        headers=_bearer(user),
-        json={"work_kind": "fix", "ticket_ids": ticket_ids},
+    return founding.found(
+        client, project.id, headers=_bearer(user), kind=founding.FAST_FIX, work_kind="fix", ticket_ids=ticket_ids
     )
 
 

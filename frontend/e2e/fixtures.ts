@@ -1514,8 +1514,55 @@ export function registerFixtures(): void {
       ],
     },
   );
-  // DEV-440: the Zadanie the cockpit writes for a version that only upgrades — none here, the box is measured empty.
-  answer("get", "/api/v1/projects/{project_id}/upgrade-brief", { text: null });
+  // DEV-1329: the version page says what the Manažér changed from the proposal when he founded it, and why.
+  answer("get", "/api/v1/versions/{version_id}/proposal", {
+    chosen: { kind: "fast_fix", version_number: "1.7.1", work_kind: "fix", upgrades: [] },
+    overrides: [
+      {
+        field: "upgrades",
+        proposed: ["nex-shared"],
+        chosen: [],
+        reason: "Povýšenie knižnice necháme na riadnu verziu, oprava nesmie čakať.",
+      },
+    ],
+    created_at: T1,
+  });
+  // DEV-1329: „Nová verzia“ — the cockpit's proposal with a reason on every field, the nex-shared upgrade it offers
+  // and a note on a ticket, so the card is measured whole.
+  answer("post", "/api/v1/projects/{project_id}/version-proposal", {
+    kind: { value: "version", reason: "Povýšenie nex-shared na v0.20.0 môže zmeniť správanie aplikácie." },
+    version_number: { value: "1.8.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 1.7.0." },
+    work_kind: {
+      value: "change",
+      reason: "Verzia nemá tiket s opravou dodaného kódu — je to nová práca alebo zmena, účtuje sa.",
+    },
+    upgrades: [
+      {
+        package: "nex-shared",
+        label: "nex-shared",
+        current: "v0.19.0",
+        target: "v0.20.0",
+        changes_behavior: true,
+        accepted: true,
+        reason: "Ponúknuté povýšenie na v0.20.0: Kostra aplikácie sa prispôsobí mobilu a tabletu.",
+        changelog: [
+          {
+            version: "v0.20.0",
+            body: "[vzhľad] Kostra aplikácie sa prispôsobí mobilu a tabletu.",
+            changes_behavior: "unknown",
+            technical: "[vzhľad] Kostra aplikácie sa prispôsobí mobilu a tabletu.",
+          },
+        ],
+        summary: { changes_behavior: true, undescribed: ["v0.20.0"], app_adds: [] },
+      },
+    ],
+    notes: [{ identifier: "DEV-348", text: "Zadanie verzie 1.7.0 — nie je to práca pre novú verziu." }],
+    regular_number: { value: "1.8.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 1.7.0." },
+    fast_fix_number: {
+      value: "1.7.1",
+      reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 1.7.0.",
+    },
+  });
   // DEV-156: the panel „Nepoužívaný kód z minulých verzií“ — one thing the earlier versions left behind.
   answer("get", "/api/v1/projects/{slug}/dead-code", {
     findings: [

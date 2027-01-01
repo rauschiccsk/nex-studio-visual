@@ -47,7 +47,7 @@ class TestVersionStatus:
 
 
 class TestVersionCreate:
-    """Input schema for ``POST /projects/{id}/versions``."""
+    """The version the services found (``version.create`` — the founding of a proposed version, a project's first)."""
 
     def test_minimal_payload(self) -> None:
         """Only ``version_number`` is required; optional fields default to None."""

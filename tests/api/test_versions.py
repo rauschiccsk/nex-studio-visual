@@ -41,6 +41,7 @@ from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic
 from backend.db.models.versions import Version
 from backend.db.session import get_db
+from tests import founding
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -262,24 +263,19 @@ class TestGetVersion:
 
 
 # ---------------------------------------------------------------------------
-# POST /projects/{project_id}/versions — create (ri only)
+# POST /projects/{project_id}/versions/found-proposed — create (DEV-1329)
 # ---------------------------------------------------------------------------
 
 
 class TestCreateVersion:
+    """DEV-1329: „Nová verzia“ founds a version through the proposal — ``POST …/versions/found-proposed``."""
+
     def test_create_returns_201(self, ri_client, project):
-        payload = {
-            "version_number": "1.0.0",
-            "name": "Pilot release",
-            "description": "Initial scope.",
-            "target_date": "2026-06-01",
-        }
-        resp = ri_client.post(f"/api/v1/projects/{project.id}/versions", json=payload)
+        resp = founding.found(ri_client, project.id, number="1.0.0", name="Pilot release", target_date="2026-06-01")
         assert resp.status_code == 201, resp.text
         body = resp.json()
         assert body["version_number"] == "1.0.0"
         assert body["name"] == "Pilot release"
-        assert body["description"] == "Initial scope."
         assert body["target_date"] == "2026-06-01"
         # DB ``server_default`` fires.
         assert body["status"] == "planned"
@@ -288,36 +284,21 @@ class TestCreateVersion:
         assert body["id"]
 
     def test_create_duplicate_version_number_returns_409(self, ri_client, project):
-        ri_client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        ).raise_for_status()
-        resp = ri_client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        )
+        founding.found(ri_client, project.id, number="1.0.0").raise_for_status()
+        resp = founding.found(ri_client, project.id, number="1.0.0")
         assert resp.status_code == 409
 
     def test_create_invalid_payload_returns_422(self, ri_client, project):
         # ``version_number`` is required and must be non-empty.
-        resp = ri_client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": ""},
-        )
+        resp = founding.found(ri_client, project.id, number=" ")
         assert resp.status_code == 422
 
     def test_create_non_ri_user_returns_403(self, ha_client, project):
-        resp = ha_client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        )
+        resp = founding.found(ha_client, project.id, number="1.0.0")
         assert resp.status_code == 403
 
     def test_create_unauthenticated_returns_401(self, anon_client, project):
-        resp = anon_client.post(
-            f"/api/v1/projects/{project.id}/versions",
-            json={"version_number": "1.0.0"},
-        )
+        resp = founding.found(anon_client, project.id, number="1.0.0")
         assert resp.status_code == 401
 
 

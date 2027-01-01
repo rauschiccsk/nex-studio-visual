@@ -1,21 +1,21 @@
 /**
- * NewVersionPage — a failure on the founding screen must be SEEN.
+ * NewVersionPage — „Nová verzia“: the person marks the tickets, NEX Studio Visual proposes the version (DEV-1329).
  *
- * The dirty-tree guard ("Uložiť ich" / "Zahodiť") and the nex-shared upgrade all ran through empty
- * catch blocks: a rejected commit flipped the button back and left the same warning card standing,
- * with nothing said, and an upgrade whose pin could not be committed dismissed the prompt and
- * reported the library up to date while the tree it had just dirtied went unnoticed. These tests
- * pin the honest behaviour — every failure renders, and the guard re-checks the tree for real.
+ * Director 01.01.2027: „Musíme otočiť pohľad. Používateľ označí čo chce urobiť a kokpit sám navrhne či to bude riadna
+ * alebo rýchla oprava.“ The page shows the proposal with its reasons, founds it with one click, and a field changed needs
+ * its reason. A failure on the founding screen must be SEEN: the dirty-tree guard, a Zadanie on disk (ICCINT-71,
+ * ICCINT-90, DEV-40) and a founding refused over unsaved work (DEV-175) all say what happened.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 
 import { ApiError } from "@/services/api";
 import type { PlaneTicket } from "@/services/api/planeTickets";
-import type { AppKitStatus, GitStatus, NexsharedStatus } from "@/services/api/projects";
+import type { GitStatus } from "@/services/api/projects";
+import type { VersionProposalRead } from "@/services/api/versions";
 import type { ProjectRead } from "@/types";
 
 // ── Hoisted mocks ─────────────────────────────────────────────────────────────
@@ -23,83 +23,51 @@ import type { ProjectRead } from "@/types";
 const {
   navigateMock,
   listProjectsApiMock,
-  getNexsharedStatusApiMock,
-  upgradeNexsharedApiMock,
-  getAppKitStatusApiMock,
-  upgradeAppKitApiMock,
   getAppTemplateConversionApiMock,
   convertToAppTemplateApiMock,
   getGitStatusApiMock,
   commitGitApiMock,
   discardGitApiMock,
   listVersionsMock,
-  createVersionMock,
-  writeZadanieMock,
-  updateVersionMock,
   peekZadanieOnDiskMock,
+  proposeVersionApiMock,
+  foundProposedVersionApiMock,
   postPipelineActionApiMock,
-  getNextVersionNumberApiMock,
-  getUpgradeBriefApiMock,
-  foundFastFixApiMock,
   listPlaneTicketsMock,
-  searchMock,
 } = vi.hoisted(() => ({
-  listPlaneTicketsMock: vi.fn(),
   navigateMock: vi.fn(),
-  foundFastFixApiMock: vi.fn(),
-  searchMock: { value: "" },
   listProjectsApiMock: vi.fn(),
-  getNexsharedStatusApiMock: vi.fn(),
-  upgradeNexsharedApiMock: vi.fn(),
-  getAppKitStatusApiMock: vi.fn(),
-  upgradeAppKitApiMock: vi.fn(),
   getAppTemplateConversionApiMock: vi.fn(),
   convertToAppTemplateApiMock: vi.fn(),
   getGitStatusApiMock: vi.fn(),
   commitGitApiMock: vi.fn(),
   discardGitApiMock: vi.fn(),
   listVersionsMock: vi.fn(),
-  createVersionMock: vi.fn(),
-  writeZadanieMock: vi.fn(),
-  updateVersionMock: vi.fn(),
   peekZadanieOnDiskMock: vi.fn(),
+  proposeVersionApiMock: vi.fn(),
+  foundProposedVersionApiMock: vi.fn(),
   postPipelineActionApiMock: vi.fn(),
-  getNextVersionNumberApiMock: vi.fn(),
-  getUpgradeBriefApiMock: vi.fn(),
+  listPlaneTicketsMock: vi.fn(),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
-  return {
-    ...actual,
-    useNavigate: () => navigateMock,
-    useParams: () => ({ slug: "demo" }),
-    // DEV-492: the page reads `?rychla-oprava=1`; rendered without a router here.
-    useSearchParams: () => [new URLSearchParams(searchMock.value), vi.fn()],
-  };
+  return { ...actual, useNavigate: () => navigateMock, useParams: () => ({ slug: "demo" }) };
 });
 
 vi.mock("@/services/api/projects", () => ({
   listProjectsApi: listProjectsApiMock,
-  getNexsharedStatusApi: getNexsharedStatusApiMock,
-  upgradeNexsharedApi: upgradeNexsharedApiMock,
-  getAppKitStatusApi: getAppKitStatusApiMock,
-  upgradeAppKitApi: upgradeAppKitApiMock,
   getAppTemplateConversionApi: getAppTemplateConversionApiMock,
   convertToAppTemplateApi: convertToAppTemplateApiMock,
   getGitStatusApi: getGitStatusApiMock,
   commitGitApi: commitGitApiMock,
   discardGitApi: discardGitApiMock,
-  getUpgradeBriefApi: getUpgradeBriefApiMock,
 }));
 vi.mock("@/services/api/versions", () => ({
   listVersions: listVersionsMock,
-  createVersion: createVersionMock,
-  writeZadanie: writeZadanieMock,
-  updateVersion: updateVersionMock,
   peekZadanieOnDisk: peekZadanieOnDiskMock,
-  getNextVersionNumberApi: getNextVersionNumberApiMock,
-  foundFastFixApi: foundFastFixApiMock,
+  proposeVersionApi: proposeVersionApiMock,
+  foundProposedVersionApi: foundProposedVersionApiMock,
 }));
 vi.mock("@/services/api/pipeline", () => ({ postPipelineActionApi: postPipelineActionApiMock }));
 // DEV-1109: the open tickets of the project, from the source of the „Plane tikety“ tab.
@@ -146,50 +114,75 @@ const dirtyTree: GitStatus = {
 };
 const cleanTree: GitStatus = { clean: true, dirty_count: 0, files: [], truncated: false };
 
-/** Verzia tak, ako ju engine naozaj vracia — mock, ktorý je chudobnejší, meria sám seba. */
-const version = {
-  id: "v1",
-  project_id: "p1",
-  version_number: "0.1.0", // to isté číslo, aké formulár pri prázdnom zozname navrhne
-  name: null as string | null,
-  status: "planned" as const,
-  description: null,
-  target_date: null,
-  release_date: null,
-  created_at: "2026-09-09T00:00:00Z",
-  updated_at: "2026-09-09T00:00:00Z",
+/** The proposal for an empty project with nothing marked — as the backend answers it. */
+const FIRST: VersionProposalRead = {
+  kind: {
+    value: "version",
+    reason:
+      "Projekt ešte nemá hotovú verziu, ktorú by rýchla oprava opravila. Nie je označený tiket s prácou — rýchla oprava vychádza len z tiketov.",
+  },
+  version_number: { value: "0.1.0", reason: "Prvá verzia projektu." },
+  work_kind: { value: "change", reason: "Verzia nemá tiket s opravou dodaného kódu — je to nová práca alebo zmena, účtuje sa." },
+  upgrades: [],
+  notes: [],
+  regular_number: { value: "0.1.0", reason: "Prvá verzia projektu." },
+  fast_fix_number: null,
 };
 
-const behindNexshared: NexsharedStatus = {
-  current: "0.18.0",
-  latest: "0.19.0",
-  behind: 1,
-  up_to_date: false,
-  changelog: [{ version: "0.19.0", body: "Nové tokeny.", changes_behavior: "unknown", technical: "Nové tokeny." }],
-  frontends: [{ directory: "frontend", label: "Aplikácia", current: "0.18.0" }],
+/** NEX DualBook 01.01.2027 — one Bug Tester UAT filed, 0.9.2 finished. */
+const DUALBOOK: VersionProposalRead = {
+  kind: { value: "fast_fix", reason: "Všetky tikety opravujú dodaný kód a nič nemení správanie aplikácie." },
+  version_number: { value: "0.9.3", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.9.2." },
+  work_kind: { value: "fix", reason: "Všetky tikety opravujú chybu v dodanom kóde — neúčtuje sa." },
+  upgrades: [],
+  notes: [],
+  regular_number: { value: "0.10.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.9.2." },
+  fast_fix_number: { value: "0.9.3", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.9.2." },
 };
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  searchMock.value = "";
-  window.localStorage.clear(); // DEV-32: the Zadanie keeps a draft — one test must not leave it for the next
-  listProjectsApiMock.mockResolvedValue({ items: [project], total: 1, skip: 0, limit: 100 });
-  listVersionsMock.mockResolvedValue([]);
-  getNexsharedStatusApiMock.mockResolvedValue({ ...behindNexshared, behind: 0, up_to_date: true, changelog: [] });
-  getGitStatusApiMock.mockResolvedValue(cleanTree);
-  // DEV-254: no conversion offer unless a test asks for one — the card stays out of every other test.
-  getAppTemplateConversionApiMock.mockRejectedValue(new Error("bez ponuky"));
-  commitGitApiMock.mockResolvedValue({ ok: true });
-  discardGitApiMock.mockResolvedValue({ ok: true });
-  // Nahliadnutie na disk je súčasťou zakladania — predvolene tam nič nie je (bežný prípad).
-  peekZadanieOnDiskMock.mockResolvedValue({ content: "", relative_path: "" });
-  // DEV-149: the number comes from the cockpit — for an empty project that is 0.1.0.
-  getNextVersionNumberApiMock.mockResolvedValue({ version_number: "0.1.0" });
-  // DEV-440: no upgrade since the previous version unless a test brings one — the box stays empty.
-  getUpgradeBriefApiMock.mockResolvedValue({ text: null });
-  // DEV-1109: no open ticket unless a test brings one.
-  listPlaneTicketsMock.mockResolvedValue(planeAnswer([]));
-});
+const GUIDE = "Sprievodca vie vysvetliť, čo znamená pojem v aplikácii.";
+/** NEX Legal Watch 01.01.2027 — nex-app-kit 0.43.0 changes behaviour, so a regular version 0.3.0. */
+const LEGAL_WATCH: VersionProposalRead = {
+  kind: { value: "version", reason: "Povýšenie nex-app-kit na 0.43.0 mení správanie aplikácie." },
+  version_number: { value: "0.3.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4." },
+  work_kind: { value: "fix", reason: "Všetky tikety opravujú chybu v dodanom kóde — neúčtuje sa." },
+  upgrades: [
+    {
+      package: "nex-app-kit",
+      label: "šablóna aplikácie nex-app-kit",
+      current: "0.42.3",
+      target: "0.43.0",
+      changes_behavior: true,
+      accepted: true,
+      reason: `Ponúknuté povýšenie na 0.43.0: ${GUIDE}`,
+      changelog: [
+        { version: "0.43.0", body: "", manager: GUIDE, changes_behavior: "yes", app_adds: null, technical: "guide.explain()" },
+      ],
+      summary: { changes_behavior: true, undescribed: [], app_adds: [] },
+    },
+  ],
+  notes: [{ identifier: "DEV-348", text: "Zadanie verzie 0.1.0 — nie je to práca pre novú verziu." }],
+  regular_number: { value: "0.3.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4." },
+  fast_fix_number: { value: "0.2.5", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.2.4." },
+};
+
+function founded(over: Record<string, unknown> = {}) {
+  return {
+    id: "v-1",
+    project_id: "p1",
+    version_number: "0.1.0",
+    name: null,
+    status: "planned" as const,
+    description: null,
+    target_date: null,
+    release_date: null,
+    created_at: "2026-09-09T00:00:00Z",
+    updated_at: "2026-09-09T00:00:00Z",
+    fast_fix: false,
+    tickets: [],
+    ...over,
+  };
+}
 
 function planeTicket(n: number, over: Partial<PlaneTicket> = {}): PlaneTicket {
   return {
@@ -211,9 +204,40 @@ function planeAnswer(tickets: PlaneTicket[]) {
   return { project_id: "p1", project_name: "Demo", module: "Demo", tickets, open_versions: [] };
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear(); // DEV-32: the Zadanie keeps a draft — one test must not leave it for the next
+  listProjectsApiMock.mockResolvedValue({ items: [project], total: 1, skip: 0, limit: 100 });
+  listVersionsMock.mockResolvedValue([]);
+  getGitStatusApiMock.mockResolvedValue(cleanTree);
+  // DEV-254: no conversion offer unless a test asks for one — the card stays out of every other test.
+  getAppTemplateConversionApiMock.mockRejectedValue(new Error("bez ponuky"));
+  commitGitApiMock.mockResolvedValue({ ok: true });
+  discardGitApiMock.mockResolvedValue({ ok: true });
+  // Nahliadnutie na disk je súčasťou zakladania — predvolene tam nič nie je (bežný prípad).
+  peekZadanieOnDiskMock.mockResolvedValue({ content: "", relative_path: "" });
+  proposeVersionApiMock.mockResolvedValue(FIRST);
+  foundProposedVersionApiMock.mockResolvedValue(founded());
+  postPipelineActionApiMock.mockResolvedValue({});
+  // DEV-1109: no open ticket unless a test brings one.
+  listPlaneTicketsMock.mockResolvedValue(planeAnswer([]));
+});
+
 async function renderPage() {
   const NewVersionPage = (await import("@/pages/NewVersionPage")).default;
   render(<NewVersionPage />);
+}
+
+const foundButton = () => screen.getByRole("button", { name: "Potvrdiť a založiť" });
+const zadanieBox = () => screen.getByRole("textbox", { name: /^Zadanie/ });
+const card = () => screen.findByRole("region", { name: "Návrh NEX Studio Visual" });
+/** The proposal arrived and the button may be pressed. */
+async function proposed() {
+  await card();
+  await waitFor(() => expect(foundButton()).toBeEnabled());
+}
+function lastFounding() {
+  return foundProposedVersionApiMock.mock.calls.at(-1)?.[1];
 }
 
 describe("NewVersionPage — dirty-tree guard reports its failures", () => {
@@ -226,11 +250,9 @@ describe("NewVersionPage — dirty-tree guard reports its failures", () => {
     await userEvent.click(await screen.findByRole("button", { name: /uložiť ich/i }));
 
     expect(await screen.findByText(/Uloženie zmien zlyhalo/i)).toBeInTheDocument();
-    // The raw backend reason stays available behind the "Technický detail" disclosure.
     expect(screen.getByText(/pre-commit hook \(ruff\) not found/i)).toBeInTheDocument();
-    // The guard stays up (the tree is still dirty) and founding stays blocked.
     expect(screen.getByRole("button", { name: /uložiť ich/i })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeDisabled();
+    expect(foundButton()).toBeDisabled();
   });
 
   it('says why "Zahodiť" failed', async () => {
@@ -242,7 +264,7 @@ describe("NewVersionPage — dirty-tree guard reports its failures", () => {
     await userEvent.click(screen.getByRole("button", { name: /naozaj zahodiť/i }));
 
     expect(await screen.findByText(/Zahodenie zmien zlyhalo — /i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeDisabled();
+    expect(foundButton()).toBeDisabled();
   });
 
   it("clears the guard when the commit really succeeds", async () => {
@@ -253,7 +275,7 @@ describe("NewVersionPage — dirty-tree guard reports its failures", () => {
 
     await waitFor(() => expect(screen.queryByRole("button", { name: /uložiť ich/i })).not.toBeInTheDocument());
     expect(screen.queryByText(/zlyhalo/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeEnabled();
+    await proposed();
   });
 
   it("does not pretend the tree is clean when the preflight itself fails", async () => {
@@ -262,157 +284,8 @@ describe("NewVersionPage — dirty-tree guard reports its failures", () => {
     await renderPage();
 
     expect(await screen.findByText(/Overenie neuložených zmien projektu zlyhalo/i)).toBeInTheDocument();
-  });
-});
-
-describe("NewVersionPage — nex-shared upgrade tells the truth about committed", () => {
-  beforeEach(() => {
-    getNexsharedStatusApiMock.mockResolvedValue(behindNexshared);
-  });
-
-  it("reports a written-but-unsaved pin and re-checks the tree instead of claiming up to date", async () => {
-    upgradeNexsharedApiMock.mockResolvedValue({ upgraded: true, target_version: "0.19.0", committed: false });
-    // The upgrade dirties the tree: the pin was rewritten but never committed.
-    getGitStatusApiMock.mockResolvedValueOnce(cleanTree).mockResolvedValue(dirtyTree);
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.19\.0/i }));
-
-    expect(await screen.findByText(/nepodarilo sa ho uložiť/i)).toBeInTheDocument();
-    // The guard re-evaluated against reality: the now-dirty tree blocks founding again.
-    await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
-    expect(await screen.findByRole("button", { name: /uložiť ich/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeDisabled();
-  });
-
-  it("drops the unsaved-pin note once the tree is committed (the commit saved the pin)", async () => {
-    upgradeNexsharedApiMock.mockResolvedValue({ upgraded: true, target_version: "0.19.0", committed: false });
-    getGitStatusApiMock.mockResolvedValueOnce(cleanTree).mockResolvedValueOnce(dirtyTree).mockResolvedValue(cleanTree);
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.19\.0/i }));
-    expect(await screen.findByText(/nepodarilo sa ho uložiť/i)).toBeInTheDocument();
-
-    await userEvent.click(await screen.findByRole("button", { name: /uložiť ich/i }));
-
-    await waitFor(() => expect(screen.queryByText(/nepodarilo sa ho uložiť/i)).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeEnabled();
-  });
-
-  it("dismisses the prompt only when the pin was really committed", async () => {
-    upgradeNexsharedApiMock.mockResolvedValue({ upgraded: true, target_version: "0.19.0", committed: true });
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.19\.0/i }));
-
-    await waitFor(() => expect(screen.queryByText(/K dispozícii je novší nex-shared/i)).not.toBeInTheDocument());
-    expect(screen.queryByText(/nepodarilo sa ho uložiť/i)).not.toBeInTheDocument();
-    // Even the happy path re-reads the tree — the commit could have left something behind.
-    await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
-  });
-
-  it("renders a rejected upgrade instead of swallowing it", async () => {
-    upgradeNexsharedApiMock.mockRejectedValue(new ApiError(400, "chýba nex-shared pin"));
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.19\.0/i }));
-
-    expect(await screen.findByText(/Povýšenie nex-shared na v0\.19\.0 zlyhalo/i)).toBeInTheDocument();
-    // Still offered — the Manažér can retry or stay.
-    expect(screen.getByRole("button", { name: /povýšiť na v0\.19\.0/i })).toBeEnabled();
-  });
-});
-
-describe("NewVersionPage — nex-app-kit of a project on an app template (DEV-253)", () => {
-  const behindKit: AppKitStatus = {
-    current: "0.3.0",
-    latest: "0.4.0",
-    behind: 1,
-    up_to_date: false,
-    changelog: [{ version: "0.4.0", body: "Nová záložka v Nastaveniach.", changes_behavior: "unknown", technical: "Nová záložka v Nastaveniach." }],
-    parts: [
-      { name: "frontend", label: "Rám (frontend)", current: "0.3.0" },
-      { name: "server", label: "Server", current: "0.3.0" },
-    ],
-    languages_known: [],
-    languages_from: { sk: "0.14.1", hu: "0.14.1", en: "0.15.0" },
-  };
-  const onTemplate = { ...project, template: "nsv-standard" };
-
-  beforeEach(() => {
-    listProjectsApiMock.mockResolvedValue({ items: [onTemplate], total: 1, skip: 0, limit: 100 });
-    getAppKitStatusApiMock.mockResolvedValue(behindKit);
-  });
-
-  it("offers the newest kit with both sides and what it brings, and moves it on the click", async () => {
-    upgradeAppKitApiMock.mockResolvedValue({ upgraded: true, target_version: "0.4.0", committed: true });
-
-    await renderPage();
-
-    expect(await screen.findByText("K dispozícii je novšia šablóna aplikácie")).toBeInTheDocument();
-    expect(screen.getByText("Rám (frontend)")).toBeInTheDocument();
-    expect(screen.getByText("Server")).toBeInTheDocument();
-    expect(screen.getByText("Povýšenie zmení oba naraz.")).toBeInTheDocument();
-    expect(screen.getByText("Nová záložka v Nastaveniach.")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: /povýšiť na v0\.4\.0/i }));
-
-    expect(upgradeAppKitApiMock).toHaveBeenCalledWith("p1", "0.4.0");
-    await waitFor(() =>
-      expect(screen.queryByText("K dispozícii je novšia šablóna aplikácie")).not.toBeInTheDocument(),
-    );
-    await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
-  });
-
-  it("says a failed kit upgrade in its own words and keeps the offer", async () => {
-    upgradeAppKitApiMock.mockRejectedValue(new ApiError(400, "Rám ani server sa nezmenili."));
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.4\.0/i }));
-
-    expect(await screen.findByText(/Povýšenie šablóny aplikácie na v0\.4\.0 zlyhalo/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /povýšiť na v0\.4\.0/i })).toBeEnabled();
-  });
-
-  it("drops the note of a written-but-unsaved kit once the tree is committed", async () => {
-    upgradeAppKitApiMock.mockResolvedValue({ upgraded: true, target_version: "0.4.0", committed: false });
-    getGitStatusApiMock.mockResolvedValueOnce(cleanTree).mockResolvedValueOnce(dirtyTree).mockResolvedValue(cleanTree);
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.4\.0/i }));
-    expect(await screen.findByText(/nepodarilo sa ho uložiť/i)).toBeInTheDocument();
-
-    await userEvent.click(await screen.findByRole("button", { name: /uložiť ich/i }));
-
-    await waitFor(() => expect(screen.queryByText(/nepodarilo sa ho uložiť/i)).not.toBeInTheDocument());
-  });
-
-  it("„Ostať“ keeps the kit and hides the offer", async () => {
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Ostať na v0.3.0" }));
-
-    expect(screen.queryByText("K dispozícii je novšia šablóna aplikácie")).not.toBeInTheDocument();
-    expect(upgradeAppKitApiMock).not.toHaveBeenCalled();
-  });
-
-  it("shows the kit's offer before nex-shared's when both are behind", async () => {
-    getNexsharedStatusApiMock.mockResolvedValue(behindNexshared);
-
-    await renderPage();
-
-    const kitTitle = await screen.findByText("K dispozícii je novšia šablóna aplikácie");
-    const nexTitle = await screen.findByText("K dispozícii je novší nex-shared");
-    expect(kitTitle.compareDocumentPosition(nexTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("a project without a template is not asked about the kit at all", async () => {
-    listProjectsApiMock.mockResolvedValue({ items: [project], total: 1, skip: 0, limit: 100 });
-
-    await renderPage();
-    await waitFor(() => expect(getNexsharedStatusApiMock).toHaveBeenCalled());
-
-    expect(getAppKitStatusApiMock).not.toHaveBeenCalled();
-    expect(screen.queryByText("K dispozícii je novšia šablóna aplikácie")).not.toBeInTheDocument();
+    await card();
+    expect(foundButton()).toBeDisabled();
   });
 });
 
@@ -423,24 +296,23 @@ describe("NewVersionPage — a project built without a template is offered the c
     description: "Ľavý panel, prihlásenie, Nastavenia a server ako v NSV — agent stavia len obrazovky aplikácie.",
   };
   const offer = { available: true, reason: null, templates: [template], default_template: "nsv-standard" };
-  const card = () => screen.queryByText("Previesť projekt na šablónu aplikácie");
+  const conversion = () => screen.queryByText("Previesť projekt na šablónu aplikácie");
 
-  it("converts on the click, says what happened and re-reads the kit, nex-shared and the tree", async () => {
+  it("converts on the click, says what happened and asks for the proposal and the tree again", async () => {
     getAppTemplateConversionApiMock.mockResolvedValue(offer);
     convertToAppTemplateApiMock.mockResolvedValue({ template: "nsv-standard", kit_version: "0.3.0" });
-    getAppKitStatusApiMock.mockResolvedValue({ current: "0.3.0", latest: "0.3.0", behind: 0, up_to_date: true });
 
     await renderPage();
     expect(await screen.findByText("Previesť projekt na šablónu aplikácie")).toBeInTheDocument();
-    expect(screen.getByText(/Ľavý panel, prihlásenie, Nastavenia a server ako v NSV/)).toBeInTheDocument();
+    await card();
     await userEvent.click(screen.getByRole("checkbox", { name: /Aplikácia používa AI agentov/ }));
     await userEvent.click(screen.getByRole("button", { name: "Previesť na NSV štandard" }));
 
     expect(convertToAppTemplateApiMock).toHaveBeenCalledWith("p1", "nsv-standard", true);
     expect(await screen.findByText(/Projekt je na šablóne aplikácie \(nex-app-kit v0\.3\.0\)/)).toBeInTheDocument();
-    expect(card()).not.toBeInTheDocument();
-    await waitFor(() => expect(getAppKitStatusApiMock).toHaveBeenCalledWith("p1"));
-    expect(getNexsharedStatusApiMock).toHaveBeenCalledTimes(2);
+    expect(conversion()).not.toBeInTheDocument();
+    // The conversion moved nex-shared and added the kit — the upgrades the proposal offers are read again.
+    await waitFor(() => expect(proposeVersionApiMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
   });
 
@@ -451,7 +323,6 @@ describe("NewVersionPage — a project built without a template is offered the c
       kit_version: "0.19.1",
       raised_packages: ["react-router-dom ^6.28.0 → ^7.1.0"],
     });
-    getAppKitStatusApiMock.mockResolvedValue({ current: "0.19.1", latest: "0.19.1", behind: 0, up_to_date: true });
 
     await renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Previesť na NSV štandard" }));
@@ -499,9 +370,8 @@ describe("NewVersionPage — a project built without a template is offered the c
     await renderPage();
     expect(await screen.findByRole("button", { name: /uložiť ich/i })).toBeInTheDocument();
 
-    // A card on screen asks for its offer at once — no question means no card, not a card still loading.
     expect(getAppTemplateConversionApiMock).not.toHaveBeenCalled();
-    expect(card()).not.toBeInTheDocument();
+    expect(conversion()).not.toBeInTheDocument();
   });
 
   it("„Teraz nie“ hides the offer and converts nothing", async () => {
@@ -510,7 +380,7 @@ describe("NewVersionPage — a project built without a template is offered the c
     await renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Teraz nie" }));
 
-    expect(card()).not.toBeInTheDocument();
+    expect(conversion()).not.toBeInTheDocument();
     expect(convertToAppTemplateApiMock).not.toHaveBeenCalled();
   });
 
@@ -519,80 +389,293 @@ describe("NewVersionPage — a project built without a template is offered the c
     ["a Web project", { type: "web" as const }],
   ])("a project %s is not asked about the conversion", async (_what, changes) => {
     getAppTemplateConversionApiMock.mockResolvedValue(offer);
-    getAppKitStatusApiMock.mockResolvedValue({ current: "0.3.0", latest: "0.3.0", behind: 0, up_to_date: true });
     listProjectsApiMock.mockResolvedValue({ items: [{ ...project, ...changes }], total: 1, skip: 0, limit: 100 });
 
     await renderPage();
-    // The page stands with its project (its name in the header) — a card would have asked for its offer by now.
     expect(await screen.findByText("Demo")).toBeInTheDocument();
-    expect(screen.queryByText("Nepodarilo sa načítať projekt.")).not.toBeInTheDocument();
+    await card();
 
     expect(getAppTemplateConversionApiMock).not.toHaveBeenCalled();
-    expect(card()).not.toBeInTheDocument();
+    expect(conversion()).not.toBeInTheDocument();
   });
 });
 
-describe("NewVersionPage — existujúce zadanie sa neprepíše ticho (ICCINT-71)", () => {
-  it("ukáže, čo v súbore je, namiesto všeobecnej hlášky o zlyhaní", async () => {
-    // Mock musí vrátiť to, čo engine naozaj vracia — inak formulár nemá s čím porovnať
-    // prepísanú hlavičku (ICCINT-91) a test meria tvar mocku, nie správanie stránky.
-    // ⚠️ Mock musí vrátiť to, čo do zakladania naozaj išlo. Keby vrátil hlavičku, akú formulár nikdy
-    // neposlal, druhý pokus by ju „opravoval" a test by meral tvar mocku, nie správanie stránky.
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta." });
-    writeZadanieMock.mockRejectedValue(
-      new ApiError(409, "conflict", {
-        detail: {
-          message: "Pre túto verziu už zadanie existuje (71 riadkov).",
-          existing: "# Zákaznícka špecifikácia\n\nSedemdesiat riadkov práce.",
-        },
+describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", () => {
+  const released = { id: "v-092", version_number: "0.9.2", status: "released", created_at: "2026-12-30T00:00:00Z" };
+  const uatBug = planeTicket(1326, {
+    title: "Export nefunguje",
+    ticket_type: "Bug",
+    work_kind: "fix",
+    work_kind_label: "Oprava (BUG)",
+    uat_origin: "broken",
+  });
+
+  it("with nothing marked it proposes the first version and says why for each field", async () => {
+    await renderPage();
+
+    const proposal = await card();
+    expect(within(proposal).getByText("Riadna verzia")).toBeInTheDocument();
+    expect(within(proposal).getByText(/Nie je označený tiket s prácou/)).toBeInTheDocument();
+    expect(within(proposal).getAllByText("Prvá verzia projektu.")).not.toHaveLength(0);
+    expect(within(proposal).getByText("Zmena alebo nová práca")).toBeInTheDocument();
+    expect(within(proposal).getByText("Knižnice projektu sú aktuálne.")).toBeInTheDocument();
+    expect(proposeVersionApiMock).toHaveBeenCalledWith("p1", {
+      ticket_ids: [],
+      intent: "",
+      major: false,
+      accepted_upgrades: null,
+    });
+  });
+
+  it("the ticket list says what decides: the type, the work kind, the test in UAT and a version's brief", async () => {
+    listPlaneTicketsMock.mockResolvedValue(
+      planeAnswer([uatBug, planeTicket(348, { ticket_type: "Task", work_kind_label: "Požiadavka (CHR)", brief_of: "0.1.0" })]),
+    );
+
+    await renderPage();
+
+    const offered = await screen.findByRole("region", { name: "Nezaradené tikety projektu" });
+    expect(await within(offered).findByText("Nefunguje v UAT")).toBeInTheDocument();
+    expect(within(offered).getByText("Bug")).toBeInTheDocument();
+    expect(within(offered).getByText("Oprava (BUG)")).toBeInTheDocument();
+    expect(within(offered).getByText("Zadanie verzie 0.1.0 — nie je to práca pre novú verziu.")).toBeInTheDocument();
+    // Nothing is marked for the person — not even the ticket that is work.
+    expect(within(offered).getByRole("checkbox", { name: /DEV-1326/ })).not.toBeChecked();
+    expect(within(offered).getByRole("checkbox", { name: /DEV-348/ })).not.toBeChecked();
+  });
+
+  it("NEX DualBook: the ticket from UAT is proposed as the fast fix 0.9.3, founded with one click and its page opens", async () => {
+    listVersionsMock.mockResolvedValue([released]);
+    listPlaneTicketsMock.mockResolvedValue(planeAnswer([uatBug]));
+    proposeVersionApiMock.mockImplementation((_id: string, ask: { ticket_ids: string[] }) =>
+      Promise.resolve(ask.ticket_ids.length ? DUALBOOK : FIRST),
+    );
+    foundProposedVersionApiMock.mockResolvedValue(founded({ id: "v-fix", version_number: "0.9.3", fast_fix: true }));
+
+    await renderPage();
+    await userEvent.click(await screen.findByRole("checkbox", { name: /DEV-1326/ }));
+
+    const proposal = await card();
+    expect(await within(proposal).findByText("Rýchla oprava")).toBeInTheDocument();
+    expect(within(proposal).getByText("0.9.3")).toBeInTheDocument();
+    expect(within(proposal).getByText(DUALBOOK.kind.reason)).toBeInTheDocument();
+    expect(within(proposal).getByText("Oprava chyby v dodanom kóde")).toBeInTheDocument();
+    expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ ticket_ids: ["x1326"] }));
+
+    await userEvent.click(foundButton());
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix"));
+    expect(lastFounding()).toEqual(
+      expect.objectContaining({
+        ticket_ids: ["x1326"],
+        chosen: { kind: "fast_fix", version_number: "0.9.3", work_kind: "fix", upgrades: [] },
+        reasons: {},
+      }),
+    );
+    // A fast fix waits on its page for more tickets — nothing starts here.
+    expect(postPipelineActionApiMock).not.toHaveBeenCalled();
+  });
+
+  it("NEX Legal Watch: the regular version 0.3.0 takes the upgrade and says what it brings; founded, its Príprava starts", async () => {
+    proposeVersionApiMock.mockResolvedValue(LEGAL_WATCH);
+    foundProposedVersionApiMock.mockResolvedValue(founded({ id: "v-030", version_number: "0.3.0" }));
+
+    await renderPage();
+
+    const proposal = await card();
+    expect(await within(proposal).findByText("0.3.0")).toBeInTheDocument();
+    expect(within(proposal).getByText(LEGAL_WATCH.kind.reason)).toBeInTheDocument();
+    expect(within(proposal).getByText(`Ponúknuté povýšenie na 0.43.0: ${GUIDE}`)).toBeInTheDocument();
+    expect(within(proposal).getByText(/šablóna aplikácie nex-app-kit:/)).toBeInTheDocument();
+    expect(within(proposal).getByText("DEV-348")).toBeInTheDocument();
+    expect(within(proposal).getByText(/Zadanie verzie 0\.1\.0 — nie je to práca/)).toBeInTheDocument();
+
+    await userEvent.click(foundButton());
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/ai-agent"));
+    expect(lastFounding()).toEqual(
+      expect.objectContaining({
+        chosen: { kind: "version", version_number: "0.3.0", work_kind: "fix", upgrades: ["nex-app-kit"] },
+        reasons: {},
+        accepted_upgrades: null,
+      }),
+    );
+    expect(postPipelineActionApiMock).toHaveBeenCalledWith("v-030", { action: "start" });
+  });
+
+  it("„Zmeniť“: a changed field asks for its reason — without it nothing is founded; the reason goes with the founding", async () => {
+    listVersionsMock.mockResolvedValue([released]);
+    proposeVersionApiMock.mockResolvedValue(DUALBOOK);
+    foundProposedVersionApiMock.mockResolvedValue(founded({ id: "v-0100", version_number: "0.10.0" }));
+
+    await renderPage();
+    await proposed();
+    await userEvent.click(screen.getByRole("button", { name: "Zmeniť" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Riadna verzia" }));
+
+    // The number follows the kind — a regular version after the highest, with its own reason.
+    expect(within(await card()).getByRole("textbox", { name: "Číslo verzie" })).toHaveValue("0.10.0");
+    expect(screen.getByText(DUALBOOK.regular_number.reason)).toBeInTheDocument();
+    expect(screen.getByText("Napíš dôvod zmeny: druh.")).toBeInTheDocument();
+    expect(foundButton()).toBeDisabled();
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Dôvod zmeny: Druh" }), "Zákazník chce aj nový prehľad.");
+    await userEvent.click(foundButton());
+
+    await waitFor(() => expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(1));
+    expect(lastFounding()).toEqual(
+      expect.objectContaining({
+        chosen: { kind: "version", version_number: "0.10.0", work_kind: "fix", upgrades: [] },
+        reasons: { kind: "Zákazník chce aj nový prehľad." },
+      }),
+    );
+  });
+
+  it("the number of a fast fix is not typed — it is its finished version's", async () => {
+    listVersionsMock.mockResolvedValue([released]);
+    proposeVersionApiMock.mockResolvedValue(DUALBOOK);
+
+    await renderPage();
+    await proposed();
+    await userEvent.click(screen.getByRole("button", { name: "Zmeniť" }));
+
+    expect(screen.queryByRole("textbox", { name: "Číslo verzie" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Číslo rýchlej opravy určuje posledná hotová verzia/)).toBeInTheDocument();
+  });
+
+  it("a project without a finished version cannot be changed to a fast fix — the choice says why", async () => {
+    await renderPage();
+    await proposed();
+    await userEvent.click(screen.getByRole("button", { name: "Zmeniť" }));
+
+    expect(screen.getByRole("radio", { name: "Rýchla oprava" })).toBeDisabled();
+    expect(screen.getByText("Rýchla oprava opravuje hotovú verziu — projekt ešte žiadnu nemá.")).toBeInTheDocument();
+  });
+
+  it("an upgrade left out is asked again without it — the kind may change — and needs its reason", async () => {
+    proposeVersionApiMock.mockResolvedValue(LEGAL_WATCH);
+
+    await renderPage();
+    await proposed();
+    await userEvent.click(screen.getByRole("button", { name: "Zmeniť" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Prijať povýšenie šablóna aplikácie nex-app-kit" }));
+
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ accepted_upgrades: [] })),
+    );
+    expect(screen.getByText("Napíš dôvod zmeny: povýšenia.")).toBeInTheDocument();
+    expect(foundButton()).toBeDisabled();
+  });
+
+  it("„Výrazná zmena“ asks for a new major number; the Zadanie goes with the proposal and the founding", async () => {
+    await renderPage();
+    await proposed();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: /Výrazná zmena aplikácie/ }));
+    await userEvent.type(zadanieBox(), "Nový modul platieb.");
+
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith(
+        "p1",
+        expect.objectContaining({ major: true, intent: "Nový modul platieb." }),
+      ),
+    );
+    await userEvent.click(foundButton());
+    await waitFor(() =>
+      expect(lastFounding()).toEqual(expect.objectContaining({ major: true, intent: "Nový modul platieb." })),
+    );
+  });
+
+  it("a founding refused says why and reads the tree again — an upgrade may have left files unsaved", async () => {
+    proposeVersionApiMock.mockResolvedValue(LEGAL_WATCH);
+    foundProposedVersionApiMock.mockRejectedValue(
+      new ApiError(400, "Bad Request", {
+        detail: "Verzia sa nezaložila — povýšenie šablóna aplikácie nex-app-kit na 0.43.0 sa nepodarilo: npm zlyhal",
       }),
     );
 
     await renderPage();
-    await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
+    await proposed();
+    await userEvent.click(foundButton());
 
-    // Obsah, nie veta o obsahu. Manažér stratil 71 riadkov práve preto, že videl prázdne pole.
-    // DEV-40: pri zrážke ponúka voľby panel konfliktu (Nahradiť / Doplniť / Prevziať text z disku do poľa).
-    expect(await screen.findByText(/Sedemdesiat riadkov práce/)).toBeInTheDocument();
+    expect(await screen.findByText(/Verzia sa nezaložila — povýšenie šablóna aplikácie nex-app-kit/)).toBeInTheDocument();
+    await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("a start that failed keeps the founded version on the page with the start to try again", async () => {
+    foundProposedVersionApiMock.mockResolvedValue(founded({ id: "v-1" }));
+    postPipelineActionApiMock.mockRejectedValueOnce(new ApiError(400, "Bad Request", { detail: "Agent ešte pracuje." }));
+
+    await renderPage();
+    await proposed();
+    await userEvent.click(foundButton());
+
+    expect(await screen.findByText(/Spustenie tvorby špecifikácie zlyhalo/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Spustiť tvorbu špecifikácie" }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/ai-agent"));
+    expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("NewVersionPage — existujúce zadanie sa neprepíše ticho (ICCINT-71, DEV-40)", () => {
+  const NA_DISKU = "# Zadanie na disku\n\nPôvodný text.";
+  const zrazka = () =>
+    new ApiError(409, "conflict", { detail: { message: "Pre túto verziu už zadanie existuje.", existing: NA_DISKU } });
+
+  async function zalozAZrazka() {
+    foundProposedVersionApiMock.mockRejectedValueOnce(zrazka()).mockResolvedValue(founded());
+    await renderPage();
+    await proposed();
+    await userEvent.type(zadanieBox(), "Jedna veta.");
+    await userEvent.click(foundButton());
+    await screen.findByRole("button", { name: "Nahradiť mojím textom" });
+  }
+
+  it("ukáže text z disku a tri voľby; nič sa nezaložilo a bez kliknutia sa nič nezapíše", async () => {
+    await zalozAZrazka();
+
+    expect(screen.getByText(/Pôvodný text\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Doplniť môj text na koniec" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Prevziať text z disku do poľa" })).toBeInTheDocument();
+    expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
-  it("druhý pokus verziu nezakladá znova — inak sa formulár zasekne", async () => {
-    // Mock musí vrátiť to, čo engine naozaj vracia — inak formulár nemá s čím porovnať
-    // prepísanú hlavičku (ICCINT-91) a test meria tvar mocku, nie správanie stránky.
-    // ⚠️ Mock musí vrátiť to, čo do zakladania naozaj išlo. Keby vrátil hlavičku, akú formulár nikdy
-    // neposlal, druhý pokus by ju „opravoval" a test by meral tvar mocku, nie správanie stránky.
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta." });
-    writeZadanieMock.mockRejectedValue(
-      new ApiError(409, "conflict", {
-        detail: { message: "Už existuje.", existing: "# Obsah\n" },
-      }),
+  it("„Nahradiť“ založí verziu s jeho textom jeho rozhodnutím", async () => {
+    await zalozAZrazka();
+    await userEvent.click(screen.getByRole("button", { name: "Nahradiť mojím textom" }));
+
+    await waitFor(() => expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(2));
+    expect(lastFounding()).toEqual(expect.objectContaining({ intent: "Jedna veta.", replace_existing: true }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/ai-agent"));
+  });
+
+  it("„Doplniť“ založí verziu s jeho textom za textom z disku, overeným proti disku", async () => {
+    await zalozAZrazka();
+    await userEvent.click(screen.getByRole("button", { name: "Doplniť môj text na koniec" }));
+
+    await waitFor(() => expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(2));
+    expect(lastFounding()).toEqual(
+      expect.objectContaining({ intent: `${NA_DISKU}\n\nJedna veta.`, based_on: NA_DISKU, replace_existing: false }),
     );
+  });
 
-    await renderPage();
-    await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-    await screen.findByRole("button", { name: "Prevziať text z disku do poľa" });
+  it("prevzatý text z disku sa po úprave založí — ako úprava toho, čo videl", async () => {
+    await zalozAZrazka();
+    await userEvent.click(screen.getByRole("button", { name: "Prevziať text z disku do poľa" }));
+    expect(zadanieBox()).toHaveValue(NA_DISKU);
 
-    // Verzia vzniká PRED zápisom Zadania. Bez pamäte by druhý pokus padol na „verzia už existuje"
-    // a Manažér by sa z formulára nedostal — zmerané na 0.2.0 dňa 07.09.2026.
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
+    await userEvent.type(zadanieBox(), " Doplnené.");
+    await userEvent.click(foundButton());
 
-    await waitFor(() => expect(writeZadanieMock).toHaveBeenCalledTimes(2));
-    expect(createVersionMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(2));
+    expect(lastFounding()).toEqual(expect.objectContaining({ intent: `${NA_DISKU} Doplnené.`, based_on: NA_DISKU }));
   });
 });
 
-/**
- * ICCINT-90 / ICCINT-91 — zakladanie verzie nesmie nič zatajiť ani ticho zahodiť.
- *
- * Oba nálezy pochádzajú z jedného sedenia (NEX Manager 1.1.0, 09.09.2026) a oba majú tú istú povahu:
- * obrazovka sa tvárila, že je všetko v poriadku, hoci nebolo. Raz mlčala o zadaní, ktoré už na disku
- * ležalo; druhýkrát prijala text do polí, ktoré sa už nikam neposielali.
- */
-describe("NewVersionPage — pripravené zadanie a úpravy hlavičky", () => {
-  it("ukáže pripravené zadanie UŽ pri zakladaní, nie až po zrážke (ICCINT-90)", async () => {
+describe("NewVersionPage — pripravené zadanie sa ukáže UŽ pri zakladaní (ICCINT-90)", () => {
+  it("ukáže pripravené zadanie pre navrhnuté číslo, do poľa nesiahne a nič nezaloží", async () => {
     peekZadanieOnDiskMock.mockResolvedValue({
       content: "Sedem strán rozmyslenej práce.",
       relative_path: "docs/specs/versions/v0.1.0/customer-requirements.md",
@@ -600,219 +683,44 @@ describe("NewVersionPage — pripravené zadanie a úpravy hlavičky", () => {
 
     await renderPage();
 
-    expect(await screen.findByText(/už na disku pripravené zadanie leží/i)).toBeInTheDocument();
+    expect(await screen.findByText(/už na disku pripravené zadanie leží/i, undefined, { timeout: 2000 })).toBeInTheDocument();
+    expect(peekZadanieOnDiskMock).toHaveBeenCalledWith("p1", "0.1.0");
     expect(screen.getByText("Sedem strán rozmyslenej práce.")).toBeInTheDocument();
-    // ⚠️ Iba ukazuje. Keby si do poľa siahlo samo, prepísalo by rozpísaný text Manažéra.
-    expect(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i)).toHaveValue("");
-    // A nič sa nezakladalo — nahliadnutie je otázka, nie zásah.
-    expect(createVersionMock).not.toHaveBeenCalled();
+    expect(zadanieBox()).toHaveValue("");
+    expect(foundProposedVersionApiMock).not.toHaveBeenCalled();
   });
 
   it("nezakričí o zadaní, keď na disku pre toto číslo verzie nič nie je", async () => {
     await renderPage();
-    await waitFor(() => expect(peekZadanieOnDiskMock).toHaveBeenCalled());
+    await waitFor(() => expect(peekZadanieOnDiskMock).toHaveBeenCalled(), { timeout: 2000 });
 
     expect(screen.queryByText(/pripravené zadanie leží/i)).not.toBeInTheDocument();
-  });
-
-  it("po prvom neúspechu uloží prepísaný názov, nie ten pôvodný (ICCINT-91)", async () => {
-    createVersionMock.mockResolvedValue({ ...version, name: "Inštalovateľná aplikácia", description: "Moje zadanie." });
-    // Prvé uloženie odmietne poistka proti prepísaniu — verzia však už vznikla.
-    writeZadanieMock.mockRejectedValueOnce(
-      new ApiError(409, "conflict", {
-        detail: { existing: "Text na disku.", message: "Pre túto verziu už zadanie existuje." },
-      }),
-    );
-    updateVersionMock.mockImplementation((_id: string, data: Record<string, unknown>) =>
-      Promise.resolve({ ...version, ...data }),
-    );
-    writeZadanieMock.mockResolvedValue({ relative_path: "x", status: "saved" });
-
-    await renderPage();
-    await userEvent.type(await screen.findByPlaceholderText(/napr. platobný modul/i), "Inštalovateľná aplikácia");
-    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Moje zadanie.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-    expect(await screen.findByRole("button", { name: "Prevziať text z disku do poľa" })).toBeInTheDocument();
-
-    // Director prepíše názov a uloží znova — presne to, čo sa 09.09.2026 ticho stratilo.
-    const nazov = screen.getByPlaceholderText(/napr. platobný modul/i);
-    await userEvent.clear(nazov);
-    await userEvent.type(nazov, "Inštalovateľná aplikácia PWA");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-
-    await waitFor(() => expect(updateVersionMock).toHaveBeenCalled());
-    expect(updateVersionMock).toHaveBeenCalledWith("v1", expect.objectContaining({ name: "Inštalovateľná aplikácia PWA" }));
-    // A verzia sa nezakladá druhýkrát — na to je pamäť z ICCINT-71.
-    expect(createVersionMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("nezaťažuje engine úpravou, keď sa v hlavičke nič nezmenilo", async () => {
-    // Verzia sa vracia presne s tým, čo do nej pri zakladaní išlo — takže druhý pokus nemá čo meniť.
-    createVersionMock.mockResolvedValue({ ...version, description: "Moje zadanie." });
-    writeZadanieMock.mockRejectedValueOnce(
-      new ApiError(409, "conflict", {
-        detail: { existing: "Text na disku.", message: "Pre túto verziu už zadanie existuje." },
-      }),
-    );
-    writeZadanieMock.mockResolvedValue({ relative_path: "x", status: "saved" });
-
-    await renderPage();
-    await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Moje zadanie.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-    expect(await screen.findByRole("button", { name: "Prevziať text z disku do poľa" })).toBeInTheDocument();
-
-    // Druhý pokus bez jediného doteku do hlavičky.
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-
-    await waitFor(() => expect(writeZadanieMock).toHaveBeenCalledTimes(2));
-    expect(updateVersionMock).not.toHaveBeenCalled();
-  });
-});
-
-/**
- * DEV-40 — a clash at saving offers the same three choices as the version page, and an edit of text taken over
- * from the disk is saved. 09.10.2026: after „Prevziať toto zadanie do poľa" any edit was refused again — the
- * engine compared with the disk and the page never said it had started from that very text.
- */
-describe("NewVersionPage — zrážka pri ukladaní ponúkne Nahradiť / Doplniť / Prevziať (DEV-40)", () => {
-  const NA_DISKU = "# Zadanie na disku\n\nPôvodný text.";
-  const zrazka = () =>
-    new ApiError(409, "conflict", { detail: { message: "Pre túto verziu už zadanie existuje.", existing: NA_DISKU } });
-
-  async function ulozAZrazka() {
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta." });
-    writeZadanieMock.mockRejectedValueOnce(zrazka()).mockResolvedValue({ relative_path: "x.md", status: "saved" });
-    await renderPage();
-    await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-    await screen.findByRole("button", { name: "Nahradiť mojím textom" });
-  }
-
-  it("ukáže text z disku a tri voľby; bez kliknutia nezapíše nič ďalšie", async () => {
-    await ulozAZrazka();
-    expect(screen.getByText(/Pôvodný text\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Doplniť môj text na koniec" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Prevziať text z disku do poľa" })).toBeInTheDocument();
-    expect(writeZadanieMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("„Nahradiť“ zapíše jeho text jeho rozhodnutím a zadanie je uložené", async () => {
-    await ulozAZrazka();
-    await userEvent.click(screen.getByRole("button", { name: "Nahradiť mojím textom" }));
-
-    await waitFor(() => expect(writeZadanieMock).toHaveBeenLastCalledWith("v-1", "Jedna veta.", { replaceExisting: true }));
-    expect(await screen.findByText(/Zadanie uložené pre verziu/)).toBeInTheDocument();
-    expect(createVersionMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("„Doplniť“ zapíše jeho text za text z disku, overený proti disku", async () => {
-    await ulozAZrazka();
-    await userEvent.click(screen.getByRole("button", { name: "Doplniť môj text na koniec" }));
-
-    await waitFor(() =>
-      expect(writeZadanieMock).toHaveBeenLastCalledWith("v-1", `${NA_DISKU}\n\nJedna veta.`, { basedOn: NA_DISKU }),
-    );
-    expect(await screen.findByText(/Zadanie uložené pre verziu/)).toBeInTheDocument();
-  });
-
-  it("prevzatý text z disku sa po úprave uloží — ako úprava toho, čo videl", async () => {
-    await ulozAZrazka();
-    await userEvent.click(screen.getByRole("button", { name: "Prevziať text z disku do poľa" }));
-    const pole = screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i);
-    expect(pole).toHaveValue(NA_DISKU);
-    expect(writeZadanieMock).toHaveBeenCalledTimes(1);
-
-    // The edited text also changes the version's description, so the page updates the version first (ICCINT-91).
-    updateVersionMock.mockImplementation(async (id: string, zmeny: object) => ({ ...version, id, ...zmeny }));
-    await userEvent.type(pole, " Doplnené.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-
-    await waitFor(() =>
-      expect(writeZadanieMock).toHaveBeenLastCalledWith("v-1", `${NA_DISKU} Doplnené.`, { basedOn: NA_DISKU }),
-    );
   });
 });
 
 describe("NewVersionPage — rozpísané zadanie prežije odchod na inú obrazovku (DEV-32)", () => {
-  it("po návrate je text späť s poznámkou, že je jeho; po uložení sa zabudne", async () => {
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Platby cez banku." });
-    writeZadanieMock.mockResolvedValue({ relative_path: "x.md", status: "saved" });
+  it("po návrate je text späť s poznámkou, že je jeho; po založení sa zabudne", async () => {
     const NewVersionPage = (await import("@/pages/NewVersionPage")).default;
 
     const first = render(<NewVersionPage />);
-    await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Platby cez banku.");
+    await card();
+    await userEvent.type(zadanieBox(), "Platby cez banku.");
     first.unmount();
 
     render(<NewVersionPage />);
-    await waitFor(() =>
-      expect(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i)).toHaveValue("Platby cez banku."),
-    );
+    await waitFor(() => expect(zadanieBox()).toHaveValue("Platby cez banku."));
     expect(screen.getByText("Obnovený rozpísaný text — pokračuj, alebo ho prepíš.")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-    await waitFor(() => expect(writeZadanieMock).toHaveBeenCalledWith("v-1", "Platby cez banku."));
+    await proposed();
+    await userEvent.click(foundButton());
+    await waitFor(() => expect(lastFounding()).toEqual(expect.objectContaining({ intent: "Platby cez banku." })));
     await waitFor(() => expect(window.localStorage.getItem(`nex.draft.zadanie-novej-verzie.${project.id}`)).toBeNull());
   });
 });
 
-describe("NewVersionPage — druh práce (DEV-50)", () => {
-  it("nová verzia je predvolene zmena alebo nová práca a tak sa aj založí", async () => {
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta." });
-    writeZadanieMock.mockResolvedValue({ relative_path: "x", status: "saved" });
-
-    await renderPage();
-    expect(await screen.findByRole("radio", { name: /zmena alebo nová práca/i })).toBeChecked();
-    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-
-    await waitFor(() => expect(createVersionMock).toHaveBeenCalled());
-    expect(createVersionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ work_kind: "change" }));
-  });
-
-  it("verzia, ktorá opravuje chybu v dodanom kóde, sa tak aj založí — neúčtuje sa", async () => {
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta." });
-    writeZadanieMock.mockResolvedValue({ relative_path: "x", status: "saved" });
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("radio", { name: /oprava chyby v dodanom kóde/i }));
-    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-
-    await waitFor(() => expect(createVersionMock).toHaveBeenCalled());
-    expect(createVersionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ work_kind: "fix" }));
-  });
-});
-
-describe("NewVersionPage — the number comes from the cockpit's one rule (DEV-149)", () => {
-  it("after 1.9.0 it offers what the cockpit says, 1.10.0 — the screen no longer rolls to 2.0.0 on its own", async () => {
-    listVersionsMock.mockResolvedValue([{ ...version, version_number: "1.9.0" }]);
-    getNextVersionNumberApiMock.mockResolvedValue({ version_number: "1.10.0" });
-
-    await renderPage();
-
-    await waitFor(() => expect(screen.getByPlaceholderText("0.1.0")).toHaveValue("1.10.0"));
-    expect(getNextVersionNumberApiMock).toHaveBeenCalledWith(project.id);
-  });
-
-  it("keeps a number the Manažér typed before the cockpit answered", async () => {
-    let answer: (value: { version_number: string }) => void = () => {};
-    getNextVersionNumberApiMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-
-    await renderPage();
-    await waitFor(() => expect(getNextVersionNumberApiMock).toHaveBeenCalled());
-    fireEvent.change(screen.getByPlaceholderText("0.1.0"), { target: { value: "3.0.0" } });
-    // The cockpit's answer is processed first — a check before it would pass whatever the screen does with it.
-    await act(async () => {
-      answer({ version_number: "1.10.0" });
-    });
-
-    expect(screen.getByPlaceholderText("0.1.0")).toHaveValue("3.0.0");
-  });
-});
-
 describe("NewVersionPage — the engine refuses founding over unsaved work (DEV-175)", () => {
-  it("⚠️ a tree that got dirty after the page looked shows the guard with Uložiť / Zahodiť and blocks saving", async () => {
-    createVersionMock.mockRejectedValue(
+  it("⚠️ a tree that got dirty after the page looked shows the guard with Uložiť / Zahodiť and blocks founding", async () => {
+    foundProposedVersionApiMock.mockRejectedValue(
       new ApiError(409, "conflict", {
         detail: {
           message:
@@ -824,152 +732,18 @@ describe("NewVersionPage — the engine refuses founding over unsaved work (DEV-
     );
 
     await renderPage();
-    await userEvent.type(await screen.findByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
+    await proposed();
+    await userEvent.click(foundButton());
 
     expect(await screen.findByText("Projekt má 1 zmenu, ktorá nebola uložená")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Uložiť ju" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeDisabled();
-    expect(writeZadanieMock).not.toHaveBeenCalled();
-  });
-});
-
-
-// DEV-440 — Director 20.11.2026: „keď robím len povýšenie a nič iné a schválim to tak aby som ešte nemusel niečo
-// dopisovať do zadania, veď úloha je jasná“. The cockpit writes the Zadanie from the upgraded libraries' change notes.
-describe("NewVersionPage — a version that only upgrades gets its Zadanie written (DEV-440)", () => {
-  const WRITTEN = "# Povýšenie knižníc rámu aplikácie\n\nVerzia prináša povýšenie, ktoré Manažér prijal pri jej zakladaní.";
-  const onTemplate = { ...project, template: "nsv-standard" };
-  const behindKit: AppKitStatus = {
-    current: "0.16.4",
-    latest: "0.17.0",
-    behind: 1,
-    up_to_date: false,
-    changelog: [{ version: "0.17.0", body: "Oko pri hesle.", changes_behavior: "unknown", technical: "Oko pri hesle." }],
-    parts: [{ name: "frontend", label: "Rám (frontend)", current: "0.16.4" }],
-    languages_known: [],
-    languages_from: {},
-  };
-
-  beforeEach(() => {
-    listProjectsApiMock.mockResolvedValue({ items: [onTemplate], total: 1, skip: 0, limit: 100 });
-    getNextVersionNumberApiMock.mockResolvedValue({ version_number: "0.2.0" });
-  });
-
-  it("after the upgrade the box holds the cockpit's Zadanie, said as such", async () => {
-    getAppKitStatusApiMock.mockResolvedValue(behindKit);
-    upgradeAppKitApiMock.mockResolvedValue({ upgraded: true, target_version: "0.17.0", committed: true });
-    getUpgradeBriefApiMock.mockResolvedValueOnce({ text: null }).mockResolvedValue({ text: WRITTEN });
-
-    await renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.17\.0/i }));
-
-    await waitFor(() => expect(document.querySelector("textarea")).toHaveValue(WRITTEN));
-    expect(getUpgradeBriefApiMock).toHaveBeenLastCalledWith("p1", "0.2.0");
-    expect(screen.getByText(/Zadanie zostavilo NEX Studio Visual z povýšenia knižníc/)).toBeInTheDocument();
-  });
-
-  it("what the Manažér wrote is never replaced by the cockpit's text", async () => {
-    getAppKitStatusApiMock.mockResolvedValue(behindKit);
-    upgradeAppKitApiMock.mockResolvedValue({ upgraded: true, target_version: "0.17.0", committed: true });
-    getUpgradeBriefApiMock.mockResolvedValueOnce({ text: null }).mockResolvedValue({ text: WRITTEN });
-
-    await renderPage();
-    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
-    await waitFor(() => expect(getUpgradeBriefApiMock).toHaveBeenCalled());
-    fireEvent.change(textarea, { target: { value: "Moje vlastné zadanie." } });
-    await userEvent.click(await screen.findByRole("button", { name: /povýšiť na v0\.17\.0/i }));
-
-    await waitFor(() => expect(getGitStatusApiMock).toHaveBeenCalledTimes(2));
-    await act(async () => {});
-    expect(textarea).toHaveValue("Moje vlastné zadanie.");
-    expect(screen.queryByText(/Zadanie zostavilo NEX Studio Visual/)).toBeNull();
-  });
-
-  it("without an upgrade the box stays empty, as before", async () => {
-    getAppKitStatusApiMock.mockResolvedValue({ ...behindKit, current: "0.17.0", behind: 0, up_to_date: true, changelog: [] });
-
-    await renderPage();
-
-    await waitFor(() => expect(getUpgradeBriefApiMock).toHaveBeenCalledWith("p1", "0.2.0"));
-    expect(document.querySelector("textarea")).toHaveValue("");
-    expect(screen.queryByText(/Zadanie zostavilo NEX Studio Visual/)).toBeNull();
-  });
-
-  it("after the template's upgrade the nex-shared offer is read again — it does not offer what came with it", async () => {
-    getAppKitStatusApiMock.mockResolvedValue(behindKit);
-    getNexsharedStatusApiMock
-      .mockResolvedValueOnce(behindNexshared)
-      .mockResolvedValue({ ...behindNexshared, current: "0.19.0", behind: 0, up_to_date: true, changelog: [] });
-    upgradeAppKitApiMock.mockResolvedValue({ upgraded: true, target_version: "0.17.0", committed: true });
-
-    await renderPage();
-    expect(await screen.findByRole("button", { name: /povýšiť na v0\.19\.0/i })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /povýšiť na v0\.17\.0/i }));
-
-    await waitFor(() => expect(screen.queryByRole("button", { name: /povýšiť na v0\.19\.0/i })).toBeNull());
-    expect(upgradeNexsharedApiMock).not.toHaveBeenCalled();
-  });
-});
-
-// DEV-492 — Director 22.11.2026: „Treba mať jednotný postup a to najprv verzia a potom priradzovanie tiketov.“ A fast
-// fix is founded on this page like a version and waits for its tickets; nothing starts here.
-describe("NewVersionPage — a fast fix is founded here and waits for its tickets (DEV-492)", () => {
-  const released = { id: "v-150", version_number: "1.5.0", status: "released" };
-
-  it("founds the fast fix with the work kind chosen and opens its page — no Zadanie, nothing started", async () => {
-    listVersionsMock.mockResolvedValue([released]);
-    foundFastFixApiMock.mockResolvedValue({ id: "v-fix", version_number: "1.5.1", status: "planned", fast_fix: true });
-    await renderPage();
-
-    await userEvent.click(await screen.findByLabelText("Rýchla oprava"));
-    expect(screen.queryByText(/Zadanie/)).not.toBeInTheDocument();
-    const found = screen.getByRole("button", { name: /Založiť rýchlu opravu/ });
-    expect(found).toBeDisabled();
-    await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
-    await userEvent.click(found);
-
-    await waitFor(() => expect(foundFastFixApiMock).toHaveBeenCalledWith("p1", "fix", []));
-    expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix");
-    expect(createVersionMock).not.toHaveBeenCalled();
+    expect(foundButton()).toBeDisabled();
     expect(postPipelineActionApiMock).not.toHaveBeenCalled();
   });
-
-  it("arrives with „Rýchla oprava“ chosen from the deploy stopped by failed checks", async () => {
-    listVersionsMock.mockResolvedValue([released]);
-    searchMock.value = "rychla-oprava=1";
-    await renderPage();
-
-    expect(await screen.findByRole("button", { name: /Založiť rýchlu opravu/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Rýchla oprava")).toBeChecked();
-  });
-
-  it("a project without a finished version has nothing to fix — the choice says why", async () => {
-    await renderPage();
-
-    expect(await screen.findByLabelText("Rýchla oprava")).toBeDisabled();
-    expect(screen.getByText("Rýchla oprava opravuje hotovú verziu — projekt ešte žiadnu nemá.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Riadna verzia")).toBeChecked();
-  });
-
-  it("over unsaved work the fast fix waits behind the same guard", async () => {
-    listVersionsMock.mockResolvedValue([released]);
-    getGitStatusApiMock.mockResolvedValue(dirtyTree);
-    await renderPage();
-
-    await userEvent.click(await screen.findByLabelText("Rýchla oprava"));
-    await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
-
-    expect(screen.getByRole("button", { name: /Založiť rýchlu opravu/ })).toBeDisabled();
-    expect(await screen.findByRole("button", { name: /uložiť ich/i })).toBeInTheDocument();
-  });
 });
 
-// DEV-1109 — Director 30.12.2026: „Pri zakladaní novej verzie, je nepohodlné skákať z Verzie do Plane tiketov zaradiť
-// tam tikety a potom naspäť do Verzie. Spravme to tak, že kokpit na obrazovke, kde zakladáme novú verziu ponúkne
-// nezaradené tikety, ktoré je možné zaradiť do danej verzie“.
-describe("NewVersionPage — the open tickets no version solves yet are picked where it is founded (DEV-1109)", () => {
-  const released = { id: "v-150", version_number: "1.5.0", status: "released" };
+describe("NewVersionPage — the open tickets no version solves yet are marked where it is founded (DEV-1109)", () => {
+  const released = { id: "v-150", version_number: "1.5.0", status: "released", created_at: "2026-12-30T00:00:00Z" };
   const free = planeTicket(12, { title: "Faktúra sa nespracuje", state: "Todo", doer: "Andros Dedo" });
   const PLANE_DID_NOT_MOVE = "Zmena je uložená, ale tiket DEV-12 v Plane sa neposunul: Plane neodpovedá.";
   const list = () => screen.findByRole("region", { name: "Nezaradené tikety projektu" });
@@ -978,7 +752,6 @@ describe("NewVersionPage — the open tickets no version solves yet are picked w
     listPlaneTicketsMock.mockResolvedValue(
       planeAnswer([free, planeTicket(11, { in_version: "v1.4.0" }), planeTicket(10, { fix_version: "v1.3.1" })]),
     );
-    writeZadanieMock.mockResolvedValue({ relative_path: "x", status: "saved" });
   });
 
   it("lists every open ticket no version solves yet — its identifier, title, column and who does it", async () => {
@@ -996,86 +769,71 @@ describe("NewVersionPage — the open tickets no version solves yet are picked w
     expect(listPlaneTicketsMock).toHaveBeenCalledWith("demo", false);
   });
 
-  it("founds the version with the picked tickets in it and says what became of them — Plane's refusal too", async () => {
-    createVersionMock.mockResolvedValue({
-      ...version,
-      id: "v-1",
-      description: "Jedna veta.",
-      tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "0.1.0", plane_warning: PLANE_DID_NOT_MOVE }],
-    });
+  it("founds the version with the marked tickets and says what became of them before it starts — Plane's refusal too", async () => {
+    foundProposedVersionApiMock.mockResolvedValue(
+      founded({
+        tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "0.1.0", plane_warning: PLANE_DID_NOT_MOVE }],
+      }),
+    );
     await renderPage();
 
     await userEvent.click(await screen.findByRole("checkbox", { name: /DEV-12/ }));
-    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
-
     await waitFor(() =>
-      expect(createVersionMock).toHaveBeenCalledWith("p1", expect.objectContaining({ ticket_ids: ["x12"] })),
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ ticket_ids: ["x12"] })),
     );
+    await proposed();
+    await userEvent.click(foundButton());
+
     expect(
       await screen.findByText(
         "Zaradené tikety: DEV-12 — Príprava ich dostane v úvodnom zadaní a po nasadení do PROD ich NEX Studio Visual uzavrie.",
       ),
     ).toBeInTheDocument();
+    expect(lastFounding()).toEqual(expect.objectContaining({ ticket_ids: ["x12"] }));
     expect(screen.getByText(PLANE_DID_NOT_MOVE)).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Nezaradené tikety projektu" })).not.toBeInTheDocument();
+    expect(postPipelineActionApiMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Spustiť tvorbu špecifikácie" }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/ai-agent"));
   });
 
-  it("a ticket not picked stays out of the version", async () => {
-    createVersionMock.mockResolvedValue({ ...version, id: "v-1", description: "Jedna veta.", tickets: [] });
+  it("a ticket not marked stays out of the version", async () => {
     await renderPage();
 
     await screen.findByRole("checkbox", { name: /DEV-12/ });
-    await userEvent.type(screen.getByPlaceholderText(/Opíš, čo má verzia priniesť/i), "Jedna veta.");
-    await userEvent.click(screen.getByRole("button", { name: /uložiť zadanie/i }));
+    await proposed();
+    await userEvent.click(foundButton());
 
-    await waitFor(() => expect(createVersionMock).toHaveBeenCalledWith("p1", expect.objectContaining({ ticket_ids: [] })));
-    expect(screen.queryByText(/Zaradené tikety/)).not.toBeInTheDocument();
+    await waitFor(() => expect(lastFounding()).toEqual(expect.objectContaining({ ticket_ids: [] })));
   });
 
-  it("when Plane does not answer, the list says so and the version is founded without tickets", async () => {
+  it("when Plane does not answer, the list says so and the version is still proposed and founded", async () => {
     listPlaneTicketsMock.mockRejectedValue(new ApiError(502, "Bad Gateway", { detail: "Plane neodpovedá." }));
     await renderPage();
 
     expect(await screen.findByText("Tikety z Plane sa nepodarilo načítať — Plane neodpovedá.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /uložiť zadanie/i })).toBeEnabled();
-  });
-
-  it("a fast fix takes the picked tickets as it is founded and opens its page", async () => {
-    listVersionsMock.mockResolvedValue([released]);
-    foundFastFixApiMock.mockResolvedValue({
-      id: "v-fix",
-      version_number: "1.5.1",
-      status: "planned",
-      fast_fix: true,
-      tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "1.5.1", plane_warning: null }],
-    });
-    await renderPage();
-
-    await userEvent.click(await screen.findByLabelText("Rýchla oprava"));
-    await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
-    await userEvent.click(within(await list()).getByRole("checkbox", { name: /DEV-12/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Založiť rýchlu opravu/ }));
-
-    await waitFor(() => expect(foundFastFixApiMock).toHaveBeenCalledWith("p1", "fix", ["x12"]));
-    expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix");
+    await proposed();
   });
 
   it("a fast fix whose ticket Plane did not move says so before its page opens", async () => {
     listVersionsMock.mockResolvedValue([released]);
-    foundFastFixApiMock.mockResolvedValue({
-      id: "v-fix",
-      version_number: "1.5.1",
-      status: "planned",
-      fast_fix: true,
-      tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "1.5.1", plane_warning: PLANE_DID_NOT_MOVE }],
+    proposeVersionApiMock.mockResolvedValue({
+      ...DUALBOOK,
+      version_number: { value: "1.5.1", reason: "x" },
+      fast_fix_number: { value: "1.5.1", reason: "x" },
     });
+    foundProposedVersionApiMock.mockResolvedValue(
+      founded({
+        id: "v-fix",
+        version_number: "1.5.1",
+        fast_fix: true,
+        tickets: [{ issue_id: "x12", identifier: "DEV-12", version_number: "1.5.1", plane_warning: PLANE_DID_NOT_MOVE }],
+      }),
+    );
     await renderPage();
 
-    await userEvent.click(await screen.findByLabelText("Rýchla oprava"));
-    await userEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
     await userEvent.click(within(await list()).getByRole("checkbox", { name: /DEV-12/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Založiť rýchlu opravu/ }));
+    await proposed();
+    await userEvent.click(foundButton());
 
     expect(await screen.findByText(PLANE_DID_NOT_MOVE)).toBeInTheDocument();
     expect(navigateMock).not.toHaveBeenCalled();

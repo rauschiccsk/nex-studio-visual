@@ -7,25 +7,18 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
-import FastFixFounding from "@/components/version/FastFixFounding";
 import UnsavedWorkPanel from "@/components/controlCenter/UnsavedWorkPanel";
 import { unsavedWorkOf } from "@/components/controlCenter/unsavedWork";
 import { ApiError } from "@/services/api";
-import { foundFastFixApi } from "@/services/api/versions";
 import { commitGitApi, discardGitApi, getGitStatusApi, type GitStatus } from "@/services/api/projects";
 
 vi.mock("@/services/api/projects", () => ({
   commitGitApi: vi.fn(),
   discardGitApi: vi.fn(),
   getGitStatusApi: vi.fn(),
-}));
-vi.mock("@/services/api/versions", () => ({ foundFastFixApi: vi.fn() }));
-// DEV-1109: the fast fix offers the project's open tickets — none here.
-vi.mock("@/services/api/planeTickets", () => ({
-  listProjectPlaneTicketsApi: vi.fn().mockResolvedValue({ tickets: [], open_versions: [] }),
 }));
 
 const MESSAGE =
@@ -115,21 +108,5 @@ describe("UnsavedWorkPanel — the New-Version page's Uložiť / Zahodiť wherev
 
     expect(screen.getByText(MESSAGE)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Uložiť ju" })).not.toBeInTheDocument();
-  });
-});
-
-describe("a fast fix founded on „Nová verzia“ (DEV-492) refused for unsaved work", () => {
-  it("hands the refusal to the page's guard and founds nothing", async () => {
-    vi.mocked(foundFastFixApi).mockRejectedValue(refused());
-    const onUnsaved = vi.fn();
-    const onFounded = vi.fn();
-    render(<FastFixFounding slug="p" projectId="p-1" blocked={false} onFounded={onFounded} onUnsaved={onUnsaved} />);
-
-    fireEvent.click(screen.getByLabelText(/Oprava chyby v dodanom kóde/));
-    fireEvent.click(screen.getByRole("button", { name: /Založiť rýchlu opravu/ }));
-
-    await waitFor(() => expect(onUnsaved).toHaveBeenCalledWith({ message: MESSAGE, projectId: "p-1", status: DIRTY }));
-    expect(onFounded).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByRole("button", { name: /Založiť rýchlu opravu/ })).toBeEnabled());
   });
 });

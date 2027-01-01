@@ -175,6 +175,11 @@ class ProjectTicket:
     waited_by: Optional[str] = None
     #: DEV-933 — the version the ticket can still be taken out of: until that version is deployed to PROD.
     removable_from: Optional[UUID] = None
+    #: DEV-1329 — the version whose brief the ticket is (the first version of a project founded from an idea, DEV-318)
+    #: — it is no work for a new version.
+    brief_of: Optional[str] = None
+    #: DEV-1329 — what the ticket reports when the cockpit filed it from a test in UAT (``uat_tickets.kind``).
+    uat_origin: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -225,6 +230,8 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
     from backend.services import project_wait
 
     waiting = project_wait.waited_by(db, [issue["id"] for issue in issues])
+    briefs = brief_tickets(db, project.id)
+    origins = uat_origins(db, [issue["id"] for issue in issues])
     rows: list[ProjectTicket] = []
     for issue in issues:
         state, group = states.get(issue.get("state"), ("", ""))
@@ -256,10 +263,40 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
                 else in_versions.get(issue["id"]),
                 waited_by=waiting.get(issue["id"]),
                 removable_from=removable.get(issue["id"]),
+                brief_of=briefs.get(issue["id"]),
+                uat_origin=origins.get(issue["id"]),
             )
         )
     rows.sort(key=lambda t: t.updated_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return ProjectTickets(module.get("name"), rows)
+
+
+def brief_tickets(db: Session, project_id: UUID) -> dict[str, str]:
+    """DEV-1329 — ``{issue_id: version number}`` of the project's tickets that are a version's brief: the ticket of the
+    first version of a project founded from an idea (DEV-318). 01.01.2027 NEX Legal Watch offered DEV-348, the brief of
+    0.1.0, among the tickets for a new version; it is no work, it closes with the first PROD."""
+    from backend.db.models.idea import OUTCOME_FOUNDED, Idea
+    from backend.services.poradca.ideas import FIRST_VERSION
+
+    founded = db.execute(
+        select(Idea.plane_issue_id).where(
+            Idea.outcome_project_id == project_id, Idea.outcome == OUTCOME_FOUNDED, Idea.plane_issue_id.is_not(None)
+        )
+    ).scalars()
+    return {issue_id: FIRST_VERSION for issue_id in founded}
+
+
+def uat_origins(db: Session, issue_ids: list[str]) -> dict[str, str]:
+    """DEV-1329 — ``{issue_id: kind}`` of the tickets the cockpit filed from a test in UAT: „Nefunguje v UAT“
+    (``broken``) or „Chýba príprava v UAT“ (``preparation``) — they fix what was delivered."""
+    if not issue_ids:
+        return {}
+    from backend.db.models.uat_check import UatTicket
+
+    rows = db.execute(
+        select(UatTicket.plane_issue_id, UatTicket.kind).where(UatTicket.plane_issue_id.in_(issue_ids))
+    ).all()
+    return {issue_id: kind for issue_id, kind in rows}
 
 
 # --- from a ticket to a version or to a fast fix (DEV-122, DEV-455) ---------------------------------------------------
