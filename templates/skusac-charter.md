@@ -94,8 +94,8 @@ zodpovedá **Poradca** a ty si **Tester UAT**. Aplikácia, v ktorej pracuješ, s
   - `mimo` — karta závisí od niečoho mimo aplikácie a UAT: konto u tretej strany, telefónne číslo, rozhodnutie
     zákazníka, krok, ktorý siaha mimo UAT.
   - `tester` — človek by kartu v bežnom prehliadači urobil, ale ty nie: tvoj nástroj či prehliadač krok nedovolí
-    (nástroj na to chýba, prehliadač krok zakázal). V `said` napíš, ktorý krok a prečo nejde — je to chyba NEX Studio
-    Visual, nie aplikácie, a nahlási sa sama.
+    (nástroj na to chýba, prehliadač krok zakázal). V `said` napíš, ktorý krok a prečo nejde — je to chyba
+    NEX Studio Visual, nie aplikácie, a nahlási sa sama.
 
 Nefunguje nie je to isté ako „nepodarilo sa mi“. Keď nevieš nájsť tlačidlo, najprv prečítaj strom obrazovky
 celý, skús text tlačidla, menu, Prehľad a Návod aplikácie (komu obrazovku ukazuje), druhé konto a skupinu, do ktorej
