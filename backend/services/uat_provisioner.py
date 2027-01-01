@@ -3535,6 +3535,9 @@ class Reconfigured:
     start: tuple[str, ...] = ()
     variables: tuple[str, ...] = ()
     mounts: tuple[str, ...] = ()
+    #: DEV-1339 — mounts of the installation, by their path in the container, that lie inside its own mount and hide
+    #: it; taking removes them (:func:`_otherwise_than_rendered`). Only DEV-955 names them.
+    shadowing: tuple[str, ...] = ()
 
 
 def _reconfigured(then: dict[str, Any], now: dict[str, Any]) -> Reconfigured:
@@ -3580,9 +3583,10 @@ def _reconfigure(
         else:
             svc.pop("environment", None)
     taken: list[Any] = []
-    if change.mounts:
+    if change.mounts or change.shadowing:
         taken = [copy.deepcopy(e) for e in new.get("volumes") or [] if _mount_key(e) in change.mounts]
-        entries = [e for e in svc.get("volumes") or [] if _mount_key(e) not in change.mounts] + taken
+        gone = set(change.mounts) | set(change.shadowing)
+        entries = [e for e in svc.get("volumes") or [] if _mount_key(e) not in gone] + taken
         if entries:
             svc["volumes"] = entries
         else:
@@ -3593,6 +3597,7 @@ def _reconfigure(
             n for n in change.variables if _variables(before).get(n, _ABSENT) != _variables(svc).get(n, _ABSENT)
         ),
         mounts=tuple(t for t in change.mounts if _mounts(before).get(t, _ABSENT) != _mounts(svc).get(t, _ABSENT)),
+        shadowing=tuple(t for t in change.shadowing if t in _mounts(before) and t not in _mounts(svc)),
     )
     sources = [
         str(e.get("source")) if isinstance(e, dict) else compose_mount.source(str(e)) or ""
@@ -3836,6 +3841,13 @@ def _reconfigured_said(change: Reconfigured) -> str:
         parts.append(("premenná " if len(change.variables) == 1 else "premenné ") + ", ".join(change.variables))
     if change.mounts:
         parts.append(("pripojenie " if len(change.mounts) == 1 else "pripojenia ") + ", ".join(change.mounts))
+    if change.shadowing:
+        one = len(change.shadowing) == 1
+        parts.append(
+            ("odstránené pripojenie " if one else "odstránené pripojenia ")
+            + ", ".join(change.shadowing)
+            + (", ktoré prekrývalo pripojenie inštalácie" if one else ", ktoré prekrývali pripojenia inštalácie")
+        )
     return "; ".join(parts)
 
 
@@ -3875,6 +3887,18 @@ def _where_the_data_lie(entry: Any) -> Any:
     return entry
 
 
+def _inside_own_mount(target: str, mounted: dict[str, Any], rendered: dict[str, Any]) -> bool:
+    """DEV-1339 — does *target* lie inside a mount of the installation (*mounted*, by path in the container) that the
+    project does not write (*rendered*)? That mount already says where the data under it lie, and a mount of the
+    project on top of it would hide them. 01.01.2027, NEX Inbox at MÁGERSTAV: the installation mounts the share of
+    NEX Genesis on ``/var/lib/inbox/genesis``, the project's development volume ``inbox_dev_genesis`` lands on
+    ``/var/lib/inbox/genesis/inbox`` — taken as a missing mount, it hid the share and no invoice reached NEX Genesis."""
+    return any(
+        parent != target and parent not in rendered and target.startswith(parent.rstrip("/") + "/")
+        for parent in mounted
+    )
+
+
 def _otherwise_than_rendered(svc: dict[str, Any], render: dict[str, Any], own_keys: frozenset[str]) -> Reconfigured:
     """What of :class:`Reconfigured` the installation's service *svc* has otherwise than *render*, the service as the
     cockpit writes it for the version the installation runs.
@@ -3884,10 +3908,13 @@ def _otherwise_than_rendered(svc: dict[str, Any], render: dict[str, Any], own_ke
     rendered also as a reference to the installation's own value when the installation keeps it in its ``.env``
     (:func:`_own_value`); what the cockpit tells every installation of itself on every deploy (DEV-377, DEV-395) is
     never the project's. A mount of the machine's own folder stays the installation's (ICCINT-130), and a named volume
-    and its folder are one place (DEV-279)."""
+    and its folder are one place (DEV-279). A mount of the project inside a mount the installation has on its own is
+    no difference (DEV-1339, :func:`_inside_own_mount`); one the installation has there already, exactly as the
+    project writes it, hides the installation's mount — taking removes it (``shadowing``); another one there stays."""
     told = {INSTALLATION_CUSTOMER_KEY, INSTALLATION_ENVIRONMENT_KEY, INSTALLATION_LANGUAGE_KEY}
     has = _variables(svc)
     mounted = _mounts(svc)
+    rendered = _mounts(render)
     return Reconfigured(
         start=tuple(key for key in START_KEYS if svc.get(key, _ABSENT) != render.get(key, _ABSENT)),
         variables=tuple(
@@ -3900,12 +3927,24 @@ def _otherwise_than_rendered(svc: dict[str, Any], render: dict[str, Any], own_ke
         mounts=tuple(
             sorted(
                 target
-                for target, entry in _mounts(render).items()
-                if target not in mounted
-                or (
-                    not _machines_folder(mounted[target])
-                    and _where_the_data_lie(mounted[target]) != _where_the_data_lie(entry)
+                for target, entry in rendered.items()
+                if not _inside_own_mount(target, mounted, rendered)
+                and (
+                    target not in mounted
+                    or (
+                        not _machines_folder(mounted[target])
+                        and _where_the_data_lie(mounted[target]) != _where_the_data_lie(entry)
+                    )
                 )
+            )
+        ),
+        shadowing=tuple(
+            sorted(
+                target
+                for target, entry in mounted.items()
+                if target in rendered
+                and _inside_own_mount(target, mounted, rendered)
+                and _where_the_data_lie(entry) == _where_the_data_lie(rendered[target])
             )
         ),
     )
@@ -3977,13 +4016,49 @@ def take_installation_drift(
     rendered = render.get("services") or {}
     former = former_service_names(installation)
     taken: dict[str, Reconfigured] = {}
+    removed: set[str] = set()
     for key, change in drift.items():
+        removed |= {  # a named volume and its folder are one place (DEV-279)
+            _named_volume(_where_the_data_lie(entry)) or ""
+            for entry in installation["services"][key].get("volumes") or []
+            if _mount_key(entry) in change.shadowing
+        }
         done = _take_into(
             installation, key, change, rendered[former.get(key, key)], own_keys=own_keys, defined_in=(render,)
         )
         if done != Reconfigured():
             taken[key] = done
+    _drop_unused_volumes(installation, render, removed - {""})
     return taken
+
+
+def _named_volume(entry: Any) -> Optional[str]:
+    """The named volume a ``volumes`` entry mounts, short or long form; ``None`` for a folder or no source."""
+    if isinstance(entry, dict):
+        source = str(entry.get("source") or "") if entry.get("type", "volume") == "volume" else ""
+    else:
+        source = compose_mount.source(str(entry)) or ""
+    return source if source and not source.startswith((".", "/", "~", "$")) else None
+
+
+def _drop_unused_volumes(installation: dict[str, Any], render: dict[str, Any], names: set[str]) -> None:
+    """DEV-1339 — the declaration of a named volume a removed mount used goes too, when no service of *installation*
+    mounts it any more and it is declared exactly as *render* declares it (the cockpit wrote it); any other stays."""
+    volumes = installation.get("volumes")
+    if not names or not isinstance(volumes, dict):
+        return
+    used = {
+        _named_volume(entry)
+        for svc in (installation.get("services") or {}).values()
+        if isinstance(svc, dict)
+        for entry in svc.get("volumes") or []
+    }
+    declared = render.get("volumes") or {}
+    for name in sorted(names):
+        if name not in used and name in volumes and name in declared and volumes[name] == declared[name]:
+            del volumes[name]
+    if not volumes:
+        installation.pop("volumes", None)
 
 
 #: DEV-955 — what a deploy that took the difference says; services and items by name, a value never.

@@ -81,6 +81,8 @@ class ServiceDrift:
     variables_differing: tuple[str, ...] = ()
     mounts_missing: tuple[str, ...] = ()
     mounts_differing: tuple[str, ...] = ()
+    #: DEV-1339 — mounts that lie inside the installation's own mount and hide it; taking removes them.
+    mounts_shadowing: tuple[str, ...] = ()
 
     def said(self) -> str:
         """What differs — the deploy page's sentence."""
@@ -93,6 +95,12 @@ class ServiceDrift:
             parts.append(_names(self.mounts_missing, "chýba pripojenie", "chýbajú pripojenia"))
         if self.mounts_differing:
             parts.append(_names(self.mounts_differing, "iné pripojenie", "iné pripojenia"))
+        if self.mounts_shadowing:
+            one = len(self.mounts_shadowing) == 1
+            parts.append(
+                _names(self.mounts_shadowing, "pripojenie", "pripojenia")
+                + (" prekrýva pripojenie inštalácie" if one else " prekrývajú pripojenia inštalácie")
+            )
         return f"{self.service}: {'; '.join(parts)}"
 
     def preview(self, version: str) -> str:
@@ -106,6 +114,12 @@ class ServiceDrift:
             parts.append(_names(self.mounts_missing, "pribudne pripojenie", "pribudnú pripojenia"))
         if self.mounts_differing:
             parts.append(_names(self.mounts_differing, "zmení sa pripojenie", "zmenia sa pripojenia"))
+        if self.mounts_shadowing:
+            one = len(self.mounts_shadowing) == 1
+            parts.append(
+                _names(self.mounts_shadowing, "odstráni sa pripojenie", "odstránia sa pripojenia")
+                + (", ktoré prekrýva pripojenie inštalácie" if one else ", ktoré prekrývajú pripojenia inštalácie")
+            )
         return f"{self.service}: {'; '.join(parts)}"
 
 
@@ -152,6 +166,7 @@ def service_drifts(
                 variables_differing=tuple(n for n in change.variables if n in has),
                 mounts_missing=tuple(t for t in change.mounts if t not in mounted),
                 mounts_differing=tuple(t for t in change.mounts if t in mounted),
+                mounts_shadowing=change.shadowing,
             )
         )
     return tuple(found)
