@@ -1,11 +1,16 @@
 /** What an upgrade offer shows: the version the app builds with, the newest, how far behind, „Čo prinesie“ and the
  *  parts that move together. */
 import { countWords } from "@/lib/slovakCount";
+import type { ChangelogEntry, UpgradeSummary } from "@/services/api/projects";
+import UpgradeReleaseNotes from "./UpgradeReleaseNotes";
+
 export interface UpgradeOffer {
   current: string | null;
   latest: string | null;
   behind: number;
-  changelog: { version: string; body: string }[];
+  changelog: ChangelogEntry[];
+  /** DEV-1330: whether the upgrade changes behaviour and what the app adds. */
+  summary?: UpgradeSummary;
   parts: { key: string; label: string; current: string | null }[];
 }
 
@@ -89,18 +94,11 @@ export function LibraryUpgradePrompt({
           </div>
         )}
 
-        {/* "Čo prinesie" — the changelog delta */}
+        {/* "Čo prinesie" — DEV-1330: the sentences for the Manažér, the technical text folded away */}
         {status.changelog.length > 0 && (
           <div className="space-y-1.5">
             <span className="text-[10px] uppercase tracking-wide text-[var(--color-role-heading,var(--color-text-muted))]">Čo prinesie</span>
-            <div className="space-y-2">
-              {status.changelog.map((entry) => (
-                <div key={entry.version} className="text-[13px]">
-                  <span className="font-mono text-xs text-[var(--color-role-version,var(--color-text-secondary))]">v{entry.version}</span>
-                  <div className="mt-0.5 whitespace-pre-wrap text-[var(--color-text-primary)]">{entry.body}</div>
-                </div>
-              ))}
-            </div>
+            <UpgradeReleaseNotes changelog={status.changelog} summary={status.summary} />
           </div>
         )}
 

@@ -78,28 +78,13 @@ export function restoreProjectApi(projectId: string): Promise<ProjectArchiveStat
   return api.post<ProjectArchiveState>(`/projects/${projectId}/restore`, {});
 }
 
-/** One changelog section shown as "Čo prinesie" in the nex-shared upgrade prompt. */
-interface NexsharedChangelogEntry {
-  version: string;
-  body: string;
-}
+/** nex-shared upgrade status for the auto-notify prompt (#3). `current` is the oldest of `frontends`; DEV-1330: each
+ *  release's block for the Manažér and the offer's summary. */
+export type NexsharedStatus = components["schemas"]["NexsharedStatus"];
 
-/** One frontend's nex-shared — a Web project has two: Administrácia (frontend/) and Web (web/) (DEV-161). */
-interface NexsharedFrontend {
-  directory: string;
-  label: string;
-  current: string | null;
-}
-
-/** nex-shared upgrade status for the auto-notify prompt (#3). `current` is the oldest of `frontends`. */
-export interface NexsharedStatus {
-  current: string | null;
-  latest: string | null;
-  behind: number;
-  up_to_date: boolean;
-  changelog: NexsharedChangelogEntry[];
-  frontends: NexsharedFrontend[];
-}
+/** DEV-1330 — one release of an offered upgrade and what the upgrade means as a whole. */
+export type ChangelogEntry = components["schemas"]["ChangelogEntry"];
+export type UpgradeSummary = components["schemas"]["UpgradeSummary"];
 
 /** The app's pinned nex-shared vs the latest published tag + the changelog delta. */
 export function getNexsharedStatusApi(projectId: string): Promise<NexsharedStatus> {

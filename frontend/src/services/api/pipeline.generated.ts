@@ -4682,6 +4682,16 @@ export interface components {
             round: number;
         };
         /**
+         * AppAddition
+         * @description DEV-1330 — what the app itself adds after an upgrade, and the release that asks for it.
+         */
+        AppAddition: {
+            /** Text */
+            text: string;
+            /** Version */
+            version: string;
+        };
+        /**
          * AppKitPart
          * @description One side of nex-app-kit in a project — the frame (frontend lockfile) or the server (its pin).
          */
@@ -4717,6 +4727,7 @@ export interface components {
             latest?: string | null;
             /** Parts */
             parts?: components["schemas"]["AppKitPart"][];
+            summary?: components["schemas"]["UpgradeSummary"];
             /** Uncommitted */
             uncommitted?: string | null;
             /**
@@ -5096,10 +5107,28 @@ export interface components {
         /**
          * ChangelogEntry
          * @description One ``## vX.Y.Z`` section of a kit's CHANGELOG — the prompt's „Čo prinesie“.
+         *
+         *     DEV-1330: the section opens with three lines for the Manažér (``nexshared.manager_note``); ``body`` is the whole
+         *     section, ``technical`` the text under the three lines — the whole section when they are missing.
          */
         ChangelogEntry: {
+            /** App Adds */
+            app_adds?: string | null;
             /** Body */
             body: string;
+            /**
+             * Changes Behavior
+             * @default unknown
+             * @enum {string}
+             */
+            changes_behavior: "yes" | "no" | "unknown";
+            /** Manager */
+            manager?: string | null;
+            /**
+             * Technical
+             * @default
+             */
+            technical: string;
             /** Version */
             version: string;
         };
@@ -7696,6 +7725,43 @@ export interface components {
             interventions: number;
             /** Wait Seconds */
             wait_seconds: number;
+        };
+        /**
+         * NexsharedFrontend
+         * @description One frontend's nex-shared — a Web project has two: Administrácia (``frontend/``) and Web (``web/``, DEV-161).
+         */
+        NexsharedFrontend: {
+            /** Current */
+            current?: string | null;
+            /** Directory */
+            directory: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * NexsharedStatus
+         * @description #3: the nex-shared an app builds with vs the latest published tag; ``current`` is the oldest of ``frontends``.
+         */
+        NexsharedStatus: {
+            /**
+             * Behind
+             * @default 0
+             */
+            behind: number;
+            /** Changelog */
+            changelog?: components["schemas"]["ChangelogEntry"][];
+            /** Current */
+            current?: string | null;
+            /** Frontends */
+            frontends?: components["schemas"]["NexsharedFrontend"][];
+            /** Latest */
+            latest?: string | null;
+            summary?: components["schemas"]["UpgradeSummary"];
+            /**
+             * Up To Date
+             * @default false
+             */
+            up_to_date: boolean;
         };
         /**
          * NoteTicketRead
@@ -10530,6 +10596,22 @@ export interface components {
         UpgradeBrief: {
             /** Text */
             text?: string | null;
+        };
+        /**
+         * UpgradeSummary
+         * @description DEV-1330 — an upgrade as a whole: it changes the app's behaviour when any of its releases does, a release that
+         *     does not say counting as one that does (``undescribed`` names them).
+         */
+        UpgradeSummary: {
+            /** App Adds */
+            app_adds?: components["schemas"]["AppAddition"][];
+            /**
+             * Changes Behavior
+             * @default false
+             */
+            changes_behavior: boolean;
+            /** Undescribed */
+            undescribed?: string[];
         };
         /**
          * UsageTotalsRead
@@ -15998,9 +16080,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NexsharedStatus"];
                 };
             };
             /** @description Validation Error */

@@ -1505,6 +1505,8 @@ export function registerFixtures(): void {
         {
           version: "v0.20.0",
           body: "[vzhľad] Kostra aplikácie sa prispôsobí mobilu a tabletu.",
+          changes_behavior: "unknown",
+          technical: "[vzhľad] Kostra aplikácie sa prispôsobí mobilu a tabletu.",
         },
       ],
       frontends: [

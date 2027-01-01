@@ -295,6 +295,8 @@ def status_for_source(
         "behind": behind,
         "up_to_date": bool(current) and behind == 0,
         "changelog": changelog,
+        # DEV-1330: whether the upgrade changes behaviour and what the app adds — the prompt and the version proposal.
+        "summary": nexshared.upgrade_summary(changelog, latest if behind > 0 else None),
         "parts": parts,
         # DEV-400: an upgrade the files carry but git does not — the settings offer to save it.
         "uncommitted": uncommitted_version(source_path),

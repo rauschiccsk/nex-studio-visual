@@ -165,7 +165,7 @@ const behindNexshared: NexsharedStatus = {
   latest: "0.19.0",
   behind: 1,
   up_to_date: false,
-  changelog: [{ version: "0.19.0", body: "Nové tokeny." }],
+  changelog: [{ version: "0.19.0", body: "Nové tokeny.", changes_behavior: "unknown", technical: "Nové tokeny." }],
   frontends: [{ directory: "frontend", label: "Aplikácia", current: "0.18.0" }],
 };
 
@@ -329,7 +329,7 @@ describe("NewVersionPage — nex-app-kit of a project on an app template (DEV-25
     latest: "0.4.0",
     behind: 1,
     up_to_date: false,
-    changelog: [{ version: "0.4.0", body: "Nová záložka v Nastaveniach." }],
+    changelog: [{ version: "0.4.0", body: "Nová záložka v Nastaveniach.", changes_behavior: "unknown", technical: "Nová záložka v Nastaveniach." }],
     parts: [
       { name: "frontend", label: "Rám (frontend)", current: "0.3.0" },
       { name: "server", label: "Server", current: "0.3.0" },
@@ -845,7 +845,7 @@ describe("NewVersionPage — a version that only upgrades gets its Zadanie writt
     latest: "0.17.0",
     behind: 1,
     up_to_date: false,
-    changelog: [{ version: "0.17.0", body: "Oko pri hesle." }],
+    changelog: [{ version: "0.17.0", body: "Oko pri hesle.", changes_behavior: "unknown", technical: "Oko pri hesle." }],
     parts: [{ name: "frontend", label: "Rám (frontend)", current: "0.16.4" }],
     languages_known: [],
     languages_from: {},

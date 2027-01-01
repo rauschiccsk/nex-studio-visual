@@ -123,10 +123,36 @@ def _known_languages(value: Optional[list[str]]) -> Optional[list[str]]:
 
 
 class ChangelogEntry(BaseModel):
-    """One ``## vX.Y.Z`` section of a kit's CHANGELOG — the prompt's „Čo prinesie“."""
+    """One ``## vX.Y.Z`` section of a kit's CHANGELOG — the prompt's „Čo prinesie“.
+
+    DEV-1330: the section opens with three lines for the Manažér (``nexshared.manager_note``); ``body`` is the whole
+    section, ``technical`` the text under the three lines — the whole section when they are missing."""
 
     version: str
     body: str
+    #: „Pre Manažéra“ — what people using the app notice; ``None`` when the release does not say.
+    manager: Optional[str] = None
+    #: „Mení správanie“ — ``unknown`` when the release does not say.
+    changes_behavior: Literal["yes", "no", "unknown"] = "unknown"
+    #: „Aplikácia doplní“ — ``None`` for „nič“ and when the release does not say.
+    app_adds: Optional[str] = None
+    technical: str = ""
+
+
+class AppAddition(BaseModel):
+    """DEV-1330 — what the app itself adds after an upgrade, and the release that asks for it."""
+
+    version: str
+    text: str
+
+
+class UpgradeSummary(BaseModel):
+    """DEV-1330 — an upgrade as a whole: it changes the app's behaviour when any of its releases does, a release that
+    does not say counting as one that does (``undescribed`` names them)."""
+
+    changes_behavior: bool = False
+    undescribed: list[str] = Field(default_factory=list)
+    app_adds: list[AppAddition] = Field(default_factory=list)
 
 
 class AppKitPart(BaseModel):
@@ -152,12 +178,33 @@ class AppKitStatus(BaseModel):
     behind: int = 0
     up_to_date: bool = False
     changelog: list[ChangelogEntry] = Field(default_factory=list)
+    summary: UpgradeSummary = Field(default_factory=UpgradeSummary)
     parts: list[AppKitPart] = Field(default_factory=list)
     #: DEV-395/DEV-399: the languages the project's kit can speak, and the release each language comes with.
     languages_known: list[str] = Field(default_factory=list)
     languages_from: dict[str, str] = Field(default_factory=dict)
     #: DEV-400: the release the project's files name but its git does not hold yet — an upgrade left unsaved.
     uncommitted: Optional[str] = None
+
+
+class NexsharedFrontend(BaseModel):
+    """One frontend's nex-shared — a Web project has two: Administrácia (``frontend/``) and Web (``web/``, DEV-161)."""
+
+    directory: str
+    label: str
+    current: Optional[str] = None
+
+
+class NexsharedStatus(BaseModel):
+    """#3: the nex-shared an app builds with vs the latest published tag; ``current`` is the oldest of ``frontends``."""
+
+    current: Optional[str] = None
+    latest: Optional[str] = None
+    behind: int = 0
+    up_to_date: bool = False
+    changelog: list[ChangelogEntry] = Field(default_factory=list)
+    summary: UpgradeSummary = Field(default_factory=UpgradeSummary)
+    frontends: list[NexsharedFrontend] = Field(default_factory=list)
 
 
 class AppTemplateConversionOffer(BaseModel):

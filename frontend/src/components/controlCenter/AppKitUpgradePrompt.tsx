@@ -29,6 +29,7 @@ export function AppKitUpgradePrompt({
     latest: status.latest ?? null,
     behind: status.behind ?? 0,
     changelog: status.changelog ?? [],
+    summary: status.summary,
     parts: (status.parts ?? []).map((p) => ({ key: p.name, label: p.label, current: p.current ?? null })),
   };
   return <LibraryUpgradePrompt offer={offer} words={WORDS} busy={busy} onUpgrade={onUpgrade} onStay={onStay} />;

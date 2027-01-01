@@ -107,7 +107,16 @@ def _changes(upgrade: Upgrade) -> str:
     """Every change note between the two releases, newest first — whole, never cut (DEV-761)."""
     if not upgrade.changes:
         return f"Zápisy zmien {upgrade.package} sa nepodarilo načítať — prečítaj CHANGELOG.md v jeho repozitári."
-    return "\n\n".join(f"### {upgrade.package} v{entry['version']}\n{entry['body']}" for entry in upgrade.changes)
+    return "\n\n".join(_release_note(upgrade.package, entry) for entry in upgrade.changes)
+
+
+def _release_note(package: str, entry: dict) -> str:
+    """DEV-1330 — one release for the Staviteľ: its technical text whole and, when the release says it, what the app
+    adds („Aplikácia doplní“); the sentences for the Manažér are not his."""
+    head = f"### {package} v{entry['version']}"
+    if entry.get("manager") is None:
+        return f"{head}\n{entry['body']}"
+    return f"{head}\nAplikácia doplní: {entry['app_adds'] or nexshared.ADDS_NOTHING}\n\n{entry['technical']}"
 
 
 def notes_document(found: list[Upgrade]) -> str:

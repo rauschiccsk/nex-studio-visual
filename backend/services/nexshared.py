@@ -121,11 +121,62 @@ def list_remote_tags(url: str = NEX_SHARED_URL, *, timeout: int = 30) -> list[st
     return out
 
 
+#: DEV-1330 — the three lines every release section of nex-app-kit and nex-shared opens with, in their order: what
+#: people using the app notice, whether the upgrade changes the app's behaviour, what the app itself has to add. The
+#: libraries' CI refuses a release without them (their ``check-changelog-manager-notes``).
+MANAGER_FIELDS = ("Pre Manažéra:", "Mení správanie:", "Aplikácia doplní:")
+#: How the libraries spell „Mení správanie“, and what the cockpit calls it; a section without the block is ``unknown``.
+CHANGES_BEHAVIOR = {"áno": "yes", "nie": "no"}
+UNKNOWN_BEHAVIOR = "unknown"
+#: „Aplikácia doplní: nič“ — the app adds nothing.
+ADDS_NOTHING = "nič"
+
+
+def manager_note(body: str) -> dict:
+    """DEV-1330 — one section's body split into what the Manažér reads and what the developer reads:
+    ``{manager, changes_behavior, app_adds, technical}``.
+
+    The block is the first three non-empty lines under the heading (:data:`MANAGER_FIELDS`); ``app_adds`` is ``None``
+    for „nič“. A section without the whole block (older releases) says nothing for the Manažér: ``manager`` ``None``,
+    ``changes_behavior`` ``unknown`` and the whole body is the technical text."""
+    lines = body.strip().split("\n")
+    opening = [i for i, line in enumerate(lines) if line.strip()][: len(MANAGER_FIELDS)]
+    values = [
+        lines[i][len(field) :].strip()
+        for i, field in zip(opening, MANAGER_FIELDS, strict=False)
+        if lines[i].startswith(field)
+    ]
+    if len(values) != len(MANAGER_FIELDS) or not values[0] or values[1] not in CHANGES_BEHAVIOR or not values[2]:
+        return {"manager": None, "changes_behavior": UNKNOWN_BEHAVIOR, "app_adds": None, "technical": body.strip()}
+    return {
+        "manager": values[0],
+        "changes_behavior": CHANGES_BEHAVIOR[values[1]],
+        "app_adds": None if values[2] == ADDS_NOTHING else values[2],
+        "technical": "\n".join(lines[opening[-1] + 1 :]).strip(),
+    }
+
+
+def upgrade_summary(entries: list[dict], latest: Optional[str] = None) -> dict:
+    """DEV-1330 — what an upgrade over *entries* (:func:`parse_changelog_sections`) means as a whole: it changes the
+    app's behaviour when any release does — a release that does not say counts as one that does; the releases that do
+    not say; and what the app adds, release by release, oldest first. An upgrade to *latest* whose notes could not be
+    read at all says nothing either — it counts as one that changes behaviour."""
+    if latest and not entries:
+        return {"changes_behavior": True, "undescribed": [latest], "app_adds": []}
+    oldest_first = sorted(entries, key=lambda e: _key(e["version"]))
+    return {
+        "changes_behavior": any(e["changes_behavior"] != "no" for e in entries),
+        "undescribed": [e["version"] for e in oldest_first if e["changes_behavior"] == UNKNOWN_BEHAVIOR],
+        "app_adds": [{"version": e["version"], "text": e["app_adds"]} for e in oldest_first if e["app_adds"]],
+    }
+
+
 def parse_changelog_sections(text: str, current: Optional[str], latest: Optional[str]) -> list[dict]:
     """The ``## vX.Y.Z`` changelog sections in the half-open range ``(current, latest]``.
 
-    Returns ``[{version, body}]`` newest-first — the "Čo prinesie" the prompt renders (with its
-    ``[vzhľad]``/``[API]``/``[nové]``/``[oprava]`` tags). Empty when nothing is in range.
+    Returns ``[{version, body, manager, changes_behavior, app_adds, technical}]`` newest-first — ``body`` the whole
+    section, the rest its block for the Manažér and the technical text (:func:`manager_note`, DEV-1330). Empty when
+    nothing is in range.
     """
     ck = _key(current) if current and _SEMVER.match(current) else None
     lk = _key(latest) if latest and _SEMVER.match(latest) else None
@@ -136,7 +187,8 @@ def parse_changelog_sections(text: str, current: Optional[str], latest: Optional
         if (ck is not None and vk <= ck) or (lk is not None and vk > lk):
             continue
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        out.append({"version": m.group(1), "body": text[m.end() : end].strip()})
+        body = text[m.end() : end].strip()
+        out.append({"version": m.group(1), "body": body, **manager_note(body)})
     out.sort(key=lambda e: _key(e["version"]), reverse=True)
     return out
 
@@ -188,6 +240,8 @@ def status_for_source(
         "behind": behind,
         "up_to_date": bool(current) and behind == 0,
         "changelog": changelog,
+        # DEV-1330: whether the upgrade changes behaviour and what the app adds — the prompt and the version proposal.
+        "summary": upgrade_summary(changelog, latest if behind > 0 else None),
         "frontends": frontends,
     }
 

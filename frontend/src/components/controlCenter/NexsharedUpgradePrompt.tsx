@@ -25,6 +25,13 @@ export function NexsharedUpgradePrompt({
   onUpgrade: (target: string) => void;
   onStay: () => void;
 }) {
-  const offer = { ...status, parts: status.frontends.map((f) => ({ key: f.directory, label: f.label, current: f.current })) };
+  const offer = {
+    current: status.current ?? null,
+    latest: status.latest ?? null,
+    behind: status.behind,
+    changelog: status.changelog ?? [],
+    summary: status.summary,
+    parts: (status.frontends ?? []).map((f) => ({ key: f.directory, label: f.label, current: f.current ?? null })),
+  };
   return <LibraryUpgradePrompt offer={offer} words={WORDS} busy={busy} onUpgrade={onUpgrade} onStay={onStay} />;
 }

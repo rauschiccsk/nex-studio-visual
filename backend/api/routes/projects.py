@@ -63,6 +63,7 @@ from backend.schemas.project import (
     AppTemplateConversionResult,
     GitHubRepoNotFoundError,
     LanguageOption,
+    NexsharedStatus,
     PortBlockSuggestResponse,
     PortConflictError,
     ProjectBrand,
@@ -747,12 +748,12 @@ def get_project(
     return result
 
 
-@router.get("/{project_id}/nexshared-status")
+@router.get("/{project_id}/nexshared-status", response_model=NexsharedStatus)
 def get_nexshared_status(
     project_id: UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> dict:
+) -> NexsharedStatus:
     """nex-shared upgrade status for the auto-notify prompt (#3): the app's pinned version vs
     the latest published tag + the "Čo prinesie" changelog delta. Drives the opt-in prompt shown
     when the Manažér founds a new version. Never a false prompt (no pin / no source → offer nothing)."""
@@ -761,11 +762,16 @@ def get_nexshared_status(
     except ValueError as exc:
         raise http_error(exc) from exc
     authz.authorize_project(current_user, project)
-    surfaces = project_surfaces_service.surfaces_of(project)
+    return NexsharedStatus(**nexshared_status_of(project))
+
+
+def nexshared_status_of(project: Project) -> dict:
+    """The nex-shared status of *project* with each frontend by the name the Manažér knows it (DEV-161: Administrácia /
+    Web, not its directory) — the prompt's and the version proposal's (DEV-1329) one reading."""
     if not project.source_path:
         return {"current": None, "latest": None, "behind": 0, "up_to_date": False, "changelog": [], "frontends": []}
+    surfaces = project_surfaces_service.surfaces_of(project)
     status_ = nexshared_service.status_for_source(project.source_path, directories=tuple(s.directory for s in surfaces))
-    # DEV-161: each frontend by the name the Manažér knows it (Administrácia / Web), not by its directory.
     labels = {s.directory: s.label for s in surfaces}
     status_["frontends"] = [{**f, "label": labels[f["directory"]]} for f in status_["frontends"]]
     return status_

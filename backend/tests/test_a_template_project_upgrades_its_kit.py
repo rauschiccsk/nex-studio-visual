@@ -113,10 +113,26 @@ def test_the_status_names_both_sides_the_newest_release_and_what_it_brings(tmp_p
         "latest": "0.5.0",
         "behind": 2,
         "up_to_date": False,
+        # DEV-1330: releases without the block for the Manažér say nothing for him — the whole body is technical.
         "changelog": [
-            {"version": "0.5.0", "body": "- `[nové]` päť"},
-            {"version": "0.4.0", "body": "- `[oprava]` štyri"},
+            {
+                "version": "0.5.0",
+                "body": "- `[nové]` päť",
+                "manager": None,
+                "changes_behavior": "unknown",
+                "app_adds": None,
+                "technical": "- `[nové]` päť",
+            },
+            {
+                "version": "0.4.0",
+                "body": "- `[oprava]` štyri",
+                "manager": None,
+                "changes_behavior": "unknown",
+                "app_adds": None,
+                "technical": "- `[oprava]` štyri",
+            },
         ],
+        "summary": {"changes_behavior": True, "undescribed": ["0.4.0", "0.5.0"], "app_adds": []},
         "parts": [
             {"name": "frontend", "label": "Rám (frontend)", "current": "0.3.0"},
             {"name": "server", "label": "Server", "current": "0.3.0"},
@@ -437,6 +453,7 @@ def test_a_project_without_a_template_is_offered_nothing(client, db_session, tmp
         "behind": 0,
         "up_to_date": False,
         "changelog": [],
+        "summary": {"changes_behavior": False, "undescribed": [], "app_adds": []},
         "parts": [],
         "languages_known": [],
         "languages_from": {},
