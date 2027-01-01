@@ -1,5 +1,5 @@
-"""DEV-1331 — migration 198 gives every version not in PROD its journey of Sprievodca, and a version one journey at
-most. Run on a throwaway PostgreSQL database: up to 197, versions and journeys of every kind, then 198.
+"""DEV-1331 — migration 201 gives every version not in PROD its journey of Sprievodca, and a version one journey at
+most. Run on a throwaway PostgreSQL database: up to 200, versions and journeys of every kind, then 201.
 
 Only a version not in PROD gets a journey (the Director approved only those) — not one deployed to PROD, nor an older
 one a newer version replaced there; a failed deploy is no deploy. The project's first version gets the journey of a new
@@ -149,7 +149,7 @@ def test_every_version_not_in_prod_gets_one_journey(monkeypatch) -> None:
     from backend.config import settings as settings_module
 
     base, name = _get_test_database_url().rsplit("/", 1)
-    admin_url, db_name = base + "/postgres", name.split("?")[0] + "_m198"
+    admin_url, db_name = base + "/postgres", name.split("?")[0] + "_m201"
     db_url = f"{base}/{db_name}"
     _create_clean_database(admin_url, db_name)
     monkeypatch.setattr(settings_module.settings, "database_url", db_url)
@@ -157,14 +157,14 @@ def test_every_version_not_in_prod_gets_one_journey(monkeypatch) -> None:
     config.set_main_option("script_location", str(REPO_ROOT / "migrations"))
     engine = None
     try:
-        command.upgrade(config, "197")
+        command.upgrade(config, "200")
         engine = create_engine(db_url)
         with engine.begin() as conn:
             seeded = _seed(conn)
         engine.dispose()
         engine = None
 
-        command.upgrade(config, "198")
+        command.upgrade(config, "201")
 
         engine = create_engine(db_url)
         with engine.connect() as conn:

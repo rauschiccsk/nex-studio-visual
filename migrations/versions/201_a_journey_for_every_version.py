@@ -22,8 +22,8 @@ ale jediná cesta od založenia verzie až do PROD.“ From now on a version is 
 **Downgrade** drops the index. The journeys stay — they hold only links, and the older cockpit reads them as journeys
 started by hand.
 
-Revision ID: 198
-Revises: 197
+Revision ID: 201
+Revises: 200
 Create Date: 2027-01-01
 """
 
@@ -31,8 +31,8 @@ from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "198"
-down_revision: Union[str, None] = "197"
+revision: str = "201"
+down_revision: Union[str, None] = "200"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
