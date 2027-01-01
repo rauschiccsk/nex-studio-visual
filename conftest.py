@@ -24,6 +24,7 @@ settings.kb_publish_enabled = False
 settings.build_reminders_enabled = False
 settings.ci_runner_cache_retention_enabled = False
 settings.plane_follow_enabled = False
+settings.uat_triage_enabled = False  # DEV-1331 — the pass asks the agent
 
 
 @pytest.fixture(autouse=True)

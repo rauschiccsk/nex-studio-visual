@@ -384,6 +384,28 @@ async def _plane_follow_loop() -> None:
         await asyncio.sleep(settings.plane_follow_interval_seconds)
 
 
+async def _uat_triage_loop() -> None:
+    """DEV-1331 — the cards of the customers' latest runs of Tester UAT that the rule leaves to the agent (a result
+    recorded before Tester said the kind of its reason) are judged by it, a few each pass; its verdict waits for a
+    person to confirm it. Each pass has its own session; what was judged is in the database, so nothing is judged
+    twice."""
+    from backend.services import uat_card_decisions
+
+    while True:
+        try:
+            db = SessionLocal()
+            try:
+                for warning in await uat_card_decisions.judge_rest(db):
+                    logger.warning("uat triage: %s", warning)
+            finally:
+                db.close()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("uat triage pass failed")
+        await asyncio.sleep(settings.uat_triage_interval_seconds)
+
+
 async def kb_publish_loop() -> None:
     """DEV-94 — sends the Knowledge Base's commits to GitHub, where the copy on MAGER reads it from.
 
@@ -553,6 +575,9 @@ async def lifespan(app: FastAPI):
     review_task: Optional[asyncio.Task] = None
     if settings.plane_follow_enabled:
         review_task = asyncio.create_task(_plane_follow_loop(), name="plane-follow")
+    uat_triage_task: Optional[asyncio.Task] = None
+    if settings.uat_triage_enabled:
+        uat_triage_task = asyncio.create_task(_uat_triage_loop(), name="uat-triage")
     kb_publish_task: Optional[asyncio.Task] = None
     if settings.kb_publish_enabled:
         kb_publish_task = asyncio.create_task(kb_publish_loop(), name="kb-publish")
@@ -595,6 +620,8 @@ async def lifespan(app: FastAPI):
             build_reminder_task.cancel()
         if review_task is not None:
             review_task.cancel()
+        if uat_triage_task is not None:
+            uat_triage_task.cancel()
         if ci_runner_cache_task is not None:
             ci_runner_cache_task.cancel()
         for t in (
@@ -606,6 +633,7 @@ async def lifespan(app: FastAPI):
             kb_publish_task,
             build_reminder_task,
             review_task,
+            uat_triage_task,
             ci_runner_cache_task,
         ):
             if t is None:

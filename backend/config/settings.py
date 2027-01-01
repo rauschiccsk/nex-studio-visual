@@ -350,6 +350,15 @@ class Settings(BaseSettings):
     #: DEV-1094 — how many times one card may be put off in a run: what shows only at the next run of a schedule after
     #: the first (a person taken out of a group before it) needs the card put off again when it is finished.
     skusac_come_backs_per_card: int = 3
+    #: DEV-1331 — the agent that judges the group of a card whose only evidence is a result Tester recorded before it
+    #: said the kind of its reason: one question with nothing to act with (``claude_agent.ask_once``), a model family
+    #: (never a version), its time, how many cards one pass asks it about — the rest wait for the next pass — and how
+    #: often a pass goes (the loop ``_uat_triage_loop`` of ``backend.main``; off in the tests, which ask no agent).
+    uat_triage_model: str = "sonnet"
+    uat_triage_timeout_seconds: int = 180
+    uat_triage_cards_at_once: int = 20
+    uat_triage_enabled: bool = True
+    uat_triage_interval_seconds: int = 600
     #: DEV-999 — how many runs go at once is the setting „Tester UAT — behy naraz“ in Nastavenia
     #: (``system_setting.DEFAULT_SETTINGS["skusac_max_runs"]``); a waiting run asks it again whenever a run ends and
     #: at least this often, so a change applies without a restart.

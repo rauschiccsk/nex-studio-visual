@@ -16,19 +16,27 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, aliased
 
+from backend.config.settings import settings
 from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
-from backend.db.models.skusac import SkusacResult, SkusacRun
+from backend.db.models.skusac import HUMAN, LIVE, REASON_OTHER, UNFINISHED, SkusacResult, SkusacRun
 from backend.db.models.uat_card_decision import BY_AGENT, BY_PERSON, BY_RULE, UatCardDecision
 from backend.db.models.versions import Version
-from backend.services import claude_agent, delivery_statement, uat_checks, uat_guide
+from backend.services import claude_agent, delivery_statement, deploy, uat_checks, uat_guide, uat_triage_agent
+from backend.services.claude_agent import ClaudeAgentError
 from backend.services.uat_checks import title_key
 from backend.services.uat_triage import GROUPS, CardFacts, Verdict, classify
 
 logger = logging.getLogger(__name__)
+
+AGENT_FAILED = "Agent, ktorý posudzuje skupinu karty po Testerovi UAT, neodpovedal: {error}"
+NO_VERDICT = "Agent nezaradil kartu „{card}“ do žiadnej skupiny — skúsi sa znova."
+#: How long a pass waits on gathering the cards to judge.
+GATHER_CAP_SECONDS = 300
 
 
 @dataclass(frozen=True)
@@ -188,6 +196,87 @@ def _sorted_for_run(db: Session, run_id: UUID) -> list[SortedCard]:
     if latest is None or latest.id != run.id or customer is None or version is None:
         return []
     return triage(db, customer, db.get(Project, customer.project_id), version.version_number)
+
+
+async def judge_rest(db: Session) -> list[str]:
+    """One pass of the agent over the cards the rule leaves to it (:func:`left_to_agent`): each verdict is kept for a
+    person to confirm (``decided_by`` agent, not confirmed). A question the agent cannot answer ends the pass — the
+    next tries again. The sentences of what did not go."""
+    from backend.core.offload import run_blocking
+
+    waiting = await run_blocking(left_to_agent, db, settings.uat_triage_cards_at_once, cap=GATHER_CAP_SECONDS)
+    warnings: list[str] = []
+    for customer_id, facts in waiting:
+        try:
+            verdict = await uat_triage_agent.judge(facts)
+        except ClaudeAgentError as exc:
+            warnings.append(AGENT_FAILED.format(error=exc))
+            break
+        if verdict is None:
+            warnings.append(NO_VERDICT.format(card=facts.item))
+            continue
+        db.execute(
+            insert(UatCardDecision)
+            .values(
+                customer_id=customer_id,
+                version_id=facts.version_id,
+                item=facts.title,
+                run_id=facts.run_id,
+                group=verdict.group,
+                rule=verdict.rule,
+                why=verdict.why,
+                decided_by=BY_AGENT,
+            )
+            .on_conflict_do_nothing(constraint="uq_uat_card_decisions_card")
+        )
+        db.commit()
+    return warnings
+
+
+def left_to_agent(db: Session, limit: int) -> list[tuple[UUID, CardFacts]]:
+    """At most *limit* cards the agent is yet to judge, each with its customer: of a result Tester recorded before it
+    said the kind of its reason, not judged yet, in the customer's latest run of the version on its UAT now."""
+    newer = aliased(SkusacRun)
+    unjudged = (
+        select(SkusacResult.run_id)
+        .where(
+            SkusacResult.outcome.in_((HUMAN, UNFINISHED)),
+            or_(SkusacResult.reason.is_(None), SkusacResult.reason == REASON_OTHER),
+            ~exists().where(
+                UatCardDecision.run_id == SkusacResult.run_id,
+                UatCardDecision.item == SkusacResult.item,
+                UatCardDecision.decided_by == BY_AGENT,
+            ),
+        )
+        .distinct()
+    )
+    runs = db.execute(
+        select(SkusacRun)
+        .where(
+            SkusacRun.id.in_(unjudged),
+            SkusacRun.status.notin_(LIVE),
+            ~exists().where(
+                newer.customer_id == SkusacRun.customer_id,
+                newer.version_id == SkusacRun.version_id,
+                newer.created_at > SkusacRun.created_at,
+            ),
+        )
+        .order_by(SkusacRun.created_at)
+    ).scalars()
+    out: list[tuple[UUID, CardFacts]] = []
+    for run in runs:
+        customer = db.get(Customer, run.customer_id)
+        version = db.get(Version, run.version_id)
+        project = db.get(Project, customer.project_id)
+        on_uat = deploy.uat_versions_to_test(db, project, customer.id)
+        if not on_uat or on_uat[-1] != version.version_number:
+            continue
+        for card in triage(db, customer, project, version.version_number):
+            if card.verdict.needs_agent:
+                out.append((customer.id, card.facts))
+                if len(out) >= limit:
+                    return out
+    return out
 
 
 def _group_order(counted: tuple) -> int:

@@ -357,6 +357,89 @@ def _structured_from(envelope: dict) -> Optional[dict]:
     return obj if isinstance(obj, dict) else None
 
 
+def one_shot_argv(*, prompt: str, system: str, json_schema: dict, model: str) -> list[str]:
+    """DEV-1331 — one question to the agent that has nothing to act with: no tool (``--tools ""``), no session kept, no
+    settings, MCP servers or slash commands loaded, the model by its family; the answer forced into *json_schema*."""
+    return [
+        settings.claude_cli_path,
+        "-p",
+        "--output-format",
+        "json",
+        "--model",
+        model,
+        "--tools",
+        "",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        "--disable-slash-commands",
+        "--append-system-prompt",
+        system,
+        "--json-schema",
+        json.dumps(json_schema, ensure_ascii=False),
+        prompt,
+    ]
+
+
+_JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def _object_in(text: object) -> Optional[dict]:
+    """The JSON object an answer's text carries — the way back when the envelope has no ``structured_output`` (the
+    text/fence path the orchestrator keeps for the same reason, :func:`_structured_from`)."""
+    found = _JSON_OBJECT.search(str(text or ""))
+    if found is None:
+        return None
+    try:
+        obj = json.loads(found.group(0))
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+async def ask_once(
+    *, prompt: str, system: str, json_schema: dict, model: str, timeout: float
+) -> tuple[Optional[dict], Optional[UsageMetadata]]:
+    """DEV-1331 — ask the agent one question (:func:`one_shot_argv`) in an empty folder of its own and read its answer:
+    the object of the schema (``None`` when the agent gave none) and what it spent.
+
+    Raises:
+        ClaudeAgentTimeout: no answer within *timeout* seconds — the process is killed.
+        ClaudeAgentError: the CLI could not start, ended with an error, or its envelope is not JSON.
+    """
+    import tempfile  # local — only this path makes a folder
+
+    with tempfile.TemporaryDirectory(prefix="ask-once-") as cwd:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *one_shot_argv(prompt=prompt, system=system, json_schema=json_schema, model=model),
+                cwd=cwd,
+                env=agent_env(),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            raise ClaudeAgentError(f"claude did not start: {exc}") from exc
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except asyncio.TimeoutError as exc:
+            await _kill_process_tree(proc)
+            raise ClaudeAgentTimeout(f"claude gave no answer within {int(timeout)} s") from exc
+    if proc.returncode != 0:
+        raise ClaudeAgentError(f"claude exited {proc.returncode}: {redact_secrets(err.decode(errors='replace'))[:300]}")
+    try:
+        envelope = json.loads(out.decode("utf-8", errors="replace"))
+    except ValueError as exc:
+        raise ClaudeAgentError("claude answered something that is not JSON") from exc
+    if not isinstance(envelope, dict):
+        raise ClaudeAgentError("claude answered something that is not a JSON object")
+    if envelope.get("is_error"):
+        raise ClaudeAgentError(f"claude ended with an error: {redact_secrets(str(envelope.get('result') or ''))[:300]}")
+    return _structured_from(envelope) or _object_in(envelope.get("result")), _usage_from(envelope)
+
+
 #: The setting sources EVERY turn loads — deliberately NOT the CLI default (``user,project,local``).
 #:
 #: ``local`` is ``<project>/.claude/settings.local.json``: a file Create Project never writes, that no ICC
