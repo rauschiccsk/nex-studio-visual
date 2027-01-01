@@ -21,9 +21,13 @@ from backend.api.routes import skusac as skusac_routes
 from backend.db.models.skusac import (
     BROKEN,
     HUMAN,
+    PREPARATION_REASONS,
+    REASON_COCKPIT,
     REASON_DATA,
     REASON_OTHER,
+    REASON_TIME,
     REASONS,
+    RUNNER_REASONS,
     TESTED,
     UNFINISHED,
     SkusacResult,
@@ -105,7 +109,9 @@ def test_a_card_for_a_person_without_its_data_files_one_ticket_saying_what_to_pr
     assert WORK_KIND_BUG in _label_names(fake, issue), "a card of the delivered guide that cannot be tried is a fix"
     text = issue["description_html"]
     for line in (
-        "V UAT u zákazníka MÁGERSTAV vo verzii 0.3.0 Tester UAT nevyskúšal tieto karty — chýbajú im údaje či súbor.",
+        # DEV-1331 — a state UAT cannot make and Tester's own account are missing preparation too.
+        "V UAT u zákazníka MÁGERSTAV vo verzii 0.3.0 Tester UAT nevyskúšal tieto karty — chýba im príprava: údaje či "
+        "súbor, stav, ktorý UAT nevie navodiť, alebo konto Testera.",
         f"1. Karta „{EXPORT}“<br>Návod: {uat_guide.relative_path('0.3.0')}<br>Čo chýba: {MISSING}",
         "Testovacie údaje karty: faktúra so skončeným obdobím DPH",
         "Príprava: Na obrazovke „Faktúry“ nájdi skúšobnú faktúru.",
@@ -139,7 +145,9 @@ def test_a_carried_cards_ticket_names_the_version_tried_and_the_guide_the_card_i
 def test_no_other_kind_of_reason_and_no_other_outcome_files_a_preparation_ticket(world) -> None:  # noqa: F811
     db, customer, _v020, v030, _run_row, fake = world
     owner_id = _run_row.started_by
-    others = [(HUMAN, reason) for reason in REASONS if reason != REASON_DATA] + [(UNFINISHED, None), (TESTED, None)]
+    # DEV-1331 — a state UAT cannot make and Tester's own account are missing preparation as the data are.
+    others = [(HUMAN, reason) for reason in REASONS if reason not in PREPARATION_REASONS]
+    others += [(UNFINISHED, None), (UNFINISHED, REASON_TIME), (TESTED, None)]
     for outcome, reason in others:
         run = _run(db, customer, v030, owner_id)
         row = _result(db, run, EXPORT, outcome, reason, said="Karta platí až od 1. 1. 2027.")
@@ -238,7 +246,8 @@ def test_a_card_for_a_person_says_the_kind_of_its_reason_and_every_kind_can_be_s
         _call(tools_["record_result"], result="pre_cloveka", said="Prečo.", reason=word)
         assert card.result.outcome == HUMAN
         said.add(getattr(card.result, "reason", None))
-    assert said == set(REASONS), "the agent can say every kind of reason, and each is recorded"
+    # DEV-1331 — every kind but the runner's own and the old „other“, which the agent no longer gives.
+    assert said == set(REASONS) - set(RUNNER_REASONS) - {REASON_OTHER}, "every kind can be said, and each is recorded"
 
 
 def test_a_tried_card_carries_no_reason() -> None:
@@ -301,4 +310,5 @@ def test_a_data_program_without_a_backend_is_no_preparation_of_the_project(wired
         HUMAN,
         data_program.NOT_PREPARED.format(why=data_program.NO_CONTAINER),
     )
-    assert result.reason == REASON_OTHER and plane.issues == {}
+    # DEV-1331 — the installation's missing backend is the cockpit's fault, which installed it.
+    assert result.reason == REASON_COCKPIT and plane.issues == {}

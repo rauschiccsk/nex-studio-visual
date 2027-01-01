@@ -164,6 +164,8 @@ def browser_argv(
 MASK = "••••••"
 #: DEV-1299 — the part of an answer where the worker says a step switched the language of Tester's own account.
 LANGUAGE_CHANGES = "language_changes"
+#: DEV-1331 — the part of an answer where the worker names the writes its guard refused (``"PUT /api/…"``).
+REFUSED_WRITES = "refused_writes"
 
 
 def masked(value: Any, hidden: set[str]) -> Any:
@@ -204,6 +206,9 @@ class FencedBrowser:
         #: DEV-1299 — a step of this browser switched the language of Tester's own account (the worker's
         #: ``language_changes``): the card's end switches it back.
         self.language_changed = False
+        #: DEV-1331 — the writes the guard refused in this browser, in order (the worker's ``refused_writes``): kept
+        #: with the card's result — a step the cockpit forbade is the cockpit's to answer.
+        self.refused_writes: list[str] = []
         self._stderr_task: Optional[asyncio.Task[None]] = None
 
     async def __aenter__(self) -> "FencedBrowser":
@@ -314,6 +319,7 @@ class FencedBrowser:
         # DEV-1299 — the backend's to know, not the agent's: the card's end switches the language back.
         if answer.pop(LANGUAGE_CHANGES, None):
             self.language_changed = True
+        self.refused_writes += [str(write) for write in answer.get(REFUSED_WRITES) or ()]
         return answer
 
     async def close(self) -> None:

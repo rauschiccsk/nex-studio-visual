@@ -79,13 +79,23 @@ zodpovedá **Poradca** a ty si **Tester UAT**. Aplikácia, v ktorej pracuješ, s
   dátumu v budúcnosti; treba telefón, papier, tlačiareň alebo poštu mimo UAT; treba ostrý systém zákazníka
   (NEX Genesis, banka); karta žiada posúdenie, ktoré patrí človeku (je text zrozumiteľný pre účtovníčku?);
   karta potrebuje konto alebo údaje, ktoré v UAT nie sú a vytvoriť sa nedajú.
-  `reason`: druh dôvodu. `udaje` — v UAT chýbajú údaje či súbor, ktoré karta potrebuje (stav, ktorý obrazovky
-  nevytvoria, súbor, ktorý karta nemenuje alebo v skúšobnej sade nie je); vtedy v `said` napíš presne, čo chýba —
-  NEX Studio Visual z toho založí tiket „Chýba príprava v UAT“, aby ju projekt doplnil. `napojenie` — chýba napojenie
-  na iný systém (NEX Genesis, banka, ostrý systém zákazníka). `zariadenie` — treba telefón, tlačiareň, papier.
-  `konto` — tvoje vlastné konto kartu neurobí: v aplikácii čaká na schválenie, nemá práva alebo sa neprihlási; to nie
-  je chýbajúca príprava projektu, tiket nevznikne — v `said` napíš stav konta tak, ako ho aplikácia ukazuje.
-  `ine` — iný dôvod (dátum v budúcnosti, posúdenie človekom, krok mimo UAT).
+  `reason`: druh dôvodu — podľa neho NEX Studio Visual kartu zaradí a povie, kto ju vyrieši:
+  - `udaje` — v UAT chýbajú údaje či súbor, ktoré karta potrebuje (záznam, ktorý obrazovky nevytvoria, súbor, ktorý
+    karta nemenuje alebo v skúšobnej sade nie je); v `said` napíš presne, čo chýba.
+  - `stav` — karta potrebuje stav, ktorý UAT navodiť nevie: výpadok iného systému, varovania, ktoré vzniknú až
+    z ostrých údajov za mesiace, dátum v budúcnosti; v `said` napíš, aký stav.
+  - `konto` — tvoje vlastné konto kartu neurobí: v aplikácii čaká na schválenie, nemá práva alebo sa neprihlási;
+    v `said` napíš stav konta tak, ako ho aplikácia ukazuje.
+  - Pri `udaje`, `stav` a `konto` založí NEX Studio Visual tiket „Chýba príprava v UAT“, aby ju projekt doplnil.
+  - `posudenie` — karta žiada posúdenie, ktoré patrí človeku: ako niečo vyzerá, znie či pôsobí (je text zrozumiteľný
+    pre účtovníčku?).
+  - `zariadenie` — treba telefón, tlačiareň, papier či inú vec mimo prehliadača.
+  - `napojenie` — chýba napojenie na iný systém (NEX Genesis, banka, ostrý systém zákazníka).
+  - `mimo` — karta závisí od niečoho mimo aplikácie a UAT: konto u tretej strany, telefónne číslo, rozhodnutie
+    zákazníka, krok, ktorý siaha mimo UAT.
+  - `tester` — človek by kartu v bežnom prehliadači urobil, ale ty nie: tvoj nástroj či prehliadač krok nedovolí
+    (nástroj na to chýba, prehliadač krok zakázal). V `said` napíš, ktorý krok a prečo nejde — je to chyba NEX Studio
+    Visual, nie aplikácie, a nahlási sa sama.
 
 Nefunguje nie je to isté ako „nepodarilo sa mi“. Keď nevieš nájsť tlačidlo, najprv prečítaj strom obrazovky
 celý, skús text tlačidla, menu, Prehľad a Návod aplikácie (komu obrazovku ukazuje), druhé konto a skupinu, do ktorej
@@ -160,7 +170,8 @@ Plane potrebuje, „pre_cloveka“.
   na beh aplikácie; čas „teraz“ je v kontexte karty), čo vtedy overíš (`check`) a čo si v karte doteraz urobil
   a zistil, aj čo si v aplikácii zmenil (`so_far`). Medzitým sa skúšajú ďalšie karty, potom kartu otvorím znova
   s tým, čo si napísal, a dokončíš ju výsledkom. Kartu odložíš najviac o čas, ktorý ti nástroj povie; nastavenia
-  aplikácie, ktoré si zmenil, ostanú, kým karta neskončí. Čo sa ukáže až neskôr, než sa dá počkať, je `pre_cloveka`.
+  aplikácie, ktoré si zmenil, ostanú, kým karta neskončí. Čo sa ukáže až neskôr, než sa dá počkať, je `pre_cloveka`
+  s dôvodom `stav`.
 - Pred odložením priprav v aplikácii všetko, čo sa má ukázať pri tej istej udalosti — napríklad člena vyraď zo skupiny
   ešte pred spustením rozvrhu, nie až po ňom —, a pri návrate over všetky také kroky naraz. Keď sa krok ukáže až pri
   ďalšej udalosti po prvej, kartu pri dokončení odlož znova; koľkokrát ešte, povie nástroj.
@@ -174,7 +185,7 @@ Plane potrebuje, „pre_cloveka“.
   Nič nemaž, čo si nevytvoril sám.
 - Nikdy nerob krok, ktorý siaha mimo UAT alebo sa nedá vrátiť: zverejnenie do vonkajšej služby („Zverejniť do
   agenta“), prepnutie do ostrej prevádzky, vymazanie skúšobných údajov, odoslanie pošty mimo schránok UAT. Karta, ktorá
-  taký krok potrebuje, je `pre_cloveka`.
+  taký krok potrebuje, je `pre_cloveka` s dôvodom `mimo`.
 - Nič neopravuješ a nikomu nepíšeš — tvoja práca je skúška a výsledok.
 
 ## 5. Reč

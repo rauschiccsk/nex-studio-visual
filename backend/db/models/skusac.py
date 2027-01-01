@@ -59,10 +59,47 @@ REASON_CONNECTION = "connection"
 REASON_DEVICE = "device"
 REASON_OTHER = "other"
 #: DEV-1270 — Tester's own account cannot do the card: it waits for approval in the app, has no rights there, or cannot
-#: sign in. Not the project's missing preparation, so no ticket. 30.12.2026 Orthodox Register: Tester's accounts waited
-#: for the eparchy's approval, it saw only the overview and recorded 83 cards as missing data — 83 tickets.
+#: sign in. 30.12.2026 Orthodox Register: Tester's accounts waited for the eparchy's approval, it saw only the overview
+#: and recorded 83 cards as missing data — 83 tickets. DEV-1331 — it files the one ticket of the installation and
+#: version again (:data:`PREPARATION_REASONS`): the test set prepares the account the card needs.
 REASON_ACCOUNT = "account"
-REASONS = (REASON_DATA, REASON_CONNECTION, REASON_DEVICE, REASON_ACCOUNT, REASON_OTHER)
+# DEV-1331 — „other“ split at the source, so that every card that did not pass can be sorted by a rule: 25.12.2026–
+# 01.01.2027 Tester left 159 cards „Pre človeka“ without a reason and 33 „iné“, and which of them the app, its test
+# set, a person or the cockpit was to answer, Dedo decided in the conversation. The agent gives these — a judgement
+# that belongs to a person (look, sound, feel); a state UAT cannot make (an outage of another system, warnings that
+# need months of real data); something outside the app (an account at a third party, a telephone number, the
+# customer's decision); or the Tester itself could not (its tool or browser does not allow the step) — a fault of the
+# cockpit, not of the app. „other“ stays readable in the results recorded before.
+REASON_JUDGEMENT = "judgement"
+REASON_STATE = "state"
+REASON_OUTSIDE = "outside"
+REASON_TESTER = "tester"
+# DEV-1331 — what only the runner records, never the agent, also on an unfinished card: a fault on the cockpit's side
+# (the backend of the installation, the agent's or the browser's container unavailable, the agent ended without a
+# result), the card's or the run's time ran out, or the Manažér stopped the run during the card.
+REASON_COCKPIT = "cockpit"
+REASON_TIME = "time"
+REASON_STOPPED = "stopped"
+RUNNER_REASONS = (REASON_COCKPIT, REASON_TIME, REASON_STOPPED)
+REASONS = (
+    REASON_DATA,
+    REASON_CONNECTION,
+    REASON_DEVICE,
+    REASON_ACCOUNT,
+    REASON_OTHER,
+    REASON_JUDGEMENT,
+    REASON_STATE,
+    REASON_OUTSIDE,
+    REASON_TESTER,
+    REASON_COCKPIT,
+    REASON_TIME,
+    REASON_STOPPED,
+)
+#: DEV-1331 — the reasons that are the project's missing preparation: the card files the ticket „Chýba príprava v UAT“
+#: (DEV-1129, DEV-1270) and is sorted as „nová verzia — príprava údajov“. Tester's own account and a state UAT cannot
+#: make count so by the plan the Director approved on 01.01.2027: „schvaľujem celý balík“ — DEV-1270 filed no ticket for
+#: the account before.
+PREPARATION_REASONS = (REASON_DATA, REASON_STATE, REASON_ACCOUNT)
 
 
 class SkusacRun(Base, UUIDMixin, TimestampMixin):
@@ -122,8 +159,13 @@ class SkusacResult(Base, UUIDMixin, TimestampMixin):
     #: DEV-1129 — of a card for a person whose data are missing, the ticket „Chýba príprava v UAT“.
     ticket = Column(String(32), nullable=True)
     ticket_error = Column(Text, nullable=True)
-    #: DEV-1129 — of a card for a person, the kind of reason (:data:`REASONS`); ``None`` for any other outcome.
+    #: DEV-1129 — of a card for a person, the kind of reason (:data:`REASONS`); DEV-1331 — of an unfinished card too,
+    #: recorded by the runner (:data:`REASON_COCKPIT`, :data:`REASON_TIME`, :data:`REASON_STOPPED`); ``None`` for a
+    #: card that was tried, and for one recorded before the kind was kept.
     reason = Column(String(12), nullable=True)
+    #: DEV-1331 — the writes the guard of Tester's browser refused during the card (``"PUT /api/…"``), each once;
+    #: ``None`` when it refused none. A step the cockpit forbade is the cockpit's to answer, not the app's.
+    refused = Column(JSONB, nullable=True)
 
     __table_args__ = (
         CheckConstraint("outcome IN ('tested', 'broken', 'human', 'unfinished')", name="ck_skusac_results_outcome"),

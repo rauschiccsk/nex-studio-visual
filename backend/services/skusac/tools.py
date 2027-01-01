@@ -24,10 +24,17 @@ from backend.db.models.skusac import (
     BROKEN,
     HUMAN,
     REASON_ACCOUNT,
+    REASON_COCKPIT,
     REASON_CONNECTION,
     REASON_DATA,
     REASON_DEVICE,
+    REASON_JUDGEMENT,
     REASON_OTHER,
+    REASON_OUTSIDE,
+    REASON_STATE,
+    REASON_STOPPED,
+    REASON_TESTER,
+    REASON_TIME,
     TESTED,
 )
 from backend.services import uat_bank, uat_mail_server, uat_mailbox, uat_plane
@@ -37,26 +44,39 @@ from backend.services.skusac import accounts, step_words
 #: What the agent writes as a result, and what it records.
 RESULTS = {"vyskusane": TESTED, "nefunguje": BROKEN, "pre_cloveka": HUMAN}
 #: DEV-1129 — the kind of reason of a card for a person, as the agent writes it, and what it records. DEV-1270 —
-#: „konto“: Tester's own account cannot do the card (it waits for approval, has no rights, cannot sign in) — no ticket.
+#: „konto“: Tester's own account cannot do the card (it waits for approval, has no rights, cannot sign in). DEV-1331 —
+#: no „ine“ any more: each kind says who answers the card — the project's test set (udaje, stav, konto), a person
+#: (posudenie, zariadenie), the customer or the world outside the app (napojenie, mimo), the cockpit (tester).
 REASONS = {
     "udaje": REASON_DATA,
-    "napojenie": REASON_CONNECTION,
-    "zariadenie": REASON_DEVICE,
+    "stav": REASON_STATE,
     "konto": REASON_ACCOUNT,
-    "ine": REASON_OTHER,
+    "posudenie": REASON_JUDGEMENT,
+    "zariadenie": REASON_DEVICE,
+    "napojenie": REASON_CONNECTION,
+    "mimo": REASON_OUTSIDE,
+    "tester": REASON_TESTER,
 }
-#: DEV-1129 — the kind of reason as the Manažér reads it beside the result on the UAT page.
+#: DEV-1129 — the kind of reason as the Manažér reads it beside the result on the UAT page; DEV-1331 — also the kinds
+#: only the runner records, and „iný dôvod“ of the results recorded before.
 REASON_SAID = {
     REASON_DATA: "chýbajú údaje či súbor",
-    REASON_CONNECTION: "chýba napojenie",
-    REASON_DEVICE: "chýba zariadenie",
+    REASON_STATE: "UAT nevie navodiť potrebný stav",
     REASON_ACCOUNT: "konto Testera nemá prístup",
+    REASON_JUDGEMENT: "treba posúdenie človekom",
+    REASON_DEVICE: "chýba zariadenie",
+    REASON_CONNECTION: "chýba napojenie",
+    REASON_OUTSIDE: "závisí od niečoho mimo aplikácie",
+    REASON_TESTER: "Tester to svojím nástrojom nevie",
+    REASON_COCKPIT: "chyba NEX Studio Visual",
+    REASON_TIME: "došiel čas",
+    REASON_STOPPED: "beh zastavil Manažér",
     REASON_OTHER: "iný dôvod",
 }
 NO_REASON = (
     "Pri „pre_cloveka“ povedz aj druh dôvodu (reason): "
     + ", ".join(f"„{word}“" for word in REASONS)
-    + " — chýbajúce údaje či súbor idú tiketom do rýchlej opravy projektu."
+    + " — chýbajúce údaje, stav či konto idú tiketom do rýchlej opravy projektu."
 )
 #: The accounts the agent asks for, by the role they have in the app — each run has its own two (DEV-1126,
 #: :attr:`CardSession.run_accounts`).
@@ -1043,9 +1063,13 @@ def build_tools(card: CardSession) -> list[Tool]:
             "Zapíše výsledok karty a skúšku karty ukončí. vyskusane = funguje, ako karta hovorí; nefunguje = "
             "nefunguje (said: čo si urobil a čo sa stalo, quote: doslovné slová z obrazovky); pre_cloveka = stroj to "
             "vyskúšať nevie (said: prečo, reason: druh dôvodu — udaje = v UAT chýbajú údaje či súbor, ktoré karta "
-            "potrebuje; napojenie = chýba napojenie na iný systém; zariadenie = treba telefón, tlačiareň či papier; "
-            "konto = tvoje konto kartu neurobí — v aplikácii čaká na schválenie, nemá práva alebo sa neprihlási; "
-            "ine = iný dôvod). screenshot = číslo snímky na dôkaz; bez neho urobím snímku teraz.",
+            "potrebuje; stav = karta potrebuje stav, ktorý UAT navodiť nevie (výpadok iného systému, varovania z "
+            "ostrých údajov za mesiace); konto = tvoje konto kartu neurobí — v aplikácii čaká na schválenie, nemá "
+            "práva alebo sa neprihlási; posudenie = kartu musí posúdiť človek (ako vyzerá, znie či pôsobí); "
+            "zariadenie = treba telefón, tlačiareň či papier; napojenie = chýba napojenie na iný systém; mimo = karta "
+            "závisí od niečoho mimo aplikácie a UAT (konto u tretej strany, telefónne číslo, rozhodnutie zákazníka); "
+            "tester = človek by to v prehliadači urobil, ale tvoj nástroj či prehliadač nie). screenshot = číslo "
+            "snímky na dôkaz; bez neho urobím snímku teraz.",
             {
                 "type": "object",
                 "properties": {

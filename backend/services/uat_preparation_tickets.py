@@ -38,16 +38,19 @@ from backend.services.uat_checks import SKUSAC
 #: Where the ticket says it was founded from.
 SOURCE = "uat"
 TITLE = "Chýba príprava v UAT — {customer}, verzia {version}"
+#: DEV-1331 — the preparation a card lacks: its data or a file, a state UAT cannot make, or Tester's own account that
+#: cannot do it (:data:`backend.db.models.skusac.PREPARATION_REASONS`).
 HEADER = (
-    "V UAT u zákazníka {customer} vo verzii {version} Tester UAT nevyskúšal tieto karty — chýbajú im údaje či súbor. "
-    "Jeden tiket za inštaláciu a verziu: karta, ktorej príprava chýba, sa pridá sem."
+    "V UAT u zákazníka {customer} vo verzii {version} Tester UAT nevyskúšal tieto karty — chýba im príprava: údaje či "
+    "súbor, stav, ktorý UAT nevie navodiť, alebo konto Testera. Jeden tiket za inštaláciu a verziu: karta, ktorej "
+    "príprava chýba, sa pridá sem."
 )
 HOW = (
     f"Čo pripraviť: v karte návodu priprav stav, ktorý obrazovky nevytvoria, riadkom „{uat_guide.PROGRAM_PREFIX} "
     f"{uat_guide.TEST_SET_DIR}/<meno>{uat_guide.PROGRAM_SUFFIX}“ (program skúšobnej sady, ktorý ho pripraví kódom "
     "aplikácie v backende inštalácie UAT); súbor, ktorý karta potrebuje, ulož do skúšobnej sady a pomenuj riadkom "
     f"„{uat_guide.FILE_PREFIX} {uat_guide.TEST_SET_DIR}/<meno súboru>“. Program, ktorý karta už menuje, treba doplniť "
-    "alebo opraviť, aby pripravil, čo chýba."
+    "alebo opraviť, aby pripravil, čo chýba. Rovnako program pripraví stav či konto Testera, ktoré karta potrebuje."
 )
 FOOTER = (
     "Zistil Tester UAT; jeho výsledky sú pri kartách na stránke UAT v NEX Studio Visual.\n"

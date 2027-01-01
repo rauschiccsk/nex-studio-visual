@@ -42,9 +42,12 @@ from backend.db.models.skusac import (
     HUMAN,
     LIVE,
     PAUSED,
+    PREPARATION_REASONS,
     QUEUED,
+    REASON_COCKPIT,
     REASON_DATA,
-    REASON_OTHER,
+    REASON_STOPPED,
+    REASON_TIME,
     RUNNING,
     STOPPED,
     UNFINISHED,
@@ -1539,13 +1542,18 @@ def _save(
     origin: Optional[UUID] = None,
     put_back: str = "",
     steps_before: int = 0,
+    *,
+    kind: Optional[str] = None,
+    refused: Collection[str] = (),
 ) -> None:
     """Keep a card's result; *put_back* — what Tester put back in the app's settings after it (DEV-1002), said after
-    the card's own words; *steps_before* — the steps of a card put off before it was finished (DEV-1088)."""
+    the card's own words; *steps_before* — the steps of a card put off before it was finished (DEV-1088). DEV-1331 —
+    *kind*: the kind of reason of a card left unfinished (:data:`REASON_COCKPIT`, :data:`REASON_TIME`,
+    :data:`REASON_STOPPED`); *refused*: the writes the guard of Tester's browser refused during the card."""
     with SessionLocal() as db:
         if result is None:
             said = " ".join(filter(None, [reason, put_back]))
-            row = SkusacResult(run_id=run_id, item=item, outcome=UNFINISHED, said=secret_filter(said))
+            row = SkusacResult(run_id=run_id, item=item, outcome=UNFINISHED, said=secret_filter(said), reason=kind)
         else:
             row = SkusacResult(
                 run_id=run_id,
@@ -1557,6 +1565,7 @@ def _save(
                 url=result.url,
                 reason=result.reason,
             )
+        row.refused = [secret_filter(write) for write in dict.fromkeys(refused)] or None
         row.steps = (card.steps if card is not None else 0) + steps_before
         row.seconds = round(seconds, 1)
         row.usage = _usage_payload(usage)
@@ -1677,11 +1686,12 @@ def _ticket_kind(db: Session, customer_id: UUID, version: Version, row: SkusacRe
     """The kind of ticket the card's result files, ``None`` for none: a broken card recorded as Tester's (DEV-981)
     „Nefunguje v UAT“; DEV-1129 — a card for a person whose test data or file is missing „Chýba príprava v UAT“, unless
     the card is green already (the follow would close the ticket at once) or the Manažér's postponement stands (his
-    decision, which Tester does not overwrite either). Any other kind of reason is not the project's to prepare —
-    DEV-1270: nor is Tester's own account that cannot do the card (:data:`backend.db.models.skusac.REASON_ACCOUNT`)."""
+    decision, which Tester does not overwrite either). Any other kind of reason is not the project's to prepare.
+    DEV-1331 — a state UAT cannot make and Tester's own account that cannot do the card are
+    (:data:`backend.db.models.skusac.PREPARATION_REASONS`)."""
     if row.outcome == BROKEN:
         return TICKET_BROKEN if recorded else None
-    if row.outcome != HUMAN or row.reason != REASON_DATA:
+    if row.outcome != HUMAN or row.reason not in PREPARATION_REASONS:
         return None
     check = db.execute(
         select(UatCheck).where(
@@ -1861,7 +1871,9 @@ async def _run(run_id: UUID) -> None:
                     ctx.ends_at += timedelta(seconds=held)
                 if time.monotonic() > deadline:
                     reason = RUN_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60)
-                    await asyncio.to_thread(_save, run_id, item, None, reason, None, 0.0, None, ctx.secret_filter)
+                    await asyncio.to_thread(
+                        partial(_save, kind=REASON_TIME), run_id, item, None, reason, None, 0.0, None, ctx.secret_filter
+                    )
                     continue
                 await asyncio.to_thread(_set_current, run_id, item)
                 number = ctx.numbers.get(item, index) if ctx.numbers is not None else index
@@ -1889,9 +1901,11 @@ async def _run(run_id: UUID) -> None:
     finally:
         if live.stop:
             status = STOPPED
-        # DEV-1088 — a card put off the run did not come back to: its settings go back, it ends unfinished.
+        # DEV-1088 — a card put off the run did not come back to: its settings go back, it ends unfinished — DEV-1331:
+        # as stopped when the Manažér stopped the run, else for the cockpit's fault that ended it.
+        left_kind = REASON_STOPPED if status == STOPPED else REASON_COCKPIT
         for left in later:
-            await asyncio.shield(_give_up(ctx, left, LATER_LEFT))
+            await asyncio.shield(_give_up(ctx, left, LATER_LEFT, left_kind))
         # DEV-1333 — the restart of an update ended this process while the run waited it out: it stays paused, and the
         # next backend lets it go on (:func:`paused`). A run the Manažér stopped meanwhile is stopped.
         if not live.paused or live.stop:
@@ -1978,6 +1992,8 @@ class _Later:
     personal_unread: str = ""
     #: DEV-1299 — the card switched the language of Tester's own account: it goes back when the card ends.
     language_changed: bool = False
+    #: DEV-1331 — the writes the guard refused in the parts before, kept with the card's result when it ends.
+    refused: tuple[str, ...] = ()
 
     @property
     def come_back(self) -> tools.ComeBack:
@@ -2024,9 +2040,9 @@ async def _sleep(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
-async def _give_up(ctx: _Context, later: _Later, reason: str) -> None:
+async def _give_up(ctx: _Context, later: _Later, reason: str, kind: str) -> None:
     """DEV-1088 — a card put off the run does not come back to: its settings go back, it is saved unfinished.
-    DEV-1289 — its personal data too."""
+    DEV-1289 — its personal data too. DEV-1331 — *kind*: the kind of its reason."""
     put_back = ""
     if later.settings_before is not None and ctx.settings_container is not None:
         put_back = await asyncio.to_thread(
@@ -2038,7 +2054,7 @@ async def _give_up(ctx: _Context, later: _Later, reason: str) -> None:
     put_back = " ".join(filter(None, [put_back, personal, later.personal_unread]))
     await asyncio.to_thread(_drop_come_back, ctx.run_id, later.section.title)
     await asyncio.to_thread(
-        _save,
+        partial(_save, kind=kind, refused=later.refused),
         ctx.run_id,
         later.section.title,
         None,
@@ -2069,7 +2085,9 @@ async def _due(
                 break
             if time.monotonic() + delay > deadline:
                 later.pop(0)
-                await _give_up(ctx, first, LATER_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60))
+                await _give_up(
+                    ctx, first, LATER_OUT_OF_TIME.format(minutes=settings.skusac_run_seconds // 60), REASON_TIME
+                )
                 continue
             await asyncio.to_thread(_set_current, ctx.run_id, None)
             await _sleep(delay)
@@ -2101,6 +2119,8 @@ async def _card(
     card: Optional[tools.CardSession] = None
     usage: Optional[UsageMetadata] = None
     reason = NO_RESULT
+    # DEV-1331 — the kind of reason of a card left unfinished: an agent that ended without a result is the cockpit's.
+    kind = REASON_COCKPIT
     server: Optional[McpServer] = None
     run_path: Optional[Path] = None
     network = agent.network_name(token)
@@ -2132,8 +2152,9 @@ async def _card(
                     section.title,
                 )
             except data_program.DataNotPrepared as exc:
-                # DEV-1129 — a program that failed is the project's preparation to fix, no backend the installation's.
-                reason = REASON_OTHER if isinstance(exc, data_program.NoBackend) else REASON_DATA
+                # DEV-1129 — a program that failed is the project's preparation to fix, no backend the installation's
+                # — DEV-1331: the cockpit's, which installed it.
+                reason = REASON_COCKPIT if isinstance(exc, data_program.NoBackend) else REASON_DATA
                 not_prepared = data_program.NOT_PREPARED.format(why=exc)
                 unprepared = tools.CardResult(HUMAN, not_prepared, None, None, None, reason)
                 return None, None
@@ -2181,12 +2202,12 @@ async def _card(
             if card.result is None and ended:
                 reason = f"{NO_RESULT} ({ended})"
         except asyncio.TimeoutError:
-            reason = CARD_OUT_OF_TIME.format(minutes=settings.skusac_card_seconds // 60)
+            reason, kind = CARD_OUT_OF_TIME.format(minutes=settings.skusac_card_seconds // 60), REASON_TIME
         if card.result is None or card.result.outcome == BROKEN:
             # DEV-1067 — a card that failed may have met a door that closed during the run: then it was never tried.
             closed = await entry.closed(browser, ctx.entry, ctx.run_accounts) if ctx.entry is not None else None
     except asyncio.CancelledError:
-        reason, failed = STOPPED_CARD, True
+        reason, kind, failed = STOPPED_CARD, REASON_STOPPED, True
         raise
     except Exception as exc:
         failed = True
@@ -2205,6 +2226,8 @@ async def _card(
         if run_path is not None:
             shutil.rmtree(run_path, ignore_errors=True)
         result = card.result if card is not None else unprepared
+        # DEV-1331 — what the guard refused in this part and in the parts before it.
+        refused = (*(finishing.refused if finishing else ()), *browser.refused_writes)
         if not failed and closed is None and card is not None and result is None and card.come_back is not None:
             # DEV-1088 — put off: not saved, its settings stay until it is finished.
             come_back = tools.ComeBack(
@@ -2223,6 +2246,7 @@ async def _card(
                 personal_before,
                 personal_unread,
                 language_changed=browser.language_changed or bool(finishing and finishing.language_changed),
+                refused=refused,
             )
             labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before, ctx.run_accounts)
             labels += await asyncio.to_thread(
@@ -2250,7 +2274,7 @@ async def _card(
             if closed is None:
                 await asyncio.shield(
                     asyncio.to_thread(
-                        _save,
+                        partial(_save, kind=kind, refused=refused),
                         ctx.run_id,
                         section.title,
                         result,

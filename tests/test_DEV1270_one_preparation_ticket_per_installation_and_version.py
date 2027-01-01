@@ -244,14 +244,18 @@ def test_a_broken_card_still_files_its_own_ticket_each(world) -> None:  # noqa: 
 # --- Tester's own account -------------------------------------------------------------------------------------------
 
 
-def test_testers_own_account_files_nothing_and_the_card_says_that_reason(world) -> None:  # noqa: F811
+def test_testers_own_account_is_missing_preparation_and_the_card_says_that_reason(world) -> None:  # noqa: F811
+    """DEV-1331 — by the plan the Director approved („schvaľujem celý balík“, 01.01.2027) the account the card needs
+    is the test set's to prepare: the card joins the one ticket „Chýba príprava v UAT“, with what its account lacks."""
     db, _customer, _v020, v030, run, fake = world
     row = _result(db, run, EXPORT, reason=REASON_ACCOUNT, said=WAITS)
 
     runner._into_uat(db, run.id, row, _section(EXPORT), v030.id)
 
-    assert fake.issues == {} and row.ticket is None and row.ticket_error is None
-    assert db.scalar(select(func.count()).select_from(UatTicket)) == 0
+    [issue] = _issues(fake)
+    assert row.ticket == f"DEV-{issue['sequence_id']}" and row.ticket_error is None
+    assert f"Čo chýba: {WAITS}" in issue["description_html"]
+    assert db.scalar(select(func.count()).select_from(UatTicket)) == 1
     [read] = skusac_routes.run_read(db, run).results
     assert read.reason_said == REASON_SAID[REASON_ACCOUNT] == "konto Testera nemá prístup"
 
@@ -266,7 +270,7 @@ def test_the_agent_can_say_its_own_account_is_the_reason_and_is_told_when() -> N
     assert "konto = tvoje konto kartu neurobí" in tool.description
     charter = CHARTER.read_text(encoding="utf-8")
     assert "`konto` — tvoje vlastné konto kartu neurobí: v aplikácii čaká na schválenie" in charter
-    assert "tiket nevznikne" in charter
+    assert "Pri `udaje`, `stav` a `konto` založí NEX Studio Visual tiket „Chýba príprava v UAT“" in charter
 
 
 # --- the merge of the per-card tickets ------------------------------------------------------------------------------

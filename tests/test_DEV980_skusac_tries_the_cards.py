@@ -104,6 +104,8 @@ class FakeBrowser:
     refused_with: str | None = None
     #: DEV-1299 — as the fenced browser: no step of it switched the language of Tester's own account.
     language_changed = False
+    #: DEV-1331 — as the fenced browser: its guard refused no write, until a test says which it did.
+    refused_writes: tuple[str, ...] = ()
 
     def __init__(self, hosts, run=None, guard=None, engine="chromium"):
         self.hosts, self.run, self.guard, self.engine = list(hosts), run, guard, engine
@@ -618,7 +620,7 @@ def test_the_cap_of_steps_leaves_only_the_result(monkeypatch) -> None:
     with pytest.raises(ToolError, match="Strop 2 krokov"):
         _call(by_name["read"])
     # DEV-1129 — a card for a person also says the kind of its reason.
-    assert _call(by_name["record_result"], result="pre_cloveka", said="Strop krokov.", reason="ine").startswith(
+    assert _call(by_name["record_result"], result="pre_cloveka", said="Strop krokov.", reason="tester").startswith(
         "Výsledok je zapísaný"
     )
     with pytest.raises(ToolError, match="už zapísaný"):
@@ -643,7 +645,7 @@ def test_a_result_needs_its_words_and_evidence() -> None:
 
 def test_a_card_for_a_person_needs_why_not_a_quote() -> None:
     card, browser, by_name = _card()
-    _call(by_name["record_result"], result="pre_cloveka", said="Karta platí až od 1. 1. 2027.", reason="ine")
+    _call(by_name["record_result"], result="pre_cloveka", said="Karta platí až od 1. 1. 2027.", reason="stav")
     assert (card.result.outcome, card.result.quote, card.result.screenshot) == (HUMAN, None, None)
     assert browser.steps == []
 
