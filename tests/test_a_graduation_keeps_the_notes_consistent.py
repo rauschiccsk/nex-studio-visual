@@ -94,7 +94,7 @@ async def test_it_is_one_commit_and_nothing_is_left_behind(graduated):
     """DEV-1336 — the notes move and the rest of the folder (the specification) is copied, in the same one commit."""
     assert (
         _git(graduated, "log", "-1", "--format=%s")
-        == "docs(release-notes): graduate v0.2.1 to v1.0.0 - the notes move, the documents stay under both"
+        == "docs(release-notes): graduate v0.2.1 to v1.0.0 - notes and UAT guide move, the rest stays under both"
     )
     assert sorted(_git(graduated, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()) == [
         "docs/specs/versions/release-dates.json",

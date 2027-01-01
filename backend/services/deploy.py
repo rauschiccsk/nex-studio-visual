@@ -2237,31 +2237,37 @@ def _move_version_dir(proj_root: Path, old_number: str, target: str, day: date) 
     ``RELEASE_NOTES.<language>.md`` (nex-app-kit 0.16.0 says Aktualizácie in the person's language from them); until
     17.11.2026 only the main one moved and the translations stayed behind under the old number.
 
-    DEV-1336: the notes MOVE, every other file of the folder and its subfolders is COPIED (:func:`_version_dir_moves`),
-    one commit — after the graduation both folders hold the version's documents, the notes only the new one. 01.01.2027
-    NEX DualBook's graduation to 1.0.0 moved only the notes, and its tests that read the newest version folder
-    (``CHANGES.md``, ``UAT_SKUSKA.md``, the test set ``skuska/``) failed; 6.15.0 then moved the whole folder, and its
-    tests that read the test set of 0.9.3 by its number (``v0.9.3/skuska/…``) failed. An app's tests name both, so both
-    stay; only the notes must not, or Aktualizácie would show the version twice. A folder under the new number that
-    exists already keeps what it has and gets what it lacks, and the old folder gets back what 6.15.0's move took — so
-    :func:`complete_graduations` finishes either kind of graduation before."""
+    DEV-1336: what declares the version — its notes and its UAT guide (:func:`_moves_to_the_new_number`) — MOVES; every
+    other file of the folder and its subfolders is COPIED (:func:`_version_dir_moves`), one commit. An app reads the
+    declarations across all its versions and must find each once — Aktualizácie would show the version twice, and
+    NEX DualBook's and NEX Inbox's guard of replaced cards (``Nahrádza: <card> (<version>)``) finds a guide under two
+    numbers replacing a card twice —, while its code reads the other documents and data by the number the version was
+    built under (DualBook's ``v0.9.3/skuska/sprievodca_dph.py``) and its checks of the newest version read them under
+    the new one (``CHANGES.md``, the test set ``skuska/``). 01.01.2027 NEX DualBook went red three times on this: the
+    notes alone moved, 6.15.0 moved the whole folder, 6.15.1 copied the guide too. A folder under the new number that
+    exists already keeps what it has and gets what it lacks, the old folder gets back what 6.15.0's move took, and a
+    declaration the old folder still holds as an exact copy of the new one's is removed there — so
+    :func:`complete_graduations` finishes every kind of graduation before."""
     from backend.services import release_note_writer
     from backend.services.orchestrator import _git_ok
 
     moves = _version_dir_moves(proj_root, old_number, target)
     if not moves:
         return
-    new_dir = release_note_writer.version_notes_dir(proj_root, target)
     paths: list[str] = []
     try:
-        for source, destination, tracked in moves:
+        for source, destination, tracked, action in moves:
+            if action != COPY and tracked:  # git hears of a removal only of what it knew — else ``git add`` fails
+                paths.append(source.relative_to(proj_root).as_posix())
+            if action == DROP:
+                source.unlink()
+                continue
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if destination.parent == new_dir and RELEASE_NOTE_NAME.fullmatch(destination.name):
+            if action == MOVE:
                 source.replace(destination)
-                if tracked:  # git is told of the removal only of what it knew — an unknown path would fail ``git add``
-                    paths.append(source.relative_to(proj_root).as_posix())
-                text = note_headed_by(destination.read_text(encoding="utf-8"), old_number, target)
-                destination.write_text(text, encoding="utf-8")
+                if RELEASE_NOTE_NAME.fullmatch(destination.name):
+                    text = note_headed_by(destination.read_text(encoding="utf-8"), old_number, target)
+                    destination.write_text(text, encoding="utf-8")
             else:
                 shutil.copy2(source, destination)
             paths.append(destination.relative_to(proj_root).as_posix())
@@ -2289,24 +2295,41 @@ def _move_version_dir(proj_root: Path, old_number: str, target: str, day: date) 
 
 #: DEV-1336 — the subject of the graduation commit, and the one 6.15.0 gave the commit that MOVED the whole folder —
 #: what that commit removed from the old folder goes back (:func:`_version_dir_moves`).
-GRADUATION_SUBJECT = "docs(release-notes): graduate v{old} to v{new} - the notes move, the documents stay under both"
+GRADUATION_SUBJECT = (
+    "docs(release-notes): graduate v{old} to v{new} - notes and UAT guide move, the rest stays under both"
+)
 WHOLE_FOLDER_MOVED_SUBJECT = "docs(release-notes): graduate the version folder v{old} to v{new}"
 
 
-def _version_dir_moves(proj_root: Path, old_number: str, target: str) -> list[tuple[Path, Path, bool]]:
+#: DEV-1336 — what graduation does with one file (:func:`_version_dir_moves`).
+MOVE, COPY, DROP = "move", "copy", "drop"
+
+
+def _moves_to_the_new_number(old_dir: Path, old_file: Path) -> bool:
+    """DEV-1336 — a file that declares the version, which an app must find once: its notes and its UAT guide."""
+    from backend.services import uat_guide
+
+    return old_file.parent == old_dir and (
+        bool(RELEASE_NOTE_NAME.fullmatch(old_file.name)) or old_file.name == uat_guide.FILE_NAME
+    )
+
+
+def _version_dir_moves(proj_root: Path, old_number: str, target: str) -> list[tuple[Path, Path, bool, str]]:
     """DEV-1336 — what graduation does with the version's folder under *old_number* and the one under *target*, as
-    ``(source, destination, tracked)``: each file of the old folder and its subfolders the new one lacks goes there —
-    :func:`_move_version_dir` moves the notes and copies the rest —, and each file the 6.15.0 graduation moved out of
-    the old folder (:data:`WHOLE_FOLDER_MOVED_SUBJECT`), a note excepted, is copied back from the new one. *tracked*:
-    git knows the source. A file git ignores is not the version's and stays; a destination is never overwritten.
-    Empty when there is nothing to do, or the two folders are one. Without git, every file of the old folder on disk."""
+    ``(source, destination, tracked, action)``: each file of the old folder and its subfolders the new one lacks goes
+    there — a declaration (:func:`_moves_to_the_new_number`) MOVES, the rest is COPIED —; a declaration the new folder
+    has already, byte for byte, is DROPPED from the old one (a copy an earlier graduation left); and each file the
+    6.15.0 graduation moved out of the old folder (:data:`WHOLE_FOLDER_MOVED_SUBJECT`), a declaration excepted, is
+    copied back from the new one. *tracked*: git knows the source. A file git ignores is not the version's and stays;
+    a destination is never overwritten, nor a declaration that differs from the new one's removed. Empty when there is
+    nothing to do, or the two folders are one. Without git, every file of the old folder on disk."""
     from backend.services import release_note_writer
 
     old_dir = release_note_writer.version_notes_dir(proj_root, old_number)
     new_dir = release_note_writer.version_notes_dir(proj_root, target)
     if new_dir == old_dir:
         return []
-    steps: list[tuple[Path, Path, bool]] = []
+    steps: list[tuple[Path, Path, bool, str]] = []
     if old_dir.is_dir():
         # ``-t`` tags each path: ``?`` untracked, anything else known to git.
         listed = _git_entries(
@@ -2317,11 +2340,15 @@ def _version_dir_moves(proj_root: Path, old_number: str, target: str) -> list[tu
             found = {path: False for path in sorted(old_dir.rglob("*"))}
         else:
             found = {proj_root / entry[2:]: entry[0] != "?" for entry in listed}
-        steps += [
-            (old_file, new_dir / old_file.relative_to(old_dir), tracked)
-            for old_file, tracked in sorted(found.items())
-            if old_file.is_file() and not (new_dir / old_file.relative_to(old_dir)).exists()
-        ]
+        for old_file, tracked in sorted(found.items()):
+            if not old_file.is_file():
+                continue
+            new_file = new_dir / old_file.relative_to(old_dir)
+            declaration = _moves_to_the_new_number(old_dir, old_file)
+            if not new_file.exists():
+                steps.append((old_file, new_file, tracked, MOVE if declaration else COPY))
+            elif declaration and new_file.is_file() and new_file.read_bytes() == old_file.read_bytes():
+                steps.append((old_file, new_file, tracked, DROP))
     taken = _git_entries(
         proj_root,
         [
@@ -2341,10 +2368,10 @@ def _version_dir_moves(proj_root: Path, old_number: str, target: str) -> list[tu
     for entry in sorted(set(taken or [])):
         old_file = proj_root / entry.strip("\n")
         rel = old_file.relative_to(old_dir)
-        if old_file.parent == old_dir and RELEASE_NOTE_NAME.fullmatch(old_file.name):
-            continue  # the notes are the new number's alone
+        if _moves_to_the_new_number(old_dir, old_file):
+            continue  # a declaration is the new number's alone
         if not old_file.exists() and (new_dir / rel).is_file():
-            steps.append((new_dir / rel, old_file, True))
+            steps.append((new_dir / rel, old_file, True, COPY))
     return steps
 
 

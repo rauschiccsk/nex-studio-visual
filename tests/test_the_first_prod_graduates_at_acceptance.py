@@ -52,7 +52,7 @@ async def test_the_acceptance_that_opens_the_first_prod_renames_and_publishes(db
     assert (work / "docs" / "specs" / "versions" / "v1.0.0" / "RELEASE_NOTES.md").is_file()
     assert (
         _git(work, "log", "-1", "--format=%s")
-        == "docs(release-notes): graduate v0.1.0 to v1.0.0 - the notes move, the documents stay under both"
+        == "docs(release-notes): graduate v0.1.0 to v1.0.0 - notes and UAT guide move, the rest stays under both"
     )
     assert version.graduation_commit == _git(work, "rev-parse", "HEAD")
     assert (
