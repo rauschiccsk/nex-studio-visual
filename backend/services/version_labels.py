@@ -71,15 +71,18 @@ def take_off(plane: PlaneGateway, issue_id: str) -> None:
     _carry(plane, issue_id, None)
 
 
+def named(plane: PlaneGateway, label: str) -> list[str]:
+    """The ids of the version labels named ``label`` — none when Plane has no such label."""
+    return [label_id for label_id, name in _ours(plane).items() if name_key(name) == name_key(label)]
+
+
 def delete(plane: PlaneGateway, label: str) -> bool:
     """Delete the version label ``label`` — Plane takes it off every ticket that carried it; ``False`` when Plane has no
     such label (gone already)."""
-    found = False
-    for label_id, name in _ours(plane).items():
-        if name_key(name) == name_key(label):
-            plane.delete_label(label_id)
-            found = True
-    return found
+    found = named(plane, label)
+    for label_id in found:
+        plane.delete_label(label_id)
+    return bool(found)
 
 
 def has_open_tickets(db: Session, project_id, version_number: str) -> bool:

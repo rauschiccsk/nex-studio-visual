@@ -268,6 +268,14 @@ class PlaneGateway:
             raise PlaneMismatch(f"Štítok „{name}“ sa v evidencii {self.project_identifier} po založení nenašiel.")
         return founded[0]["id"]
 
+    def rename_label(self, label_id: str, name: str) -> None:
+        """DEV-1346 — the label ``label_id`` is named ``name`` — every ticket that carries it shows the new name; read
+        back."""
+        self._request("PATCH", self._project_path(f"labels/{label_id}/"), {"name": name})
+        self._cache.labels = None
+        if not any(lab["id"] == label_id and name_key(lab.get("name", "")) == name_key(name) for lab in self.labels()):
+            raise PlaneMismatch(f"Štítok „{name}“ sa v evidencii {self.project_identifier} po premenovaní nenašiel.")
+
     def delete_label(self, label_id: str) -> None:
         """Delete a label — Plane lets go of it on every ticket that carried it (DEV-935)."""
         self._request("DELETE", self._project_path(f"labels/{label_id}/"))

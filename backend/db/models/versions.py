@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     Date,
+    DateTime,
     ForeignKey,
     Numeric,
     String,
@@ -46,6 +47,10 @@ class Version(Base, UUIDMixin, TimestampMixin):
     graduated_from = Column(String(50), nullable=True)
     #: DEV-449: the commit that moved the version's release notes to 1.0.0 — what its first PROD builds.
     graduation_commit = Column(String(40), nullable=True)
+    #: DEV-1346: when the Plane label of the number before the graduation was renamed to the new number or deleted
+    #: (:mod:`backend.services.graduation_labels`); empty for a graduated version still to settle, and for a version
+    #: never graduated.
+    graduation_label_at = Column(DateTime(timezone=True), nullable=True)
     name = Column(String(255), nullable=True)
     status = Column(String(20), nullable=False, server_default="planned")
     description = Column(Text, nullable=True)

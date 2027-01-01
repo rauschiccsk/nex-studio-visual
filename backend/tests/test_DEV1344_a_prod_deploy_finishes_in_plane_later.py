@@ -296,7 +296,7 @@ def test_the_plane_follow_loop_finishes_the_prod_deploys(monkeypatch):
     import asyncio
 
     from backend import main
-    from backend.services import uat_tickets, unfixed_tickets, vendor_report, version_tickets
+    from backend.services import graduation_labels, uat_tickets, unfixed_tickets, vendor_report, version_tickets
 
     asked: list[str] = []
 
@@ -315,6 +315,7 @@ def test_the_plane_follow_loop_finishes_the_prod_deploys(monkeypatch):
         (uat_tickets, "follow_once"),
         (unfixed_tickets, "follow_once"),
         (vendor_report, "follow_once"),
+        (graduation_labels, "follow_once"),
     ):
         monkeypatch.setattr(module, name, _nothing)
     monkeypatch.setattr(prod_plane, "follow_once", _finish)

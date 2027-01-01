@@ -437,6 +437,9 @@ class Settings(BaseSettings):
     prod_plane_request_seconds: float = 1.2
     prod_plane_retry_seconds: int = 300
     prod_plane_attempts: int = 8
+    # DEV-1346: how long the Plane-follow loop's round over the graduated versions whose Plane label still names the
+    # number before the graduation waits for Plane; what is not done by then is done on the next pass.
+    graduation_label_cap_seconds: int = 120
     # DEV-154: below this many measured versions the orientačná cena says it rests on too few to be firm.
     price_estimate_min_samples: int = 5
     # DEV-86: NS Code — the largest file it shows (a bigger one says so instead of loading the browser), how many lines

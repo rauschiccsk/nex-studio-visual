@@ -96,6 +96,16 @@ class FakePlane:
                 self.labels.append(label)
                 return httpx.Response(201, json=label)
             return httpx.Response(200, json={"results": self.labels})
+        if path.startswith(f"{P}/labels/") and method == "PATCH":
+            # DEV-1346: a label renamed; Plane holds no two labels of one name in a project (read in Plane 1.3.1's
+            # model: the constraint unique_project_name_when_not_deleted).
+            label_id = path.removeprefix(f"{P}/labels/").strip("/")
+            if any(lab["name"] == body.get("name") and lab["id"] != label_id for lab in self.labels):
+                return httpx.Response(400, json={"detail": "Label with the same name already exists in the project"})
+            label = next(lab for lab in self.labels if lab["id"] == label_id)
+            if not self.ignore_patch:
+                label.update(body)
+            return httpx.Response(200, json=label)
         if path.startswith(f"{P}/labels/") and method == "DELETE":
             # Plane lets go of a deleted label on every ticket that carried it.
             label_id = path.removeprefix(f"{P}/labels/").strip("/")
