@@ -321,6 +321,30 @@ describe("the UAT page after Tester UAT (DEV-1331)", () => {
   });
 });
 
+describe("an accepted version (DEV-1331)", () => {
+  it("shows its cards' groups to read, with nothing to decide", async () => {
+    const accepted = ROWS.map((r) => ({ ...r, accepted_versions: ["1.8.0"] })) as DeployMatrixRow[];
+    render(
+      <UatCards
+        appName="NEX Inbox"
+        byTicket={false}
+        slug="nex-inbox"
+        rows={accepted}
+        onAccept={vi.fn()}
+        onProd={vi.fn()}
+      />,
+    );
+
+    const card = await open(DETAIL);
+
+    expect(
+      card.getByText("Agent navrhol skupinu „Skúška pre človeka“ — potvrď ju alebo vyber inú."),
+    ).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "Potvrdiť" })).toBeNull();
+    expect(card.queryByRole("button", { name: "Vybrať inú skupinu" })).toBeNull();
+  });
+});
+
 describe("the new version with the tickets of the cards (DEV-1331)", () => {
   it("carries every ticket of the cards a new version fixes, each once", () => {
     const triage: UatTriage = {

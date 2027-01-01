@@ -671,7 +671,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
                     slug={slug}
                     groups={triage?.groups ?? []}
                     newVersionTickets={fixTickets}
-                    tester={tester}
+                    readOnly={tester || !triedOnUat(row!, v) || isAccepted(row!)}
                     busy={busy}
                     onGroup={(group, reason) => chooseGroup(v, change.title, group, reason)}
                     onMove={(reason) => markForProd(v, change.title, reason)}

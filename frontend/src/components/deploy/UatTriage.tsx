@@ -49,8 +49,9 @@ interface CardProps {
   groups: UatTriage["groups"];
   /** The tickets of every card a new version fixes — one new version for all of them. */
   newVersionTickets: string[];
-  /** A UAT tester reads the group, the decisions are the Manažér's. */
-  tester: boolean;
+  /** A UAT tester, or a version accepted already: the group is read, nothing is decided — the decisions are the
+   *  Manažér's, before the acceptance. */
+  readOnly: boolean;
   busy: boolean;
   /** Confirm the agent's group (`group` null) or choose another with why; resolves whether it went through. */
   onGroup: (group: number | null, reason: string | null) => Promise<boolean>;
@@ -59,13 +60,13 @@ interface CardProps {
 }
 
 /** The group, why and the one step of an opened card, with the step's controls. */
-export function CardTriage({ card, slug, groups, newVersionTickets, tester, busy, onGroup, onMove }: CardProps) {
+export function CardTriage({ card, slug, groups, newVersionTickets, readOnly, busy, onGroup, onMove }: CardProps) {
   const [choosing, setChoosing] = useState(false);
   const [choice, setChoice] = useState<number | null>(null);
   const [moving, setMoving] = useState(false);
   const [why, setWhy] = useState("");
   const others = (groups ?? []).filter((g) => g.group !== card.group);
-  const manager = !tester;
+  const manager = !readOnly;
 
   async function choose() {
     if (choice == null) return;
