@@ -898,7 +898,7 @@ describe("NewVersionPage — the open tickets no version solves yet are marked w
     );
     await renderPage();
 
-    await userEvent.click(within(await list()).getByRole("checkbox", { name: /DEV-12/ }));
+    await userEvent.click(await within(await list()).findByRole("checkbox", { name: /DEV-12/ }));
     await proposed();
     await userEvent.click(foundButton());
 
