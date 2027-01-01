@@ -6,8 +6,8 @@ sees; now the pause is a row here, which the new backend ends. A run of Tester U
 ``paused``, with the time it spent, and goes on from its next card after the restart; a Verifikácia keeps the release
 smoke it ran before it paused, so the round after the restart does not run it again over the same commit.
 
-Revision ID: 196
-Revises: 195
+Revision ID: 197
+Revises: 196
 Create Date: 2027-01-01
 """
 
@@ -17,8 +17,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 
-revision: str = "196"
-down_revision: Union[str, None] = "195"
+revision: str = "197"
+down_revision: Union[str, None] = "196"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
