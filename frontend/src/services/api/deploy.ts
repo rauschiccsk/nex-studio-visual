@@ -5,8 +5,10 @@ import type {
   DeployMatrix,
   DeployRequest,
   DeployResult,
+  UatCardGroupWrite,
   UatCheckWrite,
   UatGuide,
+  UatProdMoveWrite,
   UatProgress,
 } from "../../types/deploy";
 
@@ -60,6 +62,24 @@ export function getUatChecks(customerId: string, version: string): Promise<UatPr
 /** DEV-91 — record that a change was tried or does not work; `status: null` takes the record back. */
 export function setUatCheck(customerId: string, body: UatCheckWrite): Promise<UatProgress> {
   return api.put<UatProgress>(`/customers/${customerId}/uat-checks`, body);
+}
+
+/** DEV-1331 — confirm the agent's group of a card (`group: null`) or choose another with why; answers the version on
+ *  UAT with its cards in their groups. */
+export function setUatCardGroup(customerId: string, body: UatCardGroupWrite): Promise<UatProgress> {
+  return api.put<UatProgress>(`/customers/${customerId}/uat-checks/group`, body);
+}
+
+/** DEV-1331 — mark a card outside the app „Vyskúša sa v PROD“, with why; answers the version on UAT. */
+export function markUatCardForProd(customerId: string, body: UatProdMoveWrite): Promise<UatProgress> {
+  return api.put<UatProgress>(`/customers/${customerId}/uat-checks/to-prod`, body);
+}
+
+/** DEV-1331 — take „Vyskúša sa v PROD“ back before the acceptance; answers the version on UAT. */
+export function takeBackUatCardFromProd(customerId: string, version: string, item: string): Promise<UatProgress> {
+  return api.delete<UatProgress>(
+    `/customers/${customerId}/uat-checks/to-prod?version=${encodeURIComponent(version)}&item=${encodeURIComponent(item)}`,
+  );
 }
 
 /** Mint a short-lived UAT test launch URL for a token-launch app — open it to land LOGGED-IN in the

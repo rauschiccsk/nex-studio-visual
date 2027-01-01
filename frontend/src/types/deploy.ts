@@ -246,6 +246,13 @@ export type UatGuide = components["schemas"]["UatGuideRead"];
 /** DEV-91 — what was tried in UAT for one customer and version. */
 export type UatProgress = components["schemas"]["UatProgressRead"];
 export type UatCheckWrite = components["schemas"]["UatCheckWrite"];
+/** DEV-1331 — after Tester UAT: every card that did not pass in its group, with why and its one step. */
+export type UatTriage = components["schemas"]["UatTriageRead"];
+export type UatSortedCard = components["schemas"]["UatSortedCardRead"];
+export type UatCardGroupWrite = components["schemas"]["UatCardGroupWrite"];
+/** DEV-1331 — a card outside the app the Manažér marked „Vyskúša sa v PROD“. */
+export type UatMove = components["schemas"]["UatMoveRead"];
+export type UatProdMoveWrite = components["schemas"]["UatProdMoveWrite"];
 /** DEV-980 — a run of Tester UAT over a version's cards at one customer, and the result of each card. */
 export type SkusacRun = components["schemas"]["SkusacRunRead"];
 /** DEV-1112 — the runs of Tester UAT going and waiting, for the indicator in the top bar. */

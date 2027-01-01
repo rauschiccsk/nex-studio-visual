@@ -35,6 +35,7 @@ const {
   foundProposedVersionApiMock,
   postPipelineActionApiMock,
   listPlaneTicketsMock,
+  searchMock,
 } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
   listProjectsApiMock: vi.fn(),
@@ -49,11 +50,18 @@ const {
   foundProposedVersionApiMock: vi.fn(),
   postPipelineActionApiMock: vi.fn(),
   listPlaneTicketsMock: vi.fn(),
+  // DEV-1331: the address the page was opened with — the UAT page names the tickets to mark.
+  searchMock: vi.fn(() => new URLSearchParams()),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
-  return { ...actual, useNavigate: () => navigateMock, useParams: () => ({ slug: "demo" }) };
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+    useParams: () => ({ slug: "demo" }),
+    useSearchParams: () => [searchMock(), vi.fn()],
+  };
 });
 
 vi.mock("@/services/api/projects", () => ({
@@ -222,6 +230,7 @@ beforeEach(() => {
   postPipelineActionApiMock.mockResolvedValue({});
   // DEV-1109: no open ticket unless a test brings one.
   listPlaneTicketsMock.mockResolvedValue(planeAnswer([]));
+  searchMock.mockReturnValue(new URLSearchParams());
 });
 
 async function renderPage() {
@@ -897,5 +906,36 @@ describe("NewVersionPage — the open tickets no version solves yet are marked w
     expect(navigateMock).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Otvoriť rýchlu opravu" }));
     expect(navigateMock).toHaveBeenCalledWith("/projects/demo/versions/v-fix");
+  });
+});
+
+describe("NewVersionPage — opened from the UAT page with the tickets of the cards a new version fixes (DEV-1331)", () => {
+  beforeEach(() => {
+    searchMock.mockReturnValue(new URLSearchParams("tickets=DEV-12,DEV-14,DEV-99"));
+    listPlaneTicketsMock.mockResolvedValue(planeAnswer([planeTicket(12), planeTicket(13), planeTicket(14)]));
+  });
+
+  it("marks the tickets the UAT page named and proposes the version with them", async () => {
+    await renderPage();
+
+    expect(await screen.findByRole("checkbox", { name: /DEV-12/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /DEV-13/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /DEV-14/ })).toBeChecked();
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ ticket_ids: ["x12", "x14"] })),
+    );
+  });
+
+  it("a ticket the person unmarks stays unmarked — the page marks them once", async () => {
+    await renderPage();
+
+    const twelve = await screen.findByRole("checkbox", { name: /DEV-12/ });
+    await waitFor(() => expect(twelve).toBeChecked());
+    await userEvent.click(twelve);
+
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ ticket_ids: ["x14"] })),
+    );
+    expect(screen.getByRole("checkbox", { name: /DEV-12/ })).not.toBeChecked();
   });
 });

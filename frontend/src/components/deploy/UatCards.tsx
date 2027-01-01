@@ -17,6 +17,10 @@
 // replaced it says which), and a card tried at the deployment to PROD stands in a grey part at the end, not counted.
 // 30.12.2026 the Director: „Ak neskúšajú a ani sa nedá potom aký zmyseľ je v tom, že dávame ich do zoznamu?“ — on the
 // proposal: „Súhlasím“.
+//
+// DEV-1331 — after Tester UAT every card that did not pass says its group, why and its one step, and one sentence above
+// the cards counts them per group with the first step (UatTriage); a card outside the app marked „Vyskúša sa v PROD“
+// stands in the grey part with why, and the Manažér can take it back before the acceptance.
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronRight, ExternalLink, ListChecks } from "lucide-react";
 import { onServerChange } from "nex-shared";
@@ -29,6 +33,7 @@ import UatAppLink, { type UatOpening } from "@/components/deploy/UatAppLink";
 import { Linked } from "@/components/deploy/UatLinked";
 import { AsAnotherPerson, UatOpenButtons } from "@/components/deploy/UatOpenLinks";
 import { CardPreparation, PreparationOverview } from "@/components/deploy/UatPreparation";
+import { CardTriage, GroupChip, MovedNote, TriageSummary } from "@/components/deploy/UatTriage";
 import {
   CARD_ICONS,
   CARD_LABELS,
@@ -46,7 +51,15 @@ import { rememberUatCustomer, rememberedUatCustomer } from "@/lib/uatCustomerMem
 import { uatTicket } from "@/lib/preparedTicket";
 import { addressesOf } from "@/lib/uatAddresses";
 import { changesOf, combineProgress, replacesSaid, uatStanding, versionsToTry, type Change } from "@/lib/uatTesting";
-import { getUatChecks, getUatGuide, setUatCheck } from "@/services/api/deploy";
+import { moveOf, newVersionTickets, sortedCardOf } from "@/lib/uatTriage";
+import {
+  getUatChecks,
+  getUatGuide,
+  markUatCardForProd,
+  setUatCardGroup,
+  setUatCheck,
+  takeBackUatCardFromProd,
+} from "@/services/api/deploy";
 import { humanizeApiError, type HumanError } from "@/services/apiError";
 import { useAuthStore } from "@/store/authStore";
 import { useSkusacRun } from "@/hooks/useSkusacRun";
@@ -252,6 +265,40 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
   const login = guideOf?.[version]?.logins?.find((l) => l.customer_id === row.customer_id)?.login;
   const opening: UatOpening = { slug, customerId: row.customer_id, byTicket, onSaid: setLaunchSaid };
   const who = <span className="text-[var(--color-role-name,currentColor)]">{row.customer_name}</span>;
+  // DEV-1331 — the cards of the acceptance in their groups ride on the progress of the version on UAT.
+  const triage = progresses[version]?.triage;
+  const sortedOf = (v: string, title: string) => sortedCardOf(triage, v, title);
+  const fixTickets = newVersionTickets(triage);
+
+  /** DEV-1331 — a decision on a card; the answer is the progress of the version on UAT (the page reads the rest again
+   *  on the server change it announces). */
+  async function decide(step: () => Promise<UatProgress>, failed: string): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await step();
+      setKnown((k) => (k && k.key === loadKey ? { ...k, all: { ...k.all, [saved.version_number]: saved } } : k));
+      return true;
+    } catch (e) {
+      setError(humanizeApiError(e, failed));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const chooseGroup = (v: string, title: string, group: number | null, reason: string | null) =>
+    decide(
+      () => setUatCardGroup(row!.customer_id, { version_number: v, item: title, group, reason }),
+      "Skupinu karty sa nepodarilo uložiť",
+    );
+  const markForProd = (v: string, title: string, reason: string) =>
+    decide(
+      () => markUatCardForProd(row!.customer_id, { version_number: v, item: title, reason }),
+      "Kartu sa nepodarilo označiť „Vyskúša sa v PROD“",
+    );
+  const takeBack = (v: string, title: string) =>
+    void decide(() => takeBackUatCardFromProd(row!.customer_id, v, title), "Kartu sa nepodarilo vrátiť do UAT");
 
   async function record(v: string, item: string, status: Outcome, text?: string): Promise<boolean> {
     setBusy(true);
@@ -521,6 +568,8 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
     const check = checkOf(v, change.title);
     const state: CardState = atTheDeploy ? "at_deploy" : stateOf(v, change.title);
     const addresses = addressesOf(guideOf?.[v], row!.customer_id, Boolean(row!.uat_url));
+    const sortedCard = atTheDeploy ? undefined : sortedOf(v, change.title);
+    const move = atTheDeploy ? moveOf(progresses[v], change.title) : undefined;
     // DEV-993: the whole row in the colour of its state, its sign before the title; DEV-994: as low as it can be.
     return (
       <li
@@ -550,6 +599,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
                 z verzie {v}
               </span>
             )}
+            {sortedCard && <GroupChip card={sortedCard} />}
             <span className={`shrink-0 rounded-full px-2 text-[11px] font-semibold leading-5 ${CARD_TONES[state]}`}>
               {CARD_LABELS[state]}
             </span>
@@ -601,11 +651,32 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
               </p>
             ))}
             {atTheDeploy ? (
-              <p className="mt-3 border-t border-[var(--color-border-default)] pt-2 text-xs text-[var(--color-text-muted)]">
-                Skúša sa pri nasadení na PROD — tu v UAT sa nezapisuje.
-              </p>
+              move ? (
+                <MovedNote
+                  move={move}
+                  mayTakeBack={!tester && triedOnUat(row!, v) && !isAccepted(row!)}
+                  busy={busy}
+                  onTakeBack={() => takeBack(v, change.title)}
+                />
+              ) : (
+                <p className="mt-3 border-t border-[var(--color-border-default)] pt-2 text-xs text-[var(--color-text-muted)]">
+                  Skúša sa pri nasadení na PROD — tu v UAT sa nezapisuje.
+                </p>
+              )
             ) : (
               <>
+                {sortedCard && (
+                  <CardTriage
+                    card={sortedCard}
+                    slug={slug}
+                    groups={triage?.groups ?? []}
+                    newVersionTickets={fixTickets}
+                    tester={tester}
+                    busy={busy}
+                    onGroup={(group, reason) => chooseGroup(v, change.title, group, reason)}
+                    onMove={(reason) => markForProd(v, change.title, reason)}
+                  />
+                )}
                 {result(v, change, state, check)}
                 {controls(v, change, check)}
               </>
@@ -721,6 +792,7 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
         </p>
       )}
       {!tester && <SkusacBar control={skusac} numberOf={numberOf} />}
+      <TriageSummary triage={triage} />
       <PreparationOverview changes={cards} slug={slug} />
 
       {!guideOf && !guideError && <p className="text-xs text-[var(--color-text-muted)]">Načítavam návod…</p>}

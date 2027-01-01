@@ -7,7 +7,7 @@
 // the person changes needs his reason, and the version's page shows it. A regular version starts its Príprava right
 // away (design §4.3 — as „Spustiť tvorbu špecifikácie“ did); a fast fix waits on its page for more tickets (DEV-492).
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { listProjectsApi, getGitStatusApi, commitGitApi, discardGitApi, type GitStatus } from "@/services/api/projects";
 import { isArchived } from "@/lib/projectArchive";
 import { AppTemplateConversionPrompt } from "@/components/controlCenter/AppTemplateConversionPrompt";
@@ -35,6 +35,7 @@ import TicketNotices from "@/components/version/TicketNotices";
 import UnassignedTicketList from "@/components/version/UnassignedTicketList";
 import VersionProposalCard from "@/components/version/VersionProposalCard";
 import { useUnassignedTickets } from "@/hooks/useUnassignedTickets";
+import { ticketsAsked } from "@/lib/uatTriage";
 import { foundedNotices, type TicketNotice } from "@/lib/versionTickets";
 import {
   changedFields,
@@ -85,6 +86,15 @@ export default function NewVersionPage() {
   const unassigned = useUnassignedTickets(slug ?? "");
   const [picked, setPicked] = useState<string[]>([]);
   const shownPicked = picked.filter((id) => unassigned.tickets?.some((t) => t.issue_id === id));
+  // DEV-1331: opened from the UAT page („Založiť novú verziu“) — the tickets of the cards a new version fixes are marked
+  // once, as the list arrives; the person may unmark any of them.
+  const [search] = useSearchParams();
+  const fromUat = ticketsAsked(search);
+  const [fromUatMarked, setFromUatMarked] = useState(false);
+  if (!fromUatMarked && fromUat.length > 0 && unassigned.tickets !== null) {
+    setFromUatMarked(true);
+    setPicked(unassigned.tickets.filter((t) => fromUat.includes(t.identifier)).map((t) => t.issue_id));
+  }
   // The Zadanie — what the version brings beyond its tickets (design §4.3), saved for Príprava. DEV-32: a draft survives
   // a trip to another screen; a successful founding forgets it.
   const [zadanie, setZadanie] = useState("");
