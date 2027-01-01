@@ -41,8 +41,12 @@ class _Locked:
 
 @pytest.fixture
 def lock(world, monkeypatch):  # noqa: F811
-    held = threading.Lock()
-    monkeypatch.setattr(cockpit_update, "SessionLocal", lambda: _Locked(world["db"], held))
+    # One turn for every thread on the test's one session — the update's watch, the answer's own writes and the test:
+    # the cockpit gives each thread its own session. With the update's watch alone in turn, the answer wrote its step
+    # while the watch read, and the answer failed on "This session is provisioning a new connection" (CI, DEV-1331).
+    held = threading.RLock()
+    for module in (cockpit_update, runner, tools):
+        monkeypatch.setattr(module, "SessionLocal", lambda: _Locked(world["db"], held))
     monkeypatch.setattr(settings, "update_pause_poll_seconds", 0.02)
     return held
 
