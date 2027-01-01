@@ -205,6 +205,16 @@ def test_after_the_acceptance_the_mark_stays(client, project) -> None:  # noqa: 
     assert db.query(UatProdMove).count() == 1
 
 
+def test_after_the_acceptance_a_card_is_not_marked(client, project) -> None:  # noqa: F811
+    db, customer, *_rest = _tried(project)
+    _event(db, customer, "0.3.0", "uat", "accept")
+
+    answer = _move(client, customer)
+
+    assert (answer.status_code, answer.json()["detail"]) == (422, uat_prod_moves.ACCEPTED_ALREADY)
+    assert db.query(UatProdMove).count() == 0
+
+
 def test_tester_uat_does_not_try_a_card_marked_for_prod(client, project) -> None:  # noqa: F811
     db, customer, _v020, v030, _run_ = _tried(project)
     _move(client, customer)
