@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.config.settings import settings
 from backend.core.local_time import local_time
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
@@ -58,6 +59,12 @@ WORK_KIND_MISSING = (
 def gateway() -> PlaneGateway:
     """The cockpit's door to Plane — one per request; tests replace it."""
     return PlaneGateway()
+
+
+def spaced_gateway() -> PlaneGateway:
+    """DEV-1344 — the door for a round over many tickets in the background: its requests at least
+    ``settings.prod_plane_request_seconds`` apart, so Plane does not answer 429 under the burst; tests replace it."""
+    return PlaneGateway(spacing=settings.prod_plane_request_seconds)
 
 
 def work_kind_of(label_names: Iterable[str]) -> Optional[str]:

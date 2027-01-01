@@ -133,7 +133,7 @@ def give_tickets_back(plane_factory, cancelled: Cancelled, who: str) -> Optional
         if plane is not None:
             warnings += version_labels.tidy(
                 lambda: plane, [version_labels.label_of(cancelled.project_name, cancelled.version_number)]
-            )
+            ).sentences()
     if cancelled.started_from is not None:
         warning = plane_tickets.follow_fix(plane_factory, cancelled.started_from, "cancelled", version=version, who=who)
         if warning:

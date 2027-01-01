@@ -134,6 +134,14 @@ class DeployEvent(Base, UUIDMixin, TimestampMixin):
     finished_at = Column(DateTime(timezone=True), nullable=True)
     steps = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     images = Column(Integer, nullable=True)
+    # DEV-1344: what this PROD deploy did not get into Plane, finished later by the Plane-follow loop
+    # (:mod:`backend.services.prod_plane`) — ``plane_due_at`` when it is tried next (``NULL``: nothing left), how many
+    # tries failed for a reason other than Plane's load, and ``plane_left``: ``{"labels": [...], "fix": "DEV-5" | null,
+    # "said": [sentences the deploy said about it], "closed": [...], "deleted": [...]}`` — the tickets left are read
+    # from the version's links, never kept twice.
+    plane_due_at = Column(DateTime(timezone=True), nullable=True)
+    plane_attempts = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    plane_left = Column(JSONB, nullable=True)
 
     __table_args__ = (
         CheckConstraint(_ck_in("environment", ENVIRONMENT_VALUES), name="ck_deploy_events_environment"),

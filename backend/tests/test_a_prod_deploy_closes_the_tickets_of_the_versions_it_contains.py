@@ -169,19 +169,16 @@ async def test_a_second_prod_deploy_closes_nothing_again(db_session, nex_inbox, 
 
 
 @pytest.mark.asyncio
-async def test_an_older_ticket_plane_did_not_close_stays_open_for_the_next_deploy(db_session, nex_inbox, plane):
+async def test_an_older_ticket_plane_did_not_close_stays_open_for_the_cockpit_to_finish(db_session, nex_inbox, plane):
+    """DEV-1344: one sentence of information names every ticket left; each stays open for ``prod_plane``."""
     versions, deployed = _the_3_december_project(db_session, nex_inbox, plane)
     plane.status = 503
 
-    warnings = await _close(db_session, nex_inbox, versions["2.0.0"], deployed)
+    notices = await _close(db_session, nex_inbox, versions["2.0.0"], deployed)
 
-    assert sorted(w.split(" sa po ")[0] for w in warnings) == [
-        "Tiket DEV-108",
-        "Tiket DEV-358",
-        "Tiket DEV-403",
-        "Tiket DEV-500",
-        "Tiket DEV-583",
-    ]
+    assert [n.kind for n in notices] == ["information"]
+    left = notices[0].split("neuzavreté tikety ", 1)[1].split(". ", 1)[0]
+    assert sorted(left.split(", ")) == ["DEV-108", "DEV-358", "DEV-403", "DEV-500", "DEV-583"]
     assert not any(_closed(db_session).values())
 
 

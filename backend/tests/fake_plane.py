@@ -34,6 +34,8 @@ class FakePlane:
         self.drop_comments = drop_comments
         #: Plane that reads but refuses every write with this status (a ticket read, but not moved).
         self.fail_writes = fail_writes
+        #: DEV-1344 — Plane under a burst: once it has answered this many requests, it answers 429 to every other one.
+        self.throttle_after: int | None = None
         self.requests: list[httpx.Request] = []
         self.labels = [
             {"id": "l-task", "name": "Typ: Task"},
@@ -57,6 +59,8 @@ class FakePlane:
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.throttle_after is not None and len(self.requests) > self.throttle_after:
+            return httpx.Response(429, json={"detail": "Request was throttled."})
         if self.status:
             return httpx.Response(self.status, json={"detail": "nope"})
         if self.fail_writes and request.method != "GET":

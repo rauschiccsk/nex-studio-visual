@@ -1963,14 +1963,20 @@ async def _deploy_from(
     # loop, after the deploy itself is decided; a ticket that did not follow is a warning, never a failed deploy.
     if ok and environment == "prod":
         warnings.extend(
-            deploy_notices.warnings_of(
-                await _close_version_tickets(db, version, deployed_version, customer, repo=_root, commit=source.commit)
+            await _close_version_tickets(
+                db, version, deployed_version, customer, repo=_root, commit=source.commit, event=event
             )
         )
-    # DEV-122: a fast fix started from a ticket tells it where it runs — UAT a comment, PROD Done.
+    # DEV-122: a fast fix started from a ticket tells it where it runs — UAT a comment, PROD Done. DEV-1344: at PROD a
+    # ticket Plane did not move is finished by NEX Studio Visual by itself, like the version's tickets.
     if ok and version.plane_issue_id:
         warning = await _follow_fix_ticket(version, deployed_version, customer, environment)
-        if warning:
+        if warning and environment == "prod":
+            from backend.services import prod_plane
+
+            fix = version.plane_identifier or version.plane_issue_id
+            warnings.append(prod_plane.keep(event, prod_plane.Left(fix=fix, why=warning)))
+        elif warning:
             warnings.append(deploy_notices.warning(warning))
     # DEV-129: the record keeps every warning — the tickets' too, which answer only after the event exists. DEV-992:
     # what needs the Manažér and what is only information are kept apart; the deploy screen draws them so.
@@ -2010,21 +2016,31 @@ async def _close_version_tickets(
     *,
     repo: Optional[Path] = None,
     commit: Optional[str] = None,
-) -> list[str]:
+    event: Optional[DeployEvent] = None,
+) -> list[deploy_notices.Notice]:
     """Done for the tickets the version solves (DEV-455) and for those of the project's older versions its ``commit``
     in ``repo`` contains (DEV-621: 1.11.0 and 1.12.0 never go to PROD on their own once 2.0.0 does) — each once: a
-    second PROD deploy closes nothing again; the sentences of those that did not follow (they stay open and the next
-    PROD deploy tries again)."""
+    second PROD deploy closes nothing again — and (DEV-935) the labels of the versions no open ticket is left in.
+
+    DEV-1344 — the deploy tries for ``settings.prod_plane_inline_seconds`` and stops at Plane's first 429; what Plane
+    did not take is kept on the deploy's ``event`` and NEX Studio Visual finishes it by itself
+    (:mod:`backend.services.prod_plane`) — the notice is information, nothing for the Manažér to do."""
+    import time
+
+    from backend.config.settings import settings
     from backend.core.offload import BlockingWorkTimedOut, run_blocking
-    from backend.services import plane_tickets, version_tickets
+    from backend.services import plane_tickets, prod_plane, version_labels, version_tickets
     from backend.services.orchestrator import deployable_commit
 
     tickets = version_tickets.deployed_tickets(db, version.id)
     older = version_tickets.older_open(db, version, deployable_commit) if repo and commit else []
     if not tickets and not older:
         return []
+    until = time.monotonic() + settings.prod_plane_inline_seconds
+    # A round stops starting requests at ``until``; the cap is for a request Plane does not answer at all.
+    cap = settings.prod_plane_inline_seconds + 60
     try:
-        closed, warnings = await run_blocking(
+        closing = await run_blocking(
             version_tickets.close_deployed,
             plane_tickets.gateway,
             tickets,
@@ -2033,38 +2049,29 @@ async def _close_version_tickets(
             older=older,
             repo=repo,
             commit=commit,
-            cap=120,
+            until=until,
+            cap=cap,
         )
     except BlockingWorkTimedOut:
-        return [f"Tikety verzie v{deployed_version} sa do 2 minút neuzavreli — Plane neodpovedal."]
-    version_tickets.mark_closed(db, closed)
-    # DEV-935: the label of every version this deploy closed tickets of and no open ticket is left in goes away — off
-    # all its tickets at once; a deploy that closed nothing asks Plane nothing.
-    from backend.db.models.version_tickets import VersionTicket
-    from backend.services import version_labels
-
+        # What the round took is not known here; the follow reads the links again and asks Plane before it moves one.
+        said = prod_plane.NO_ANSWER_SAID.format(version=deployed_version)
+        return [prod_plane.keep(event, prod_plane.Left(why="Plane neodpovedal včas."), said=said)]
+    version_tickets.mark_closed(db, closing.closed)
     project = db.get(Project, version.project_id)
-    numbers = sorted(
-        set(
-            db.execute(
-                select(Version.version_number)
-                .join(VersionTicket, VersionTicket.version_id == Version.id)
-                .where(VersionTicket.id.in_(closed))
-            ).scalars()
-        )
+    finished = prod_plane.labels_done(db, project, closing.closed)
+    tidying = version_labels.Tidying(left=list(finished))
+    if finished and not closing.busy:
+        try:
+            tidying = await run_blocking(version_labels.tidy, plane_tickets.gateway, finished, until=until, cap=cap)
+        except BlockingWorkTimedOut:
+            tidying = version_labels.Tidying(left=list(finished), why="Plane neodpovedal včas.")
+    left = prod_plane.Left(
+        tickets=tuple(ticket.identifier for ticket in closing.left),
+        labels=tuple(tidying.left),
+        why=closing.why or tidying.why,
+        busy=closing.busy or tidying.busy,
     )
-    finished = [
-        version_labels.label_of(project.name, number)
-        for number in numbers
-        if not version_labels.has_open_tickets(db, project.id, number)
-    ]
-    if not finished:
-        return warnings
-    try:
-        warnings += await run_blocking(version_labels.tidy, plane_tickets.gateway, finished, cap=60)
-    except BlockingWorkTimedOut:
-        warnings.append(f"Štítky verzií {', '.join(finished)} sa v Plane do minúty nezmazali.")
-    return warnings
+    return [prod_plane.keep(event, left)] if left else []
 
 
 async def _follow_fix_ticket(version, deployed_version: str, customer: Customer, environment: str) -> Optional[str]:
@@ -2455,8 +2462,9 @@ def _publish_graduation(proj_root: Path, version_number: str, commit: Optional[s
         pushed, _branch, why = _push_branch(proj_root)
         if not pushed and why is not None:
             said = GRADUATION_NOT_PUSHED.format(version=version_number, why=why)
-    _changed, tag_said = _tag_graduation(proj_root, version_number, commit)
-    return " ".join(sentence for sentence in (said, tag_said) if sentence) or None
+    # A branch GitHub refused says it all; the tag is made here and sent at the next start (:func:`tag_graduations`).
+    _changed, tag_said = _tag_graduation(proj_root, version_number, commit, push=said is None)
+    return said or tag_said
 
 
 #: DEV-1345 — the tag of a graduated version could not be made or did not reach GitHub.
@@ -2469,7 +2477,7 @@ GRADUATION_TAG_NOT_MADE = "Značka v{version} povýšenej verzie sa v gite proje
 GRADUATION_TAG_TIMEOUT = 15
 
 
-def _tag_graduation(root: Path, number: str, commit: Optional[str]) -> tuple[bool, Optional[str]]:
+def _tag_graduation(root: Path, number: str, commit: Optional[str], *, push: bool = True) -> tuple[bool, Optional[str]]:
     """DEV-1345 — the tag ``v{number}`` of a graduated version names its graduation *commit* in the project's git and on
     GitHub, as the tag of a verified version names its verified commit (``orchestrator._git_tag_version``); a tag left
     at another commit — DEV-1336 completes a graduation with a commit of its own — follows the recorded one.
@@ -2479,7 +2487,8 @@ def _tag_graduation(root: Path, number: str, commit: Optional[str]) -> tuple[boo
     git had ``v0.3.1`` only — and so had every graduated version with its code on ANDROS.
 
     Returns ``(changed, sentence)``: whether the tag was made, moved or sent to GitHub now, and why it is not there when
-    it is not. A project without ``origin`` has no GitHub to send to. Blocking (git)."""
+    it is not. A project without ``origin`` has no GitHub to send to, and without ``push`` the tag is only made.
+    Blocking (git)."""
     import subprocess
 
     from backend.services import git_push
@@ -2512,22 +2521,24 @@ def _tag_graduation(root: Path, number: str, commit: Optional[str]) -> tuple[boo
         except (OSError, subprocess.SubprocessError) as exc:
             return False, GRADUATION_TAG_NOT_MADE.format(version=number, why=exc.__class__.__name__)
         if made.returncode != 0:
-            return False, GRADUATION_TAG_NOT_MADE.format(version=number, why=_last_line(made.stderr))
+            return False, GRADUATION_TAG_NOT_MADE.format(version=number, why=_git_reason(made.stderr))
         changed = True
-    if _git_entries(root, ["remote", "get-url", "origin"]) is None:
+    if not push or _git_entries(root, ["remote", "get-url", "origin"]) is None:
         return changed, None
     pushed = git_push.push(root, "--porcelain", "--force", "origin", f"refs/tags/{tag}", timeout=_GIT_PUSH_TIMEOUT)
     if pushed.returncode != 0:
-        return changed, GRADUATION_TAG_NOT_PUSHED.format(version=number, why=_last_line(pushed.stderr))
+        return changed, GRADUATION_TAG_NOT_PUSHED.format(version=number, why=_git_reason(pushed.stderr))
     # ``--porcelain``: a ref GitHub already had is ``=``; a new or moved one is anything else.
     sent = any(line[:1] != "=" for line in pushed.stdout.splitlines() if f"refs/tags/{tag}" in line)
     return changed or sent, None
 
 
-def _last_line(text: str) -> str:
-    """The last line git printed — its reason — shortened for a sentence."""
+def _git_reason(text: str) -> str:
+    """Git's reason — its first ``fatal:`` or ``error:`` line, else its last — shortened for a sentence; the lines after
+    the reason are advice („Please make sure you have the correct access rights…“)."""
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
-    return lines[-1][:200] if lines else "git neuviedol dôvod"
+    reasons = [line for line in lines if line.startswith(("fatal:", "error:"))]
+    return (reasons or lines or ["git neuviedol dôvod"])[0 if reasons else -1][:200]
 
 
 def tag_graduations(db: Session) -> list[str]:

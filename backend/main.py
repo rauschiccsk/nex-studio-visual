@@ -363,11 +363,11 @@ async def _plane_follow_loop() -> None:
     """What happened in the cockpit reaches Plane apart from the click that did it: the tickets of a version that
     reached Hotovo go to In Review (DEV-622), a ticket „Nefunguje v UAT“ whose change works again is closed (DEV-624), a
     ticket a finished version did not fix goes back to Todo (DEV-1291), a fault of the cockpit found after Tester UAT
-    goes to the cockpit's vendor (DEV-1331).
+    goes to the cockpit's vendor (DEV-1331), what a PROD deploy did not get into Plane is finished (DEV-1344).
 
     Each pass has its own session per follow; what was told is in the database, so a restart never moves a ticket twice
     and a ticket Plane did not take is tried again on the next pass."""
-    from backend.services import uat_tickets, unfixed_tickets, vendor_report, version_tickets
+    from backend.services import prod_plane, uat_tickets, unfixed_tickets, vendor_report, version_tickets
 
     while True:
         for name, follow in (
@@ -375,6 +375,7 @@ async def _plane_follow_loop() -> None:
             ("uat ticket", uat_tickets.follow_once),
             ("unfixed ticket", unfixed_tickets.follow_once),
             ("cockpit fault report", vendor_report.follow_once),
+            ("prod deploy in plane", prod_plane.follow_once),
         ):
             try:
                 db = SessionLocal()

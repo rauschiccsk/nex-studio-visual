@@ -13,7 +13,8 @@ for people; a move Plane does not take is a sentence (a warning), never an undon
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+import time
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -28,7 +29,7 @@ from backend.db.models.projects import Project
 from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
 from backend.services import plane_tickets, version_labels
-from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound
+from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound, PlaneThrottled
 
 #: A version that is finished takes no more tickets.
 FINISHED_STATUSES = ("done", "released", "cancelled")
@@ -435,6 +436,25 @@ def deployed_tickets(db: Session, version_id) -> list[Deployed]:
     return [Deployed(r.id, r.plane_issue_id, r.plane_identifier) for r in rows]
 
 
+#: DEV-1344 — why a round stopped before Plane said anything against it: its time ran out.
+OUT_OF_TIME = "Plane nestihol všetko v jednom kole."
+
+
+@dataclass
+class Closing:
+    """What one round of :func:`close_deployed` did — plain data, safe to hand back from a thread (DEV-1344)."""
+
+    #: The link ids of the tickets now Done (or found Done in Plane), and their identifiers.
+    closed: list[object] = field(default_factory=list)
+    closed_names: list[str] = field(default_factory=list)
+    #: The tickets still open, in the order they were to be closed.
+    left: list[Deployed] = field(default_factory=list)
+    #: The last reason Plane gave — ``None`` when it gave none.
+    why: Optional[str] = None
+    #: The round stopped on Plane's load (429) or its time — the rest is for the next round, no failure of its own.
+    busy: bool = False
+
+
 def close_deployed(
     plane_factory,
     tickets: list[Deployed],
@@ -444,32 +464,47 @@ def close_deployed(
     older: tuple[Older, ...] | list[Older] = (),
     repo: Optional[Path] = None,
     commit: Optional[str] = None,
-) -> tuple[list[object], list[str]]:
+    until: Optional[float] = None,
+    check_first: bool = False,
+) -> Closing:
     """Move every ticket of a version deployed to PROD to Done, and (DEV-621) the tickets of the ``older`` versions its
-    ``commit`` in ``repo`` contains — ``(closed link ids, sentences of those that did not follow)``. A contained ticket
-    already closed in Plane (by hand, or a version that went to PROD before the cockpit closed tickets) is only
-    recorded, without a comment. Blocking (git, Plane)."""
+    ``commit`` in ``repo`` contains. A contained ticket already closed in Plane (by hand, or a version that went to PROD
+    before the cockpit closed tickets) is only recorded, without a comment. Blocking (git, Plane).
+
+    DEV-1344 — the round stops at Plane's first 429 and when ``until`` (``time.monotonic()``) passes: every further
+    request would only be refused and keep Plane loaded. 01.01.2027 the PROD deploy of NEX DualBook 1.0.0 asked about
+    52 tickets, all refused. What is left is finished by :mod:`backend.services.prod_plane`, with ``check_first``: a
+    ticket of the version itself already closed in Plane (a round cut off after Plane took it) is only recorded too."""
     tickets = list(tickets) + (contained(repo, commit, list(older)) if older and repo and commit else [])
     if not tickets:
-        return [], []
+        return Closing()
     try:
         plane = plane_factory()
     except PlaneError as exc:
-        return [], [f"Tikety verzie {version} sa neuzavreli: {exc}"]
-    closed: list[object] = []
-    warnings: list[str] = []
+        return Closing(left=tickets, why=str(exc), busy=isinstance(exc, PlaneThrottled))
+    done = Closing()
     groups: dict[str, tuple[str, str]] = {}
-    for ticket in tickets:
+    for n, ticket in enumerate(tickets):
+        if until is not None and time.monotonic() >= until:
+            done.left.extend(tickets[n:])
+            done.why, done.busy = done.why or OUT_OF_TIME, True
+            break
         try:
-            if ticket.within is None:
+            if ticket.within is None and not (check_first and _closed_in_plane(plane, ticket.issue_id, groups)):
                 _move(plane, ticket.issue_id, "deployed", version=version, customer=customer)
-            elif not _closed_in_plane(plane, ticket.issue_id, groups):
+            elif ticket.within is not None and not _closed_in_plane(plane, ticket.issue_id, groups):
                 _move(plane, ticket.issue_id, "contained", older=ticket.within, version=version, customer=customer)
+        except PlaneThrottled as exc:
+            done.left.extend(tickets[n:])
+            done.why, done.busy = str(exc), True
+            break
         except PlaneError as exc:
-            warnings.append(f"Tiket {ticket.identifier} sa po nasadení na PROD neuzavrel: {exc}")
+            done.left.append(ticket)
+            done.why = str(exc)
         else:
-            closed.append(ticket.link_id)
-    return closed, warnings
+            done.closed.append(ticket.link_id)
+            done.closed_names.append(ticket.identifier)
+    return done
 
 
 def _closed_in_plane(plane: PlaneGateway, issue_id: str, groups: dict[str, tuple[str, str]]) -> bool:

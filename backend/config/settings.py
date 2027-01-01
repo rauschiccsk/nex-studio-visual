@@ -426,6 +426,17 @@ class Settings(BaseSettings):
     # backend.scripts.merge_preparation_tickets``) waits at least this long between two requests to Plane: some hundred
     # requests in a row, and Plane answers 429 under a burst while the cockpit's own follow writes under the same key.
     plane_merge_request_seconds: float = 1.2
+    # DEV-1344 — what a PROD deploy did not get into Plane (the version's tickets Done, the labels of finished versions
+    # away, a fast fix's ticket Done) is finished by the Plane-follow loop: the deploy itself tries for at most
+    # ``prod_plane_inline_seconds``, a pass of the loop for ``prod_plane_pass_seconds`` with its requests at least
+    # ``prod_plane_request_seconds`` apart; both stop at Plane's first 429 and the next pass goes on. A failure other
+    # than Plane's load waits ``prod_plane_retry_seconds``, doubled each time, at most ``prod_plane_attempts`` times —
+    # then the Manažér is told what is left on the deploy's record.
+    prod_plane_inline_seconds: int = 60
+    prod_plane_pass_seconds: int = 80
+    prod_plane_request_seconds: float = 1.2
+    prod_plane_retry_seconds: int = 300
+    prod_plane_attempts: int = 8
     # DEV-154: below this many measured versions the orientačná cena says it rests on too few to be firm.
     price_estimate_min_samples: int = 5
     # DEV-86: NS Code — the largest file it shows (a bigger one says so instead of loading the browser), how many lines

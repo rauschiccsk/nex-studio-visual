@@ -351,15 +351,21 @@ def test_the_versions_prod_deploy_closes_its_tickets_once(client, setup, plane, 
     assert len(_comments(plane, "x11")) == comments, "closed once"
 
 
-def test_a_ticket_plane_did_not_close_stays_open_for_the_next_deploy(client, setup, plane, db_session):
+def test_a_ticket_plane_did_not_close_stays_open_and_the_cockpit_finishes_it_by_itself(
+    client, setup, plane, db_session
+):
+    """DEV-1344: the deploy says what is left as information — nothing for the Manažér to do; the ticket stays open
+    for the Plane-follow loop (``prod_plane``), which finishes it."""
     user, project = setup
     version = _new_version(db_session, project)
     _into(client, user, project, version)
     customer = type("C", (), {"name": "FLORASERVIS"})()
     plane.status = 503
 
-    warnings = asyncio.run(deploy._close_version_tickets(db_session, version, "2.0.0", customer))
+    notices = asyncio.run(deploy._close_version_tickets(db_session, version, "2.0.0", customer))
 
-    assert warnings and warnings[0].startswith("Tiket DEV-11 sa po nasadení na PROD neuzavrel")
+    assert [n.kind for n in notices] == ["information"]
+    assert notices[0].startswith("V Plane sa pri nasadení nedokončilo: neuzavreté tikety DEV-11. ")
+    assert notices[0].endswith("NEX Studio Visual to dokončí sám — netreba nič robiť.")
     link = db_session.execute(select(VersionTicket).where(VersionTicket.plane_issue_id == "x11")).scalar_one()
     assert link.closed_at is None

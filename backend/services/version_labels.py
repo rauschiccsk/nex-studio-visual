@@ -16,7 +16,7 @@ and give their labels to the tickets put into versions before DEV-935.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from sqlalchemy import select
@@ -71,11 +71,15 @@ def take_off(plane: PlaneGateway, issue_id: str) -> None:
     _carry(plane, issue_id, None)
 
 
-def delete(plane: PlaneGateway, label: str) -> None:
-    """Delete the version label ``label`` — Plane takes it off every ticket that carried it."""
+def delete(plane: PlaneGateway, label: str) -> bool:
+    """Delete the version label ``label`` — Plane takes it off every ticket that carried it; ``False`` when Plane has no
+    such label (gone already)."""
+    found = False
     for label_id, name in _ours(plane).items():
         if name_key(name) == name_key(label):
             plane.delete_label(label_id)
+            found = True
+    return found
 
 
 def has_open_tickets(db: Session, project_id, version_number: str) -> bool:
@@ -114,21 +118,53 @@ def follow_removed(plane: PlaneGateway, identifier: str, issue_id: str, label: s
     return None
 
 
-def tidy(plane_factory: Callable[[], PlaneGateway], labels: list[str]) -> list[str]:
-    """Delete ``labels`` — of versions no open ticket is left in — the sentences of those Plane did not delete."""
+@dataclass
+class Tidying:
+    """What one round of :func:`tidy` did — plain data, safe to hand back from a thread (DEV-1344)."""
+
+    #: The labels deleted now; a label Plane no longer had is in neither list.
+    deleted: list[str] = field(default_factory=list)
+    #: The labels still to delete.
+    left: list[str] = field(default_factory=list)
+    why: Optional[str] = None
+    #: The round stopped on Plane's load (429) or its time — the rest is for the next round.
+    busy: bool = False
+
+    def sentences(self) -> list[str]:
+        """A sentence for each label left, for a caller that tells the Manažér at once (a cancelled version)."""
+        return [f"Štítok „{label}“ sa v Plane nezmazal: {self.why}" for label in self.left]
+
+
+def tidy(plane_factory: Callable[[], PlaneGateway], labels: list[str], *, until: Optional[float] = None) -> Tidying:
+    """Delete ``labels`` — of versions no open ticket is left in. DEV-1344: the round stops at Plane's first 429 and
+    when ``until`` (``time.monotonic()``) passes; what is left is finished by :mod:`backend.services.prod_plane`."""
+    from backend.services.version_tickets import OUT_OF_TIME
+
     if not labels:
-        return []
+        return Tidying()
     try:
         plane = plane_factory()
     except PlaneError as exc:
-        return [f"Štítky verzií {', '.join(labels)} sa v Plane nezmazali: {exc}"]
-    warnings: list[str] = []
-    for label in labels:
+        return Tidying(left=list(labels), why=str(exc), busy=isinstance(exc, PlaneThrottled))
+    done = Tidying()
+    for n, label in enumerate(labels):
+        if until is not None and time.monotonic() >= until:
+            done.left.extend(labels[n:])
+            done.why, done.busy = done.why or OUT_OF_TIME, True
+            break
         try:
-            delete(plane, label)
+            found = delete(plane, label)
+        except PlaneThrottled as exc:
+            done.left.extend(labels[n:])
+            done.why, done.busy = str(exc), True
+            break
         except PlaneError as exc:
-            warnings.append(f"Štítok „{label}“ sa v Plane nezmazal: {exc}")
-    return warnings
+            done.left.append(label)
+            done.why = str(exc)
+        else:
+            if found:
+                done.deleted.append(label)
+    return done
 
 
 # ── the sync: the tickets put in before DEV-935, and what a failed write left behind ────────────────────────────────
