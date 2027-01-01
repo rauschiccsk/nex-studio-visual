@@ -318,6 +318,8 @@ class Interrupted:
     user_id: UUID
     first: bool
     on_done: Optional[Callable[[UUID], Awaitable[None]]] = None
+    #: DEV-1333 — what the answer says it did before it starts: that it waited for the update.
+    steps: tuple[dict, ...] = ()
 
 
 def interrupted_answers(db: Session) -> list[Interrupted]:
@@ -325,7 +327,10 @@ def interrupted_answers(db: Session) -> list[Interrupted]:
     (Director 01.12.2026: an update must not make anyone wait or ask twice). The question is the one the person asked,
     with its attachments; the asker is the conversation's author; an answer the agreement of the Staviteľ and Poradca
     waits for goes on into the agreement. One that cannot be asked — its question or conversation is gone — is closed
-    with the reason, as before."""
+    with the reason, as before.
+
+    DEV-1333 — an answer the update held before it started (:func:`_held`) was interrupted in nothing: it is asked as it
+    was asked, and its step says it waited for the update."""
     from backend.db.models.agreement import ASKING, Agreement  # local — the agreement imports this module
     from backend.services import agreement
 
@@ -359,15 +364,19 @@ def interrupted_answers(db: Session) -> list[Interrupted]:
         waiting = db.execute(
             select(Agreement.id).where(Agreement.answer_message_id == answer.id, Agreement.outcome == ASKING)
         ).first()
-        answer.content, answer.steps, answer.error = "", [], None
+        held = _held(answer.steps or [])
+        steps = [_WAITED if step == _WAITS else step for step in answer.steps] if held else []
+        question = f"{human.content}{attachments.prompt_note(list(human.attachments or []))}"
+        answer.content, answer.steps, answer.error = "", steps, None
         found.append(
             Interrupted(
                 answer_id=answer.id,
                 conversation_id=answer.conversation_id,
-                question=f"{REASKED}\n\n{human.content}{attachments.prompt_note(list(human.attachments or []))}",
+                question=question if held else f"{REASKED}\n\n{question}",
                 user_id=conversation.author_id,
                 first=earlier is None,
                 on_done=agreement.settle if waiting is not None else None,
+                steps=tuple(steps),
             )
         )
     db.commit()
@@ -378,7 +387,9 @@ def ask_again(interrupted: Sequence[Interrupted]) -> list[asyncio.Task]:
     """DEV-578 — each interrupted answer runs again, as :func:`ask` runs one: in the queue, in its container."""
     tasks: list[asyncio.Task] = []
     for item in interrupted:
-        entry = _Running(conversation_id=item.conversation_id, on_done=item.on_done)
+        entry = _Running(
+            conversation_id=item.conversation_id, on_done=item.on_done, steps=[dict(s) for s in item.steps]
+        )
         _running[item.answer_id] = entry
         entry.task = asyncio.get_running_loop().create_task(
             _run(item.answer_id, item.conversation_id, item.question, item.user_id, item.first),
@@ -536,13 +547,36 @@ async def _record_step(entry: _Running, message_id: UUID, tool: str, target: str
 
 #: DEV-1333 — why an answer waits before it starts (the step „Čakám v rade“).
 WAITS_FOR_UPDATE = "NEX Studio Visual sa aktualizuje — odpoveď začne hneď po aktualizácii"
+#: …and what the step says once the answer has started after it.
+WAITED_FOR_UPDATE = "na koniec aktualizácie NEX Studio Visual"
+_WAITS = {"tool": "rad", "target": WAITS_FOR_UPDATE}
+_WAITED = {"tool": "rad", "target": WAITED_FOR_UPDATE}
+
+
+def _held(steps: Sequence[dict]) -> bool:
+    """DEV-1333 — the answer still waited for the update, nothing of it started: its step says it waits. It says it
+    waited from the moment it goes on (:func:`_went_on`) — after that a restart may cut something off."""
+    return _WAITS in steps
 
 
 async def _wait_out_update(entry: _Running, message_id: UUID) -> None:
-    """DEV-1333 — while an update is under way the answer waits, and says why."""
+    """DEV-1333 — while an update is under way the answer waits, and says why (once)."""
     if await asyncio.to_thread(cockpit_update.announced):
-        await _record_step(entry, message_id, "rad", WAITS_FOR_UPDATE)
+        if not _held(entry.steps):
+            await _record_step(entry, message_id, _WAITS["tool"], WAITS_FOR_UPDATE)
         await cockpit_update.wait_out()
+
+
+async def _went_on(entry: _Running, message_id: UUID) -> None:
+    """DEV-1333 — the answer that waited for the update starts: its step says it waited. Written before anything of the
+    answer starts, so a restart from now on asks it again as one it interrupted (:func:`interrupted_answers`). The page
+    shows the new words once the answer ends (it reloads then)."""
+    if not _held(entry.steps):
+        return
+    entry.steps = [_WAITED if step == _WAITS else step for step in entry.steps]
+    with SessionLocal() as db:
+        db.execute(update(PoradcaMessage).where(PoradcaMessage.id == message_id).values(steps=list(entry.steps)))
+        db.commit()
 
 
 async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: UUID, first: bool) -> None:
@@ -606,8 +640,8 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
             )
             await _record_step(entry, message_id, "rad", f"čakám — naraz bežia najviac {limit} otázky")
         # DEV-1333 — no answer starts while an update of NEX Studio Visual is under way: it waits here, and the restart
-        # the update brings asks it again after it (:func:`interrupted_answers`) — nothing of it had started. The
-        # update waits only for the answers that got a place (``_slots.active``).
+        # the update brings asks it after it as it was asked (:func:`interrupted_answers`) — nothing of it had started.
+        # The update waits only for the answers that got a place (``_slots.active``).
         while True:
             await _wait_out_update(entry, message_id)
             await _slots.acquire(limit)
@@ -618,6 +652,7 @@ async def _run(message_id: UUID, conversation_id: UUID, question: str, user_id: 
             acquired = False
         if entry.stop_requested:
             raise asyncio.CancelledError
+        await _went_on(entry, message_id)
         for title in carried_from:
             await _record_step(entry, message_id, DEDO_ANSWER_STEP, f"z rozhovoru „{title}“")
 

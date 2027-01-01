@@ -24,9 +24,9 @@ projektu (`backend/services/create_project_postscaffold.py`). Tento súbor je le
   najbližšieho nového sedenia po nasadení kokpitu; pokračujúce sedenie si drží chartu, s ktorou začalo.
 - `docs/specs/versions/vX.Y.Z/RELEASE_NOTES.md` — poznámka k vydaniu po slovensky pre toho, kto kokpit používa.
 - `scripts/deploy-prod.sh` — nasadenie na PROD. Pred reštartom backendu pozastaví rozbehnutú prácu
-  (`python -m backend.cli.update_pause`) a počká najviac 20 minút, kým je všetko na hranici (pýta sa `/health/busy`);
-  nový backend ju pustí ďalej sám. Inak pozastavenie zruší a backend nereštartuje; nútene len s `--aj-ked-bezi "dôvod"`
-  (DEV-1333).
+  (`python -m backend.cli.update_pause`) a počká najviac 20 minút, kým je všetko na hranici, a najviac 30 minút, kým
+  dobehnú nasadenia u zákazníkov (pýta sa `/health/busy`); nový backend prácu pustí ďalej sám. Inak pozastavenie zruší
+  a backend nereštartuje; nútene len s `--aj-ked-bezi "dôvod"` (DEV-1333).
 
 ## Skúšky a brány — tak, ako ich púšťa CI (`.github/workflows/ci.yml`)
 

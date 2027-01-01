@@ -2,7 +2,7 @@
 
 Run by ``scripts/deploy-prod.sh`` in the backend's container (``docker exec``), the way it asks everything else:
 
-    python -m backend.cli.update_pause begin --wait-seconds 1200   # nothing new starts; what runs stops at its boundary
+    python -m backend.cli.update_pause begin --wait-seconds 1800   # nothing new starts; what runs stops at its boundary
     python -m backend.cli.update_pause status                      # „paused <since> <until>“ or „none“
     python -m backend.cli.update_pause withdraw                    # the update gave up: the paused work goes on
 

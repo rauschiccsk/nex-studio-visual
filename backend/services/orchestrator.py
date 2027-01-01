@@ -14942,6 +14942,12 @@ VERIFICATION_WAITS_FOR_AUDITOR = (
     "NEX Studio Visual sa aktualizuje — Verifikácia sa pozastavila po skúške spustenia; po aktualizácii pokračuje sama "
     "Auditorom, skúška spustenia sa neopakuje."
 )
+#: …once the pause ended without the restart (the update gave up): the round goes on.
+VERIFICATION_GOES_ON = "Aktualizácia NEX Studio Visual sa tentoraz nekoná — Verifikácia pokračuje."
+#: …and after the restart the update brought, for a round that stood at a boundary: nothing of it was cut off.
+VERIFICATION_PAUSED_GOES_ON = (
+    "Verifikácia sa pozastavila pre aktualizáciu NEX Studio Visual — nič sa neprerušilo, pokračuje tam, kde zastala."
+)
 
 
 async def _verification_waits_for_update(
@@ -14949,10 +14955,20 @@ async def _verification_waits_for_update(
 ) -> None:
     """DEV-1333 — a round at a boundary between its steps while an update is under way: it says so in the build's thread
     (``paused_for_update`` — an update that sends the build on after it knows the round did not crash,
-    :func:`why_not_go_on_after_update`) and waits the update out (:func:`cockpit_update.hold_verification`). What it
-    keeps for the next round is committed with the message, before the restart can come."""
+    :func:`why_not_go_on_after_update`; the restart knows it stood at the boundary, :func:`_held_for_update`) and waits
+    the update out (:func:`cockpit_update.hold_verification`). What it keeps for the next round is committed with the
+    message, before the restart can come. A pause that ends without the restart — the update gave up — is said too: the
+    round goes on."""
     if not await asyncio.to_thread(cockpit_update.announced):
         return
+    await _say_in_verification(db, version_id, said, {"paused_for_update": True}, on_message)
+    await cockpit_update.hold_verification(version_id)
+    await _say_in_verification(db, version_id, VERIFICATION_GOES_ON, {"update_pause_ended": True}, on_message)
+
+
+async def _say_in_verification(
+    db: Session, version_id: uuid.UUID, said: str, marks: dict[str, Any], on_message: Optional[MessageCallback]
+) -> None:
     msg = _record_message(
         db,
         version_id=version_id,
@@ -14961,13 +14977,12 @@ async def _verification_waits_for_update(
         recipient="manazer",
         kind="notification",
         content=said,
-        payload={"phase": "verifikacia", "paused_for_update": True},
+        payload={"phase": "verifikacia", **marks},
     )
     if on_message is not None:
         await on_message(msg)
     else:
         db.commit()
-    await cockpit_update.hold_verification(version_id)
 
 
 async def _run_verifikacia_round(
@@ -16443,6 +16458,22 @@ def settle_after_surviving_turn(
 AFTER_UPDATE: dict[str, Any] = {"by": agreement.BY_COCKPIT, "after_update": True}
 
 
+def _held_for_update(db: Session, version_id: uuid.UUID) -> bool:
+    """DEV-1333 — the build's Verifikácia stood at a boundary for the update when the restart came: its notice of the
+    pause is the last word the cockpit and its agents said in the thread (a round that goes on after a pause says so,
+    :func:`_verification_waits_for_update`)."""
+    last = db.execute(
+        select(PipelineMessage.payload)
+        .where(
+            PipelineMessage.version_id == version_id,
+            PipelineMessage.author.in_(("system", AI_AGENT_ROLE, AUDITOR_ROLE)),
+        )
+        .order_by(PipelineMessage.seq.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return bool((last or {}).get("paused_for_update"))
+
+
 def why_not_go_on_after_update(db: Session, version_id: uuid.UUID) -> Optional[str]:
     """DEV-577 — ``None`` when a build the update cut off goes on by itself; ``""`` when it waits for nothing any more
     (it has moved since); else why the Manažér keeps the button."""
@@ -16585,6 +16616,9 @@ def _settle_cut_off(
             "Staviteľ dokončil ťah, ktorý bežal počas aktualizácie NEX Studio Visual — "
             f"{audit}. Stavba pokračuje tam, kde ťah skončil."
         )
+    elif stage == "verifikacia" and _held_for_update(db, state.version_id):
+        # DEV-1333 — the round stood at a boundary: the restart cut nothing off.
+        state.next_action = content = VERIFICATION_PAUSED_GOES_ON
     elif stage == "programovanie":
         # The coding loop keeps the resume CTA ("Pokračovať" = pokracovat); the per-task reclaim is
         # additive (CR-V2-012's self-checking loop owns it), not replaced here.

@@ -6,7 +6,8 @@ pustiť.“ Until then a restart cut a Verifikácia off wherever it was and the 
 (DEV-578) — the release smoke (``docker compose up --build`` of the whole app) included. Now a round waits at its
 boundaries: before it begins, and after its smoke, before the Auditor's turn. What the smoke found is kept for that
 commit; the next round goes straight to the Auditor. A round whose Auditor already works runs to its end — the update
-waits for it (``verifikacia_running``).
+waits for it (``verifikacia_running``). After the restart the Manažér hears the truth: the round paused for the update
+and goes on from where it stopped — it was not cut off.
 """
 
 from __future__ import annotations
@@ -70,11 +71,15 @@ def smoke(db_session, monkeypatch, lock):
     class _Smoke:
         runs = 0
         begins_update = False
+        #: The smoke runs until the test ends — a restart then cuts the round off in the middle of it.
+        hangs = False
         short_meanwhile: list[int] = []
 
     async def run(project_slug, version_label, coverage_req=(0, 0), *_a, **_k):
         _Smoke.runs += 1
         _Smoke.short_meanwhile.append(cockpit_update.rounds.short())
+        if _Smoke.hangs:
+            await asyncio.Event().wait()
         if _Smoke.begins_update:
             with lock:
                 cockpit_update.begin(db_session, 1200)
@@ -222,3 +227,90 @@ async def test_a_build_whose_verifikacia_paused_for_the_next_update_goes_on_agai
     await turn_survival.go_on(orchestrator.recover_orphaned_builds_on_startup(db_session))
 
     assert dispatched == [version.id, version.id]
+
+
+# --- what the Manažér hears after the restart -------------------------------------------------------------------------
+
+
+def _said_after_the_restart(db, version_id) -> list[str]:
+    """What the build's thread says from the cockpit after the round's last notice of the update."""
+    messages = _msgs(db, version_id)
+    last = max(i for i, m in enumerate(messages) if (m.payload or {}).get("paused_for_update"))
+    return [m.content for m in messages[last + 1 :] if m.author == "system"]
+
+
+async def _restart(db_session, task: asyncio.Task, lock) -> None:
+    """The restart of the update: the round's process ends where it stands, the new backend ends the pause and sends
+    the builds the restart cut off on (DEV-577)."""
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    with lock:  # the wait's last look at the pause, in a thread a cancel does not stop
+        cockpit_update.end_after_restart(db_session)
+    await turn_survival.go_on(orchestrator.recover_orphaned_builds_on_startup(db_session))
+
+
+@pytest.mark.parametrize("boundary", ["before it begins", "after its smoke"])
+async def test_after_the_restart_the_manazer_hears_the_round_paused_and_goes_on_from_where_it_stopped(
+    db_session,
+    monkeypatch,
+    lock,
+    smoke,
+    boundary,
+    git_quiet,  # noqa: F811
+    same_session,  # noqa: F811
+    dispatched,  # noqa: F811
+):
+    version, _ = _make_version(db_session, project_dial="po_kazdej_faze")
+    _seed_verifikacia(db_session, version.id)
+    _stub_auditor(monkeypatch, _verdict_pass())
+    _ban_deploy_calls(monkeypatch)
+    if boundary == "before it begins":
+        with lock:
+            cockpit_update.begin(db_session, 1200)
+    else:
+        smoke.begins_update = True
+    task = asyncio.create_task(orchestrator.run_dispatch(db_session, version.id))
+    await _until_held(version.id, task)
+
+    await _restart(db_session, task, lock)
+
+    assert _said_after_the_restart(db_session, version.id) == [
+        orchestrator.VERIFICATION_PAUSED_GOES_ON,
+        turn_survival.WENT_ON,
+    ]
+    assert "prerušen" not in orchestrator.VERIFICATION_PAUSED_GOES_ON
+    assert dispatched == [version.id], "the build goes on by itself"
+
+
+async def test_a_round_the_restart_cut_off_after_its_pause_ended_is_said_to_be_cut_off(
+    db_session,
+    monkeypatch,
+    lock,
+    smoke,
+    git_quiet,  # noqa: F811
+    same_session,  # noqa: F811
+    dispatched,  # noqa: F811
+):
+    """The update gave up, the round went on — and says so; a restart in the middle of its smoke then cut it off."""
+    version, _ = _make_version(db_session, project_dial="po_kazdej_faze")
+    _seed_verifikacia(db_session, version.id)
+    _stub_auditor(monkeypatch, _verdict_pass())
+    _ban_deploy_calls(monkeypatch)
+    smoke.hangs = True
+    with lock:
+        cockpit_update.begin(db_session, 1200)
+    task = asyncio.create_task(orchestrator.run_dispatch(db_session, version.id))
+    await _until_held(version.id, task)
+    with lock:
+        cockpit_update.withdraw(db_session)
+    for _ in range(500):
+        if smoke.runs:
+            break
+        await asyncio.sleep(0.02)
+    assert smoke.runs == 1, "the round went on into its smoke"
+
+    await _restart(db_session, task, lock)
+
+    said = _said_after_the_restart(db_session, version.id)
+    assert said[0] == orchestrator.VERIFICATION_GOES_ON
+    assert said[1].startswith("Fáza 'verifikacia' bola prerušená reštartom backendu"), said

@@ -81,14 +81,17 @@ CI_STATE="$(gh run list -R "$CI_REPO" --workflow ci.yml --commit "$HEAD_SHA" --l
 # the work in flight right before the restart (``python -m backend.cli.update_pause begin`` in the backend's
 # container): nothing new starts, and what runs goes on to its nearest boundary — Tester finishes the card it tries,
 # Verifikácia its step, Poradca its answer, a deploy to a customer its end. The update waits for that, at most
-# UPDATE_WAIT_CAP; the new backend ends the pause at its start and everything paused goes on by itself from where it
-# stood. Over the cap the update says what still runs, withdraws the pause and stops without restarting. A version that
-# changes how the Staviteľ runs says so with docs/specs/versions/v<X>/WAIT_FOR_AGENTS.md (why, in a sentence) — then
-# the update waits for every agent as it always did.
+# UPDATE_WAIT_CAP for a boundary and DEPLOY_WAIT_CAP for a deploy; the new backend ends the pause at its start and
+# everything paused goes on by itself from where it stood. Over a cap the update says what still runs, withdraws the
+# pause and stops without restarting. A version that changes how the Staviteľ runs says so with
+# docs/specs/versions/v<X>/WAIT_FOR_AGENTS.md (why, in a sentence) — then the update waits for every agent as it always
+# did.
 BACKEND_CONTAINER="${PROJECT}-backend-1"
 #: How long the update waits for the work in flight to reach its boundary (seconds) — Director 01.01.2027: 20 min
-#: (DEV-1331) — and how often it asks.
+#: (DEV-1331) —, how long for a deploy to a customer to end — 30 min, as before DEV-1333: a deploy a restart cut off is
+#: worse than a longer wait — and how often it asks.
 UPDATE_WAIT_CAP=1200
+DEPLOY_WAIT_CAP=1800
 UPDATE_WAIT_STEP=15
 PAUSE=(docker exec "$BACKEND_CONTAINER" python -m backend.cli.update_pause)
 #: DEV-579 — how a cockpit from before DEV-1333 is told that the update is coming: a file in its own /tmp.
@@ -133,9 +136,11 @@ busy_words() {
   local IFS=","; echo "${parts[*]}" | sed 's/,/, /g'
 }
 
-# Right before the restart: nothing new starts in the cockpit from now on (DEV-1333; DEV-579 for an older cockpit).
+# Right before the restart: nothing new starts in the cockpit from now on (DEV-1333; DEV-579 for an older cockpit) — for
+# as long as the longest wait.
 pause_work() {
-  if "${PAUSE[@]}" begin --wait-seconds "$UPDATE_WAIT_CAP" >/dev/null 2>&1; then
+  local wait=$(( UPDATE_WAIT_CAP > DEPLOY_WAIT_CAP ? UPDATE_WAIT_CAP : DEPLOY_WAIT_CAP ))
+  if "${PAUSE[@]}" begin --wait-seconds "$wait" >/dev/null 2>&1; then
     PAUSED=1
   elif docker exec "$BACKEND_CONTAINER" touch "$LEGACY_UPDATE_FLAG" 2>/dev/null; then
     LEGACY=1
@@ -157,11 +162,23 @@ resume_work() {
 }
 trap resume_work EXIT
 
+# What the update waits for, from busy_check's counts: ``boundary`` — the work short of its boundary (DEV-1333) —, the
+# ``deploys`` to customers, ``short`` both and ``said`` in a sentence. An older cockpit: its deploys only (Poradca and
+# Verifikácia ran again there, DEV-578).
+shortfall() {
+  if (( old )); then
+    boundary=0; said="$(busy_words 0 0 "$deploys")"
+  else
+    boundary=$(( poradca + skusac + verif )); said="$(busy_words 0 "$poradca" "$deploys" "$skusac" "$verif")"
+  fi
+  short=$(( boundary + deploys ))
+}
+
 # ``first`` before the build — it only says; ``final`` right before the restart — it pauses the work and waits until
 # everything in flight stands at its boundary.
 busy_check() {
   local phase="$1" counts agents poradca deploys skusac verif skusac_paused verif_paused paused knows said builders
-  local old short waited=0
+  local old boundary short waited=0
   [[ "$TARGET" == "frontend" ]] && return 0
   [[ "$phase" == "final" ]] && pause_work
   counts="$(busy_counts)" || { (( $? == 2 )) && exit 1; return 0; }
@@ -193,12 +210,7 @@ busy_check() {
       die "v NEX Studio Visual práve beží $(busy_words 0 0 0 "$skusac") a táto verzia kokpitu ho ešte nevie pozastaviť — reštart by behy prerušil a ich karty by ostali „Tester nedokončil“. Počkaj, kým dobehnú, alebo ich zastav na stránke UAT. Ak to musí byť teraz: --aj-ked-bezi \"dôvod\"."
     fi
   fi
-  # What the update waits for: an older cockpit's deploys only (Poradca and Verifikácia ran again there, DEV-578).
-  if (( old )); then
-    short=$deploys; said="$(busy_words 0 0 "$deploys")"
-  else
-    short=$(( poradca + deploys + skusac + verif )); said="$(busy_words 0 "$poradca" "$deploys" "$skusac" "$verif")"
-  fi
+  shortfall
   (( short )) || return 0
   if [[ "$phase" == "first" ]]; then
     echo "ℹ️  beží: ${said} — pred reštartom sa nové nezačne a rozbehnuté dobehne po najbližšiu hranicu; po aktualizácii pokračuje samo." >&2
@@ -212,18 +224,16 @@ busy_check() {
     if (( ! old )) && [[ "$PAUSED" == 1 && "$paused" == 0 ]]; then
       die "pozastavenie práce v kokpite medzitým skončilo (backend sa reštartoval, alebo ho niekto zrušil) — nič nereštartujem; aktualizáciu spusti znova."
     fi
-    (( waited >= UPDATE_WAIT_CAP )) \
+    (( boundary && waited >= UPDATE_WAIT_CAP )) \
       && die "ani po $((UPDATE_WAIT_CAP / 60)) min nie je na hranici: ${said} — reštart by to prerušil. Pozastavenie som zrušil, práca pokračuje; aktualizáciu skús neskôr."
+    (( deploys && waited >= DEPLOY_WAIT_CAP )) \
+      && die "nasadenia u zákazníkov bežia aj po $((DEPLOY_WAIT_CAP / 60)) min ($(busy_words 0 0 "$deploys")) — reštart by ich prerušil. Pozastavenie som zrušil, práca pokračuje; aktualizáciu skús neskôr."
     echo "… čakám, kým dobehne po najbližšiu hranicu: ${said} (nové sa medzitým nezačne)" >&2
     sleep "$UPDATE_WAIT_STEP"
     waited=$((waited + UPDATE_WAIT_STEP))
     counts="$(busy_counts)" || { (( $? == 2 )) && exit 1; return 0; }
     read -r agents poradca deploys skusac verif skusac_paused verif_paused paused knows <<<"$counts"
-    if (( old )); then
-      short=$deploys; said="$(busy_words 0 0 "$deploys")"
-    else
-      short=$(( poradca + deploys + skusac + verif )); said="$(busy_words 0 "$poradca" "$deploys" "$skusac" "$verif")"
-    fi
+    shortfall
   done
   if (( skusac_paused + verif_paused )); then
     echo "ℹ️  na hranici pozastavené: $(busy_words 0 0 0 "$skusac_paused" "$verif_paused") — po aktualizácii pokračuje samo, hotové sa neopakuje." >&2

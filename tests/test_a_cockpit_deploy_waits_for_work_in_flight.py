@@ -274,7 +274,7 @@ _FINAL = """set -euo pipefail
 die() { echo "ODMIETNUTÉ: $*" >&2; exit 1; }
 PROJECT=nex-studio-visual-prod TARGET=all VERSION=9.9.9 FORCE_REASON="${FORCE:-}" BUSY_URL=http://127.0.0.1:9216/health/busy
 eval "$(sed -n '/^# ── What a restart would cut off/,/^busy_check first$/p' "$1" | sed '$d')"
-UPDATE_WAIT_CAP="${CAP:-1200}"  # ``sleep`` is a stub: the steps are counted, not waited
+UPDATE_WAIT_CAP="${CAP:-1200}" DEPLOY_WAIT_CAP="${DEPLOY_CAP:-1800}"  # ``sleep`` is a stub: steps are counted
 busy_check final
 echo "busy_check returned"
 [[ "${RESTART:-0}" == 1 ]] && RESTARTED=1
@@ -320,7 +320,7 @@ def _final(tmp_path: Path, bodies: list[dict], docker: str = "exit 0", **env_ext
 
 
 BACKEND = "docker exec nex-studio-visual-prod-backend-1"
-PAUSE = f"{BACKEND} python -m backend.cli.update_pause begin --wait-seconds 1200"
+PAUSE = f"{BACKEND} python -m backend.cli.update_pause begin --wait-seconds 1800"
 RESUME = f"{BACKEND} python -m backend.cli.update_pause withdraw"
 ANNOUNCE = f"{BACKEND} touch /tmp/nex-studio-visual-update"
 WITHDRAW = f"{BACKEND} rm -f /tmp/nex-studio-visual-update"
@@ -372,9 +372,47 @@ def test_work_that_does_not_reach_its_boundary_in_time_stops_the_update_without_
     assert "busy_check returned" not in done.stdout, "nothing after the check — no restart"
 
 
-def test_the_cap_of_the_wait_is_twenty_minutes():
-    """Director, DEV-1331: the update waits at most 20 minutes for the work to reach its boundary."""
-    assert "\nUPDATE_WAIT_CAP=1200\n" in SCRIPT.read_text(encoding="utf-8")
+def test_the_update_waits_twenty_minutes_for_a_boundary_and_thirty_for_a_deploy():
+    """Director, DEV-1331: the update waits at most 20 minutes for the work to reach its boundary; a deploy to a
+    customer it waits for as before DEV-1333 — a deploy a restart cut off is worse than a longer wait."""
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert "\nUPDATE_WAIT_CAP=1200\n" in script and "\nDEPLOY_WAIT_CAP=1800\n" in script
+
+
+def test_a_deploy_to_a_customer_is_waited_for_past_the_cap_of_the_boundaries(tmp_path):
+    """The Tester stands at its boundary in time; the deploy runs on past the 20 minutes and ends within its 30."""
+    bodies = [
+        {**PAUSED, "skusac_running": 1, "deploys_running": 1},
+        {**PAUSED, "skusac_paused": 1, "deploys_running": 1},
+        *[{**PAUSED, "skusac_paused": 1, "deploys_running": 1}] * 4,
+        {**PAUSED, "skusac_paused": 1},
+    ]
+
+    done, calls = _final(tmp_path, bodies, CAP="60", DEPLOY_CAP="120", RESTART="1")
+
+    assert done.returncode == 0, done.stderr
+    assert done.stderr.count("… čakám, kým dobehne po najbližšiu hranicu") == 6, "90 s — past the boundaries' 60"
+    assert "busy_check returned" in done.stdout
+
+
+def test_a_deploy_that_does_not_end_in_its_time_stops_the_update_without_a_restart(tmp_path):
+    done, calls = _final(tmp_path, [{**PAUSED, "deploys_running": 1}], CAP="60", DEPLOY_CAP="120")
+
+    assert done.returncode == 1
+    assert (
+        "ODMIETNUTÉ: nasadenia u zákazníkov bežia aj po 2 min (1 nasadenie) — reštart by ich prerušil. Pozastavenie "
+        "som zrušil, práca pokračuje; aktualizáciu skús neskôr."
+    ) in done.stderr
+    assert done.stderr.count("… čakám, kým dobehne po najbližšiu hranicu") == 120 // 15
+    assert calls[-1] == RESUME
+    assert "busy_check returned" not in done.stdout
+
+
+def test_the_pause_lasts_as_long_as_the_longest_wait(tmp_path):
+    """The pause the cockpit is given covers the wait for a deploy too — it must not end before the update does."""
+    done, calls = _final(tmp_path, [PAUSED], CAP="60", DEPLOY_CAP="120")
+
+    assert calls[0] == f"{BACKEND} python -m backend.cli.update_pause begin --wait-seconds 120"
 
 
 def test_a_pause_that_ended_meanwhile_is_not_taken_for_a_quiet_cockpit(tmp_path):
@@ -420,10 +458,13 @@ def test_an_update_of_an_older_cockpit_that_does_not_restart_withdraws_its_annou
 
 
 def test_deploys_of_an_older_cockpit_that_do_not_end_stop_the_update_and_withdraw_it(tmp_path):
-    done, calls = _final(tmp_path, [{**IDLE, "deploys_running": 1}], docker=OLD_DOCKER, CAP="120")
+    done, calls = _final(tmp_path, [{**IDLE, "deploys_running": 1}], docker=OLD_DOCKER, CAP="60", DEPLOY_CAP="120")
 
     assert done.returncode == 1
-    assert "ODMIETNUTÉ: ani po 2 min nie je na hranici: 1 nasadenie — reštart by to prerušil." in done.stderr
+    assert (
+        "ODMIETNUTÉ: nasadenia u zákazníkov bežia aj po 2 min (1 nasadenie) — reštart by ich prerušil." in done.stderr
+    )
+    assert done.stderr.count("… čakám, kým dobehne") == 120 // 15, "an older cockpit's deploys get their 30 minutes too"
     assert calls[-1] == WITHDRAW
     assert "busy_check returned" not in done.stdout
 
