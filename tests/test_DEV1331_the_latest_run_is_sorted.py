@@ -174,6 +174,25 @@ def test_a_card_the_run_tried_that_no_guide_in_uat_has_is_the_cockpits(project) 
     }
 
 
+def test_a_card_of_an_earlier_guide_in_uat_the_run_tried_is_not_sorted_at_all(project) -> None:  # noqa: F811
+    # Tester tried a card of 0.1.1, accepted already: its guide is in the code in UAT, so the cockpit did not try a card
+    # no guide has; not in the acceptance, it is not sorted. NEX Dualbook 0.8.5 at ICC, 01.01.2027: 34 such cards,
+    # green ones too, were the cockpit's fault. A card no guide has stays the cockpit's.
+    printing = "Tlač faktúry"
+    earlier = {uat_guide.relative_path("0.1.1"): f"# Návod na skúšku v UAT\n\n## {printing}\n1. Klikni Tlač.\n"}
+    db, customer, _v020, v030 = _world(project, later_020=lambda root: earlier)
+    _run(
+        db,
+        customer,
+        v030,
+        [(EXPORT, SKUSAC_TESTED, None), (printing, SKUSAC_TESTED, None), ("Import z Pohody", HUMAN, REASON_DATA)],
+    )
+
+    assert _sorted(db, customer) == {
+        "0.3.0: Import z Pohody": (5, uat_triage.RULE_NOT_IN_GUIDE, BY_RULE, False),
+    }
+
+
 # --- the decisions the rule could not make alone ---------------------------------------------------------------------
 
 

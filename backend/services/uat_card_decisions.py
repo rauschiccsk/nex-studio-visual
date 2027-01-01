@@ -168,6 +168,8 @@ def card_facts(
             )
     if run is not None and guides[numbers[-1]] is not None:
         known = set(owner) | {key for sections in guides.values() for key in sections or ()}
+        if any(key not in known for key in results):
+            known |= _other_guides(db, project, repo, sha, read=set(numbers))
         for key, result in results.items():
             if key not in known:
                 out.append(
@@ -630,6 +632,23 @@ def _latest_results(db: Session, run_id: UUID) -> dict[str, SkusacResult]:
 
 def _done(results: dict[str, SkusacResult]) -> set[str]:
     return {result.item for result in results.values()}
+
+
+def _other_guides(db: Session, project: Project, repo, sha: Optional[str], read: set[str]) -> set[str]:
+    """The cards of the guides of the project's other versions — *read* are read already — as the code in UAT has them.
+
+    Tester tries cards of the versions before the acceptance too (an earlier version's, accepted already); such a card
+    is in a guide in the code in UAT, so it is not one the cockpit should never have tried. NEX Dualbook 0.8.5 at ICC,
+    01.01.2027: 34 cards of 0.1.0 to 0.8.4 the run tried were sorted as the cockpit's fault, green ones too. Read only
+    when a result's card is in none of the acceptance's guides — the UAT page reads no more for a run without one."""
+    keys: set[str] = set()
+    for version in db.execute(select(Version).where(Version.project_id == project.id)).scalars():
+        if version.version_number in read:
+            continue
+        found = uat_guide.for_commit(repo, version.version_number, sha, earlier=version.graduated_from)
+        if found.source == uat_guide.GUIDE:
+            keys |= {title_key(section.title) for section in found.guide.sections}
+    return keys
 
 
 def _sections(repo, number: str, sha: Optional[str]) -> Optional[dict[str, uat_guide.Section]]:
