@@ -18,10 +18,12 @@ export type CockpitUpdating = "announced" | "restarting" | null;
 /** How often an open window asks — cheap, and the restart takes about half a minute. */
 const UPDATING_INTERVAL_MS = 15_000;
 
-/** What the bar says. */
+/**
+ * What the bar says. DEV-1333 — while the update is announced, the work in flight stands paused at its boundary (a card
+ * of Tester UAT, a step of Verifikácia, a Poradca answer) and goes on by itself after the update.
+ */
 export const UPDATING_WORDS: Record<Exclude<CockpitUpdating, null>, string> = {
-  announced:
-    "NEX Studio Visual sa o chvíľu aktualizuje. Práca agentov pokračuje; nové nasadenie spustíš po aktualizácii.",
+  announced: "NEX Studio Visual sa aktualizuje; rozbehnutá práca sa pozastavila a po aktualizácii sama pokračuje.",
   restarting: "NEX Studio Visual sa aktualizuje — o chvíľu pokračuje. Rozpísané správy ostanú uložené.",
 };
 

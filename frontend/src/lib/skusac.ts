@@ -13,7 +13,13 @@ const OUTCOME_LABELS: Record<SkusacResult["outcome"], string> = {
   unfinished: "Nedokončené",
 };
 
-export const live = (run: SkusacRun | null) => run !== null && (run.status === "queued" || run.status === "running");
+/** DEV-1333 — a run paused for an update of NEX Studio Visual is live: it goes on by itself after the update. */
+export const live = (run: SkusacRun | null) =>
+  run !== null && (run.status === "queued" || run.status === "running" || run.status === "paused");
+
+/** DEV-1333 — a run paused at a card's boundary for an update of NEX Studio Visual. */
+const PAUSED_FOR_UPDATE =
+  "Pozastavený — NEX Studio Visual sa aktualizuje; po aktualizácii pokračuje sám ďalšou kartou, hotové karty ostávajú.";
 
 /** " 28.12.2026 22:05" — with its leading space, or nothing when the moment is unknown. */
 function when(at: string | null | undefined): string {
@@ -54,6 +60,8 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
         ? `Skúša kartu ${number}. „${run.current}“ — ${at}. z ${run.cards.length} v tomto behu.`
         : `Skúša kartu „${run.current}“ (${at} z ${run.cards.length}).`;
     }
+    case "paused":
+      return `${PAUSED_FOR_UPDATE}${counts ? ` Zatiaľ: ${counts}.` : ""}`;
     case "done":
       return `Hotovo${when(run.finished_at)}: ${counts || "bez výsledkov"}.`;
     case "stopped":

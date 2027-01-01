@@ -8,6 +8,7 @@ import type { SkusacRun } from "@/types/deploy";
 export type RunWithoutLeft = Omit<SkusacRun, "left">;
 
 export function asTheServerAnswers(run: RunWithoutLeft): SkusacRun {
-  const live = run.status === "queued" || run.status === "running";
+  // DEV-1333 — a run paused for an update is live too: it goes on after it.
+  const live = run.status === "queued" || run.status === "running" || run.status === "paused";
   return { ...run, left: live ? run.cards.filter((card) => !run.results.some((r) => r.item === card)) : [] };
 }

@@ -56,8 +56,8 @@ describe("the bar in every window", () => {
 
   it("the words name the app and say the work goes on", () => {
     expect(UPDATING_WORDS).toEqual({
-      announced:
-        "NEX Studio Visual sa o chvíľu aktualizuje. Práca agentov pokračuje; nové nasadenie spustíš po aktualizácii.",
+      // DEV-1333 — the work in flight pauses at its boundary and goes on by itself after the update.
+      announced: "NEX Studio Visual sa aktualizuje; rozbehnutá práca sa pozastavila a po aktualizácii sama pokračuje.",
       restarting: "NEX Studio Visual sa aktualizuje — o chvíľu pokračuje. Rozpísané správy ostanú uložené.",
     });
     expect(DEPLOY_WAITS_FOR_UPDATE).toBe("NEX Studio Visual sa práve aktualizuje — nasadenie spustíš po aktualizácii.");
