@@ -57,6 +57,7 @@ from backend.services import agent_terminal as agent_terminal_service
 from backend.services import build_db as build_db_service
 from backend.services import build_sandbox as build_sandbox_service
 from backend.services import cockpit_update, smoke_scratch, turn_survival
+from backend.services import deploy as deploy_service
 from backend.services import kb_index_sync as kb_index_sync_service
 from backend.services import maintenance as maintenance_service
 from backend.services import orchestrator as orchestrator_service
@@ -131,6 +132,26 @@ def _send_skusac_on(waiting: list) -> None:
     DEV-1333 — a run an update paused goes on from its next card. A hook: a test process never starts a run (it would
     start a browser and an agent)."""
     skusac_runner.send_on(waiting)
+
+
+def _complete_graduations() -> Optional[asyncio.Task]:
+    """DEV-1336 — the graduations to 1.0.0 that moved only part of the version's folder are completed (moved, committed,
+    sent to GitHub) in the background, once after each start: the start does not wait on git and GitHub. A hook like
+    :func:`_send_skusac_on`: a test process never commits into a project or pushes it."""
+    return asyncio.create_task(asyncio.to_thread(_complete_graduations_now), name="complete-graduations")
+
+
+def _complete_graduations_now() -> None:
+    db = SessionLocal()
+    try:
+        completed = deploy_service.complete_graduations(db)
+    except Exception:
+        logger.exception("The unfinished graduations could not be completed (DEV-1336)")
+        return
+    finally:
+        db.close()
+    if completed:
+        logger.info("Completed the graduation of %d version(s): %s", len(completed), ", ".join(completed))
 
 
 def _detach_turns() -> None:
@@ -550,6 +571,7 @@ async def lifespan(app: FastAPI):
         interrupted_poradca
     )
     _send_skusac_on(skusac_waiting)
+    graduation_task = _complete_graduations()
 
     try:
         yield
@@ -558,6 +580,8 @@ async def lifespan(app: FastAPI):
         _detach_turns()
         for task in after_update_tasks:
             task.cancel()
+        if graduation_task is not None:
+            graduation_task.cancel()
         idle_task.cancel()
         retention_task.cancel()
         orch_session_retention_task.cancel()

@@ -196,7 +196,7 @@ def replaced_in(db: Session, version: Version, repo: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     for other in sorted(newer, key=lambda v: number_order_key(v.version_number)):
         sha, _source = delivery_statement.delivered_commit(db, other, repo)
-        found = uat_guide.for_commit(repo, other.version_number, sha)
+        found = uat_guide.for_commit(repo, other.version_number, sha, earlier=other.graduated_from)
         if found.source != uat_guide.GUIDE:
             continue
         for section in found.guide.sections:
@@ -220,7 +220,7 @@ def scope_for(
     everything is tried at each. DEV-727 — and the changes that wait, with why: tried at the moment of a deployment,
     (DEV-749) tried only from a day on, (DEV-750) replaced by a newer version."""
     sha, _source = delivery_statement.delivered_commit(db, version, repo)
-    found = uat_guide.for_commit(repo, version.version_number, sha)
+    found = uat_guide.for_commit(repo, version.version_number, sha, earlier=version.graduated_from)  # DEV-1336
     if found.source != uat_guide.GUIDE:
         return list(found.changes), set(), {}, {}
     sections = found.guide.sections
@@ -433,7 +433,7 @@ def removed_from_guide(
         """Of *asked*, the cards *version*'s guide lacks in *number*'s delivered code; ``None`` without that guide."""
         other = versions.get(number) if number != version.version_number else version
         sha, _source = delivery_statement.delivered_commit(db, other, repo) if other is not None else (None, None)
-        found = uat_guide.for_commit(repo, version.version_number, sha)
+        found = uat_guide.for_commit(repo, version.version_number, sha, earlier=version.graduated_from)
         if found.source != uat_guide.GUIDE:
             return None
         titles = [s.title for s in found.guide.sections]
@@ -749,6 +749,8 @@ def acceptance_progress(db: Session, customer: Customer, project: Project, versi
     „Akceptovať“ buttons and the strip; ``None`` when the version is not there."""
     from backend.services import claude_agent, deploy  # deploy reads the UAT checks — asked only here
 
+    # DEV-1336 — asked by the number a graduated version carried before (DEV-449), it is the graduated version's.
+    version_number = deploy._current_number(db, project.id, version_number)
     to_try = deploy.uat_versions_to_test(db, project, customer.id)
     numbers = to_try if to_try and to_try[-1] == version_number else [version_number]
     versions = {

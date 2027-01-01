@@ -70,8 +70,9 @@ async def test_the_moved_release_notes_reach_github(db_session, monkeypatch, tmp
     event, bumped, work, origin = await _first_prod_deploy(db_session, monkeypatch, tmp_path)
 
     assert bumped == "1.0.0"
-    assert _git(work, "log", "-1", "--format=%s") == "docs(release-notes): graduate notes to v1.0.0"
-    assert _git(origin, "log", "-1", "--format=%s", "main") == "docs(release-notes): graduate notes to v1.0.0"
+    subject = "docs(release-notes): graduate the version folder v0.1.0 to v1.0.0"  # DEV-1336
+    assert _git(work, "log", "-1", "--format=%s") == subject
+    assert _git(origin, "log", "-1", "--format=%s", "main") == subject
     assert _git(work, "rev-list", "--count", "origin/main..HEAD") == "0"
     assert not [w for w in event.warnings if "GitHub" in w], event.warnings
 
@@ -83,10 +84,10 @@ async def test_a_refused_push_is_said_and_the_deploy_still_stands(db_session, mo
     )
 
     assert bumped == "1.0.0" and event.status == "ok"
-    said = [w for w in event.warnings if w.startswith("Poznámky k vydaniu sa presunuli do v1.0.0")]
+    said = [w for w in event.warnings if w.startswith("Dokumenty verzie sa presunuli do v1.0.0")]
     assert len(said) == 1, event.warnings
     assert said[0].startswith(
-        "Poznámky k vydaniu sa presunuli do v1.0.0, ale zmena ostala len na serveri — na GitHub sa neodoslala ("
+        "Dokumenty verzie sa presunuli do v1.0.0, ale zmena ostala len na serveri — na GitHub sa neodoslala ("
     )
     assert said[0].endswith("). Kontroly (CI) pre ňu nebežia, kým sa neodošle."), said[0]
     assert _git(work, "rev-list", "--count", "origin/main..HEAD") == "1"
@@ -173,7 +174,7 @@ async def test_a_push_that_does_not_finish_in_time_is_said(db_session, monkeypat
     event, _bumped, _work, _origin = await _first_prod_deploy(db_session, monkeypatch, tmp_path)
 
     assert (
-        f"Poznámky k vydaniu sa presunuli do v1.0.0, ale zmena ostala len na serveri — na GitHub sa neodoslala "
+        f"Dokumenty verzie sa presunuli do v1.0.0, ale zmena ostala len na serveri — na GitHub sa neodoslala "
         f"(odoslanie neskončilo do {orchestrator.GIT_PUSH_CAP} s). Kontroly (CI) pre ňu nebežia, kým sa neodošle."
     ) in event.warnings
 

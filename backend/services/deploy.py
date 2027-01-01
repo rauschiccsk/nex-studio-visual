@@ -56,6 +56,7 @@ provision+up leg is async (a ~1–2 min docker build) and is injected via
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -114,6 +115,8 @@ from backend.services import (
     uat_provisioner,
 )
 from backend.services.version import number_order_key
+
+logger = logging.getLogger(__name__)
 
 # The terminal pipeline stage = "Hotovo" = a version is VERIFIED (design §3.1,
 # CR-V2-014: reaching ``done`` means *verified*, not *deployed*). Only a verified
@@ -2219,9 +2222,9 @@ def note_headed_by(text: str, old_number: str, target: str) -> str:
     return heading.sub(lambda found: f"{found.group(1)}v{_bare(target)}", text, count=1)
 
 
-def _move_release_note_dir(proj_root: Path, old_number: str, target: str, day: date) -> None:
-    """Part 1 (per-app-changelog-standard.md §4): when graduation renames the built version, MOVE its
-    committed ``RELEASE_NOTES.md`` into the target version dir + commit, so the served version number matches
+def _move_version_dir(proj_root: Path, old_number: str, target: str, day: date) -> None:
+    """Part 1 (per-app-changelog-standard.md §4): when graduation renames the built version, MOVE its folder
+    ``docs/specs/versions/v<old>`` into the target version's folder + commit, so the served version number matches
     the note dir (the endpoint globs ``v*/RELEASE_NOTES.md`` and matches by ``version_number``). Without this
     the graduated version would show no note. BEST-EFFORT, NEVER raises (a moved note is not a release gate).
 
@@ -2231,35 +2234,120 @@ def _move_release_note_dir(proj_root: Path, old_number: str, target: str, day: d
 
     DEV-418: the note in every language the app speaks moves with it, headed the same — ``RELEASE_NOTES.md`` and each
     ``RELEASE_NOTES.<language>.md`` (nex-app-kit 0.16.0 says Aktualizácie in the person's language from them); until
-    17.11.2026 only the main one moved and the translations stayed behind under the old number."""
+    17.11.2026 only the main one moved and the translations stayed behind under the old number.
+
+    DEV-1336: the WHOLE folder moves — every file and subfolder (:func:`_version_dir_moves`), one commit. 01.01.2027
+    NEX DualBook's graduation to 1.0.0 moved only the notes; ``CHANGES.md``, ``UAT_SKUSKA.md`` and the test set
+    ``skuska/`` stayed under v0.9.3, the app's own tests (they read the newest version folder) failed on the graduation
+    commit and the first PROD stopped. A folder under the new number that exists already keeps what it has and gets
+    what it lacks — so :func:`complete_graduations` finishes a graduation that moved only the notes."""
     from backend.services import release_note_writer
     from backend.services.orchestrator import _git_ok
 
-    old_dir = release_note_writer.version_notes_dir(proj_root, old_number)
-    new_dir = release_note_writer.version_notes_dir(proj_root, target)
-    notes = sorted(n for n in old_dir.glob("RELEASE_NOTES*.md") if RELEASE_NOTE_NAME.fullmatch(n.name))
-    if new_dir == old_dir or not (old_dir / "RELEASE_NOTES.md").is_file():
+    moves = _version_dir_moves(proj_root, old_number, target)
+    if not moves:
         return
+    new_dir = release_note_writer.version_notes_dir(proj_root, target)
     paths: list[str] = []
     try:
-        new_dir.mkdir(parents=True, exist_ok=True)
-        for old_file in notes:
-            new_file = new_dir / old_file.name
+        for old_file, new_file, tracked in moves:
+            new_file.parent.mkdir(parents=True, exist_ok=True)
             old_file.replace(new_file)
-            text = note_headed_by(new_file.read_text(encoding="utf-8"), old_number, target)
-            new_file.write_text(text, encoding="utf-8")
-            paths += [str(old_file.relative_to(proj_root)), str(new_file.relative_to(proj_root))]
+            paths.append(new_file.relative_to(proj_root).as_posix())
+            if tracked:  # git is told of the removal only of what it knew — an unknown path would fail ``git add``
+                paths.append(old_file.relative_to(proj_root).as_posix())
+            if new_file.parent == new_dir and RELEASE_NOTE_NAME.fullmatch(new_file.name):
+                text = note_headed_by(new_file.read_text(encoding="utf-8"), old_number, target)
+                new_file.write_text(text, encoding="utf-8")
     except OSError:
+        pass  # what moved is committed below, so the repository says what the disk holds
+    if not paths:
         return
+    _remove_empty_dirs(release_note_writer.version_notes_dir(proj_root, old_number))
     dates = release_note_writer.move_release_date(proj_root, old_number, target, day)
     if dates is not None:
-        paths.append(str(dates.relative_to(proj_root)))
+        paths.append(dates.relative_to(proj_root).as_posix())
     if not _git_ok(proj_root, ["add", "-A", "--", *paths]):
         return
     _git_ok(
         proj_root,
-        ["commit", "-m", f"docs(release-notes): graduate notes to v{target.lstrip('v')}", "--", *paths],
+        [
+            "commit",
+            "-m",
+            f"docs(release-notes): graduate the version folder v{old_number.lstrip('v')} to v{target.lstrip('v')}",
+            "--",
+            *paths,
+        ],
     )
+
+
+def _version_dir_moves(proj_root: Path, old_number: str, target: str) -> list[tuple[Path, Path, bool]]:
+    """DEV-1336 — what graduation moves from the version's folder under *old_number* to the one under *target*: every
+    file of the folder and its subfolders the target lacks, as ``(old, new, tracked)`` — *tracked* when git knows the
+    old file. A file git ignores is not the version's and stays, and so does one the target has already (never
+    overwritten). Empty when the old folder is gone or is the target. Without git, every file on disk."""
+    from backend.services import release_note_writer
+
+    old_dir = release_note_writer.version_notes_dir(proj_root, old_number)
+    new_dir = release_note_writer.version_notes_dir(proj_root, target)
+    if new_dir == old_dir or not old_dir.is_dir():
+        return []
+    # ``-t`` tags each path: ``?`` untracked, anything else known to git.
+    listed = _git_entries(
+        proj_root,
+        [
+            "ls-files",
+            "-z",
+            "-t",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            old_dir.relative_to(proj_root).as_posix(),
+        ],
+    )
+    if listed is None:
+        found = {path: False for path in sorted(old_dir.rglob("*"))}
+    else:
+        found = {proj_root / entry[2:]: entry[0] != "?" for entry in listed}
+    return [
+        (old_file, new_dir / old_file.relative_to(old_dir), tracked)
+        for old_file, tracked in sorted(found.items())
+        if old_file.is_file() and not (new_dir / old_file.relative_to(old_dir)).exists()
+    ]
+
+
+#: DEV-1336 — git's own cap of the listing of the version's folder (:func:`_git_entries`).
+GIT_LIST_TIMEOUT = 15
+
+
+def _git_entries(proj_root: Path, args: list[str]) -> Optional[list[str]]:
+    """The NUL-separated entries git prints for *args* (``-z``) in *proj_root*; ``None`` when git cannot answer — not a
+    repository, or no git at all."""
+    import subprocess
+
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(proj_root), *args], capture_output=True, timeout=GIT_LIST_TIMEOUT, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return [entry for entry in done.stdout.decode("utf-8", "surrogateescape").split("\0") if entry]
+
+
+def _remove_empty_dirs(folder: Path) -> None:
+    """DEV-1336 — the moved version's folder and its subfolders, as far as they are empty now (deepest first)."""
+    for sub in sorted((p for p in folder.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        try:
+            sub.rmdir()
+        except OSError:
+            pass
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
 
 
 #: DEV-420 — why the deploy action refuses a version it has no code of (keys: :mod:`deploy_source`).
@@ -2284,7 +2372,7 @@ OLDER_ON_UAT = (
 
 #: DEV-147 — what the Manažér reads when the graduation commit stayed on the cockpit's server.
 GRADUATION_NOT_PUSHED = (
-    "Poznámky k vydaniu sa presunuli do v{version}, ale zmena ostala len na serveri — na GitHub sa neodoslala "
+    "Dokumenty verzie sa presunuli do v{version}, ale zmena ostala len na serveri — na GitHub sa neodoslala "
     "({why}). Kontroly (CI) pre ňu nebežia, kým sa neodošle."
 )
 
@@ -2377,12 +2465,13 @@ def _graduate_version_record(db: Session, version: Version, target: str) -> str:
 
 
 #: DEV-836 — the longest the move of the notes waits in its thread: two HEAD reads and ``git add`` and ``commit``,
-#: each capped at 15 s (``orchestrator._repo_head``, ``orchestrator._git_ok``).
-GRADUATION_NOTES_CAP = 4 * 15 + 15
+#: each capped at 15 s (``orchestrator._repo_head``, ``orchestrator._git_ok``); DEV-1336 — and the listing of the
+#: version's folder (:data:`GIT_LIST_TIMEOUT`).
+GRADUATION_NOTES_CAP = 4 * 15 + GIT_LIST_TIMEOUT + 15
 
 #: DEV-836 — what the deploy says when the move of the notes did not finish in time.
 GRADUATION_NOTES_LATE = (
-    "Poznámky k vydaniu sa pri povýšení na v{version} nepodarilo presunúť do {cap:g} s — treba overiť, či sú v gite "
+    "Dokumenty verzie sa pri povýšení na v{version} nepodarilo presunúť do {cap:g} s — treba overiť, či sú v gite "
     "pod novým číslom. Na GitHub sa preto neodoslali."
 )
 
@@ -2390,11 +2479,11 @@ GRADUATION_NOTES_LATE = (
 def _graduate_release_notes(proj_root: Path, old_number: str, target: str, day: date) -> Optional[str]:
     """The repository half of :func:`_graduate_version_in_place` (§4): keep the served note dir in sync with the renamed
     version — the new HEAD when the move made a commit, else ``None``. Files and git only, plain values: the deploy
-    runs it in a thread (DEV-836)."""
+    runs it in a thread (DEV-836). DEV-1336: the whole version folder moves (:func:`_move_version_dir`)."""
     from backend.services.orchestrator import _repo_head
 
     before = _repo_head(proj_root)
-    _move_release_note_dir(proj_root, old_number, target, day)
+    _move_version_dir(proj_root, old_number, target, day)
     after = _repo_head(proj_root)
     return after if after and after != before else None
 
@@ -2423,3 +2512,62 @@ def _mark_graduation_commit(db: Session, version: Version, commit: Optional[str]
     if commit:
         version.graduation_commit = commit
         db.flush()
+
+
+def complete_graduations(db: Session) -> list[str]:
+    """DEV-1336 — finish the graduations that left part of the version's folder under the number before: every version
+    graduated at its first PROD (``graduated_from``) whose old folder still holds files in the project's repository gets
+    what the folder under its number lacks moved there (:func:`_move_version_dir`), committed and published
+    (:func:`_publish_graduation`) — no person's step. The cockpit runs it once after each start, in the background
+    (``backend.main``). A version whose old folder is gone, or holds nothing the new one lacks, is not touched, so a
+    second run does nothing; one project's failure is logged and the others go on. An archived project is not deployed
+    any more and its repository is left as it is. Returns ``"<project> <version>"`` of each version completed.
+
+    01.01.2027 NEX DualBook 1.0.0, graduated from 0.9.3 with only its notes moved, waited with its first PROD at
+    MÁGERSTAV s.r.o. on the app's checks, red on the graduation commit; NEX Finance, NEX Knowledge and NEX HelpDesk were
+    graduated the same way. While nothing but the version records changed since the recorded graduation commit, the
+    completing commit becomes the one the first PROD builds (DEV-449) — the one the app's checks pass on."""
+    from backend.services import claude_agent
+
+    completed: list[str] = []
+    rows = db.execute(
+        select(Version, Project.slug)
+        .join(Project, Project.id == Version.project_id)
+        .where(Version.graduated_from.is_not(None), Project.status != "archived")
+        .order_by(Project.slug)
+    ).all()
+    for version, slug in rows:
+        root = claude_agent.PROJECTS_ROOT / slug
+        if not (root / ".git").exists():
+            continue
+        name = f"{slug} {version.version_number}"
+        try:
+            done = _complete_graduation(db, version, root)
+            db.commit()
+        except Exception:  # one project's failure stops neither the others nor the cockpit's start
+            db.rollback()
+            logger.exception("The graduation of %s could not be completed (DEV-1336)", name)
+            continue
+        if done:
+            completed.append(name)
+    return completed
+
+
+def _complete_graduation(db: Session, version: Version, root: Path) -> bool:
+    """:func:`complete_graduations` for one version — True when it committed the rest of the version's folder."""
+    from backend.services.orchestrator import _code_moved
+
+    old_number, number = version.graduated_from, version.version_number
+    if not _version_dir_moves(root, old_number, number):
+        return False
+    moved_to = _graduate_release_notes(root, old_number, number, version.release_date or date.today())
+    if moved_to is None:
+        logger.warning("%s %s: the rest of the folder v%s was not committed (DEV-1336)", root.name, number, old_number)
+        return False
+    if version.graduation_commit and _code_moved(str(root), version.graduation_commit, moved_to) is False:
+        _mark_graduation_commit(db, version, moved_to)
+    logger.info("%s %s: the rest of the folder v%s moved in %s (DEV-1336)", root.name, number, old_number, moved_to)
+    why = _publish_graduation(root, number)
+    if why:
+        logger.warning("%s %s: %s (DEV-1336)", root.name, number, why)
+    return True

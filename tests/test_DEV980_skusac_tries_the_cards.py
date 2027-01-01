@@ -427,7 +427,7 @@ def test_a_second_run_of_the_same_version_waits_for_the_first(wired) -> None:
 
 def test_a_version_without_cards_is_for_a_person(wired, monkeypatch) -> None:
     monkeypatch.setattr(
-        uat_guide, "for_commit", lambda repo, number, sha: uat_guide.VersionGuide(source=uat_guide.NONE)
+        uat_guide, "for_commit", lambda repo, number, sha, **_: uat_guide.VersionGuide(source=uat_guide.NONE)
     )
     with pytest.raises(runner.SkusacRefused) as caught:
         runner.prepare(wired.db, wired.customer, wired.version, wired.owner)

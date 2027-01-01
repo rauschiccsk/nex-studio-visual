@@ -847,20 +847,47 @@ def test_set_files(repo: Path, version_number: str, sha: Optional[str]) -> dict[
         }
 
 
-def for_commit(repo: Path, version_number: str, sha: Optional[str]) -> VersionGuide:
+def number_at(repo: Path, sha: Optional[str], version_number: str, earlier: Optional[str] = None) -> str:
+    """DEV-1336 — the number the version's guide (and its test set beside it) lies under in commit *sha*: its own, or
+    *earlier* — the number it carried before its first-PROD graduation (``Version.graduated_from``) — when the commit
+    is from before the graduation moved the folder. The verified commit of a graduated version always is: 01.01.2027
+    the UAT page of NEX DualBook 1.0.0 said its guide was never written and counted none of the five cards tried under
+    0.9.3."""
+    if not sha or not earlier or earlier == version_number:
+        return version_number
+    if (
+        read_at(repo, sha, relative_path(version_number)) is None
+        and read_at(repo, sha, relative_path(earlier)) is not None
+    ):
+        return earlier
+    return version_number
+
+
+def _note_path(version_number: str) -> str:
+    return (version_notes_dir(Path("."), version_number) / "RELEASE_NOTES.md").as_posix().removeprefix("./")
+
+
+def for_commit(repo: Path, version_number: str, sha: Optional[str], *, earlier: Optional[str] = None) -> VersionGuide:
     """The guide of the commit that was verified (``sha``); its release note's changes when it has none.
 
     The note is read as the project has it NOW, and only then as the verified commit had it: a version's note is
     corrected after the version (DEV-97 — Career Asistent 0.1.1 shipped its agent brief as the note), and the
-    corrected text is the one to test by. The guide stays the verified commit's — it describes that code."""
+    corrected text is the one to test by. The guide stays the verified commit's — it describes that code.
+
+    DEV-1336 — *earlier*: the number the version carried before its graduation; the verified commit has the guide and
+    the note under it (:func:`number_at`)."""
     if not sha:
         return VersionGuide(source=NONE)
-    text = read_at(repo, sha, relative_path(version_number))
+    number = number_at(repo, sha, version_number, earlier)
+    text = read_at(repo, sha, relative_path(number))
     if text is not None:
         return VersionGuide(source=GUIDE, guide=parse(text))
-    note = (version_notes_dir(Path("."), version_number) / "RELEASE_NOTES.md").as_posix().removeprefix("./")
-    now = read_at(repo, "HEAD", note)
-    changes = release_note_changes(now if now is not None else read_at(repo, sha, note))
+    now = read_at(repo, "HEAD", _note_path(version_number))
+    if now is None:
+        now = read_at(repo, sha, _note_path(version_number))
+    if now is None and earlier:
+        now = read_at(repo, sha, _note_path(earlier))
+    changes = release_note_changes(now)
     return VersionGuide(source=RELEASE_NOTES if changes else NONE, changes=changes)
 
 

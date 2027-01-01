@@ -4305,7 +4305,7 @@ def version_verified(db: Session, version_id: uuid.UUID, *, head: Optional[str] 
     git read never silently un-verifies):
       * ``status == 'released'`` → :func:`_released_version_verified` (checked FIRST): ``(True, 'released')``
         while the code a deploy would build is the code it was released with — HEAD is its commit, or only
-        :data:`VERSION_RECORDS_DIR` changed since (the §3.6 graduation note-move, deploy._move_release_note_dir,
+        :data:`VERSION_RECORDS_DIR` changed since (the §3.6 graduation note-move, deploy._move_version_dir,
         must not hard-block a 2nd customer's deploy of the just-graduated version). DEV-416: it used to be
         ``(True, 'released')`` whatever HEAD held, and a deploy builds HEAD — NEX Manager 1.2.2 was offered with
         127 commits of later work under its number. Code moved → ``superseded`` / ``sha_drift`` /

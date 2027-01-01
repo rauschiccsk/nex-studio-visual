@@ -91,15 +91,21 @@ async def test_the_day_of_the_release_moves_to_the_new_number(graduated):
 
 @pytest.mark.asyncio
 async def test_it_is_one_commit_and_nothing_is_left_behind(graduated):
-    assert _git(graduated, "log", "-1", "--format=%s") == "docs(release-notes): graduate notes to v1.0.0"
+    """DEV-1336 — the whole folder moves (the specification too), in the same one commit."""
+    assert (
+        _git(graduated, "log", "-1", "--format=%s")
+        == "docs(release-notes): graduate the version folder v0.2.1 to v1.0.0"
+    )
     assert sorted(_git(graduated, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()) == [
         "docs/specs/versions/release-dates.json",
         "docs/specs/versions/v0.2.1/RELEASE_NOTES.en.md",
         "docs/specs/versions/v0.2.1/RELEASE_NOTES.hu.md",
         "docs/specs/versions/v0.2.1/RELEASE_NOTES.md",
+        "docs/specs/versions/v0.2.1/specification.md",
         "docs/specs/versions/v1.0.0/RELEASE_NOTES.en.md",
         "docs/specs/versions/v1.0.0/RELEASE_NOTES.hu.md",
         "docs/specs/versions/v1.0.0/RELEASE_NOTES.md",
+        "docs/specs/versions/v1.0.0/specification.md",
     ]
     assert _git(graduated, "status", "--porcelain") == ""
 
@@ -124,8 +130,10 @@ async def test_the_note_in_every_language_moves_with_it_in_the_same_commit(gradu
         "RELEASE_NOTES.en.md",
         "RELEASE_NOTES.hu.md",
         "RELEASE_NOTES.md",
+        "specification.md",  # DEV-1336 — the whole folder moves; only the notes are headed anew
     ]
     for name, text in TRANSLATIONS.items():
         assert (versions / "v1.0.0" / name).read_text(encoding="utf-8") == text.replace("## v0.2.1 —", "## v1.0.0 —", 1)
-    assert sorted(p.name for p in (versions / "v0.2.1").iterdir()) == ["specification.md"]
+    assert (versions / "v1.0.0" / "specification.md").read_text(encoding="utf-8") == "# not a note\n"
+    assert not (versions / "v0.2.1").exists()
     assert _git(graduated, "status", "--porcelain") == ""

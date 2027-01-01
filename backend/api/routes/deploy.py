@@ -217,7 +217,7 @@ def get_uat_guide(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version} v projekte nie je.")
     repo = claude_agent.PROJECTS_ROOT / project.slug
     sha, _source = delivery_statement.delivered_commit(db, row, repo)
-    found = uat_guide.for_commit(repo, row.version_number, sha)
+    found = uat_guide.for_commit(repo, row.version_number, sha, earlier=row.graduated_from)  # DEV-1336
     contract = env_contract.for_project(repo)
     people = contract.of_kind(env_contract.CUSTOMER)
     legacy = env_contract.declares_legacy_admin(repo)
@@ -297,7 +297,8 @@ def get_uat_guide_file(
     """DEV-751 — one file of the version's test set (``skuska/<meno>``) the card names, as the verified commit has
     it — what the Manažér sends or uploads in the card's preparation."""
     repo, row, sha = _verified_guide_commit(db, _current_user, slug, version)
-    content = uat_guide.test_set_file(repo, row.version_number, sha, path)
+    number = uat_guide.number_at(repo, sha, row.version_number, row.graduated_from)  # DEV-1336
+    content = uat_guide.test_set_file(repo, number, sha, path)
     if content is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -316,7 +317,8 @@ def get_uat_guide_files(
 ) -> Response:
     """DEV-751 — the version's whole test set at once, prepared before the test as the overview of preparation says."""
     repo, row, sha = _verified_guide_commit(db, _current_user, slug, version)
-    content = uat_guide.test_set_archive(repo, row.version_number, sha)
+    number = uat_guide.number_at(repo, sha, row.version_number, row.graduated_from)  # DEV-1336
+    content = uat_guide.test_set_archive(repo, number, sha)
     if content is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

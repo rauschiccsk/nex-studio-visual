@@ -542,7 +542,7 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     project = db.get(Project, customer.project_id)
     repo = claude_agent.PROJECTS_ROOT / project.slug
     sha, _source = delivery_statement.delivered_commit(db, version, repo)
-    found = uat_guide.for_commit(repo, version.version_number, sha)
+    found = uat_guide.for_commit(repo, version.version_number, sha, earlier=version.graduated_from)  # DEV-1336
     if found.source != uat_guide.GUIDE:
         raise SkusacRefused(NO_GUIDE.format(version=version.version_number))
     items, same, requires, waits, _since = uat_checks.carried_scope(db, customer.id, project, version, repo)
@@ -558,19 +558,23 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     )
     left = waiting.keys() | postponed | persons
     own = [s for s in found.guide.sections if s.title in items and s.title not in left]
+    number = uat_guide.number_at(repo, sha, version.version_number, version.graduated_from)  # DEV-1336
     cards = Cards(
         own,
         sha,
         repo,
         {s.title: version.id for s in own},
-        {s.title: (version.version_number, sha) for s in own},
+        {s.title: (number, sha) for s in own},
     )
     for section, origin, origin_sha in _carried_cards(db, customer, project, version, repo, sha):
         # A card of the version itself with the same title is the same change — tried once, as the version's.
         if section.title not in cards.origins:
             cards.sections.append(section)
             cards.origins[section.title] = origin.id
-            cards.files_at[section.title] = (origin.version_number, origin_sha)
+            cards.files_at[section.title] = (
+                uat_guide.number_at(repo, origin_sha, origin.version_number, origin.graduated_from),
+                origin_sha,
+            )
     return cards
 
 
@@ -602,10 +606,14 @@ def _carried_cards(
         if earlier is None:
             continue
         sha, _source = delivery_statement.delivered_commit(db, earlier, repo)
-        found = uat_guide.for_commit(repo, number, sha)
+        found = uat_guide.for_commit(repo, number, sha, earlier=earlier.graduated_from)
         if found.source != uat_guide.GUIDE:
             continue
-        now = uat_guide.for_commit(repo, number, in_uat) if in_uat and in_uat != sha else None
+        now = (
+            uat_guide.for_commit(repo, number, in_uat, earlier=earlier.graduated_from)
+            if in_uat and in_uat != sha
+            else None
+        )
         current = {s.title: s for s in now.guide.sections} if now and now.source == uat_guide.GUIDE else {}
         carried = uat_checks.progress(
             db, customer.id, earlier, *uat_checks.carried_scope(db, customer.id, project, earlier, repo)
