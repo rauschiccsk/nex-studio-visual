@@ -13,6 +13,10 @@ DEV-1129 — the ticket „Chýba príprava v UAT“ Tester UAT files for a card
 file is followed the same way: once the card works, it is closed with a sentence that the preparation is there.
 DEV-1270 — such a ticket lists every card of its installation and version (:mod:`uat_preparation_tickets`): a card that
 works is marked done in the ticket's text, and the ticket closes only once every one of its cards works.
+
+DEV-1325 — a card a later version removed from its guide (:func:`uat_checks.removed_cards`) is done as well: it is
+never tried again, so its ticket „Nefunguje v UAT“ closes, and in a ticket „Chýba príprava v UAT“ its line says which
+version removed it. 01.01.2027 NEX HelpDesk 1.3.0 at ICC s.r.o.: DEV-1273 waited for such a card.
 """
 
 from __future__ import annotations
@@ -45,9 +49,26 @@ WORKS = (
 PREPARED = (
     "Cancelled",
     "Pri opakovanej skúške v UAT u zákazníka {customer} vo verzii {version} karta „{item}“ prešla — označil ju {who} "
-    "{when}. Zelené sú všetky karty tiketu, príprava už nechýba, tiket je preto uzavretý.",
+    "{when}. {others}, príprava už nechýba, tiket je preto uzavretý.",
 )
+#: DEV-1270 / DEV-1325 — what the closing comment says of a ticket's other cards.
+ALL_GREEN = "Zelené sú všetky karty tiketu"
+GREEN_OR_REMOVED = "Ostatné karty tiketu sú zelené alebo ich novšia verzia z návodu vyradila"
+NO_OTHERS = "Iné karty tiket nemá"
 CLOSED_AS = {TICKET_BROKEN: WORKS, TICKET_PREPARATION: PREPARED}
+#: DEV-1325 — where a ticket goes whose card a later version removed from its guide, and what its comment says.
+REMOVED_AS = {
+    TICKET_BROKEN: (
+        "Cancelled",
+        "V UAT u zákazníka {customer} vo verzii {version} sa bod „{item}“ už neskúša: {removed} Nebolo čo opraviť, "
+        "tiket je preto uzavretý.",
+    ),
+    TICKET_PREPARATION: (
+        "Cancelled",
+        "V UAT u zákazníka {customer} vo verzii {version} sa karta „{item}“ už neskúša: {removed} {others}, tiket je "
+        "preto uzavretý.",
+    ),
+}
 
 
 def link(
@@ -103,6 +124,11 @@ class Working:
     #: DEV-1270 — a ticket „Chýba príprava v UAT“ with a card still not working is not closed: its text is told anew,
     #: the cards that work marked done.
     retold: Optional[uat_preparation_tickets.Told] = None
+    #: DEV-1325 — the card is done because a later version removed it from its guide: the sentence that says which.
+    removed: Optional[str] = None
+    #: DEV-1325 — what the closing comment of a ticket „Chýba príprava v UAT“ says of its other cards: a card removed
+    #: from its guide is not called green.
+    others: str = ALL_GREEN
 
 
 def due(db: Session) -> tuple[list[Working], list[object]]:
@@ -127,6 +153,7 @@ def due(db: Session) -> tuple[list[Working], list[object]]:
     working: list[Working] = []
     settled: list[object] = []
     prepared: dict[str, list[Working]] = {}
+    green = {ticket.id for ticket, *_ in rows}
     for ticket, check, customer, number, user in rows:
         if version_tickets.of_issue(db, ticket.plane_issue_id) is not None:
             settled.append(ticket.id)
@@ -147,9 +174,52 @@ def due(db: Session) -> tuple[list[Working], list[object]]:
             prepared.setdefault(ticket.plane_issue_id, []).append(found)
         else:
             working.append(found)
+    for ticket, customer, number, why in _removed(db, green):
+        if version_tickets.of_issue(db, ticket.plane_issue_id) is not None:
+            settled.append(ticket.id)
+            continue
+        found = Working(
+            link_ids=(ticket.id,),
+            issue_id=ticket.plane_issue_id,
+            identifier=ticket.plane_identifier,
+            customer=customer,
+            version=number,
+            item=ticket.item,
+            who="",
+            when="",
+            kind=ticket.kind,
+            removed=why,
+        )
+        if ticket.kind == TICKET_PREPARATION:
+            prepared.setdefault(ticket.plane_issue_id, []).append(found)
+        else:
+            working.append(found)
     for issue_id, works in prepared.items():
         working.append(_prepared(db, issue_id, works))
     return working, settled
+
+
+def _removed(db: Session, green: set[object]) -> list[tuple[UatTicket, str, str, str]]:
+    """DEV-1325 — the open tickets, not among *green*, whose card a later version removed from its guide — each with
+    its customer's name, its version's number and the sentence that says which version removed it."""
+    rows = db.execute(
+        select(UatTicket, Customer.name, Version.version_number)
+        .join(Customer, Customer.id == UatTicket.customer_id)
+        .join(Version, Version.id == UatTicket.version_id)
+        .where(UatTicket.followed_at.is_(None))
+        .order_by(UatTicket.created_at, UatTicket.plane_identifier)
+    ).all()
+    groups: dict[tuple[uuid.UUID, uuid.UUID], list[tuple[UatTicket, str, str]]] = {}
+    for ticket, customer, number in rows:
+        if ticket.id not in green:
+            groups.setdefault((ticket.customer_id, ticket.version_id), []).append((ticket, customer, number))
+    out: list[tuple[UatTicket, str, str, str]] = []
+    for (customer_id, version_id), group in groups.items():
+        gone = uat_checks.removed_cards(db, customer_id, version_id, [ticket.item for ticket, *_ in group])
+        out.extend(
+            (ticket, customer, number, gone[ticket.item]) for ticket, customer, number in group if ticket.item in gone
+        )
+    return out
 
 
 def _prepared(db: Session, issue_id: str, works: list[Working]) -> Working:
@@ -157,10 +227,22 @@ def _prepared(db: Session, issue_id: str, works: list[Working]) -> Working:
     card of it works, in the name of the last one found working; else its text is told anew with them marked done."""
     said = uat_preparation_tickets.told(db, issue_id)
     last = works[-1]
-    together = replace(last, link_ids=tuple(link for w in works for link in w.link_ids), version=said.version)
+    together = replace(
+        last,
+        link_ids=tuple(link for w in works for link in w.link_ids),
+        version=said.version,
+        others=_others(said),
+    )
     if all(entry.done for entry in said.entries):
         return together
     return replace(together, retold=said)
+
+
+def _others(said: uat_preparation_tickets.Told) -> str:
+    """DEV-1325 — what the closing comment says of the ticket's other cards."""
+    if not any(entry.removed for entry in said.entries):
+        return ALL_GREEN
+    return GREEN_OR_REMOVED if len(said.entries) > 1 else NO_OTHERS
 
 
 def close_working(plane_factory, working: list[Working]) -> tuple[list[object], list[str]]:
@@ -186,6 +268,8 @@ def close_working(plane_factory, working: list[Working]) -> tuple[list[object], 
         except PlaneError as exc:
             if w.retold is not None:
                 warnings.append(f"V tikete {w.identifier} z UAT sa karta „{w.item}“ neoznačila ako hotová: {exc}")
+            elif w.removed is not None:
+                warnings.append(f"Tiket {w.identifier} z UAT sa neuzavrel, hoci sa bod „{w.item}“ už neskúša: {exc}")
             else:
                 warnings.append(f"Tiket {w.identifier} z UAT sa neuzavrel, hoci bod „{w.item}“ funguje: {exc}")
         else:
@@ -199,9 +283,18 @@ def _tell(plane, w: Working) -> None:
     if w.retold is not None:
         uat_preparation_tickets.retell(plane, w.issue_id, w.retold)
         return
-    state, sentence = CLOSED_AS[w.kind]
+    state, sentence = (REMOVED_AS if w.removed is not None else CLOSED_AS)[w.kind]
     plane.comment(
-        w.issue_id, sentence.format(customer=w.customer, version=w.version, item=w.item, who=w.who, when=w.when)
+        w.issue_id,
+        sentence.format(
+            customer=w.customer,
+            version=w.version,
+            item=w.item,
+            who=w.who,
+            when=w.when,
+            removed=w.removed,
+            others=w.others,
+        ),
     )
     plane.set_state(w.issue_id, state)
 

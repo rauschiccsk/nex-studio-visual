@@ -31,7 +31,7 @@ from backend.db.models.projects import Project
 from backend.db.models.skusac import SkusacResult, SkusacRun
 from backend.db.models.uat_check import TESTED, TICKET_PREPARATION, UatCheck, UatTicket
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, prepared_tickets, uat_guide, unfixed_tickets, version_tickets
+from backend.services import plane_tickets, prepared_tickets, uat_checks, uat_guide, unfixed_tickets, version_tickets
 from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound, TicketRef
 from backend.services.uat_checks import SKUSAC
 
@@ -55,6 +55,8 @@ FOOTER = (
 )
 CARD = "{n}. Karta „{item}“"
 CARD_DONE = "{n}. Karta „{item}“ — hotové, v UAT prešla."
+#: DEV-1325 — a card a later version removed from its guide is done as well: its line says which version removed it.
+CARD_REMOVED = "{n}. Karta „{item}“ — hotové: {removed}"
 GUIDE = "Návod: {guide}"
 CARRIED = " (karta zo sprievodcu verzie {origin})"
 LACKS = "Čo chýba: {said}"
@@ -81,11 +83,13 @@ def card_lacks(said: Optional[str], origin: str, tried: str, section: Optional[u
 
 @dataclass(frozen=True)
 class Entry:
-    """A card in the ticket's list: its title, what it lacks, whether it is green already."""
+    """A card in the ticket's list: its title, what it lacks, whether it is green already — DEV-1325: or removed from
+    its guide by a later version (*removed* says which)."""
 
     item: str
     lacks: str
     done: bool = False
+    removed: Optional[str] = None
 
 
 def summary_text(customer: str, version: str, entries: list[Entry]) -> str:
@@ -93,7 +97,9 @@ def summary_text(customer: str, version: str, entries: list[Entry]) -> str:
     to prepare it and when the ticket closes."""
     paragraphs = [HEADER.format(customer=customer, version=version)]
     for n, entry in enumerate(entries, 1):
-        if entry.done:
+        if entry.removed:
+            paragraphs.append(CARD_REMOVED.format(n=n, item=entry.item, removed=entry.removed))
+        elif entry.done:
             paragraphs.append(CARD_DONE.format(n=n, item=entry.item))
         else:
             paragraphs.append("\n".join(filter(None, [CARD.format(n=n, item=entry.item), entry.lacks])))
@@ -136,7 +142,8 @@ def rows_of(db: Session, issue_id: str) -> list[UatTicket]:
 
 def told(db: Session, issue_id: str) -> Told:
     """The ticket's cards as the database has them now: a card is done once it was found green (its row followed) or
-    its record is „Vyskúšané“ now."""
+    its record is „Vyskúšané“ now — DEV-1325: or a later version removed it from its guide
+    (:func:`uat_checks.removed_cards`), which its line says unless it is green."""
     rows = rows_of(db, issue_id)
     first = rows[0]
     customer = db.get(Customer, first.customer_id)
@@ -152,6 +159,14 @@ def told(db: Session, issue_id: str) -> Told:
             )
         ).scalars()
     }
+    by_version: dict[UUID, list[str]] = {}
+    for row in rows:
+        by_version.setdefault(row.version_id, []).append(row.item)
+    removed = {
+        (version_id, item): why
+        for version_id, items in by_version.items()
+        for item, why in uat_checks.removed_cards(db, first.customer_id, version_id, items).items()
+    }
     founder = plane_tickets.person(db.get(User, first.filed_by) if first.filed_by else None)
     return Told(
         customer=customer.name,
@@ -159,10 +174,15 @@ def told(db: Session, issue_id: str) -> Told:
         founder=founder,
         project=project.name,
         entries=tuple(
-            Entry(row.item, row.lacks or "", row.followed_at is not None or (row.version_id, row.item) in green)
-            for row in rows
+            _entry(row, (row.version_id, row.item) in green, removed.get((row.version_id, row.item))) for row in rows
         ),
     )
+
+
+def _entry(row: UatTicket, green: bool, removed: Optional[str]) -> Entry:
+    """A card's line — green says it passed even when a later version removed it since (DEV-1325)."""
+    gone = None if green else removed
+    return Entry(row.item, row.lacks or "", green or gone is not None or row.followed_at is not None, gone)
 
 
 def retell(plane: PlaneGateway, issue_id: str, said: Told, entries: Optional[list[Entry]] = None) -> None:

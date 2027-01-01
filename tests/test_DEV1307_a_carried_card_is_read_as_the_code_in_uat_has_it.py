@@ -98,14 +98,16 @@ def test_the_carried_card_says_and_reads_what_the_verified_code_in_uat_has(proje
     assert cards.origins[ISDOC] != cards.origins[EXPORT], "still the card of 0.2.0, numbered as carried"
 
 
-def test_a_card_the_code_in_uat_no_longer_has_keeps_its_earlier_text(project) -> None:  # noqa: F811
+def test_a_card_the_code_in_uat_no_longer_has_is_carried_under_neither_title(project) -> None:  # noqa: F811
+    """DEV-1325 changed what this said: such a card kept its earlier text; now the later version removed it, and only a
+    card whose guide the code in UAT lacks altogether keeps its earlier text
+    (``tests/test_DEV1325_a_removed_card_is_not_carried.py``)."""
     renamed = FIXED.replace(f"## {ISDOC}", "## Iný názov karty")
     assert renamed != FIXED
     db, root, customer, v030 = _world(project, lambda root: _fix(root, guide=renamed))
 
     cards = runner.cards_to_try(db, customer, v030)
 
-    card = _card(cards, ISDOC)
-    assert card.programs == [] and card.files == [], "the earlier version's text"
-    assert cards.files_at[ISDOC][1] != cards.files_at[EXPORT][1], "read at the earlier version's commit"
-    assert "Iný názov karty" not in [s.title for s in cards.sections], "which cards are carried stays the earlier's"
+    titles = [s.title for s in cards.sections]
+    assert ISDOC not in titles, "DEV-1325 — the code in UAT removed it"
+    assert "Iný názov karty" not in titles, "which cards are carried stays the earlier's"

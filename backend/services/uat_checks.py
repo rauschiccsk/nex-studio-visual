@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -48,6 +48,9 @@ AT_DEPLOY_WAITS = (
 WAITS_FROM = "skúša sa až od {day} — dovtedy sa urobiť nedá; NEX Studio Visual ju v ten deň ponúkne"
 #: DEV-750 — a change an older version describes and a newer one changed: its card is not offered.
 REPLACED = "nahradená zmenou „{title}“ verzie {version} — skúša sa tá"
+#: DEV-1325 — why a card of an earlier version the customer's UAT carries is carried no more: the guide of that version,
+#: as the code in UAT has it, has no such card — a later version removed it.
+REMOVED = "Kartu vyradila verzia {by} z návodu verzie {version}."
 
 
 class Replaced(str):
@@ -382,6 +385,94 @@ def carried_since(db: Session, customer_id: uuid.UUID, project: Project, version
     return deploy.arrived_at(db, customer_id, "uat")
 
 
+class Scope(NamedTuple):
+    """What of a version the customer's UAT tries (:func:`carried_scope`), in the order :func:`progress` takes it:
+    ``progress(db, customer_id, version, *scope)``."""
+
+    changes: list[str]
+    same_for_all: set[str]
+    requires: dict[str, tuple[str, str]]
+    waits: dict[str, str]
+    since: Optional[datetime]
+
+
+def carried_scope(db: Session, customer_id: uuid.UUID, project: Project, version: Version, repo: Path) -> Scope:
+    """DEV-1325 — the cards of *version* the customer's UAT tries — the version on UAT or an earlier one it carries:
+    its scope (:func:`scope_for`), when its cards were carried (:func:`carried_since`), and without the cards a later
+    version removed from its guide (:func:`removed_from_guide`). One rule for Tester UAT, the UAT page and the
+    acceptance."""
+    changes, same_for_all, requires, waits = scope_for(db, version, repo)
+    since = carried_since(db, customer_id, project, version.version_number)
+    removed = removed_from_guide(db, customer_id, project, version, repo, changes) if since is not None else {}
+    return Scope([c for c in changes if c not in removed], same_for_all, requires, waits, since)
+
+
+def removed_from_guide(
+    db: Session, customer_id: uuid.UUID, project: Project, version: Version, repo: Path, cards: Collection[str]
+) -> dict[str, str]:
+    """DEV-1325 — which of *cards* of *version*, an earlier version the customer's UAT carries, a later version removed
+    from its guide, each with the sentence that names that version (:data:`REMOVED`): *version*'s guide as the code in
+    UAT has it (the delivered commit of the version on UAT) has no card of that title, though its own commit has.
+    Nothing for a version the UAT does not carry, nor when the code in UAT has no guide of *version* — the card then
+    keeps its earlier text (DEV-1307). 01.01.2027 NEX HelpDesk 1.3.0 at ICC s.r.o. removed a card from the guide of
+    1.1.0, the cockpit carried it on, and the acceptance stayed greyed; the Director, on not carrying it: „súhlasím“."""
+    from backend.services import deploy
+
+    numbers = deploy.uat_versions_to_test(db, project, customer_id)
+    if version.version_number not in numbers[:-1]:
+        return {}
+    later = numbers[numbers.index(version.version_number) + 1 :]
+    versions = {
+        v.version_number: v
+        for v in db.execute(
+            select(Version).where(Version.project_id == project.id, Version.version_number.in_(later))
+        ).scalars()
+    }
+
+    def lacking(number: str, asked: Collection[str]) -> Optional[set[str]]:
+        """Of *asked*, the cards *version*'s guide lacks in *number*'s delivered code; ``None`` without that guide."""
+        other = versions.get(number) if number != version.version_number else version
+        sha, _source = delivery_statement.delivered_commit(db, other, repo) if other is not None else (None, None)
+        found = uat_guide.for_commit(repo, version.version_number, sha)
+        if found.source != uat_guide.GUIDE:
+            return None
+        titles = [s.title for s in found.guide.sections]
+        return {card for card in asked if not any(_same_title(card, title) for title in titles)}
+
+    gone = lacking(numbers[-1], cards)
+    if not gone:
+        return {}
+    # Only a card of its own guide was ever carried; a version without a guide had none (its release note's changes).
+    not_its_own = lacking(version.version_number, gone)
+    gone = gone - not_its_own if not_its_own is not None else set()
+    # The version that removed a card is the first of the later ones since which the code has it no more.
+    seen: dict[str, Optional[set[str]]] = {}
+    out: dict[str, str] = {}
+    for card in (c for c in cards if c in gone):
+        by = numbers[-1]
+        for number in reversed(later[:-1]):
+            if number not in seen:
+                seen[number] = lacking(number, gone)
+            if card not in (seen[number] or ()):
+                break
+            by = number
+        out[card] = REMOVED.format(by=by, version=version.version_number)
+    return out
+
+
+def removed_cards(db: Session, customer_id: uuid.UUID, version_id: uuid.UUID, cards: Collection[str]) -> dict[str, str]:
+    """DEV-1325 — :func:`removed_from_guide` for the tickets of UAT, which know the customer and the card's version by
+    id: a removed card is done in its ticket."""
+    from backend.services import claude_agent
+
+    customer = db.get(Customer, customer_id)
+    version = db.get(Version, version_id)
+    if customer is None or version is None or version.project_id != customer.project_id:
+        return {}
+    project = db.get(Project, customer.project_id)
+    return removed_from_guide(db, customer_id, project, version, claude_agent.PROJECTS_ROOT / project.slug, cards)
+
+
 def _elsewhere(
     db: Session,
     customer_id: uuid.UUID,
@@ -653,8 +744,9 @@ def acceptance_refusal(found: Optional[Progress]) -> Optional[str]:
 def acceptance_progress(db: Session, customer: Customer, project: Project, version_number: str) -> Optional[Progress]:
     """What the acceptance of *version_number* at *customer* covers: every version the customer's UAT carries and has
     not accepted when it ends with this one (DEV-276), else this version alone — as the UAT page shows it: a card the
-    live run of Tester UAT still tries is not tried yet (DEV-1092). One reading for the acceptance record, its refusal
-    (DEV-1130), the „Akceptovať“ buttons and the strip; ``None`` when the version is not there."""
+    live run of Tester UAT still tries is not tried yet (DEV-1092), and a card a later version removed from its guide is
+    not there (DEV-1325, :func:`carried_scope`). One reading for the acceptance record, its refusal (DEV-1130), the
+    „Akceptovať“ buttons and the strip; ``None`` when the version is not there."""
     from backend.services import claude_agent, deploy  # deploy reads the UAT checks — asked only here
 
     to_try = deploy.uat_versions_to_test(db, project, customer.id)
@@ -671,9 +763,7 @@ def acceptance_progress(db: Session, customer: Customer, project: Project, versi
         version = versions.get(number)
         if version is None:
             continue
-        changes, same_for_all, requires, waits = scope_for(db, version, repo)
-        since = carried_since(db, customer.id, project, number)
-        one = progress(db, customer.id, version, changes, same_for_all, requires, waits, since)
+        one = progress(db, customer.id, version, *carried_scope(db, customer.id, project, version, repo))
         left = live_run_still_tries(db, customer.id, version.id)
         if left:
             one = replace(one, checks={k: v for k, v in one.checks.items() if k not in left})

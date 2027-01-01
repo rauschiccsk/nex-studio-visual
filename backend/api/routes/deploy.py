@@ -22,7 +22,6 @@ from __future__ import annotations
 import logging
 import mimetypes
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
@@ -823,7 +822,9 @@ async def installation_drift_take(
 
 
 def _uat_scope(db: Session, customer_id: UUID, version_number: str):
-    """``(customer, version, changes to try)`` for one customer's project; 404 when one is missing."""
+    """``(customer, version, what the customer's UAT tries of it)`` for one customer's project; 404 when one is missing.
+    DEV-1325 — one rule with Tester UAT and the acceptance (:func:`uat_checks.carried_scope`): a carried card a later
+    version removed from its guide is neither shown nor recorded."""
     customer = db.get(Customer, customer_id)
     version = (
         db.execute(
@@ -835,16 +836,8 @@ def _uat_scope(db: Session, customer_id: UUID, version_number: str):
     if version is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Verzia {version_number} sa nenašla.")
     project = db.get(Project, customer.project_id)
-    changes, same_for_all, requires, at_deploy = uat_checks.scope_for(
-        db, version, claude_agent.PROJECTS_ROOT / project.slug
-    )
-    return customer, version, changes, same_for_all, requires, at_deploy
-
-
-def _carried_since(db: Session, customer: Optional[Customer], version_number: str) -> Optional[datetime]:
-    """DEV-995 — when the version on the customer's UAT came there, for an earlier version it carries."""
-    project = db.get(Project, customer.project_id) if customer is not None else None
-    return uat_checks.carried_since(db, customer.id, project, version_number) if project is not None else None
+    scope = uat_checks.carried_scope(db, customer.id, project, version, claude_agent.PROJECTS_ROOT / project.slug)
+    return customer, version, scope
 
 
 def _not_on_uat(db: Session, customer: Customer, version_number: str) -> Optional[str]:
@@ -914,11 +907,8 @@ def get_uat_checks(
 ) -> UatProgressRead:
     """DEV-91 — the changes to try in ``version`` for this customer and what was recorded for each."""
     authz.assert_customer_access(db, current_user, customer_id)
-    customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, version)
-    since = _carried_since(db, customer, version)
-    return _progress_read(
-        row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy, since)
-    )
+    _customer, row, scope = _uat_scope(db, customer_id, version)
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, *scope))
 
 
 @router.put("/customers/{customer_id}/uat-checks", response_model=UatProgressRead)
@@ -931,13 +921,13 @@ def put_uat_check(
 ) -> UatProgressRead:
     """DEV-91 — record that a change was tried or does not work (with what happened), or take the record back."""
     authz.assert_customer_access(db, current_user, customer_id)
-    customer, row, changes, same_for_all, requires, at_deploy = _uat_scope(db, customer_id, payload.version_number)
+    customer, row, scope = _uat_scope(db, customer_id, payload.version_number)
     refused = _not_on_uat(db, customer, payload.version_number)
     # DEV-727: a change tried at the deployment is recorded at the deployment to PROD — of a version already accepted.
     # DEV-727: only a change tried at the deployment is recorded for an accepted version off UAT — not one waiting for
     # its day or replaced by a newer version (DEV-749, DEV-750).
     # DEV-941: of a version the newest acceptance or PROD carries — also after the deployment, when it is compared.
-    at_prod = at_deploy.get(payload.item) == uat_checks.AT_DEPLOY_WAITS and deploy_service.covered_by_acceptance(
+    at_prod = scope.waits.get(payload.item) == uat_checks.AT_DEPLOY_WAITS and deploy_service.covered_by_acceptance(
         db, customer_id, payload.version_number
     )
     if refused is not None and not at_prod:
@@ -951,7 +941,7 @@ def put_uat_check(
             db,
             customer_id,
             row,
-            changes,
+            scope.changes,
             payload.item,
             payload.status,
             payload.note,
@@ -967,10 +957,7 @@ def put_uat_check(
             db, customer_id=customer_id, version_id=row.id, item=payload.item, who=plane_tickets.person(current_user)
         )
     db.commit()
-    since = _carried_since(db, customer, payload.version_number)
-    return _progress_read(
-        row, uat_checks.progress(db, customer_id, row, changes, same_for_all, requires, at_deploy, since)
-    )
+    return _progress_read(row, uat_checks.progress(db, customer_id, row, *scope))
 
 
 @router.post("/customers/{customer_id}/accept", response_model=DeployEventRead)

@@ -522,7 +522,7 @@ class Cards:
 def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     """The cards of the version's guide (the verified commit's) that do not wait — not tried at the deployment, from a
     day ahead, replaced by a newer version, or for an app the customer's UAT does not run yet (one rule with the UAT
-    page, :func:`uat_checks.scope_for` and :func:`uat_checks.waiting_for`). DEV-1085 — nor a card a person marked
+    page, :func:`uat_checks.carried_scope` and :func:`uat_checks.waiting_for`). DEV-1085 — nor a card a person marked
     „Vyskúšané“ (:func:`uat_checks.a_persons_green`, with the record the UAT page shows: :func:`uat_checks.progress`).
 
     Raises:
@@ -534,7 +534,7 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
     found = uat_guide.for_commit(repo, version.version_number, sha)
     if found.source != uat_guide.GUIDE:
         raise SkusacRefused(NO_GUIDE.format(version=version.version_number))
-    items, same, requires, waits = uat_checks.scope_for(db, version, repo)
+    items, same, requires, waits, _since = uat_checks.carried_scope(db, customer.id, project, version, repo)
     waiting = {**waits, **uat_checks.waiting_for(db, customer.id, requires)}
     recorded = uat_checks.progress(db, customer.id, version, items, same).checks
     persons = {item for item, check in recorded.items() if uat_checks.a_persons_green(check)}
@@ -546,7 +546,7 @@ def cards_to_try(db: Session, customer: Customer, version: Version) -> Cards:
         ).scalars()
     )
     left = waiting.keys() | postponed | persons
-    own = [s for s in found.guide.sections if s.title not in left]
+    own = [s for s in found.guide.sections if s.title in items and s.title not in left]
     cards = Cards(
         own,
         sha,
@@ -575,7 +575,9 @@ def _carried_cards(
     the commit its test set is read at come from the code in UAT (*in_uat*, the verified commit of *version*): a later
     version fixes an earlier card's preparation in that card's own guide (31.12.2026, NEX Archive 0.2.3 and 0.2.4 put
     the preparation of two cards of 0.2.2 into 0.2.2's guide and test set, and Tester, reading 0.2.2's commit, never
-    saw it). A card the code in UAT no longer has in that guide keeps its earlier version's text."""
+    saw it). DEV-1325 — a card the code in UAT no longer has in that guide was removed by a later version and is not
+    carried (:func:`uat_checks.carried_scope`); only when the code in UAT has no such guide does a card keep its earlier
+    version's text."""
     from backend.services import deploy
 
     numbers = deploy.uat_versions_to_test(db, project, customer.id)
@@ -594,9 +596,9 @@ def _carried_cards(
             continue
         now = uat_guide.for_commit(repo, number, in_uat) if in_uat and in_uat != sha else None
         current = {s.title: s for s in now.guide.sections} if now and now.source == uat_guide.GUIDE else {}
-        changes, same_for_all, requires, at_deploy = uat_checks.scope_for(db, earlier, repo)
-        since = uat_checks.carried_since(db, customer.id, project, number)
-        carried = uat_checks.progress(db, customer.id, earlier, changes, same_for_all, requires, at_deploy, since)
+        carried = uat_checks.progress(
+            db, customer.id, earlier, *uat_checks.carried_scope(db, customer.id, project, earlier, repo)
+        )
         out.extend(
             (current[s.title], earlier, in_uat) if s.title in current else (s, earlier, sha)
             for s in found.guide.sections
