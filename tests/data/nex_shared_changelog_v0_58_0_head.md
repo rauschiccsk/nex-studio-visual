@@ -2,14 +2,14 @@
 
 Zdieľaný FE dizajn-kit + utility pre ICC aplikácie. Každá verzia zodpovedá jednému git tagu
 (`vX.Y.Z`). Aplikácie si nex-shared pripínajú na konkrétnu verziu a povyšujú sa opt-in
-(NEX Studio auto-notify pri založení novej verzie appky).
+(NEX Studio auto-notify pri založení novej verzie aplikácie).
 
 **Značky pri zmenách** — číta ich aj auto-notify prompt v NEX Studiu a vykresľuje ako odznaky:
 
 | Značka | Význam |
 |---|---|
 | `[vzhľad]` | Mení vzhľad aplikácie → po povýšení treba **vizuálny re-check** (uvidíš ho v náhľade Vizuál). |
-| `[API]` | **Nekompatibilná** zmena komponentu/propu → povýšenie môže vyžadovať úpravu v appke. |
+| `[API]` | **Nekompatibilná** zmena komponentu/propu → povýšenie môže vyžadovať úpravu v aplikácii. |
 | `[nové]` | Nový komponent alebo voliteľná schopnosť (aditívne, nič nerozbije). |
 | `[oprava]` | Oprava chyby. |
 
