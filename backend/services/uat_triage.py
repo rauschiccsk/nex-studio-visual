@@ -120,6 +120,8 @@ class CardFacts:
     quote: Optional[str] = None
     result_id: Optional[UUID] = None
     run_id: Optional[UUID] = None
+    #: The ticket the result filed — „Nefunguje v UAT“ of a broken card, „Chýba príprava v UAT“ of an unprepared one.
+    ticket: Optional[str] = None
     #: The live run has yet to try the card — nothing to sort until it has.
     still_tried: bool = False
     #: What the card asks, from its guide in UAT — the agent's evidence (:mod:`backend.services.uat_triage_agent`).

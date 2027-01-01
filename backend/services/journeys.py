@@ -36,7 +36,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.uat_check import UatCheck
 from backend.db.models.versions import Version
-from backend.services import action_labels, prod_order
+from backend.services import action_labels, prod_order, uat_next_step
 
 NEW_APP_STEPS: tuple[tuple[str, str], ...] = (
     ("napad", "Projektant"),
@@ -164,11 +164,13 @@ def _pinned(facts: Facts, path: str, label: str) -> Target:
     )
 
 
-def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
+def _where(
+    facts: Facts, uat: Optional[uat_next_step.Standing] = None
+) -> tuple[str, str, Optional[str], Optional[Target]]:
     """``(step key, sentence, whose turn, screen)`` for the work as the records have it."""
     # DEV-1331: a journey made with its version has no talk with Projektant — the version is where it stands.
     if facts.version_id is not None:
-        return _where_the_version_is(facts)
+        return _where_the_version_is(facts, uat)
     new = facts.kind == KIND_NEW_APP
     idea_path = f"/projektant/{facts.idea_id}" if facts.idea_id else "/projektant"
     designer = "Otvoriť Projektanta"
@@ -214,7 +216,9 @@ def _where(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
     )
 
 
-def _where_the_version_is(facts: Facts) -> tuple[str, str, Optional[str], Optional[Target]]:
+def _where_the_version_is(
+    facts: Facts, uat: Optional[uat_next_step.Standing] = None
+) -> tuple[str, str, Optional[str], Optional[Target]]:
     """``(step key, sentence, whose turn, screen)`` of a journey with its version, from its build to PROD."""
     if facts.prod_newer is not None and not facts.prod_deployed:
         return (
@@ -261,6 +265,10 @@ def _where_the_version_is(facts: Facts) -> tuple[str, str, Optional[str], Option
             _pinned(facts, "/uat", "Otvoriť UAT"),
         )
     if not facts.accepted:
+        if uat is not None:
+            # DEV-1331: after Tester UAT every card that did not pass is in its group — one sentence, one first step.
+            sentence, idle = uat_next_step.standing_sentence(uat)
+            return "uat", sentence, WAITS_AGENT if idle else WAITS_MANAZER, _pinned(facts, "/uat", "Otvoriť UAT")
         return (
             "uat",
             "Na záložke UAT spusti Testera UAT — vyskúša karty verzie sám; karty „Pre človeka“ vyskúšaj podľa ich "
@@ -324,14 +332,15 @@ def _step_target(step: prod_order.Step) -> Target:
     return Target(path="/prod", label=f"Otvoriť PROD {step.name}", project_slug=step.app, project_name=step.name)
 
 
-def derive(facts: Facts, uat_triage: Optional[object] = None) -> View:
+def derive(facts: Facts, uat_triage: Optional[uat_next_step.Standing] = None) -> View:
     """Pure: the journey's steps, the one it stands on, the sentence what to do and the screen to open.
 
-    *uat_triage* — DEV-1331, the next part: what the last run of Tester UAT found of each card that did not pass, sorted
-    into its group with the one step it offers; the UAT step will lead by it. ``None`` — not read yet, the UAT step says
-    what it said before."""
+    *uat_triage* — DEV-1331: where the acceptance stands at the customer the UAT step leads to (:func:`uat_standing`):
+    no run of Tester UAT yet, one at work, or every card that did not pass sorted into its group; the UAT step says it
+    in one sentence with the first step (:func:`backend.services.uat_next_step.standing_sentence`). ``None`` — no
+    customer's UAT runs the version, the UAT step says what it always said."""
     labels = _labels(facts.kind)
-    key, sentence, waits, target = _where(facts)
+    key, sentence, waits, target = _where(facts, uat_triage)
     keys = [k for k, _label in labels]
     at = keys.index(key) if key in keys else len(keys)
     steps = [
@@ -652,9 +661,33 @@ def _missing(db: Session, project: Project) -> tuple[tuple[str, ...], tuple[str,
     return tuple(said["uat"]), tuple(said["prod"])
 
 
+def uat_standing(db: Session, facts: Facts) -> Optional[uat_next_step.Standing]:
+    """DEV-1331 — where the acceptance stands at the customer the UAT step leads to, for a version in UAT that no
+    customer accepted yet: of the project's customers whose UAT runs the version itself — its acceptance is the
+    version's —, the first in the order of the UAT page (newest customer first, as its matrix lists them; the page opens
+    the first not accepted). ``None`` when no customer's UAT runs it."""
+    from backend.services import deploy, uat_card_decisions  # the sorting reads the deploys and the runs — asked here
+
+    if facts.version_id is None or not facts.uat_deployed or facts.accepted or not facts.version_number:
+        return None
+    version = db.get(Version, facts.version_id)
+    project = db.get(Project, version.project_id) if version is not None else None
+    if project is None:
+        return None
+    customers = db.execute(
+        select(Customer).where(Customer.project_id == project.id).order_by(Customer.created_at.desc())
+    ).scalars()
+    customer = next((c for c in customers if deploy.current_version(db, c.id, "uat") == version.version_number), None)
+    if customer is None:
+        return None
+    found = uat_card_decisions.after_tester(db, customer, project, version.version_number)
+    return uat_card_decisions.standing_of(found, customer.name) if found is not None else None
+
+
 def view_of(db: Session, journey: Journey) -> View:
     """The journey as it stands now; a journey that reached PROD is marked finished."""
-    view = derive(facts_of(db, journey))
+    facts = facts_of(db, journey)
+    view = derive(facts, uat_standing(db, facts))
     if view.finished and journey.finished_at is None:
         journey.finished_at = datetime.now(timezone.utc)
         db.flush()

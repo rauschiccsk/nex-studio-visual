@@ -21,10 +21,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased
 
 from backend.config.settings import settings
+from backend.db.models.cockpit_fault import CockpitFault
 from backend.db.models.customers import Customer
 from backend.db.models.projects import Project
 from backend.db.models.skusac import HUMAN, LIVE, REASON_OTHER, UNFINISHED, SkusacResult, SkusacRun
 from backend.db.models.uat_card_decision import BY_AGENT, BY_PERSON, BY_RULE, UatCardDecision
+from backend.db.models.uat_check import TICKET_BROKEN, TICKET_PREPARATION, UatTicket
 from backend.db.models.versions import Version
 from backend.services import (
     claude_agent,
@@ -32,13 +34,16 @@ from backend.services import (
     deploy,
     uat_checks,
     uat_guide,
+    uat_next_step,
     uat_triage_agent,
     vendor_report,
 )
 from backend.services.claude_agent import ClaudeAgentError
 from backend.services.uat_checks import title_key
 from backend.services.uat_triage import (
+    GROUP_APP,
     GROUP_COCKPIT,
+    GROUP_PREPARATION,
     GROUPS,
     RULE_COCKPIT_ERROR,
     RULE_NOT_IN_GUIDE,
@@ -80,14 +85,22 @@ class SortedCard:
     confirmed: bool
 
 
-def card_facts(db: Session, customer: Customer, project: Project, version_number: str) -> list[CardFacts]:
+def card_facts(
+    db: Session,
+    customer: Customer,
+    project: Project,
+    version_number: str,
+    parts: Optional[list[tuple[str, uat_checks.Progress]]] = None,
+) -> list[CardFacts]:
     """What is known of each card of the acceptance of *version_number* at *customer* (:mod:`backend.services.
     uat_triage`): the acceptance's record and wait (:func:`backend.services.uat_checks.acceptance_parts`), the card's
     result in the customer's latest run of the version on UAT, and its steps in the guide as the code in UAT has it.
 
     A result of that run whose card no guide in the code in UAT has is a card too — one the cockpit should never have
-    tried (``in_guide`` false); told only when the guide of the version on UAT can be read."""
-    parts = uat_checks.acceptance_parts(db, customer, project, version_number)
+    tried (``in_guide`` false); told only when the guide of the version on UAT can be read. *parts* — the acceptance
+    read already (:func:`backend.services.uat_checks.acceptance_parts`), so it is not read twice."""
+    if parts is None:
+        parts = uat_checks.acceptance_parts(db, customer, project, version_number)
     if not parts:
         return []
     numbers = [number for number, _found in parts]
@@ -159,10 +172,16 @@ def card_facts(db: Session, customer: Customer, project: Project, version_number
     return out
 
 
-def triage(db: Session, customer: Customer, project: Project, version_number: str) -> list[SortedCard]:
+def triage(
+    db: Session,
+    customer: Customer,
+    project: Project,
+    version_number: str,
+    parts: Optional[list[tuple[str, uat_checks.Progress]]] = None,
+) -> list[SortedCard]:
     """The cards of the acceptance with nothing to sort left out, each in its group: a person's choice for the run
     first, then the rule — and the agent's verdict only for a card the rule leaves to it."""
-    facts = card_facts(db, customer, project, version_number)
+    facts = card_facts(db, customer, project, version_number, parts)
     if not facts:
         return []
     stored: dict[tuple, dict[str, UatCardDecision]] = {}
@@ -193,6 +212,121 @@ def _decided(card: CardFacts, verdict: Verdict, rows: dict[str, UatCardDecision]
         rule is not None and (rule.group, rule.rule) == (verdict.group, verdict.rule) and bool(rule.confirmed_at)
     )
     return SortedCard(card, verdict, BY_AGENT if verdict.needs_agent else BY_RULE, confirmed)
+
+
+@dataclass(frozen=True)
+class AfterTester:
+    """DEV-1331 — the acceptance at a customer after Tester UAT, as the UAT page and the Sprievodca read it: where the
+    latest run stands, whether anything holds the acceptance, every sorted card with its tickets and the fault of the
+    cockpit it reported, and the cards nothing was found about yet."""
+
+    version_number: str
+    #: :data:`backend.services.uat_next_step.RUN_NONE` / ``RUN_LIVE`` / ``RUN_ENDED``.
+    run: str
+    ready: bool
+    cards: list[SortedCard]
+    #: By the card's name in the acceptance (``facts.item``): the tickets a new version takes for it, oldest first.
+    tickets: dict[str, tuple[str, ...]]
+    #: By the card's name: what the cockpit's vendor calls its fault, once it has it.
+    faults: dict[str, Optional[str]]
+    untried: tuple[str, ...]
+
+
+def after_tester(db: Session, customer: Customer, project: Project, version_number: str) -> Optional[AfterTester]:
+    """The acceptance of *version_number* — the version on the customer's UAT — after Tester UAT (:class:`AfterTester`);
+    ``None`` when the customer's UAT does not try it. The acceptance is read once, for the sorting and its refusal."""
+    parts = uat_checks.acceptance_parts(db, customer, project, version_number)
+    if not parts:
+        return None
+    on_uat = db.execute(
+        select(Version).where(Version.project_id == project.id, Version.version_number == parts[-1][0])
+    ).scalar_one_or_none()
+    if on_uat is None:
+        return None
+    run = _latest_run(db, customer.id, on_uat.id)
+    found = uat_checks.combine(parts)
+    cards = triage(db, customer, project, version_number, parts)
+    named = {card.facts.item for card in cards}
+    return AfterTester(
+        version_number=on_uat.version_number,
+        run=uat_next_step.RUN_NONE
+        if run is None
+        else uat_next_step.RUN_LIVE
+        if run.status in LIVE
+        else uat_next_step.RUN_ENDED,
+        ready=uat_checks.acceptance_refusal(found) is None,
+        cards=cards,
+        tickets=_tickets(db, customer.id, cards),
+        faults=_faults(db, cards),
+        untried=tuple(item for item in found.untested if item not in named),
+    )
+
+
+def standing_of(found: AfterTester, customer: str) -> uat_next_step.Standing:
+    """What the sentence of the acceptance reads (:func:`backend.services.uat_next_step.standing_sentence`)."""
+    return uat_next_step.Standing(
+        customer=customer,
+        version_number=found.version_number,
+        run=found.run,
+        ready=found.ready,
+        cards=tuple(
+            uat_next_step.StandingCard(
+                title=card.facts.title,
+                group=card.verdict.group,
+                step=uat_next_step.step_of(card.verdict.group, card.decided_by, card.confirmed),
+                tickets=found.tickets.get(card.facts.item, ()),
+                version_number=card.facts.version_number,
+            )
+            for card in found.cards
+        ),
+        untried=found.untried,
+    )
+
+
+def _tickets(db: Session, customer_id: UUID, cards: list[SortedCard]) -> dict[str, tuple[str, ...]]:
+    """The open tickets of each card of group 1 („Nefunguje v UAT“ — a person's or Tester's) and 2 („Chýba príprava v
+    UAT“), and the one its result names, once each."""
+    kinds = {GROUP_APP: TICKET_BROKEN, GROUP_PREPARATION: TICKET_PREPARATION}
+    wanted = [card for card in cards if card.verdict.group in kinds]
+    if not wanted:
+        return {}
+    open_: dict[tuple, list[str]] = {}
+    for row in db.execute(
+        select(UatTicket)
+        .where(
+            UatTicket.customer_id == customer_id,
+            UatTicket.version_id.in_(list({card.facts.version_id for card in wanted})),
+            UatTicket.followed_at.is_(None),
+        )
+        .order_by(UatTicket.created_at, UatTicket.id)
+    ).scalars():
+        open_.setdefault((row.version_id, title_key(row.item), row.kind), []).append(row.plane_identifier)
+    out: dict[str, tuple[str, ...]] = {}
+    for card in wanted:
+        facts = card.facts
+        found = open_.get((facts.version_id, title_key(facts.title), kinds[card.verdict.group]), [])
+        named = [facts.ticket] if facts.ticket else []
+        out[facts.item] = tuple(dict.fromkeys([*found, *named]))
+    return out
+
+
+def _faults(db: Session, cards: list[SortedCard]) -> dict[str, Optional[str]]:
+    """What the cockpit's vendor calls the fault each card of group 5 reported — ``None`` until it has it."""
+    prints = {
+        card.facts.item: vendor_report.fingerprint(card.verdict.rule, card.facts.version_id, card.facts.title)
+        for card in cards
+        if card.verdict.group == GROUP_COCKPIT
+    }
+    if not prints:
+        return {}
+    refs = dict(
+        db.execute(
+            select(CockpitFault.fingerprint, CockpitFault.vendor_ref).where(
+                CockpitFault.fingerprint.in_(list(prints.values()))
+            )
+        ).all()
+    )
+    return {item: refs.get(print_) for item, print_ in prints.items()}
 
 
 async def settle_run(run_id: UUID, session_factory: Callable[[], Session]) -> None:
@@ -401,4 +535,5 @@ def _evidence(result: Optional[SkusacResult]) -> dict:
         "quote": result.quote,
         "result_id": result.id,
         "run_id": result.run_id,
+        "ticket": result.ticket,
     }
