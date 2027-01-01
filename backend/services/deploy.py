@@ -1492,7 +1492,7 @@ def _graduate_at_acceptance(db: Session, project_id: UUID, version: Version) -> 
         return None, None
     proj_root = claude_agent.PROJECTS_ROOT / project.slug
     _graduate_version_in_place(db, version, FIRST_PROD_VERSION, proj_root)
-    return version.version_number, _publish_graduation(proj_root, version.version_number)
+    return version.version_number, _publish_graduation(proj_root, version.version_number, version.graduation_commit)
 
 
 # ---------------------------------------------------------------------------
@@ -1935,7 +1935,7 @@ async def _deploy_from(
         if not graduation_late:
             try:
                 graduation_warning = await run_blocking(
-                    _publish_graduation, proj_root, version.version_number, cap=GIT_PUSH_CAP
+                    _publish_graduation, proj_root, version.version_number, version.graduation_commit, cap=GIT_PUSH_CAP
                 )
             except BlockingWorkTimedOut:
                 graduation_warning = GRADUATION_NOT_PUSHED.format(
@@ -2439,22 +2439,136 @@ GRADUATION_NOT_PUSHED = (
 )
 
 
-def _publish_graduation(proj_root: Path, version_number: str) -> Optional[str]:
+def _publish_graduation(proj_root: Path, version_number: str, commit: Optional[str] = None) -> Optional[str]:
     """Push what the first PROD deploy committed in the project — ``None`` when it reached GitHub or there was
-    nothing waiting, else the sentence for the Manažér (DEV-147).
+    nothing waiting, else the sentence for the Manažér (DEV-147) — and (DEV-1345) the tag of the new number at the
+    graduation *commit* (:func:`_tag_graduation`).
 
     15.10.2026 the graduation commit of Career Asistent v1.0.0 (11a225d, the release notes moved to v1.0.0) was never
     pushed: CI never ran for it and the checkout stayed ahead of GitHub. Only a branch with commits waiting is
     pushed, so a deploy with nothing to publish does not depend on GitHub answering."""
     from backend.services.orchestrator import _push_branch
 
+    said = None
     _branch, waiting = ci_status.unpushed_commits(proj_root, "HEAD")
-    if not waiting:
-        return None
-    pushed, _branch, why = _push_branch(proj_root)
-    if pushed or why is None:
-        return None
-    return GRADUATION_NOT_PUSHED.format(version=version_number, why=why)
+    if waiting:
+        pushed, _branch, why = _push_branch(proj_root)
+        if not pushed and why is not None:
+            said = GRADUATION_NOT_PUSHED.format(version=version_number, why=why)
+    _changed, tag_said = _tag_graduation(proj_root, version_number, commit)
+    return " ".join(sentence for sentence in (said, tag_said) if sentence) or None
+
+
+#: DEV-1345 — the tag of a graduated version could not be made or did not reach GitHub.
+GRADUATION_TAG_NOT_PUSHED = (
+    "Značka v{version} povýšenej verzie sa na GitHub neodoslala ({why}) — NEX Studio Visual ju odošle pri najbližšom "
+    "štarte; dovtedy nastavenie inštalácie tejto verzie na GitHube neporovná nikto iný."
+)
+GRADUATION_TAG_NOT_MADE = "Značka v{version} povýšenej verzie sa v gite projektu nevytvorila ({why})."
+#: DEV-1345 — git's own cap of one question or tag of :func:`_tag_graduation`.
+GRADUATION_TAG_TIMEOUT = 15
+
+
+def _tag_graduation(root: Path, number: str, commit: Optional[str]) -> tuple[bool, Optional[str]]:
+    """DEV-1345 — the tag ``v{number}`` of a graduated version names its graduation *commit* in the project's git and on
+    GitHub, as the tag of a verified version names its verified commit (``orchestrator._git_tag_version``); a tag left
+    at another commit — DEV-1336 completes a graduation with a commit of its own — follows the recorded one.
+
+    The settings of an installation are compared with the version's by that tag (``uat_provisioner.
+    project_compose_at``). 01.01.2027 the PROD page of NEX Legal Watch 1.0.0, graduated from 0.3.1, could not compare:
+    git had ``v0.3.1`` only — and so had every graduated version with its code on ANDROS.
+
+    Returns ``(changed, sentence)``: whether the tag was made, moved or sent to GitHub now, and why it is not there when
+    it is not. A project without ``origin`` has no GitHub to send to. Blocking (git)."""
+    import subprocess
+
+    from backend.services import git_push
+    from backend.services.orchestrator import _GIT_PUSH_TIMEOUT
+
+    if not commit:
+        return False, None
+    tag = f"v{number}"
+
+    def named(ref: str) -> Optional[str]:
+        answer = _git_entries(root, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"])
+        return answer[0].strip() if answer else None
+
+    full = named(commit)
+    if full is None:
+        logger.warning(
+            "%s %s: the graduation commit %s is not in the repository — no tag (DEV-1345)", root.name, number, commit
+        )
+        return False, None
+    changed = False
+    if named(f"refs/tags/{tag}") != full:
+        try:
+            made = subprocess.run(
+                ["git", "-C", str(root), "tag", "-f", "-a", tag, full, "-m", f"NEX Studio Visual: {tag} graduated"],
+                capture_output=True,
+                text=True,
+                timeout=GRADUATION_TAG_TIMEOUT,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, GRADUATION_TAG_NOT_MADE.format(version=number, why=exc.__class__.__name__)
+        if made.returncode != 0:
+            return False, GRADUATION_TAG_NOT_MADE.format(version=number, why=_last_line(made.stderr))
+        changed = True
+    if _git_entries(root, ["remote", "get-url", "origin"]) is None:
+        return changed, None
+    pushed = git_push.push(root, "--porcelain", "--force", "origin", f"refs/tags/{tag}", timeout=_GIT_PUSH_TIMEOUT)
+    if pushed.returncode != 0:
+        return changed, GRADUATION_TAG_NOT_PUSHED.format(version=number, why=_last_line(pushed.stderr))
+    # ``--porcelain``: a ref GitHub already had is ``=``; a new or moved one is anything else.
+    sent = any(line[:1] != "=" for line in pushed.stdout.splitlines() if f"refs/tags/{tag}" in line)
+    return changed or sent, None
+
+
+def _last_line(text: str) -> str:
+    """The last line git printed — its reason — shortened for a sentence."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    return lines[-1][:200] if lines else "git neuviedol dôvod"
+
+
+def tag_graduations(db: Session) -> list[str]:
+    """DEV-1345 — every version graduated at its first PROD (``graduated_from``) gets the tag of its number at its
+    graduation commit where it lacks it, locally and on GitHub (:func:`_tag_graduation`) — no person's step. The cockpit
+    runs it once after each start, after :func:`complete_graduations` (which may move the graduation commit), in the
+    background (``backend.main``). A tag already where it belongs is neither made nor sent, and nothing is said; one
+    project's failure is logged and the others go on; an archived project is left as it is. Returns ``"<project>
+    <version>"`` of each version whose tag was made, moved or sent."""
+    from backend.services import claude_agent
+
+    tagged: list[str] = []
+    rows = db.execute(
+        select(Version, Project.slug)
+        .join(Project, Project.id == Version.project_id)
+        .where(
+            Version.graduated_from.is_not(None), Version.graduation_commit.is_not(None), Project.status != "archived"
+        )
+        .order_by(Project.slug)
+    ).all()
+    for version, slug in rows:
+        root = claude_agent.PROJECTS_ROOT / slug
+        if not (root / ".git").exists():
+            continue
+        name = f"{slug} {version.version_number}"
+        try:
+            changed, said = _tag_graduation(root, version.version_number, version.graduation_commit)
+        except Exception:  # one project's failure stops neither the others nor the cockpit's start
+            logger.exception("The tag of the graduated %s could not be made (DEV-1345)", name)
+            continue
+        if said:
+            logger.warning("%s: %s (DEV-1345)", name, said)
+        if changed:
+            logger.info(
+                "%s: the tag v%s names the graduation commit %s (DEV-1345)",
+                name,
+                version.version_number,
+                version.graduation_commit[:8],
+            )
+            tagged.append(name)
+    return tagged
 
 
 def _graduate_version_in_place(db: Session, version: Version, target: str, proj_root: Path) -> Version:
@@ -2629,7 +2743,7 @@ def _complete_graduation(db: Session, version: Version, root: Path) -> bool:
     if version.graduation_commit and _code_moved(str(root), version.graduation_commit, moved_to) is False:
         _mark_graduation_commit(db, version, moved_to)
     logger.info("%s %s: the rest of the folder v%s moved in %s (DEV-1336)", root.name, number, old_number, moved_to)
-    why = _publish_graduation(root, number)
+    why = _publish_graduation(root, number, version.graduation_commit)
     if why:
         logger.warning("%s %s: %s (DEV-1336)", root.name, number, why)
     return True

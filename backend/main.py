@@ -145,13 +145,17 @@ def _complete_graduations_now() -> None:
     db = SessionLocal()
     try:
         completed = deploy_service.complete_graduations(db)
+        # DEV-1345 — after the completion, which may move a graduation commit: each graduated version has its tag there.
+        tagged = deploy_service.tag_graduations(db)
     except Exception:
-        logger.exception("The unfinished graduations could not be completed (DEV-1336)")
+        logger.exception("The unfinished graduations could not be completed (DEV-1336, DEV-1345)")
         return
     finally:
         db.close()
     if completed:
         logger.info("Completed the graduation of %d version(s): %s", len(completed), ", ".join(completed))
+    if tagged:
+        logger.info("Tagged %d graduated version(s) with their number: %s", len(tagged), ", ".join(tagged))
 
 
 def _detach_turns() -> None:
