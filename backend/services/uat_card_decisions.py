@@ -1,0 +1,244 @@
+"""The cards of an acceptance after Tester UAT, each in its group with why (DEV-1331) — the facts the rule reads, the
+decisions it could not make alone, and the sorting at the end of every run.
+
+The rule is :func:`backend.services.uat_triage.classify`; this module gathers what it reads, one :class:`CardFacts` per
+card of the acceptance (:func:`card_facts`), and lays the stored decisions over its verdicts (:func:`triage`). Director
+on the plan, 01.01.2027: only the customer's latest run is sorted, nothing back in time — a card's result is the
+latest of that run, a decision belongs to the run whose result it judged.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections import Counter
+from dataclasses import dataclass
+from typing import Callable, Optional
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.db.models.customers import Customer
+from backend.db.models.projects import Project
+from backend.db.models.skusac import SkusacResult, SkusacRun
+from backend.db.models.uat_card_decision import BY_AGENT, BY_PERSON, BY_RULE, UatCardDecision
+from backend.db.models.versions import Version
+from backend.services import claude_agent, delivery_statement, uat_checks, uat_guide
+from backend.services.uat_checks import title_key
+from backend.services.uat_triage import GROUPS, CardFacts, Verdict, classify
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SortedCard:
+    """A card of the acceptance in its group — ``verdict.group`` is ``None`` while the agent is yet to judge it."""
+
+    facts: CardFacts
+    verdict: Verdict
+    decided_by: str
+    #: A person confirmed the group — always for a person's own choice; never yet for the agent's verdict.
+    confirmed: bool
+
+
+def card_facts(db: Session, customer: Customer, project: Project, version_number: str) -> list[CardFacts]:
+    """What is known of each card of the acceptance of *version_number* at *customer* (:mod:`backend.services.
+    uat_triage`): the acceptance's record and wait (:func:`backend.services.uat_checks.acceptance_parts`), the card's
+    result in the customer's latest run of the version on UAT, and its steps in the guide as the code in UAT has it.
+
+    A result of that run whose card no guide in the code in UAT has is a card too — one the cockpit should never have
+    tried (``in_guide`` false); told only when the guide of the version on UAT can be read."""
+    parts = uat_checks.acceptance_parts(db, customer, project, version_number)
+    if not parts:
+        return []
+    numbers = [number for number, _found in parts]
+    versions = {
+        v.version_number: v
+        for v in db.execute(
+            select(Version).where(Version.project_id == project.id, Version.version_number.in_(numbers))
+        ).scalars()
+    }
+    on_uat = versions[numbers[-1]]
+    repo = claude_agent.PROJECTS_ROOT / project.slug
+    sha, _source = delivery_statement.delivered_commit(db, on_uat, repo)
+    guides = {number: _sections(repo, number, sha) for number in numbers}
+    run = _latest_run(db, customer.id, on_uat.id)
+    results = _latest_results(db, run.id) if run is not None else {}
+    still = (
+        {title_key(card) for card in uat_checks.still_to_try(list(run.cards or []), _done(results), run.status)}
+        if run is not None
+        else set()
+    )
+    # The run tries a card of the version on UAT once, as the version's — the same title carried from an earlier one
+    # is that card (``runner.cards_to_try``); so a result belongs to the latest version that has the card.
+    owner: dict[str, str] = {}
+    for number, found in reversed(parts):
+        for title in found.items:
+            owner.setdefault(title_key(title), number)
+
+    def named(number: str, title: str) -> str:
+        return f"{number}: {title}" if len(parts) > 1 else title
+
+    out: list[CardFacts] = []
+    for number, found in parts:
+        sections = guides[number] or {}
+        for title in found.items:
+            key = title_key(title)
+            result = results.get(key) if owner[key] == number else None
+            check = found.checks.get(title)
+            section = sections.get(key)
+            out.append(
+                CardFacts(
+                    item=named(number, title),
+                    title=title,
+                    version_id=versions[number].id,
+                    version_number=number,
+                    record=check.status if check is not None else None,
+                    by_person=check is not None and check.skusac_result_id is None,
+                    note=check.note if check is not None else None,
+                    waiting=found.waiting.get(title),
+                    still_tried=key in still,
+                    steps=tuple(section.steps) if section is not None else (),
+                    expected=tuple(section.expected) if section is not None else (),
+                    **_evidence(result),
+                )
+            )
+    if run is not None and guides[numbers[-1]] is not None:
+        known = set(owner) | {key for sections in guides.values() for key in sections or ()}
+        for key, result in results.items():
+            if key not in known:
+                out.append(
+                    CardFacts(
+                        item=named(numbers[-1], result.item),
+                        title=result.item,
+                        version_id=on_uat.id,
+                        version_number=numbers[-1],
+                        in_guide=False,
+                        **_evidence(result),
+                    )
+                )
+    return out
+
+
+def triage(db: Session, customer: Customer, project: Project, version_number: str) -> list[SortedCard]:
+    """The cards of the acceptance with nothing to sort left out, each in its group: a person's choice for the run
+    first, then the rule — and the agent's verdict only for a card the rule leaves to it."""
+    facts = card_facts(db, customer, project, version_number)
+    if not facts:
+        return []
+    stored: dict[tuple, dict[str, UatCardDecision]] = {}
+    for row in db.execute(
+        select(UatCardDecision).where(
+            UatCardDecision.customer_id == customer.id,
+            UatCardDecision.version_id.in_(list({f.version_id for f in facts})),
+        )
+    ).scalars():
+        stored.setdefault((row.version_id, title_key(row.item), row.run_id), {})[row.decided_by] = row
+    out: list[SortedCard] = []
+    for card in facts:
+        verdict = classify(card)
+        if verdict is None:
+            continue
+        rows = stored.get((card.version_id, title_key(card.title), card.run_id), {})
+        out.append(_decided(card, verdict, rows))
+    return out
+
+
+def _decided(card: CardFacts, verdict: Verdict, rows: dict[str, UatCardDecision]) -> SortedCard:
+    person, rule, agent = rows.get(BY_PERSON), rows.get(BY_RULE), rows.get(BY_AGENT)
+    if person is not None:
+        return SortedCard(card, Verdict(person.group, person.rule, person.why), BY_PERSON, True)
+    if verdict.needs_agent and agent is not None:
+        return SortedCard(card, Verdict(agent.group, agent.rule, agent.why), BY_AGENT, agent.confirmed_at is not None)
+    confirmed = (
+        rule is not None and (rule.group, rule.rule) == (verdict.group, verdict.rule) and bool(rule.confirmed_at)
+    )
+    return SortedCard(card, verdict, BY_AGENT if verdict.needs_agent else BY_RULE, confirmed)
+
+
+async def settle_run(run_id: UUID, session_factory: Callable[[], Session]) -> None:
+    """At the end of a run of Tester UAT: its cards are sorted into their groups. Never raises — a run that ended must
+    not fail for what comes after it."""
+    try:
+        await asyncio.to_thread(_sort, run_id, session_factory)
+    except Exception:  # noqa: BLE001 — the run is over; the sorting is read again on the next
+        logger.exception("skusac: the cards of run %s could not be sorted", run_id)
+
+
+def _sort(run_id: UUID, session_factory: Callable[[], Session]) -> None:
+    with session_factory() as db:
+        sorted_ = _sorted_for_run(db, run_id)
+        if sorted_:
+            counts = Counter(card.verdict.group for card in sorted_)
+            logger.info(
+                "skusac: run %s sorted its cards into groups %s", run_id, dict(sorted(counts.items(), key=_group_order))
+            )
+
+
+def _sorted_for_run(db: Session, run_id: UUID) -> list[SortedCard]:
+    """The cards of the acceptance the run tried — of the version on UAT it ran for — sorted; none when the run is no
+    longer the customer's latest (a newer one sorts them)."""
+    run = db.get(SkusacRun, run_id)
+    if run is None:
+        return []
+    latest = _latest_run(db, run.customer_id, run.version_id)
+    customer = db.get(Customer, run.customer_id)
+    version = db.get(Version, run.version_id)
+    if latest is None or latest.id != run.id or customer is None or version is None:
+        return []
+    return triage(db, customer, db.get(Project, customer.project_id), version.version_number)
+
+
+def _group_order(counted: tuple) -> int:
+    """The groups in their order, the cards the agent is yet to judge last."""
+    return counted[0] or len(GROUPS) + 1
+
+
+def _latest_run(db: Session, customer_id: UUID, version_id: UUID) -> Optional[SkusacRun]:
+    return (
+        db.execute(
+            select(SkusacRun)
+            .where(SkusacRun.customer_id == customer_id, SkusacRun.version_id == version_id)
+            .order_by(SkusacRun.created_at.desc())
+        )
+        .scalars()
+        .first()
+    )
+
+
+def _latest_results(db: Session, run_id: UUID) -> dict[str, SkusacResult]:
+    """The run's latest result of each card, by its title."""
+    out: dict[str, SkusacResult] = {}
+    for result in db.execute(
+        select(SkusacResult).where(SkusacResult.run_id == run_id).order_by(SkusacResult.created_at)
+    ).scalars():
+        out[title_key(result.item)] = result
+    return out
+
+
+def _done(results: dict[str, SkusacResult]) -> set[str]:
+    return {result.item for result in results.values()}
+
+
+def _sections(repo, number: str, sha: Optional[str]) -> Optional[dict[str, uat_guide.Section]]:
+    """The guide of *number* as the code in UAT has it, its cards by title; ``None`` when that code has none."""
+    found = uat_guide.for_commit(repo, number, sha)
+    if found.source != uat_guide.GUIDE:
+        return None
+    return {title_key(section.title): section for section in found.guide.sections}
+
+
+def _evidence(result: Optional[SkusacResult]) -> dict:
+    """What a card's result gives its facts."""
+    if result is None:
+        return {}
+    return {
+        "outcome": result.outcome,
+        "reason": result.reason,
+        "refused": tuple(result.refused or ()),
+        "said": result.said,
+        "quote": result.quote,
+        "result_id": result.id,
+        "run_id": result.run_id,
+    }

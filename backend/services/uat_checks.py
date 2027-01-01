@@ -170,8 +170,13 @@ def _said(day: date) -> str:
     return f"{day.day}. {day.month}. {day.year}"
 
 
+def title_key(title: str) -> str:
+    """A card's title as two guides that name the same card agree on it — spaces and letter case aside."""
+    return " ".join(title.split()).casefold()
+
+
 def _same_title(a: str, b: str) -> bool:
-    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+    return title_key(a) == title_key(b)
 
 
 def replaced_in(db: Session, version: Version, repo: Path) -> dict[str, str]:
@@ -747,6 +752,16 @@ def acceptance_progress(db: Session, customer: Customer, project: Project, versi
     live run of Tester UAT still tries is not tried yet (DEV-1092), and a card a later version removed from its guide is
     not there (DEV-1325, :func:`carried_scope`). One reading for the acceptance record, its refusal (DEV-1130), the
     „Akceptovať“ buttons and the strip; ``None`` when the version is not there."""
+    found = acceptance_parts(db, customer, project, version_number)
+    return combine(found) if found else None
+
+
+def acceptance_parts(
+    db: Session, customer: Customer, project: Project, version_number: str
+) -> list[tuple[str, Progress]]:
+    """:func:`acceptance_progress` version by version, before :func:`combine` names each card with its version — the
+    oldest carried first, the version asked last. DEV-1331 — the sorting of the cards after Tester UAT reads each card
+    with the version whose guide it is in (:mod:`backend.services.uat_card_decisions`)."""
     from backend.services import claude_agent, deploy  # deploy reads the UAT checks — asked only here
 
     # DEV-1336 — asked by the number a graduated version carried before (DEV-449), it is the graduated version's.
@@ -770,7 +785,7 @@ def acceptance_progress(db: Session, customer: Customer, project: Project, versi
         if left:
             one = replace(one, checks={k: v for k, v in one.checks.items() if k not in left})
         found.append((number, one))
-    return combine(found) if found else None
+    return found
 
 
 def _with_why(changes: Mapping[str, str]) -> str:

@@ -81,6 +81,7 @@ from backend.services import (
     subscription_usage,
     system_setting,
     uat_bank,
+    uat_card_decisions,
     uat_checks,
     uat_guide,
     uat_mail_server,
@@ -1910,6 +1911,8 @@ async def _run(run_id: UUID) -> None:
         # next backend lets it go on (:func:`paused`). A run the Manažér stopped meanwhile is stopped.
         if not live.paused or live.stop:
             await asyncio.to_thread(_finish, run_id, status, error, usage)
+            # DEV-1331 — every card that did not pass goes into its group, with its one next step.
+            await uat_card_decisions.settle_run(run_id, SessionLocal)
         _live.pop(run_id, None)
 
 

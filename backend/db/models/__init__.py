@@ -30,6 +30,7 @@ from backend.db.models.proof_dispatch import ProofDispatch
 from backend.db.models.skusac import SkusacMailbox, SkusacResult, SkusacRun
 from backend.db.models.subscription_usage import SubscriptionUsage
 from backend.db.models.tasks import Epic, Feat, Task
+from backend.db.models.uat_card_decision import UatCardDecision
 from backend.db.models.uat_check import UatCheck, UatTicket
 from backend.db.models.update_pause import UpdatePause, VerificationCheckpoint
 from backend.db.models.user_layout import UserLayout
@@ -80,6 +81,7 @@ __all__ = [
     "SkusacResult",
     "SkusacRun",
     "SubscriptionUsage",
+    "UatCardDecision",
     "UatCheck",
     "UatTicket",
     "UpdatePause",
