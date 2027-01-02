@@ -385,6 +385,7 @@ async def _plane_follow_loop() -> None:
             ("uat ticket", uat_tickets.follow_once),
             ("unfixed ticket", unfixed_tickets.follow_once),
             ("cockpit fault report", vendor_report.follow_once),
+            ("cockpit fault fix", vendor_report.follow_fixes_once),
             ("prod deploy in plane", prod_plane.follow_once),
             ("graduated version label", graduation_labels.follow_once),
             ("version ticket in plane", plane_followups.follow_once),

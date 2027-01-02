@@ -9859,6 +9859,17 @@ export interface components {
             setup_warnings: string[];
         };
         /**
+         * SkusacCockpitFix
+         * @description DEV-1395 — the version of NEX Studio Visual that fixes a card Tester cannot do yet (the label „Verzia: NEX Studio
+         *     Visual X.Y.Z“ of its fault's ticket) and whether this cockpit runs it already — then Tester tries the card again.
+         */
+        SkusacCockpitFix: {
+            /** Released */
+            released: boolean;
+            /** Version */
+            version: string;
+        };
+        /**
          * SkusacComeBackRead
          * @description DEV-1088 — a card the run put off: when it comes back to it and what it checks then.
          */
@@ -9933,6 +9944,7 @@ export interface components {
         };
         /** SkusacResultRead */
         SkusacResultRead: {
+            cockpit_fix?: components["schemas"]["SkusacCockpitFix"] | null;
             /**
              * Created At
              * Format: date-time

@@ -20,9 +20,10 @@ A failed attempt is tried again with a growing wait (``vendor_report_retry_secon
 from __future__ import annotations
 
 import hashlib
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 from uuid import UUID
 
 import httpx
@@ -35,10 +36,11 @@ from backend.db.models.cockpit_fault import FAILED, PENDING, SENT, CockpitFault
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
-from backend.services import dedo_bell, plane_responsible, plane_tickets
+from backend.services import dedo_bell, plane_responsible, plane_tickets, uat_triage, version_labels
 from backend.services.plane_gateway import PlaneGateway
 from backend.services.poradca.tickets import COCKPIT_MODULE
 from backend.services.uat_checks import title_key
+from backend.services.version import number_order_key
 
 MODE_PLANE = "plane_module"
 MODE_HTTP = "http"
@@ -54,6 +56,18 @@ UNKNOWN_MODE = "Neznámy spôsob hlásenia chýb NEX Studio Visual: {mode!r}."
 NOT_SENT = "Chyba NEX Studio Visual „{title}“ sa dodávateľovi neodoslala ({attempts}. pokus): {error}"
 GAVE_UP = "Chyba NEX Studio Visual „{title}“ sa dodávateľovi neodoslala ani na {attempts}. pokus — ďalej sa neskúša."
 SEND_TIMED_OUT = "Chyby NEX Studio Visual sa dodávateľovi do 2 minút neodoslali — ďalší pokus o chvíľu."
+FIX_NOT_READ = "Verzia opravy chýb NEX Studio Visual sa z Plane neprečítala: {error}"
+FIX_LABEL_LEFT = "Štítok {label} po vydaní verzie v Plane ostal: {error}"
+#: DEV-1395 — the kinds of a fault of the cockpit: the rules of the sorting's group 5 (Tester's limit among them).
+COCKPIT_KINDS = (
+    uat_triage.RULE_NOT_IN_GUIDE,
+    uat_triage.RULE_REFUSED_WRITE,
+    uat_triage.RULE_COCKPIT_ERROR,
+    uat_triage.RULE_OUT_OF_TIME,
+    uat_triage.RULE_TESTER_LIMIT,
+)
+#: When the tickets were last read for their fix (``time.monotonic``) — once per ``vendor_fix_read_seconds``.
+_fix_read_at: Optional[float] = None
 
 
 def fingerprint(kind: str, version_id: Optional[UUID], card: str) -> str:
@@ -168,6 +182,118 @@ def got_by_dedo(db: Session, fault_ids: list[UUID], now: Optional[datetime] = No
         fault.dedo_got_at = now or datetime.now(timezone.utc)
     db.commit()
     return [fault.id for fault in fresh]
+
+
+def released(fix_version: str, running: Optional[str] = None) -> bool:
+    """DEV-1395 — this cockpit runs the version that fixes the fault, or a later one."""
+    return number_order_key(fix_version) <= number_order_key(running or settings.app_version)
+
+
+def fix_version_of(label_names: Iterable[str]) -> Optional[str]:
+    """DEV-1395 — the version of NEX Studio Visual a ticket carries as its label „Verzia: NEX Studio Visual X.Y.Z“ (the
+    highest when it carries more), or ``None``."""
+    prefix = version_labels.label_of(COCKPIT_MODULE, "")
+    found = [" ".join(name.split())[len(prefix) :] for name in label_names if " ".join(name.split()).startswith(prefix)]
+    found = [version for version in found if version]
+    return max(found, key=number_order_key) if found else None
+
+
+def waiting_for_fix(db: Session) -> list[CockpitFault]:
+    """DEV-1395 — the faults sent as tickets to the Plane of this installation whose fix has not come yet."""
+    if settings.vendor_report_mode != MODE_PLANE:
+        return []
+    found = select(CockpitFault).where(
+        CockpitFault.status == SENT, CockpitFault.vendor_ref.is_not(None), CockpitFault.fix_released_at.is_(None)
+    )
+    return list(db.execute(found).scalars())
+
+
+def read_fixes(tickets: list[str], gateway: Callable[[], PlaneGateway]) -> dict[str, str]:
+    """DEV-1395 — ``{ticket: version}`` of the *tickets* in the cockpit's module that carry a version label; one
+    listing of the module, the labels read anew (the label may be a new one)."""
+    plane = gateway()
+    module = plane.find_module(None, COCKPIT_MODULE)
+    if module is None:
+        return {}
+    issues = plane.module_tickets(module["id"])
+    names = {label["id"]: label.get("name", "") for label in plane.labels(fresh=True)}
+    wanted, found = set(tickets), {}
+    for issue in issues:
+        ticket = plane_tickets.identifier(plane, issue)
+        version = fix_version_of(names.get(label_id, "") for label_id in issue.get("labels") or [])
+        if ticket in wanted and version:
+            found[ticket] = version
+    return found
+
+
+def take_off_labels(versions: list[str], gateway: Callable[[], PlaneGateway]) -> list[str]:
+    """DEV-1395 — the labels of the versions this cockpit runs are deleted, as a PROD deploy deletes an application's
+    (DEV-935); a failure is a sentence, the fix stays recorded."""
+    plane, warnings = gateway(), []
+    for version in versions:
+        label = version_labels.label_of(COCKPIT_MODULE, version)
+        try:
+            version_labels.delete(plane, label)
+        except Exception as exc:  # noqa: BLE001 — Plane refused or is down: the label stays, nothing else
+            warnings.append(FIX_LABEL_LEFT.format(label=label, error=str(exc) or type(exc).__name__))
+    return warnings
+
+
+async def follow_fixes_once(db: Session) -> list[str]:
+    """DEV-1395 — one pass: the version that fixes each fault not fixed yet, read from its ticket at most once per
+    ``vendor_fix_read_seconds``; a fault whose version this cockpit runs is fixed now, and that version's label goes."""
+    global _fix_read_at
+    from backend.core.offload import BlockingWorkTimedOut, run_blocking
+
+    faults = waiting_for_fix(db)
+    if not faults:
+        return []
+    warnings: list[str] = []
+    if _fix_read_at is None or time.monotonic() - _fix_read_at >= settings.vendor_fix_read_seconds:
+        _fix_read_at = time.monotonic()
+        try:
+            tickets = [fault.vendor_ref for fault in faults]
+            found = await run_blocking(read_fixes, tickets, plane_tickets.background_gateway, cap=SEND_CAP_SECONDS)
+        except BlockingWorkTimedOut:
+            found, warnings = {}, [FIX_NOT_READ.format(error="Plane neodpovedal do 2 minút")]
+        except Exception as exc:  # noqa: BLE001 — Plane refused or is down: read again on a later pass
+            found, warnings = {}, [FIX_NOT_READ.format(error=str(exc) or type(exc).__name__)]
+        for fault in faults:
+            fault.fix_version = found.get(fault.vendor_ref, fault.fix_version)
+    now, out = datetime.now(timezone.utc), set()
+    for fault in faults:
+        if fault.fix_version and released(fault.fix_version):
+            fault.fix_released_at = now
+            out.add(fault.fix_version)
+    db.commit()
+    if out:
+        try:
+            warnings += await run_blocking(
+                take_off_labels,
+                sorted(out, key=number_order_key),
+                plane_tickets.background_gateway,
+                cap=SEND_CAP_SECONDS,
+            )
+        except BlockingWorkTimedOut:
+            warnings.append(FIX_LABEL_LEFT.format(label=", ".join(sorted(out)), error="Plane neodpovedal do 2 minút"))
+    return warnings
+
+
+def fixes_of_cards(db: Session, version_id: UUID, cards: Iterable[str]) -> dict[str, CockpitFault]:
+    """DEV-1395 — ``{card: fault}`` of the *cards* of the version that are a fault of the cockpit with a version that
+    fixes it (the highest when a card has more faults)."""
+    by_print = {fingerprint(kind, version_id, card): card for card in cards for kind in COCKPIT_KINDS}
+    if not by_print:
+        return {}
+    rows = db.execute(
+        select(CockpitFault).where(CockpitFault.fingerprint.in_(by_print), CockpitFault.fix_version.is_not(None))
+    ).scalars()
+    found: dict[str, CockpitFault] = {}
+    for fault in rows:
+        card = by_print[fault.fingerprint]
+        if card not in found or number_order_key(fault.fix_version) > number_order_key(found[card].fix_version):
+            found[card] = fault
+    return found
 
 
 def dedo_said(db: Session, fault: CockpitFault) -> dict[str, str]:

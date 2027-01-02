@@ -21,12 +21,14 @@ from sqlalchemy.orm import Session
 from backend.core import authz
 from backend.core.offload import run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
+from backend.db.models.cockpit_fault import CockpitFault
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
 from backend.db.models.skusac import FOR_COCKPIT, HUMAN, QUEUED, SkusacResult, SkusacRun
 from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.schemas.skusac import (
+    SkusacCockpitFix,
     SkusacComeBackRead,
     SkusacQueueOrder,
     SkusacQueueRead,
@@ -36,7 +38,7 @@ from backend.schemas.skusac import (
     SkusacStart,
     SkusacStepRead,
 )
-from backend.services import system_setting, uat_checks
+from backend.services import system_setting, uat_checks, vendor_report
 from backend.services.people import person_name
 from backend.services.skusac import runner, tools
 
@@ -56,15 +58,21 @@ def _version(db: Session, customer: Customer, version_number: str) -> Version:
     return version
 
 
-def _result_read(row) -> SkusacResultRead:
+def _result_read(row, fixes: Optional[dict[str, CockpitFault]] = None) -> SkusacResultRead:
     """A card's result; DEV-1129 — the kind of reason of a card for a person in the Manažér's words; DEV-1385 — and
-    whether it waits for a new version of NEX Studio Visual rather than a person."""
+    whether it waits for a new version of NEX Studio Visual rather than a person; DEV-1395 — which version fixes it
+    and whether it came (*fixes* — :func:`vendor_report.fixes_of_cards` of the run)."""
     fields = dict(row)
     reason = fields.pop("reason", None)
+    for_cockpit = fields.get("outcome") == HUMAN and reason in FOR_COCKPIT
+    fix = (fixes or {}).get(fields.get("item", "")) if for_cockpit else None
     return SkusacResultRead(
         **fields,
         reason_said=tools.REASON_SAID.get(reason) if reason else None,
-        for_cockpit=fields.get("outcome") == HUMAN and reason in FOR_COCKPIT,
+        for_cockpit=for_cockpit,
+        cockpit_fix=SkusacCockpitFix(version=fix.fix_version, released=fix.fix_released_at is not None)
+        if fix is not None
+        else None,
     )
 
 
@@ -99,6 +107,9 @@ def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> Skus
         .where(SkusacResult.run_id == run.id)
         .order_by(SkusacResult.created_at)
     ).all()
+    # DEV-1395 — the version of NEX Studio Visual that fixes a card Tester cannot do yet, read once for the run.
+    left = [row.item for row in results if row.outcome == HUMAN and row.reason in FOR_COCKPIT]
+    fixes = vendor_report.fixes_of_cards(db, run.version_id, left) if left else {}
     return SkusacRunRead(
         id=run.id,
         customer_id=run.customer_id,
@@ -115,7 +126,7 @@ def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> Skus
         queue_place=place,
         waits_for=waits_for,
         steps=[SkusacStepRead(**step) for step in (run.steps or [])[-STEPS_SHOWN:]],
-        results=[_result_read(row._mapping) for row in results],
+        results=[_result_read(row._mapping, fixes) for row in results],
         come_backs=sorted(
             (
                 SkusacComeBackRead(card=c["card"], at=c["at"], check=c["check"], times=c.get("times", 1))

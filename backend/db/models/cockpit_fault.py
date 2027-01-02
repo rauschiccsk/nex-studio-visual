@@ -44,6 +44,11 @@ class CockpitFault(Base, UUIDMixin, TimestampMixin):
     sent_at = Column(TIMESTAMP(timezone=True), nullable=True)
     #: DEV-1388 — when Dedo got the fault by his bell (:func:`backend.services.vendor_report.for_dedo`).
     dedo_got_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    #: DEV-1395 — the version of NEX Studio Visual that fixes the fault: the label „Verzia: NEX Studio Visual X.Y.Z“ its
+    #: ticket carries (:func:`backend.services.vendor_report.follow_fixes_once`) …
+    fix_version = Column(String(32), nullable=True)
+    #: … and when this cockpit first ran that version or a later one — the card on the UAT page then says so.
+    fix_released_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint("status IN (" + ", ".join(f"'{s}'" for s in STATUSES) + ")", name="ck_cockpit_faults_status"),

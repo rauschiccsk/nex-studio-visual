@@ -22,6 +22,14 @@ class SkusacStepRead(BaseModel):
     at: datetime
 
 
+class SkusacCockpitFix(BaseModel):
+    """DEV-1395 — the version of NEX Studio Visual that fixes a card Tester cannot do yet (the label „Verzia: NEX Studio
+    Visual X.Y.Z“ of its fault's ticket) and whether this cockpit runs it already — then Tester tries the card again."""
+
+    version: str
+    released: bool
+
+
 class SkusacResultRead(BaseModel):
     id: UUID
     item: str
@@ -41,6 +49,8 @@ class SkusacResultRead(BaseModel):
     #: DEV-1385 — a card Tester cannot try for a fault of NEX Studio Visual itself (reasons ``tester``, ``cockpit``):
     #: no person tries it — it is fixed in a new version of NEX Studio Visual.
     for_cockpit: bool = False
+    #: DEV-1395 — of such a card, the version of NEX Studio Visual that fixes it, once its ticket says it.
+    cockpit_fix: Optional["SkusacCockpitFix"] = None
     created_at: datetime
 
 

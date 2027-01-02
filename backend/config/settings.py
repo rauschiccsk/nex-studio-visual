@@ -369,6 +369,9 @@ class Settings(BaseSettings):
     vendor_report_token: str = Field(default="", repr=False)
     vendor_report_attempts: int = 8
     vendor_report_retry_seconds: int = 60
+    #: DEV-1395 — how often the tickets of the faults not fixed yet are read for the version that fixes them (their
+    #: label „Verzia: NEX Studio Visual X.Y.Z“): one listing of the cockpit's module, spared for Plane's window.
+    vendor_fix_read_seconds: int = 600
     #: Who solves a problem of the cockpit itself — the ``Robí:`` line and the ``Zodpovedný`` label of its tickets
     #: in Plane (the Poradca's and the faults found after Tester UAT).
     cockpit_doer: str = "Andros Dedo"
