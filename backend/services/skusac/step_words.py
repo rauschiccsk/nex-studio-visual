@@ -351,6 +351,8 @@ def _bank_statement(a: dict) -> str:
 
 #: DEV-1017 — whose mail the tool ``mail`` reads.
 _MAIL = {"admin": "číta poštu konta správcu", "user": "číta poštu konta bežného používateľa"}
+#: DEV-1381 — whose password ``fill_password`` puts into a field.
+_ACCOUNT_OF = {"admin": "konta správcu", "user": "konta bežného používateľa"}
 
 
 #: Every tool of Tester and its sentence — the arguments in, a sentence about the screen out.
@@ -359,6 +361,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "open": lambda a: f"otvára {_address(a.get('url'))}",
     "click": lambda a: f"klikne na {_thing(a.get('selector')).form('accusative')}",
     "fill": lambda a: f"vypĺňa {_thing(a.get('selector')).form('accusative')}",
+    "fill_password": lambda a: f"vkladá heslo {_ACCOUNT_OF.get(str(a.get('account')), 'svojho konta')}",
     "press": _press,
     "select": _select,
     "check": lambda a: (

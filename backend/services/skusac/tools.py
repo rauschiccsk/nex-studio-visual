@@ -331,6 +331,16 @@ class CardSession:
             raise ToolError("Tester v tomto behu nemá kontá.")
         return self.run_accounts.username(role)
 
+    def password(self, username: str) -> str:
+        """DEV-1381 — the password of the run's account *username* for ``fill_password``: of the door whose address is
+        the page's host, else of the first door that has the account (the app's web signs in with the password of its
+        administration). Never said to the agent."""
+        holding = [d for d in self.doors if username in d.passwords]
+        if not holding:
+            raise ToolError(f"Heslo konta {username} Tester v tomto behu nemá.")
+        host = urlsplit(self.url or "").hostname
+        return next((d for d in holding if urlsplit(d.address).hostname == host), holding[0]).passwords[username]
+
     def count(self) -> None:
         if self.result is not None:
             raise ToolError("Výsledok karty je už zapísaný — skúška tejto karty sa skončila.")
@@ -483,6 +493,10 @@ def build_tools(card: CardSession) -> list[Tool]:
 
     async def fill(args: dict) -> str:
         return await browse("fill", args, selector=_text(args, "selector"), value=str(args.get("value", "")))
+
+    async def fill_password(args: dict) -> str:
+        password = card.password(card.username(args.get("account")))
+        return await browse("fill_password", args, selector=_text(args, "selector"), value=password)
 
     async def press(args: dict) -> str:
         return await browse("press", args, key=_text(args, "key"), selector=_text(args, "selector", required=False))
@@ -787,6 +801,15 @@ def build_tools(card: CardSession) -> list[Tool]:
             _selector_schema({"value": {"type": "string"}}, ("selector", "value")),
             fill,
             step_words.of("fill"),
+        ),
+        Tool(
+            "fill_password",
+            "Vloží heslo tvojho konta (admin alebo user) do poľa na heslo, ktoré sign_in nevyplní — prihlásenie na web "
+            "aplikácie, prihlásenie iným menom s heslom tvojho konta. Heslo neuvidíš; vloží ho len do poľa, ktoré "
+            "písané skrýva.",
+            _selector_schema({"account": {"type": "string", "enum": list(ACCOUNT_ROLES)}}, ("selector", "account")),
+            fill_password,
+            step_words.of("fill_password"),
         ),
         Tool(
             "press",

@@ -131,6 +131,8 @@ CLIPBOARD_REFUSED = (
 #: window.moveTo and window.resizeTo the browser without a screen does not do (the window stayed at 0,0 and 800×600).
 PLACE_ENGINES = ("chromium",)
 PLACE_REFUSED = "Okno presunie a zmení Tester len v prehliadači Chromium."
+#: DEV-1381 — ``fill_password`` into a field that shows what is typed.
+PASSWORD_FIELD_ONLY = "Heslo konta vložím len do poľa na heslo (také, čo písané skrýva)."
 WINDOW_SEEN = "() => ({ left: screenX, top: screenY, width: outerWidth, height: outerHeight })"
 FOLDER_ROOT = "skusac"
 FOLDER_NAME = "Priečinok"
@@ -478,6 +480,15 @@ class Worker:
             self.hidden.add(str(value))
         target.fill(str(value))
 
+    def op_fill_password(self, selector=None, value=""):
+        # DEV-1381 — the password of one of Tester's accounts, which the agent never sees: only into a field that
+        # hides what is typed, so no read or screenshot of the page can show it.
+        target = self._locator(selector)
+        if not target.evaluate("e => e.type === 'password'"):
+            raise Refused(PASSWORD_FIELD_ONLY)
+        self.hidden.add(str(value))
+        target.fill(str(value))
+
     def op_press(self, key, selector=None):
         if selector:
             self._locator(selector).press(str(key))
@@ -701,6 +712,7 @@ OPERATIONS = {
     "open": Worker.op_open,
     "click": Worker.op_click,
     "fill": Worker.op_fill,
+    "fill_password": Worker.op_fill_password,
     "press": Worker.op_press,
     "select": Worker.op_select,
     "check": Worker.op_check,
