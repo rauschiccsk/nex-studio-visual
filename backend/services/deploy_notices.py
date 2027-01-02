@@ -54,6 +54,20 @@ def warnings_of(texts: Iterable[str]) -> list[Notice]:
 #: The notices that reached a deploy without their kind — the guard of the test suite reads and empties it.
 unkinded: list[str] = []
 
+#: DEV-1368 — how the sentences begin that no deploy says any more, because the Manažér needs nothing from them
+#: (Director 02.01.2027: „to čo nie je potrebné nemá byť vôbec zobrazené“). Older deploys stored them, some among the
+#: warnings (before DEV-992), so :func:`shown` leaves them out wherever a deploy's sentences are read.
+RETIRED = (
+    # The installation gets the variable from its own .env or from the project; a required value missing at the
+    # customer stops the deploy before it begins — the provisioner logs which variables it added.
+    "Nová verzia potrebuje premenné, ktoré inštalácia nemala — doplnené: ",
+)
+
+
+def shown(sentences: Iterable[str]) -> list[str]:
+    """The sentences of a deploy as they are drawn — without those no deploy says any more (DEV-1368), in order."""
+    return [sentence for sentence in sentences if not sentence.startswith(RETIRED)]
+
 
 def kind_of(notice: str) -> str:
     """The notice's kind; one without it is logged, kept for the guard and taken as a warning."""
@@ -77,5 +91,7 @@ def apart(notices: Iterable[str]) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
     information_: list[str] = []
     for notice in notices:
+        if not shown([notice]):
+            continue
         (information_ if kind_of(notice) == INFORMATION else warnings).append(str(notice))
     return warnings, information_

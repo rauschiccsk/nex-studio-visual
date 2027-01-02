@@ -413,9 +413,9 @@ def deploy_report(event: Optional[DeployEvent]) -> tuple[Optional[str], list[str
     if event is None:
         return None, []
     if event.warnings or not event.detail or _LEGACY_PART not in event.detail:
-        return event.detail, list(event.warnings or [])
+        return event.detail, deploy_notices.shown(event.warnings or [])
     head, *parts = event.detail.split(_LEGACY_PART)
-    return head, [part.removeprefix(_LEGACY_WARNINGS) for part in parts if part.strip()]
+    return head, deploy_notices.shown(part.removeprefix(_LEGACY_WARNINGS) for part in parts if part.strip())
 
 
 def project_had_prod_deploy(db: Session, project_id: UUID) -> bool:
@@ -1011,8 +1011,8 @@ def build_matrix(
         uat_detail, uat_warnings = deploy_report(uat_last)
         prod_detail, prod_warnings = deploy_report(prod_last)
         # DEV-992 — the sentences that are only information, drawn apart from the warnings.
-        uat_information = list(uat_last.information or []) if uat_last else []
-        prod_information = list(prod_last.information or []) if prod_last else []
+        uat_information = deploy_notices.shown(uat_last.information or []) if uat_last else []
+        prod_information = deploy_notices.shown(prod_last.information or []) if prod_last else []
         rows.append(
             {
                 "customer_id": customer.id,

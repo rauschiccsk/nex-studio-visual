@@ -50,6 +50,7 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import logging
 import os
 import re
 import secrets
@@ -78,6 +79,8 @@ from backend.services import (
     uat_mail_server,
 )
 from backend.services.deploy_notices import checked, information, warning, warnings_of
+
+logger = logging.getLogger(__name__)
 
 # Repo root = .../nex-studio (this file is backend/services/uat_provisioner.py).
 NEX_STUDIO_ROOT = Path(__file__).resolve().parents[2]
@@ -5613,14 +5616,17 @@ def provision_uat(
             raise StorageNotMountedError(storage_refusal(unmounted))
         doplnene = env_keys_missing_against_source(uat_dir, source)
         if doplnene:
-            # ICCINT-104 — doplnenie sa NESMIE stať ticho. Chýbajúcu premennú dopĺňame (bez nej nová
-            # verzia nefunguje), ale nasadenie musí povedať KTORÚ — inak zelené „Nasadené" zakryje,
-            # že sa inštalácia zmenila.
-            warnings.append(
-                information(
-                    "Nová verzia potrebuje premenné, ktoré inštalácia nemala — doplnené: "
-                    + "; ".join(f"{sluzba}: {', '.join(kluce)}" for sluzba, kluce in sorted(doplnene.items()))
-                )
+            # ICCINT-104 — a missing variable is added (the new version does not work without it), never silently.
+            # DEV-1368 — but not to the Manažér: the value comes from the installation's own .env or from the project,
+            # and a required one missing at the customer stops the deploy before it begins — he has nothing to do
+            # (Director 02.01.2027: „to čo nie je potrebné nemá byť vôbec zobrazené“). Whoever looks for a cause
+            # finds which variables in the backend log.
+            logger.info(
+                "DEV-1368: the %s redeploy of %s into %s added the variables the installation lacked — %s",
+                environment,
+                version,
+                uat_dir,
+                "; ".join(f"{sluzba}: {', '.join(kluce)}" for sluzba, kluce in sorted(doplnene.items())),
             )
         povysene = render_version_bump(
             uat_dir,

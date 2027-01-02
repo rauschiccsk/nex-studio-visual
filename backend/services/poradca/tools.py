@@ -31,6 +31,7 @@ from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic, Feat, Task
 from backend.db.models.versions import Version
 from backend.db.session import SessionLocal
+from backend.services import deploy_notices
 from backend.services.pipeline_status import OWN_DECISION_LABEL
 from backend.services.poradca.context import UatInstallation, uat_installations
 from backend.services.poradca.mcp_server import Tool, ToolError
@@ -838,9 +839,9 @@ def _deploy_line(event: Any) -> str:
     line = f"[{when}] {event.environment.upper()} {what} {event.version_number}: {event.status}"
     if event.detail:
         line += f" — {event.detail[:_MESSAGE_CHARS]}"
-    for warning in event.warnings or []:
+    for warning in deploy_notices.shown(event.warnings or []):
         line += f"\n    upozornenie: {warning}"
-    for said in getattr(event, "information", None) or []:
+    for said in deploy_notices.shown(getattr(event, "information", None) or []):
         line += f"\n    informácia: {said}"
     return line
 

@@ -147,9 +147,8 @@ def test_the_step_the_version_changed_starts_as_a_new_installation_would(tmp_pat
     assert step["volumes"] == fresh["volumes"]
     assert [P._mount_key(entry) for entry in step["volumes"]] == ["/data/incoming", "/archive"]
     assert _said(again) == [SAID], "said once, by names only"
-    assert [w for w in again.warnings if "ARCHIVE_UID" in w] == [
-        "Nová verzia potrebuje premenné, ktoré inštalácia nemala — doplnené: prepare-storage: ARCHIVE_GID, ARCHIVE_UID"
-    ]
+    # DEV-1368 — the variables it added are not said to the Manažér (he has nothing to do); the backend log names them.
+    assert [w for w in again.warnings if "ARCHIVE_UID" in w] == []
     assert again.dropped == P.Dropped()
 
 
