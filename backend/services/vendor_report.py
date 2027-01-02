@@ -35,7 +35,7 @@ from backend.db.models.cockpit_fault import FAILED, PENDING, SENT, CockpitFault
 from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.versions import Version
-from backend.services import plane_responsible, plane_tickets
+from backend.services import dedo_bell, plane_responsible, plane_tickets
 from backend.services.plane_gateway import PlaneGateway
 from backend.services.poradca.tickets import COCKPIT_MODULE
 from backend.services.uat_checks import title_key
@@ -143,7 +143,38 @@ async def follow_once(db: Session) -> list[str]:
         return [SEND_TIMED_OUT]
     warnings = record(db, outcomes)
     db.commit()
+    if any(outcome.error is None for outcome in outcomes) and for_dedo(db):
+        dedo_bell.bell.ring()  # DEV-1388 — Dedo hears it the moment it is his ticket
     return warnings
+
+
+def for_dedo(db: Session) -> list[CockpitFault]:
+    """DEV-1388 — the faults Dedo's bell brings him: sent as a ticket to the Plane of this installation
+    (:data:`MODE_PLANE`, the doer ``cockpit_doer``) and not got yet, the oldest first. Another mode has no Dedo — an
+    installation of a customer reports to its vendor's intake — so nothing."""
+    if settings.vendor_report_mode != MODE_PLANE or not settings.cockpit_doer:
+        return []
+    found = select(CockpitFault).where(
+        CockpitFault.status == SENT, CockpitFault.vendor_ref.is_not(None), CockpitFault.dedo_got_at.is_(None)
+    )
+    return list(db.execute(found.order_by(CockpitFault.sent_at)).scalars())
+
+
+def got_by_dedo(db: Session, fault_ids: list[UUID], now: Optional[datetime] = None) -> list[UUID]:
+    """DEV-1388 — Dedo got these faults by his bell: remembered, never rung again; returns those got just now."""
+    wanted = set(fault_ids)
+    fresh = [fault for fault in for_dedo(db) if fault.id in wanted]
+    for fault in fresh:
+        fault.dedo_got_at = now or datetime.now(timezone.utc)
+    db.commit()
+    return [fault.id for fault in fresh]
+
+
+def dedo_said(db: Session, fault: CockpitFault) -> dict[str, str]:
+    """DEV-1388 — a fault as the bell brings it to Dedo: its id, the ticket, where it came from and its title."""
+    told = _told(db, fault)
+    where = " ".join(filter(None, [told.project.name if told.project is not None else "", told.version_number or ""]))
+    return {"id": str(fault.id), "ticket": fault.vendor_ref or "", "where": where, "title": fault.title}
 
 
 def send(faults: list[_Fault], gateway: Callable[[], PlaneGateway]) -> list[_Outcome]:

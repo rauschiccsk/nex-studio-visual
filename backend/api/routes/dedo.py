@@ -82,7 +82,7 @@ from backend.schemas.dedo import (
 )
 from backend.schemas.pipeline import PipelineMessageRead
 from backend.services import action_labels as action_labels_service
-from backend.services import dedo_bell, plane_tickets
+from backend.services import dedo_bell, plane_tickets, vendor_report
 from backend.services import dedo_message as dedo_message_service
 from backend.services import dedo_project_proposal as dedo_project_proposal_service
 from backend.services import dedo_questions as dedo_questions_service
@@ -466,9 +466,10 @@ async def listen_for_questions(websocket: WebSocket, db: Session = Depends(get_d
     ⚠️ **What it reaches**: nothing but Dedo. It reads the queue ``GET /questions`` reads, only pushed: on connecting
     the questions he has not got, then ``{"type": "listening"}``, then each new question the moment an agent asks it
     (``dedo_bell.bell.ring``). Dedo answers ``{"type": "seen", "ids": [...]}`` and the cockpit remembers when he got
-    them (``noted``) — the only write, and a seen question is never rung again. It delivers nothing to an agent and
-    starts nothing. Refused before ``accept()`` without Dedo's identity: 4401 (4503 while the door has none
-    configured).
+    them (``noted``) — the only write, and a seen question is never rung again. DEV-1388: the same for a fault of NEX
+    Studio Visual that became his ticket (``{"type": "faults"}``, seen by ``"faults": [...]``). It delivers nothing
+    to an agent and starts nothing. Refused before ``accept()`` without Dedo's identity: 4401 (4503 while the door has
+    none configured).
     """
     try:
         require_dedo_identity(websocket.headers.get(DEDO_TOKEN_HEADER))
@@ -477,6 +478,7 @@ async def listen_for_questions(websocket: WebSocket, db: Session = Depends(get_d
         return
     wake = dedo_bell.bell.listen()  # before accept(): a question asked once Dedo is in never misses him
     sent: set[uuid.UUID] = set()
+    faults_sent: set[uuid.UUID] = set()
     receiver: asyncio.Future = asyncio.ensure_future(asyncio.sleep(0))
     try:
         await websocket.accept()
@@ -494,10 +496,16 @@ async def listen_for_questions(websocket: WebSocket, db: Session = Depends(get_d
                 }
                 for question, conversation in fresh
             ]
+            # DEV-1388 — a fault of NEX Studio Visual that became his ticket, as a question does.
+            faults = [f for f in vendor_report.for_dedo(db) if f.id not in faults_sent]
+            fault_said = [vendor_report.dedo_said(db, fault) for fault in faults]
             db.commit()  # ends the read: the connection goes back to the pool while the bell waits
             if questions:
                 await websocket.send_json({"type": "questions", "questions": questions})
                 sent.update(question.id for question, _conversation in fresh)
+            if fault_said:
+                await websocket.send_json({"type": "faults", "faults": fault_said})
+                faults_sent.update(fault.id for fault in faults)
             if not said_listening:
                 await websocket.send_json({"type": "listening"})
                 said_listening = True
@@ -513,7 +521,10 @@ async def listen_for_questions(websocket: WebSocket, db: Session = Depends(get_d
             receiver = asyncio.ensure_future(websocket.receive_json())
             if isinstance(said, dict) and said.get("type") == "seen":
                 noted = _seen(db, _ids(said.get("ids")))
-                await websocket.send_json({"type": "noted", "ids": [str(i) for i in noted]})
+                answer: dict = {"type": "noted", "ids": [str(i) for i in noted]}
+                if "faults" in said:  # DEV-1388
+                    answer["faults"] = [str(i) for i in vendor_report.got_by_dedo(db, _ids(said.get("faults")))]
+                await websocket.send_json(answer)
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:

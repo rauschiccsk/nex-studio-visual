@@ -42,6 +42,8 @@ class CockpitFault(Base, UUIDMixin, TimestampMixin):
     #: Not before — the wait after a failed attempt grows with each (``vendor_report_retry_seconds``).
     next_attempt_at = Column(TIMESTAMP(timezone=True), nullable=True)
     sent_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    #: DEV-1388 — when Dedo got the fault by his bell (:func:`backend.services.vendor_report.for_dedo`).
+    dedo_got_at = Column(TIMESTAMP(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint("status IN (" + ", ".join(f"'{s}'" for s in STATUSES) + ")", name="ck_cockpit_faults_status"),
