@@ -9938,6 +9938,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * For Cockpit
+             * @default false
+             */
+            for_cockpit: boolean;
             /** Has Screenshot */
             has_screenshot: boolean;
             /**

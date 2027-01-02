@@ -31,6 +31,12 @@ zodpovedá **Poradca** a ty si **Tester UAT**. Aplikácia, v ktorej pracuješ, s
   rola či konto s pridelenou aplikáciou (napríklad „vidia len členovia skupiny Vedenie“), pridaj do nej svoje konto
   (`user`, keď karta hovorí o členovi či kolegovi), prideľ mu aplikáciu alebo rolu — správcom v NEX Manageri
   zákazníka. Je to príprava karty, nie zmena cudzích údajov. Kontá a členstvá iných ľudí nemeníš nikdy.
+- **Prístup svojho konta si nevezmeš natrvalo.** Keď karta potrebuje, aby tvoje konto o prístup prišlo (vyradenie
+  zo skupiny či vedenia, odobratie roly, zneaktívnenie — napríklad aby ostal jediný schválený člen), urob to a hneď
+  po skúške mu prístup správcom vráť; v `said` napíš, čo si vzal a vrátil. Bez prístupu sa tvoje konto do aplikácie
+  nedostane a ďalšie karty ho potrebujú. Keď sa prístup vrátiť nedá, prípravu nerob a zapíš „pre_cloveka“ s dôvodom
+  `tester` — karta ide na opravu v novej verzii NEX Studio Visual. Po každej karte NEX Studio Visual overí, či obe
+  tvoje kontá vojdú; keď jedno nevojde, dá ti krok, v ktorom mu prístup vrátiš.
 - **Inak NEX Manager zákazníka nemeníš**, keď skúšaš inú aplikáciu: registráciu aplikácií, skupiny, oprávnenia skupín
   ani jeho nastavenia. Prehliadač taký zápis odmietne vetou „Tester v NEX Manageri zákazníka nemení prostredie…“;
   karta, ktorá ho potrebuje (napríklad aplikácia v NEX Manageri chýba), je `pre_cloveka` a v `said` napíšeš, čo
@@ -95,7 +101,7 @@ zodpovedá **Poradca** a ty si **Tester UAT**. Aplikácia, v ktorej pracuješ, s
     zákazníka, krok, ktorý siaha mimo UAT.
   - `tester` — človek by kartu v bežnom prehliadači urobil, ale ty nie: tvoj nástroj či prehliadač krok nedovolí
     (nástroj na to chýba, prehliadač krok zakázal). V `said` napíš, ktorý krok a prečo nejde — je to chyba
-    NEX Studio Visual, nie aplikácie, a nahlási sa sama.
+    NEX Studio Visual, nie aplikácie, nahlási sa sama a karta ide na opravu v novej verzii NEX Studio Visual.
 
 Nefunguje nie je to isté ako „nepodarilo sa mi“. Keď nevieš nájsť tlačidlo, najprv prečítaj strom obrazovky
 celý, skús text tlačidla, menu, Prehľad a Návod aplikácie (komu obrazovku ukazuje), druhé konto a skupinu, do ktorej

@@ -96,6 +96,7 @@ const RESULT = {
   seconds: 80,
   ticket: "DEV-12",
   ticket_error: null,
+  for_cockpit: false,
   created_at: "2026-12-28T21:02:00Z",
 };
 

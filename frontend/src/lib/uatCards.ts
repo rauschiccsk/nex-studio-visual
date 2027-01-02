@@ -15,6 +15,8 @@ export type CardState =
   | "trying"
   | "later"
   | "human"
+  // DEV-1385 — Tester cannot try it for a fault of NEX Studio Visual itself: no person tries it, a new version fixes it.
+  | "for_cockpit"
   | "unfinished"
   | "open"
   // DEV-1124 — tried at the deployment to PROD: in the grey part at the end of the list, never counted in UAT.
@@ -28,6 +30,8 @@ export const CARD_LABELS: Record<CardState, string> = {
   trying: "Skúša Tester",
   later: "Tester sa vráti",
   human: "Pre človeka",
+  // 02.01.2027 the Director: „…nepíšme, že karta je pre človeka, ale niečo také, že pre opravu v novej verzii.“
+  for_cockpit: "Na opravu v NEX Studio Visual",
   unfinished: "Tester nedokončil",
   open: "Čaká",
   at_deploy: "Pri nasadení do PROD",
@@ -41,6 +45,7 @@ export const CARD_TONES: Record<CardState, string> = {
   trying: "bg-[var(--color-state-info-bg)] text-[var(--color-state-info-fg)]",
   later: "bg-[var(--color-state-info-bg)] text-[var(--color-state-info-fg)]",
   human: "bg-[var(--color-state-warning-bg)] text-[var(--color-state-warning-fg)]",
+  for_cockpit: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
   unfinished: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
   open: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
   at_deploy: "bg-[var(--color-state-muted-bg)] text-[var(--color-state-muted-fg)]",
@@ -59,6 +64,7 @@ export const CARD_ROWS: Record<CardState, string> = {
   trying: "border-l-[var(--color-state-info-fg)] bg-[var(--color-state-info-bg)]",
   later: "border-l-[var(--color-state-info-fg)] bg-[var(--color-surface)]",
   human: "border-l-[var(--color-state-warning-fg)] bg-[var(--color-state-warning-bg)]",
+  for_cockpit: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
   unfinished: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
   open: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-surface)]",
   at_deploy: "border-l-[var(--color-state-muted-fg)] bg-[var(--color-state-muted-bg)]",
@@ -72,6 +78,7 @@ export const CARD_ICONS: Record<CardState, string> = {
   trying: "🔄",
   later: "⏰",
   human: "👤",
+  for_cockpit: "🛠️",
   unfinished: "⏹️",
   open: "⏳",
   at_deploy: "🚀",
@@ -109,7 +116,8 @@ export function againInRun(run: SkusacRun | null, version: string, title: string
  * The card's state. The card Tester is trying right now says so, whatever it had before (DEV-1084); a card the live
  * run has yet to try waits for it (DEV-1085). Otherwise a record (a person's or Tester's, here or at another customer
  * for a change the same for all) is what counts; a card that waits for another app cannot be tried; what Tester left
- * without a record — for a person, or not finished — is said; everything else waits.
+ * without a record — for a person, for a new version of NEX Studio Visual (DEV-1385), or not finished — is said;
+ * everything else waits.
  */
 export function cardState(
   check: Check | undefined,
@@ -124,6 +132,7 @@ export function cardState(
   if (check?.status === "tested" || check?.status === "broken" || check?.status === "postponed") return check.status;
   if (waiting) return "waiting";
   const result = skusacResultOf(run, version, title);
+  if (result?.outcome === "human" && result.for_cockpit) return "for_cockpit";
   if (result?.outcome === "human" || result?.outcome === "unfinished") return result.outcome;
   return "open";
 }

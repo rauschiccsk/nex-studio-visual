@@ -45,6 +45,7 @@ const result = (outcome: "human" | "unfinished" | "tested") => ({
   seconds: 1,
   ticket: null,
   ticket_error: null,
+  for_cockpit: false,
   created_at: "2026-12-28T21:01:00Z",
 });
 

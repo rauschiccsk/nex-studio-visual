@@ -81,6 +81,9 @@ REASON_COCKPIT = "cockpit"
 REASON_TIME = "time"
 REASON_STOPPED = "stopped"
 RUNNER_REASONS = (REASON_COCKPIT, REASON_TIME, REASON_STOPPED)
+#: DEV-1385 — the kinds of reason of a card Tester cannot try for a fault of NEX Studio Visual itself: no person tries
+#: it, a new version of NEX Studio Visual fixes it.
+FOR_COCKPIT = (REASON_TESTER, REASON_COCKPIT)
 REASONS = (
     REASON_DATA,
     REASON_CONNECTION,

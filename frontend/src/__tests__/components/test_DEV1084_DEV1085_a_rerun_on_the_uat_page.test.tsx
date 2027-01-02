@@ -146,7 +146,7 @@ describe("a run again on the UAT page (DEV-1084, DEV-1085)", () => {
       ...RUN,
       current: SEARCH,
       results: [{ id: "n", item: EXPORT, outcome: "tested", said: "Ok.", quote: null, url: null, has_screenshot: false,
-        steps: 3, seconds: 40, ticket: null, ticket_error: null, created_at: "2026-12-29T21:50:00Z" }],
+        steps: 3, seconds: 40, ticket: null, ticket_error: null, for_cockpit: false, created_at: "2026-12-29T21:50:00Z" }],
     }));
     cards();
 

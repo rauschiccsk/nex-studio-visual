@@ -1,4 +1,4 @@
-"""Can Tester UAT get into the app at all? (DEV-1067) — asked before the first card and after every card that failed.
+"""Can Tester UAT get into the app at all? (DEV-1067) — asked before the first card and, DEV-1385, after every card.
 
 29.12.2026, Chat Desk 0.2.0 at Tibor's: the first run never got into the app — „Spustiť“ in NEX Manager ended on the
 app's page „Aplikácia ešte nie je prepojená s NEX Managerom“ — and still went through all 59 cards in 45 minutes:
@@ -9,6 +9,12 @@ Manager of the customer for an app it opens, the app itself for one with its own
 from NEX Manager is opened from there with the ticket NEX Manager issues (the same request and form its tile sends).
 In = the template's ``/api/v1/auth/me`` answers on the app's own address with that account. The ticket stays in the
 page; nothing here reads or keeps it.
+
+DEV-1385 — 02.01.2027, Orthodox Register 0.4.0: a card took Tester's person out of the management to leave one approved
+member, the app let the account in no more, and eight minutes later the run ended „Tester sa do aplikácie nedostane“
+with a ticket for the Manažér, after 46 of 103 cards. Which account is locked out (:func:`locked`) tells a door closed
+to Tester (its administrator cannot get in) from an account a card took the way in from (only the person cannot) — that
+one the administrator gives back (``runner``).
 """
 
 from __future__ import annotations
@@ -37,6 +43,11 @@ LAUNCH_PAGE_SENTENCE = "main p"
 CLOSED = (
     "Tester sa do aplikácie nedostane — {why} Karty preto neskúšal (nevznikli ani falošné „Nefunguje“); keď to "
     "opravíš, spusti ho znova."
+)
+#: DEV-1385 — the same cause met after a card: the card is named, the cards before it were tried.
+CLOSED_AFTER = (
+    "Tester sa do aplikácie nedostane od karty „{card}“ — {why} Ďalšie karty preto neskúšal (nevznikli ani falošné "
+    "„Nefunguje“); keď to opravíš, spusti ho znova."
 )
 NO_DOOR = "u zákazníka nie je v UAT NEX Manager, z ktorého sa aplikácia otvára, ani jej vlastné prihlásenie."
 SIGN_IN_FAILED = "prihlásenie do {where} ako {username} neprešlo; stránka hovorí: „{said}“."
@@ -178,13 +189,33 @@ async def _get_in(browser: Any, way: Way, username: str) -> Optional[str]:
     return None
 
 
-async def closed(browser: Any, way: Way, run_accounts: accounts.Accounts) -> Optional[str]:
-    """``None`` when both of Tester's accounts of the run (*run_accounts*, DEV-1126) get into the app; else the run's
-    one sentence (:data:`CLOSED`)."""
+@dataclass(frozen=True)
+class Locked:
+    """DEV-1385 — the first of Tester's accounts the app does not let in, and why (a sentence that ends with a full
+    stop); ``account`` is ``None`` when the app has no door at all."""
+
+    account: Optional[accounts.Account]
+    why: str
+
+    @property
+    def given_back_by_admin(self) -> bool:
+        """Only Tester's person is locked out: its administrator got in (it is asked first) and can give it back."""
+        return self.account is not None and self.account.role == accounts.USER_ROLE
+
+
+async def locked(browser: Any, way: Way, run_accounts: accounts.Accounts) -> Optional[Locked]:
+    """``None`` when both of Tester's accounts of the run (*run_accounts*, DEV-1126) get into the app; else the first
+    that does not — the administrator is asked first."""
     if way.door is None:
-        return CLOSED.format(why=NO_DOOR)
+        return Locked(None, NO_DOOR)
     for account in run_accounts:
         why = await _get_in(browser, way, account.username)
         if why is not None:
-            return CLOSED.format(why=why)
+            return Locked(account, why)
     return None
+
+
+async def closed(browser: Any, way: Way, run_accounts: accounts.Accounts) -> Optional[str]:
+    """``None`` when both of Tester's accounts get into the app; else the run's one sentence (:data:`CLOSED`)."""
+    found = await locked(browser, way, run_accounts)
+    return CLOSED.format(why=found.why) if found is not None else None

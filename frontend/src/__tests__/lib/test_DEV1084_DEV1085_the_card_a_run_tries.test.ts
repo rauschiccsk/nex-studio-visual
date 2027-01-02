@@ -49,6 +49,7 @@ const result = (outcome: SkusacResult["outcome"], item = CARD): SkusacResult => 
   seconds: 1,
   ticket: null,
   ticket_error: null,
+  for_cockpit: false,
   created_at: "2026-12-29T21:50:00Z",
 });
 

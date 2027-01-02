@@ -38,6 +38,9 @@ class SkusacResultRead(BaseModel):
     ticket_error: Optional[str] = None
     #: DEV-1129 — of a card for a person, the kind of its reason as the Manažér reads it („chýbajú údaje či súbor“).
     reason_said: Optional[str] = None
+    #: DEV-1385 — a card Tester cannot try for a fault of NEX Studio Visual itself (reasons ``tester``, ``cockpit``):
+    #: no person tries it — it is fixed in a new version of NEX Studio Visual.
+    for_cockpit: bool = False
     created_at: datetime
 
 

@@ -107,6 +107,13 @@ const triedOnUat = (row: DeployMatrixRow, version: string) => (row.uat_versions_
 /** DEV-1129 — „ — chýbajú údaje či súbor“: the kind of reason of a card left for a person, or nothing. */
 const reasonOf = (result: { reason_said?: string | null }) => (result.reason_said ? ` — ${result.reason_said}` : "");
 
+/** What an opened card Tester left without a record says before what Tester wrote. */
+function leftSaid(state: CardState, result: { reason_said?: string | null }): string {
+  if (state === "human") return `Tester UAT ju vyskúšať nevie${reasonOf(result)}`;
+  if (state === "for_cockpit") return `Tester UAT ju zatiaľ vyskúšať nevie${reasonOf(result)}`;
+  return "Tester UAT ju nedokončil";
+}
+
 const withoutStop = (text: string) => text.replace(/\.+$/, "");
 
 const QUIET =
@@ -418,12 +425,12 @@ export default function UatCards({ slug, rows, byTicket, appName, tester = false
           <p className="text-[var(--color-state-warning-fg)]">{`Teraz sa nedá vyskúšať — ${waiting}.`}</p>
         )}
         {state === "trying" && <p className="text-[var(--color-text-secondary)]">Tester UAT túto kartu práve skúša.</p>}
-        {(state === "human" || state === "unfinished") && result && (
+        {(state === "human" || state === "for_cockpit" || state === "unfinished") && result && (
           <>
-            {/* DEV-1129 — a card left for a person says the kind of its reason, in the backend's words. */}
+            {/* DEV-1129 — a card left for a person says the kind of its reason, in the backend's words; DEV-1385 — one
+                for a new version of NEX Studio Visual says it is Tester's yet to learn. */}
             <p className="text-[var(--color-state-warning-fg)]">
-              {state === "human" ? `Tester UAT ju vyskúšať nevie${reasonOf(result)}` : "Tester UAT ju nedokončil"}:{" "}
-              {result.said}
+              {leftSaid(state, result)}: {result.said}
             </p>
             {result.quote && <p className="italic text-[var(--color-text-muted)]">Na obrazovke: „{result.quote}“</p>}
             {result.has_screenshot && <SkusacScreenshot resultId={result.id} />}

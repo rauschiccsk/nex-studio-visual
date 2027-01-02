@@ -2115,6 +2115,7 @@ export function registerFixtures(): void {
         ticket: "DEV-1234",
         steps: 14,
         seconds: 88.4,
+        for_cockpit: false,
         created_at: T2,
       },
       {
@@ -2127,6 +2128,7 @@ export function registerFixtures(): void {
         has_screenshot: false,
         steps: 3,
         seconds: 21.0,
+        for_cockpit: false,
         created_at: T2,
       },
     ],

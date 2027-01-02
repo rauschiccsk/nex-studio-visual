@@ -47,6 +47,7 @@ from backend.db.models.skusac import (
     REASON_COCKPIT,
     REASON_DATA,
     REASON_STOPPED,
+    REASON_TESTER,
     REASON_TIME,
     RUNNING,
     STOPPED,
@@ -92,6 +93,7 @@ from backend.services import (
     uat_tickets,
     unfixed_tickets,
     usage_ledger,
+    vendor_report,
     version_tickets,
 )
 from backend.services.claude_agent import UsageMetadata, merge_usage
@@ -109,6 +111,7 @@ from backend.services.skusac.browser import (
     Guard,
     engine_for,
 )
+from backend.services.uat_triage import RULE_TESTER_LIMIT
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +201,7 @@ TICKET_FAILED = "Tiket sa nepodarilo založiť — založ ho z karty na stránke
 ENTRY_ITEM = "Vstup Testera do aplikácie"
 ENTRY_TICKET_TITLE = "Tester sa do aplikácie nedostane — UAT {customer}, verzia {version}"
 ENTRY_TICKET_TEXT = (
-    "Tester UAT sa pred skúšaním kariet do aplikácie nedostal tak, ako sa do nej dostane človek.\n\n{sentence}\n\n"
+    "Tester UAT sa do aplikácie nedostal tak, ako sa do nej dostane človek.\n\n{sentence}\n\n"
     "Keď sa do aplikácie dostane ďalší beh Testera, tiket sa uzavrie sám."
 )
 ENTRY_TICKET_SAID = "Tiket {identifier}."
@@ -207,6 +210,33 @@ ENTRY_WORKS = (
     "Cancelled",
     "Tester UAT sa do aplikácie u zákazníka {customer} vo verzii {version} dostal {when} — tiket je preto uzavretý.",
 )
+#: DEV-1385 — a card took Tester's person the way into the app and its administrator could not give it back: the
+#: cards after it would all meet the locked door. Director 02.01.2027: „…nepíšme, že karta je pre človeka, ale niečo
+#: také, že pre opravu v novej verzii.“ — it is Tester's to learn, so it goes to the vendor of NEX Studio Visual, not
+#: to the Manažér as a closed door of the app.
+TAKEN = (
+    "Karta „{card}“ vzala Testerovi prístup ku kontu {username} — {why} Tester ho vrátiť nevedel; je to na opravu v "
+    "novej verzii NEX Studio Visual. Ďalšie karty preto neskúšal."
+)
+#: DEV-1385 — a card that failed after it took Tester's person the way in: its failure is Tester's, not the app's.
+TAKEN_IN_CARD = (
+    "Karta vzala Testerovi prístup ku kontu {username} — {why} Tester ju preto zatiaľ vyskúšať nevie; je to na "
+    "opravu v novej verzii NEX Studio Visual."
+)
+TAKEN_FAULT = "vzal svojmu kontu prístup a nevrátil ho"
+#: DEV-1385 — the short turn in which Tester's administrator gives its person the way in back.
+GIVE_BACK_CARD = "Návrat prístupu kontu Testera"
+GIVE_BACK_TASK = (
+    "## Návrat prístupu tvojmu kontu\n"
+    "Tvoje konto `user` ({username}) sa do aplikácie nedostane: {why}\n{cause}\n\n"
+    "Prihlás sa kontom `admin` a vráť kontu `user` prístup, aký potrebuje na karty — napríklad ho znova pridaj do "
+    "skupiny, vedenia či roly, z ktorej ho karta vyradila, alebo ho schváľ (pravidlá, oddiel 1). Nič iné v aplikácii "
+    "nemeň a údaje iných ľudí nechaj tak. Potom sa prihlás kontom `user` a over, že vojde.\n\n"
+    "Výsledok zapíš nástrojom record_result: „vyskusane“, keď konto `user` vojde; inak „pre_cloveka“ s dôvodom "
+    "„tester“ a v said napíš, čo si skúsil a čo aplikácia povedala."
+)
+GIVE_BACK_AFTER = "Prístup mu vzala karta „{card}“ — Tester o nej zapísal: {said}"
+GIVE_BACK_BEFORE = "Prístup nemá už pred prvou kartou tohto behu."
 #: A card that does not do what its version's guide says is a fault of the delivered code: the Director 10.10.2026 —
 #: a fix of what the approved specification says is never billed („Áno, súhlasím s pravidlom pre opravy chýb“).
 TICKET_WORK_KIND = "fix"
@@ -236,6 +266,25 @@ class EntryClosed(RuntimeError):
     def __init__(self, sentence: str, usage: Optional[UsageMetadata] = None) -> None:
         super().__init__(sentence)
         self.usage = usage
+
+
+class AccessTaken(RuntimeError):
+    """DEV-1385 — a card took Tester's person the way in and it did not come back; the run ends with this sentence
+    (:data:`TAKEN`) and the fault goes to the vendor. ``usage``: what the card and the turn after it spent."""
+
+    def __init__(self, sentence: str, card: str, said: str, usage: Optional[UsageMetadata] = None) -> None:
+        super().__init__(sentence)
+        self.card, self.said, self.usage = card, said, usage
+
+
+@dataclass(frozen=True)
+class _Lost:
+    """DEV-1385 — Tester's person is locked out of the app (:class:`entry.Locked`): after the card ``card`` (what
+    Tester wrote of it: ``said``), or before the first card (``card`` is ``None``)."""
+
+    locked: entry.Locked
+    card: Optional[str] = None
+    said: str = ""
 
 
 @dataclass
@@ -1725,23 +1774,166 @@ def _usage_payload(meta: Optional[UsageMetadata]) -> Optional[dict]:
     return payload
 
 
-async def _get_in(ctx: _Context) -> None:
+async def _get_in(ctx: _Context, live: _Live) -> Optional[UsageMetadata]:
     """DEV-1067 — before the first card: both accounts get into the app the way a person does, in a browser of its
-    own; a ticket left by an earlier run that could not is closed. Raises :class:`EntryClosed` when they cannot."""
+    own; a ticket left by an earlier run that could not is closed. Raises :class:`EntryClosed` when they cannot —
+    DEV-1385: Tester's person alone locked out is given the way in back by its administrator first (:func:`_give_back`).
+    Returns what that turn spent."""
+    usage = None
+    found = await _asked_in(ctx)
+    if found is not None and found.given_back_by_admin:
+        usage = await _give_back(ctx, live, _Lost(found))
+    elif found is not None:
+        raise EntryClosed(ctx.secret_filter(entry.CLOSED.format(why=found.why)))
+    await asyncio.to_thread(_entry_open, ctx.run_id)
+    return usage
+
+
+async def _asked_in(ctx: _Context) -> Optional[entry.Locked]:
+    """Which of Tester's accounts the app does not let in, asked in a browser of its own (``None``: both get in)."""
+    if ctx.entry is None:
+        return entry.Locked(None, entry.NO_DOOR)
     browser = FencedBrowser(ctx.hosts, run=build_sandbox.turn_token(), guard=ctx.guard)
     try:
         await browser.start()
         browser.hide(*ctx.passwords)
-        closed = (
-            await entry.closed(browser, ctx.entry, ctx.run_accounts)
-            if ctx.entry is not None
-            else entry.CLOSED.format(why=entry.NO_DOOR)
-        )
+        return await entry.locked(browser, ctx.entry, ctx.run_accounts)
     finally:
         await browser.close()
-    if closed is not None:
-        raise EntryClosed(ctx.secret_filter(closed))
-    await asyncio.to_thread(_entry_open, ctx.run_id)
+
+
+async def _give_back(ctx: _Context, live: _Live, lost: _Lost) -> Optional[UsageMetadata]:
+    """DEV-1385 — Tester's person lost the way into the app: its administrator gives it back in a turn of its own, and
+    the way in is asked again. Raises :class:`EntryClosed` when it does not come back before the first card (who took
+    it is not known) or the administrator is locked out now, :class:`AccessTaken` when a card took it. Returns what
+    the turn spent."""
+    usage = await _give_back_turn(ctx, live, lost)
+    found = await _asked_in(ctx)
+    if found is None:
+        logger.info("skusac: run %s — Tester's person got the way into the app back (%s)", ctx.run_id, lost.card)
+        return usage
+    if lost.card is None:
+        raise EntryClosed(ctx.secret_filter(entry.CLOSED.format(why=found.why)), usage)
+    if not found.given_back_by_admin:
+        raise EntryClosed(ctx.secret_filter(entry.CLOSED_AFTER.format(card=lost.card, why=found.why)), usage)
+    assert found.account is not None
+    sentence = TAKEN.format(card=lost.card, username=found.account.username, why=found.why)
+    raise AccessTaken(ctx.secret_filter(sentence), lost.card, ctx.secret_filter(lost.said), usage)
+
+
+def give_back_prompt(ctx: _Context, lost: _Lost) -> str:
+    """What the turn that gives Tester's person the way in back is told — the run's context, the account and why."""
+    addresses = "\n".join(
+        f"- {url}" for url in sorted(set(ctx.addresses.values()) | {ctx.manager_address or ""}) if url
+    )
+    account = lost.locked.account
+    cause = GIVE_BACK_AFTER.format(card=lost.card, said=lost.said or "nič") if lost.card else GIVE_BACK_BEFORE
+    now = _now()
+    return "\n\n".join(
+        [
+            "[Kontext z NEX Studio Visual]\n"
+            f"Projekt {ctx.project_name} · verzia {ctx.version_number} · zákazník {ctx.customer_name} · dnes "
+            f"{local_time(now).strftime('%d.%m.%Y')} · teraz {tools.clock(now)}",
+            f"Adresy UAT tohto zákazníka, ktoré prehliadač otvorí:\n{addresses}",
+            f"Prihlásenie (nástroj sign_in):\n{doors_text(ctx.doors, ctx.manager_address)}",
+            ctx.secret_filter(
+                GIVE_BACK_TASK.format(username=account.username if account else "", why=lost.locked.why, cause=cause)
+            ),
+        ]
+    )
+
+
+async def _give_back_turn(ctx: _Context, live: _Live, lost: _Lost) -> Optional[UsageMetadata]:
+    """The turn of :func:`_give_back`: an agent of Tester in a browser, network and container of its own, as a card's;
+    nothing of it is a card's result — whether the way in came back, the check after it says."""
+    token = build_sandbox.turn_token()
+    browser = FencedBrowser(ctx.hosts, run=token, guard=ctx.guard)
+    server: Optional[McpServer] = None
+    run_path: Optional[Path] = None
+    network = agent.network_name(token)
+    network_made = False
+    usage: Optional[UsageMetadata] = None
+    # The run's strip says what Tester does between the cards (no card of the run has this name).
+    await asyncio.to_thread(_set_current, ctx.run_id, GIVE_BACK_CARD)
+    try:
+        await browser.start()
+        browser.hide(*ctx.passwords)
+        session = tools.CardSession(
+            browser,
+            ctx.doors,
+            [],
+            lambda _name: None,
+            app_addresses=list(dict.fromkeys(ctx.addresses.values())),
+            run_accounts=ctx.run_accounts,
+        )
+        run_path = await asyncio.to_thread(agent.prepare_run_dir, token)
+
+        async def on_step(tool: str, target: str) -> None:
+            await asyncio.to_thread(_note_step, ctx.run_id, GIVE_BACK_CARD, tool, target)
+
+        server = McpServer(str(run_path / agent.SOCKET_NAME), tools.build_tools(session), ctx.secret_filter, on_step)
+        await server.start()
+        await build_db.create_fenced_network(network, agent.OWNER, token)
+        network_made = True
+        call = agent.CardCall(
+            prompt=give_back_prompt(ctx, lost),
+            charter=CHARTER.read_text(encoding="utf-8"),
+            session_id=uuid4(),
+            model=settings.skusac_model or None,
+            effort=settings.skusac_effort or None,
+        )
+        live.container = agent.container_name(token)
+        try:
+            usage, _ended = await asyncio.wait_for(
+                _stream(agent.run_argv(token=token, network=network, call=call), ctx.secret_filter),
+                timeout=settings.skusac_card_seconds,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("skusac: run %s — the turn giving the way in back ran out of time", ctx.run_id)
+    finally:
+        if server is not None:
+            await server.close()
+        if live.container:
+            await build_sandbox.reap_container(live.container)
+            live.container = None
+        if network_made:
+            await build_db.remove_network(network)
+        await browser.close()
+        if run_path is not None:
+            shutil.rmtree(run_path, ignore_errors=True)
+    await asyncio.to_thread(_set_current, ctx.run_id, None)
+    return usage
+
+
+def _access_fault(run_id: UUID, taken: AccessTaken) -> None:
+    """DEV-1385 — a card took Tester's person the way in for good: the vendor of NEX Studio Visual gets it, once per
+    card and version (:func:`vendor_report.enqueue`) — before the run's cards are sorted, whose fault of the same card
+    it is; the Manažér has nothing to do in the app."""
+    with SessionLocal() as db:
+        run = db.get(SkusacRun, run_id)
+        version = db.get(Version, run.version_id) if run is not None else None
+        if run is None or version is None:
+            return
+        lines = [
+            str(taken),
+            "",
+            f"Karta: „{taken.card}“ z návodu verzie {version.version_number}",
+            f"NEX Studio Visual: {settings.app_version}",
+        ]
+        if taken.said:
+            lines.append(f"Čo Tester zapísal: {taken.said}")
+        vendor_report.enqueue(
+            db,
+            # Tester's limit, as the card's own result says when it failed: one fault of the card, kept once.
+            kind=RULE_TESTER_LIMIT,
+            version_id=version.id,
+            card=taken.card,
+            title=uat_card_decisions.FAULT_TITLE.format(what=TAKEN_FAULT, card=taken.card),
+            body="\n".join(lines),
+            customer_id=run.customer_id,
+            reported_by=run.started_by,
+        )
+        db.commit()
 
 
 def _entry_link(db: Session, run: SkusacRun) -> Optional[UatTicket]:
@@ -1856,7 +2048,7 @@ async def _run(run_id: UUID) -> None:
             usage = ctx.usage_before
             total = len(ctx.numbers) if ctx.numbers is not None else len(cards)
             if cards:
-                await _get_in(ctx)
+                usage = merge_usage(usage, await _get_in(ctx, live))
             # DEV-1333 — a run that goes on after an update has the rest of its time.
             budget = settings.skusac_run_seconds - ctx.spent_before
             deadline = time.monotonic() + budget
@@ -1892,6 +2084,12 @@ async def _run(run_id: UUID) -> None:
         usage = merge_usage(usage, exc.usage)
         said = await asyncio.to_thread(_entry_ticket, run_id, str(exc))
         status, error = FAILED, f"{exc} {said}"
+    except AccessTaken as exc:
+        usage, status, error = merge_usage(usage, exc.usage), FAILED, str(exc)
+        try:
+            await asyncio.to_thread(_access_fault, run_id, exc)
+        except Exception:  # noqa: BLE001 — the run still ends with its sentence
+            logger.exception("skusac: run %s — the fault for the vendor could not be kept", run_id)
     except (BrowserUnavailable, accounts.AccountsUnavailable, agent.AgentUnavailable, SkusacRefused) as exc:
         status, error = FAILED, f"Tester nemôže pokračovať: {exc}"
     except build_db.BuildDatabaseUnavailable as exc:
@@ -2129,6 +2327,10 @@ async def _card(
     network = agent.network_name(token)
     network_made = False
     closed: Optional[str] = None
+    # DEV-1385 — Tester's person locked out after this card, while its administrator still gets in.
+    lost: Optional[_Lost] = None
+    # DEV-1067 — a card that failed and met a door closed to Tester was never tried: it gets no result.
+    untried = False
     settings_before: Optional[dict[str, app_settings.Setting]] = finishing.settings_before if finishing else None
     personal_before = finishing.personal_before if finishing else None
     personal_unread = finishing.personal_unread if finishing else ""
@@ -2206,9 +2408,6 @@ async def _card(
                 reason = f"{NO_RESULT} ({ended})"
         except asyncio.TimeoutError:
             reason, kind = CARD_OUT_OF_TIME.format(minutes=settings.skusac_card_seconds // 60), REASON_TIME
-        if card.result is None or card.result.outcome == BROKEN:
-            # DEV-1067 — a card that failed may have met a door that closed during the run: then it was never tried.
-            closed = await entry.closed(browser, ctx.entry, ctx.run_accounts) if ctx.entry is not None else None
     except asyncio.CancelledError:
         reason, kind, failed = STOPPED_CARD, REASON_STOPPED, True
         raise
@@ -2225,76 +2424,118 @@ async def _card(
             live.container = None
         if network_made:
             await build_db.remove_network(network)
-        await browser.close()
         if run_path is not None:
             shutil.rmtree(run_path, ignore_errors=True)
-        result = card.result if card is not None else unprepared
-        # DEV-1331 — what the guard refused in this part and in the parts before it.
-        refused = (*(finishing.refused if finishing else ()), *browser.refused_writes)
-        if not failed and closed is None and card is not None and result is None and card.come_back is not None:
-            # DEV-1088 — put off: not saved, its settings stay until it is finished.
-            come_back = tools.ComeBack(
-                card.come_back.at, ctx.secret_filter(card.come_back.check), ctx.secret_filter(card.come_back.so_far)
-            )
-            # DEV-1094 — put off again when it was finished: all its parts so far go on with it.
-            later = _Later(
-                section,
-                index,
-                [*(finishing.parts if finishing else []), come_back],
-                settings_before,
-                time.monotonic() - started + (finishing.seconds if finishing else 0.0),
-                card.steps + (finishing.steps if finishing else 0),
-                merge_usage(finishing.usage, usage) if finishing else usage,
-                card.mailed_to,
-                personal_before,
-                personal_unread,
-                language_changed=browser.language_changed or bool(finishing and finishing.language_changed),
-                refused=refused,
-            )
-            labels = await asyncio.to_thread(_changed_labels, ctx.settings_container, settings_before, ctx.run_accounts)
-            labels += await asyncio.to_thread(
-                personal_state.held, ctx.settings_container, personal_before, ctx.run_accounts
-            )
-            await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels, len(later.parts))
-        else:
-            put_back = ""
-            if settings_before is not None:
-                # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.
-                put_back = await asyncio.shield(
-                    asyncio.to_thread(app_settings.put_back, ctx.settings_container, settings_before, ctx.run_accounts)
+        # DEV-1385 — the card's browser stays open past the put-back: the way in is asked in it after the card.
+        try:
+            result = card.result if card is not None else unprepared
+            # DEV-1331 — what the guard refused in this part and in the parts before it.
+            refused = (*(finishing.refused if finishing else ()), *browser.refused_writes)
+            if not failed and card is not None and result is None and card.come_back is not None:
+                # DEV-1088 — put off: not saved, its settings stay until it is finished.
+                come_back = tools.ComeBack(
+                    card.come_back.at, ctx.secret_filter(card.come_back.check), ctx.secret_filter(card.come_back.so_far)
                 )
-            # DEV-1289 — and what it changed in the personal data of Tester's accounts.
-            personal = await asyncio.shield(
-                asyncio.to_thread(personal_state.put_back, ctx.settings_container, personal_before, ctx.run_accounts)
-            )
-            # DEV-1299 — and the language of Tester's own account, when the card switched it.
-            language = ""
-            if browser.language_changed or (finishing is not None and finishing.language_changed):
-                language = await asyncio.shield(
-                    asyncio.to_thread(accounts.restore_language, ctx.doors, ctx.run_accounts)
+                # DEV-1094 — put off again when it was finished: all its parts so far go on with it.
+                later = _Later(
+                    section,
+                    index,
+                    [*(finishing.parts if finishing else []), come_back],
+                    settings_before,
+                    time.monotonic() - started + (finishing.seconds if finishing else 0.0),
+                    card.steps + (finishing.steps if finishing else 0),
+                    merge_usage(finishing.usage, usage) if finishing else usage,
+                    card.mailed_to,
+                    personal_before,
+                    personal_unread,
+                    language_changed=browser.language_changed or bool(finishing and finishing.language_changed),
+                    refused=refused,
                 )
-            put_back = " ".join(filter(None, [put_back, personal, personal_unread, language]))
-            if closed is None:
-                await asyncio.shield(
+                labels = await asyncio.to_thread(
+                    _changed_labels, ctx.settings_container, settings_before, ctx.run_accounts
+                )
+                labels += await asyncio.to_thread(
+                    personal_state.held, ctx.settings_container, personal_before, ctx.run_accounts
+                )
+                await asyncio.to_thread(_note_come_back, ctx.run_id, section.title, come_back, labels, len(later.parts))
+            else:
+                put_back = ""
+                if settings_before is not None:
+                    # DEV-1002 — whatever ended the card, what it changed in the app's settings goes back.
+                    put_back = await asyncio.shield(
+                        asyncio.to_thread(
+                            app_settings.put_back, ctx.settings_container, settings_before, ctx.run_accounts
+                        )
+                    )
+                # DEV-1289 — and what it changed in the personal data of Tester's accounts.
+                personal = await asyncio.shield(
                     asyncio.to_thread(
-                        partial(_save, kind=kind, refused=refused),
-                        ctx.run_id,
-                        section.title,
-                        result,
-                        reason,
-                        card,
-                        time.monotonic() - started + (finishing.seconds if finishing else 0.0),
-                        merge_usage(finishing.usage, usage) if finishing else usage,
-                        ctx.secret_filter,
-                        section,
-                        ctx.origins.get(section.title),
-                        put_back,
-                        finishing.steps if finishing else 0,
+                        personal_state.put_back, ctx.settings_container, personal_before, ctx.run_accounts
                     )
                 )
+                # DEV-1299 — and the language of Tester's own account, when the card switched it.
+                language = ""
+                if browser.language_changed or (finishing is not None and finishing.language_changed):
+                    language = await asyncio.shield(
+                        asyncio.to_thread(accounts.restore_language, ctx.doors, ctx.run_accounts)
+                    )
+                put_back = " ".join(filter(None, [put_back, personal, personal_unread, language]))
+                if not failed and card is not None and ctx.entry is not None:
+                    # DEV-1385 — after every card, once what it changed is put back: is Tester still let in? The door
+                    # asked after a failed card only (DEV-1067) let a card that took the way in pass unseen.
+                    closed, lost, untried, result = await _asked_after(ctx, browser, section.title, result)
+                if not untried:
+                    await asyncio.shield(
+                        asyncio.to_thread(
+                            partial(_save, kind=kind, refused=refused),
+                            ctx.run_id,
+                            section.title,
+                            result,
+                            reason,
+                            card,
+                            time.monotonic() - started + (finishing.seconds if finishing else 0.0),
+                            merge_usage(finishing.usage, usage) if finishing else usage,
+                            ctx.secret_filter,
+                            section,
+                            ctx.origins.get(section.title),
+                            put_back,
+                            finishing.steps if finishing else 0,
+                        )
+                    )
+        finally:
+            await browser.close()
     if closed is not None:
         raise EntryClosed(ctx.secret_filter(closed), usage)
+    if lost is not None:
+        # DEV-1385 — its administrator gives it back before the next card; AccessTaken when it cannot.
+        try:
+            usage = merge_usage(usage, await _give_back(ctx, live, lost))
+        except (EntryClosed, AccessTaken) as exc:
+            exc.usage = merge_usage(usage, exc.usage)
+            raise
     return usage, later
+
+
+async def _asked_after(
+    ctx: _Context, browser: Any, title: str, result: Optional[tools.CardResult]
+) -> tuple[Optional[str], Optional[_Lost], bool, Optional[tools.CardResult]]:
+    """DEV-1385 — the way in asked after the card *title*, in its browser. Returns the run's sentence when the door is
+    closed to Tester's administrator, whether the card met it untried (it failed: it gets no result), Tester's person
+    the card locked out, and the card's result — a card that failed after it took the way in failed for Tester, never
+    for the app."""
+    assert ctx.entry is not None
+    found = await entry.locked(browser, ctx.entry, ctx.run_accounts)
+    failed_card = result is None or result.outcome == BROKEN
+    if found is None:
+        return None, None, False, result
+    if not found.given_back_by_admin:
+        return entry.CLOSED_AFTER.format(card=title, why=found.why), None, failed_card, result
+    assert found.account is not None
+    lost = _Lost(found, title, result.said if result is not None else "")
+    if failed_card:
+        taken = TAKEN_IN_CARD.format(username=found.account.username, why=found.why)
+        result = tools.CardResult(HUMAN, f"{taken} {lost.said}".strip(), None, None, None, REASON_TESTER)
+    return None, lost, False, result
 
 
 async def _stream(argv: list[str], secret_filter: SecretFilter) -> tuple[Optional[UsageMetadata], str]:

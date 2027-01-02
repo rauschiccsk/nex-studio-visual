@@ -29,6 +29,7 @@ from tests.test_DEV980_skusac_tries_the_cards import (  # noqa: F401 — the fix
     wired,
 )
 from tests.test_DEV981_skusac_results_in_uat_checks import plane  # noqa: F401 — the fixture is used by name
+from tests.test_uat_checks import DETAIL
 
 NOT_LINKED = "Aplikácia ešte nie je prepojená s NEX Managerom. Povedz o tom správcovi aplikácie."
 APP_NAME = "Faktúry"
@@ -50,12 +51,16 @@ def _entry_links(db) -> list[UatTicket]:
     return list(db.execute(select(UatTicket).where(UatTicket.item == runner.ENTRY_ITEM)).scalars())
 
 
-def _closed_sentence(wired) -> str:  # noqa: F811
-    """The run's one cause, as its administrator — DEV-1126: the run's own account, of the project it tries."""
+def _why(wired) -> str:  # noqa: F811
+    """Why the run's administrator is not let in — DEV-1126: the run's own account, of the project it tries."""
     said = "Aplikácia ešte nie je prepojená s NEX Managerom. Povedz o tom správcovi aplikácie"  # its own full stop off
     username = accounts.for_project(wired.db.get(Project, wired.customer.project_id).slug).admin.username
-    why = entry.TICKET_REFUSED.format(app=APP_NAME, username=username, said=said)
-    return entry.CLOSED.format(why=why)
+    return entry.TICKET_REFUSED.format(app=APP_NAME, username=username, said=said)
+
+
+def _closed_sentence(wired) -> str:  # noqa: F811
+    """The run's one cause, met before the first card."""
+    return entry.CLOSED.format(why=_why(wired))
 
 
 # --- a run at a closed door ----------------------------------------------------------------------------------------
@@ -139,9 +144,11 @@ def test_a_door_that_closes_during_the_run_stops_it_without_a_red_card(wired, pl
     run = _run(wired)  # the card's agent records „nefunguje“ — and then the door is found closed
 
     [link] = _entry_links(wired.db)
+    # DEV-1385 — met after a card, the sentence names the card.
+    closed = entry.CLOSED_AFTER.format(card=DETAIL, why=_why(wired))
     assert (run.status, run.error) == (
         FAILED,
-        f"{_closed_sentence(wired)} {runner.ENTRY_TICKET_SAID.format(identifier=link.plane_identifier)}",
+        f"{closed} {runner.ENTRY_TICKET_SAID.format(identifier=link.plane_identifier)}",
     )
     assert len(wired.seen.prompts) == 1, "the second card was not started"
     assert _results(wired.db, run) == [], "the card that met the closed door has no result"
@@ -152,12 +159,15 @@ def test_a_door_that_closes_during_the_run_stops_it_without_a_red_card(wired, pl
     assert run.usage["output_tokens"] == 5, "what the card spent is still the run's"
 
 
-def test_a_card_that_works_does_not_ask_the_way_in_again(wired) -> None:  # noqa: F811
+def test_every_card_asks_the_way_in_after_it(wired) -> None:  # noqa: F811
+    """DEV-1385 — a card that works asks too: asked after a failed card only, a card that took Tester's account the way
+    in passed unseen (Orthodox Register 0.4.0, 02.01.2027). Director: „Súhlasím, založ tiket a oprav“."""
     run = _run(wired, "works")
 
     assert run.status == RUN_DONE
     _entry_browser, *cards = FakeBrowser.made
-    assert all(("click", {"selector": f"#{entry.LAUNCH_BUTTON}"}) not in b.steps for b in cards)
+    launch = ("click", {"selector": f"#{entry.LAUNCH_BUTTON}"})
+    assert [b.steps.count(launch) for b in cards] == [2, 2], "both accounts, after each of the two cards"
 
 
 # --- the way in ----------------------------------------------------------------------------------------------------

@@ -6,12 +6,22 @@ import { countWords } from "@/lib/slovakCount";
 /** How often a running run is read again. */
 export const SKUSAC_POLL_MS = 5000;
 
-const OUTCOME_LABELS: Record<SkusacResult["outcome"], string> = {
+type OutcomeKind = SkusacResult["outcome"] | "for_cockpit";
+
+const OUTCOME_LABELS: Record<OutcomeKind, string> = {
   tested: "Vyskúšané",
   broken: "Nefunguje",
   human: "Pre človeka",
+  for_cockpit: "Na opravu v NEX Studio Visual",
   unfinished: "Nedokončené",
 };
+
+/** „Pre človeka“ → „pre človeka“ — a name inside the label (NEX Studio Visual) keeps its letters. */
+const lowerFirst = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
+
+/** DEV-1385 — a card Tester cannot try for a fault of NEX Studio Visual itself is not a card for a person. */
+const kindOf = (result: SkusacResult): OutcomeKind =>
+  result.outcome === "human" && result.for_cockpit ? "for_cockpit" : result.outcome;
 
 /** DEV-1333 — a run paused for an update of NEX Studio Visual is live: it goes on by itself after the update. */
 export const live = (run: SkusacRun | null) =>
@@ -31,10 +41,11 @@ function when(at: string | null | undefined): string {
  * page shows it (DEV-1039): the run skips the cards that cannot be tried now, so its own count is not the page's.
  */
 export function runSummary(run: SkusacRun, numberOf?: (title: string) => number | undefined): string {
-  const counts = (["tested", "broken", "human", "unfinished"] as const)
-    .map((o) => [o, run.results.filter((r) => r.outcome === o).length] as const)
+  // DEV-1385 — a card for a new version of NEX Studio Visual is counted apart from the cards for a person.
+  const counts = (["tested", "broken", "human", "for_cockpit", "unfinished"] as const)
+    .map((o) => [o, run.results.filter((r) => kindOf(r) === o).length] as const)
     .filter(([, n]) => n > 0)
-    .map(([o, n]) => `${OUTCOME_LABELS[o].toLowerCase()} ${n}`)
+    .map(([o, n]) => `${lowerFirst(OUTCOME_LABELS[o])} ${n}`)
     .join(" · ");
   switch (run.status) {
     case "queued":
@@ -54,6 +65,8 @@ export function runSummary(run: SkusacRun, numberOf?: (title: string) => number 
         }
         return `Pripravuje sa — ${countWords(run.cards.length, "karta", "karty", "kariet")} na skúšku.`;
       }
+      // DEV-1385 — between the cards Tester gives its account the way into the app back: the server names what it does.
+      if (!run.cards.includes(run.current)) return `${run.current} — potom Tester pokračuje v kartách.`;
       const at = Math.min(run.results.length + 1, run.cards.length);
       const number = numberOf?.(run.current);
       return number

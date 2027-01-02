@@ -72,6 +72,7 @@ function result(over: Partial<SkusacResult>): SkusacResult {
     seconds: 20,
     ticket: null,
     ticket_error: null,
+    for_cockpit: false,
     reason_said: null,
     created_at: "2026-12-30T16:12:00Z",
     ...over,

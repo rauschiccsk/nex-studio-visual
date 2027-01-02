@@ -83,6 +83,7 @@ const RUN: SkusacRun = asTheServerAnswers({
       seconds: 40,
       ticket: null,
       ticket_error: null,
+      for_cockpit: false,
       created_at: "2026-12-29T14:01:00Z",
     },
   ],

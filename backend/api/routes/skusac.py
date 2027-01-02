@@ -23,7 +23,7 @@ from backend.core.offload import run_blocking
 from backend.core.security import get_current_user, require_shu_or_above
 from backend.db.models.customers import Customer
 from backend.db.models.foundation import User
-from backend.db.models.skusac import QUEUED, SkusacResult, SkusacRun
+from backend.db.models.skusac import FOR_COCKPIT, HUMAN, QUEUED, SkusacResult, SkusacRun
 from backend.db.models.versions import Version
 from backend.db.session import get_db
 from backend.schemas.skusac import (
@@ -57,10 +57,15 @@ def _version(db: Session, customer: Customer, version_number: str) -> Version:
 
 
 def _result_read(row) -> SkusacResultRead:
-    """A card's result; DEV-1129 — the kind of reason of a card for a person in the Manažér's words."""
+    """A card's result; DEV-1129 — the kind of reason of a card for a person in the Manažér's words; DEV-1385 — and
+    whether it waits for a new version of NEX Studio Visual rather than a person."""
     fields = dict(row)
     reason = fields.pop("reason", None)
-    return SkusacResultRead(**fields, reason_said=tools.REASON_SAID.get(reason) if reason else None)
+    return SkusacResultRead(
+        **fields,
+        reason_said=tools.REASON_SAID.get(reason) if reason else None,
+        for_cockpit=fields.get("outcome") == HUMAN and reason in FOR_COCKPIT,
+    )
 
 
 def run_read(db: Session, run: SkusacRun, viewer: Optional[User] = None) -> SkusacRunRead:

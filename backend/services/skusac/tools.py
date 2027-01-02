@@ -67,7 +67,8 @@ REASON_SAID = {
     REASON_DEVICE: "chýba zariadenie",
     REASON_CONNECTION: "chýba napojenie",
     REASON_OUTSIDE: "závisí od niečoho mimo aplikácie",
-    REASON_TESTER: "Tester to svojím nástrojom nevie",
+    # DEV-1385 — the Director 02.01.2027: not „pre človeka“, „pre opravu v novej verzii“ — of NEX Studio Visual.
+    REASON_TESTER: "na opravu v novej verzii NEX Studio Visual",
     REASON_COCKPIT: "chyba NEX Studio Visual",
     REASON_TIME: "došiel čas",
     REASON_STOPPED: "beh zastavil Manažér",

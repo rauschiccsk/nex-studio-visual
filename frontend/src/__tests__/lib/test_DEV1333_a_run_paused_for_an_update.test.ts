@@ -31,6 +31,7 @@ const RESULT = {
   seconds: 80,
   ticket: null,
   ticket_error: null,
+  for_cockpit: false,
   created_at: "2027-01-01T09:02:00Z",
 };
 
