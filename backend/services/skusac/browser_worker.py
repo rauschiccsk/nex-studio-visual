@@ -19,9 +19,15 @@ administrator still signed in and failed, and a card for two people ended as a f
 """
 
 import base64
+import glob
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import zipfile
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
@@ -258,6 +264,72 @@ def file_said(head, size, text_limit):
     return said
 
 
+#: DEV-1392 — a downloaded file printed (``op_print_file``): how many pages one answer shows, at what resolution, how
+#: long each program may take, and the files it keeps to print (the last ones downloaded).
+PRINT_PAGES = 4
+PRINT_DPI = 100
+PRINT_SECONDS = 90
+PRINT_KEEP = 20
+PRINT_UNKNOWN = "Súbor {name} karta nestiahla; stiahnuté sú: {names}."
+PRINT_KIND = "Vytlačiť viem PDF a dokument (ODT, DOCX, ODS, XLSX); súbor {name} nie je ani jedno."
+PRINT_FAILED = "Súbor {name} sa vytlačiť nedal: {why}"
+#: The fonts a document asks for, where each kind names them.
+DOCUMENT_FONTS = {
+    "content.xml": r'svg:font-family="([^"]+)"',
+    "styles.xml": r'svg:font-family="([^"]+)"',
+    "word/fontTable.xml": r'<w:font w:name="([^"]+)"',
+    "xl/styles.xml": r'<name val="([^"]+)"',
+}
+
+
+def _program(argv, what):
+    """Run a program of the print; its output, or :class:`Refused` with why it failed."""
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=PRINT_SECONDS)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Refused(PRINT_FAILED.format(name=what, why=type(exc).__name__)) from exc
+    if done.returncode != 0:
+        raise Refused(PRINT_FAILED.format(name=what, why=clip(done.stderr.strip() or f"kód {done.returncode}", 300)))
+    return done.stdout
+
+
+def document_fonts(path):
+    """The fonts a document (a zip: ODT, ODS, DOCX, XLSX) asks for, in its order, without the quotes."""
+    found = []
+    try:
+        with zipfile.ZipFile(path) as document:
+            for member, pattern in DOCUMENT_FONTS.items():
+                if member not in document.namelist():
+                    continue
+                text = document.read(member).decode("utf-8", "replace")
+                for name in re.findall(pattern, text):
+                    name = name.replace("&apos;", "").strip("'\" ")
+                    if name and name not in found:
+                        found.append(name)
+    except (zipfile.BadZipFile, OSError, KeyError):
+        return []
+    return found
+
+
+def pdf_fonts(listing):
+    """``pdffonts`` as the agent reads it: each font's name (without a subset's prefix), its type, whether it is in
+    the file and whether only a subset."""
+    fonts = []
+    for line in listing.splitlines()[2:]:
+        parts = line.split()
+        if len(parts) < 7:
+            continue
+        fonts.append(
+            {
+                "name": parts[0].split("+", 1)[-1],
+                "type": " ".join(parts[1:-6]),
+                "embedded": parts[-5] == "yes",
+                "subset": parts[-4] == "yes",
+            }
+        )
+    return fonts
+
+
 def _ids_in(body, key):
     """The ids a JSON body names under *key* (a list or one), lower-case; ``[]`` for anything else."""
     try:
@@ -311,6 +383,8 @@ class Worker:
         self.step_ms = int(config["step_ms"])
         self.accept_next_dialog = False
         self.hidden = set()
+        #: DEV-1392 — the files the steps downloaded, by name, for ``op_print_file``.
+        self.downloaded = {}
         self.events = {
             "failed_requests": [],
             "console_errors": [],
@@ -414,6 +488,10 @@ class Worker:
         try:
             path = download.path()
             said["bytes"] = os.path.getsize(path)
+            self.downloaded.pop(said["file"], None)
+            self.downloaded[said["file"]] = path
+            while len(self.downloaded) > PRINT_KEEP:
+                self.downloaded.pop(next(iter(self.downloaded)))
             with open(path, "rb") as file:
                 head = file.read(self.download_limit)
         except (PlaywrightError, OSError, TypeError):
@@ -593,6 +671,59 @@ class Worker:
             png = self.page.screenshot(type="png", full_page=bool(full_page))
         return {"png": base64.b64encode(png).decode("ascii")}
 
+    def op_print_file(self, name=None, first=1):
+        """DEV-1392 — a file a step downloaded, as a printer prints it: a document is first printed to PDF by
+        LibreOffice, as a person prints it; then the fonts it asks for, the fonts of the print (in the file or not) and
+        up to :data:`PRINT_PAGES` pages from ``first`` as pictures."""
+        name = str(name or "")
+        path = self.downloaded.get(name)
+        if path is None:
+            raise Refused(PRINT_UNKNOWN.format(name=name or "bez mena", names=", ".join(self.downloaded) or "nič"))
+        work = tempfile.mkdtemp(prefix="print-")
+        try:
+            with open(path, "rb") as file:
+                head = file.read(8)
+            asked = []
+            if head.startswith(b"%PDF"):
+                pdf = path
+            elif head.startswith(b"PK"):
+                asked = document_fonts(path)
+                copy = os.path.join(work, os.path.basename(name.replace("\\", "/")) or "dokument")
+                shutil.copyfile(path, copy)
+                profile = "file://" + os.path.join(work, "profil")
+                argv = ["soffice", f"-env:UserInstallation={profile}", "--headless", "--norestore"]
+                _program([*argv, "--convert-to", "pdf", "--outdir", os.path.join(work, "pdf"), copy], name)
+                printed = glob.glob(os.path.join(work, "pdf", "*.pdf"))
+                if not printed:
+                    raise Refused(PRINT_FAILED.format(name=name, why="LibreOffice nevytvoril PDF"))
+                pdf = printed[0]
+            else:
+                raise Refused(PRINT_KIND.format(name=name))
+            pages = int(re.search(r"^Pages:\s+(\d+)", _program(["pdfinfo", pdf], name), re.M).group(1))
+            first = min(max(int(first or 1), 1), max(pages, 1))
+            last = min(pages, first + PRINT_PAGES - 1)
+            prefix = os.path.join(work, "strana")
+            _program(["pdftoppm", "-png", "-r", str(PRINT_DPI), "-f", str(first), "-l", str(last), pdf, prefix], name)
+            pictures = []
+            for picture in sorted(glob.glob(prefix + "*.png")):
+                with open(picture, "rb") as png:
+                    pictures.append(base64.b64encode(png.read()).decode("ascii"))
+            return {
+                "print": {
+                    "file": name,
+                    "pages": pages,
+                    "first": first,
+                    "last": last,
+                    "asked_fonts": asked,
+                    "fonts": pdf_fonts(_program(["pdffonts", pdf], name)),
+                },
+                "pngs": pictures,
+            }
+        except (AttributeError, ValueError) as exc:
+            raise Refused(PRINT_FAILED.format(name=name, why="nepoznám počet strán")) from exc
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def op_evaluate(self, expression):
         result = self.page.evaluate(str(expression))
         return {"result": clip(json.dumps(result, ensure_ascii=False, default=str), self.text_limit)}
@@ -732,6 +863,7 @@ OPERATIONS = {
     "fill": Worker.op_fill,
     "fill_password": Worker.op_fill_password,
     "tap": Worker.op_tap,
+    "print_file": Worker.op_print_file,
     "press": Worker.op_press,
     "select": Worker.op_select,
     "check": Worker.op_check,
@@ -806,7 +938,7 @@ def main():
                 answer = {"ok": False, "error": str(exc)}
             except (PlaywrightError, TypeError, ValueError) as exc:
                 answer = {"ok": False, "error": clip(str(exc), 2000)}
-            if op not in ("screenshot", "fence_check", "evaluate"):
+            if op not in ("screenshot", "fence_check", "evaluate", "print_file"):
                 answer.update(worker.state(with_tree=op in TREE_AFTER and answer["ok"]))
             say(masked(answer, worker.hidden))
         for context in worker.windows.values():

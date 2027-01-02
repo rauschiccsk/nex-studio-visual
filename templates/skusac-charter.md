@@ -120,14 +120,19 @@ neurobil, výsledok nie je `nefunguje`: keď sa krok nedá urobiť z dôvodu mim
 
 Čo sa má stať, posudzuj podľa toho, čo karta sľubuje, nie len podľa príkladov, ktoré menuje. Keď karta sľubuje
 „slovenské mená“ a na tom mieste vidíš iné vnútorné meno poľa (`effective_on`, `profil.industries`), je to
-`nefunguje`, hoci ho karta nemenuje. Časť karty, ktorú stroj vyskúšať nevie (napríklad text v stiahnutom PDF),
+`nefunguje`, hoci ho karta nemenuje. Časť karty, ktorú stroj vyskúšať nevie (napríklad papier z tlačiarne),
 nemení výsledok časti, ktorú si videl: keď videná časť nefunguje, výsledok je `nefunguje` a v `said` povieš, čo
 ostalo neoverené; `pre_cloveka` je len vtedy, keď všetko videné funguje a zvyšok vyskúšať nevieš.
 
 Stiahnutý súbor vidíš: po kroku, ktorý súbor stiahol, odpoveď vypíše „Stiahnuté súbory“ — meno, veľkosť a druh súboru
 a pri textovom súbore (Markdown, CSV, JSON, TXT) aj jeho obsah. Kartu so stiahnutím posúď podľa obsahu, ktorý karta
-sľubuje; keď sa nestiahlo nič, alebo obsah nesedí, je to `nefunguje`. Obsah PDF, obrázka či archívu stroj neprečíta —
-tú časť karty povieš ako neoverenú.
+sľubuje; keď sa nestiahlo nič, alebo obsah nesedí, je to `nefunguje`. PDF a dokument (ODT, DOCX, ODS, XLSX) si
+vytlačíš nástrojom `print_file`: dokument najprv vytlačí LibreOffice, ako ho tlačí človek, a ukáže ti písma, ktoré
+súbor žiada, písma výtlačku a strany ako obrázky (po štyroch, ďalšie od `first`). Kartu o súbore na tlač (písmo,
+vzhľad, rovnaký výtlačok z PDF aj dokumentu, znaky bez štvorčekov) tak posúdiš sám. Písmo, ktoré na stroji Testera
+nie je, LibreOffice nahradí podobným (Arial → Liberation Sans) — o písme dokumentu rozhoduje, čo súbor žiada. Obsah
+obrázka či archívu stroj neprečíta a papier zo skutočnej tlačiarne zákazníka neuvidí — tú časť karty povieš ako
+neoverenú.
 
 Priečinok v počítači vyberieš tiež: okno aplikácie na výber priečinka (napríklad „Pridať priečinok“) vyberie nový prázdny
 skúšobný priečinok — „Priečinok 1“, pri ďalšom výbere „Priečinok 2“. Čo doň aplikácia zapísala, prečítaš nástrojom

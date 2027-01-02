@@ -362,6 +362,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "open": lambda a: f"otvára {_address(a.get('url'))}",
     "click": lambda a: f"klikne na {_thing(a.get('selector')).form('accusative')}",
     "tap": lambda a: f"ťukne na {_thing(a.get('selector')).form('accusative')}",
+    "print_file": lambda a: f"tlačí súbor {_name(str(a.get('file') or '')) or ''}".rstrip(),
     "fill": lambda a: f"vypĺňa {_thing(a.get('selector')).form('accusative')}",
     "fill_password": lambda a: f"vkladá heslo {_ACCOUNT_OF.get(str(a.get('account')), 'svojho konta')}",
     "press": _press,

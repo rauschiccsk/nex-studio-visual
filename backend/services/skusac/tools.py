@@ -371,6 +371,29 @@ class CardSession:
         return len(self.shots), answer
 
 
+def print_said(printed: dict[str, Any]) -> str:
+    """DEV-1392 — a downloaded file printed, as the agent reads it beside the pictures of its pages."""
+    pages, first, last = printed.get("pages") or 0, printed.get("first") or 1, printed.get("last") or 0
+    shown = f"strana {first}" if first == last else f"strany {first}–{last}"
+    lines = [f"Výtlačok súboru {printed.get('file')}: strán {pages}, ukazujem {shown}."]
+    asked = printed.get("asked_fonts") or []
+    if asked:
+        lines.append("Písma, ktoré dokument žiada: " + ", ".join(asked) + ".")
+    fonts = [
+        f"{f.get('name')} ({', '.join(filter(None, [f.get('type'), 'vložené' if f.get('embedded') else 'nevložené']))})"
+        for f in printed.get("fonts") or []
+    ]
+    lines.append("Písma výtlačku: " + ("; ".join(fonts) if fonts else "žiadne — strany sú len obrázky") + ".")
+    if asked:
+        lines.append(
+            "Dokument vytlačil LibreOffice na stroji Testera; písmo, ktoré tu nie je, nahradil podobným — o písme "
+            "dokumentu rozhoduje, čo žiada."
+        )
+    if last < pages:
+        lines.append(f"Ďalšie strany ukáže print_file s first {last + 1}.")
+    return "\n".join(lines)
+
+
 def said(answer: dict[str, Any], run_accounts: Optional[accounts.Accounts] = None) -> str:
     """A browser's answer as the agent reads it — the page, its tabs, what happened on it, and its tree; a window of
     one of the run's accounts (*run_accounts*) by the account's role."""
@@ -493,6 +516,13 @@ def build_tools(card: CardSession) -> list[Tool]:
 
     async def fill(args: dict) -> str:
         return await browse("fill", args, selector=_text(args, "selector"), value=str(args.get("value", "")))
+
+    async def print_file(args: dict) -> "str | ToolOutput":
+        answer = await card.step("print_file", name=_text(args, "file"), first=int(args.get("first") or 1))
+        if not answer.get("ok"):
+            return said(answer, card.run_accounts)
+        pictures = tuple(("image/png", png) for png in answer.get("pngs") or ())
+        return ToolOutput(print_said(answer.get("print") or {}), images=pictures)
 
     async def tap(args: dict) -> str:
         return await browse("tap", args, selector=_text(args, "selector"))
@@ -805,6 +835,22 @@ def build_tools(card: CardSession) -> list[Tool]:
             step_words.of("open"),
         ),
         Tool("click", "Klikne na prvok.", selector_only, click, step_words.of("click")),
+        Tool(
+            "print_file",
+            "Vytlačí stiahnutý súbor (PDF, ODT, DOCX, ODS, XLSX), ako ho tlačí človek: písma, ktoré súbor žiada, písma "
+            "výtlačku a strany ako obrázky — po štyroch, ďalšie od first.",
+            {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "description": "Meno stiahnutého súboru, ako ho povedala odpoveď."},
+                    "first": {"type": "integer", "minimum": 1, "description": "Prvá ukázaná strana (predvolene 1)."},
+                },
+                "required": ["file"],
+                "additionalProperties": False,
+            },
+            print_file,
+            step_words.of("print_file"),
+        ),
         Tool(
             "tap",
             "Ťukne prstom na prvok — len v dotykovom okne telefónu (sign_in s touch).",
