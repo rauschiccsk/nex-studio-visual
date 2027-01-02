@@ -15,9 +15,10 @@ and give their labels to the tickets put into versions before DEV-935.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,6 +29,7 @@ from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
 from backend.services import plane_tickets
 from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneThrottled, name_key
+from backend.services.version import number_order_key
 
 GROUP = "Verzia"
 #: The colour of the group and its labels in Plane.
@@ -37,6 +39,27 @@ COLOR = "#0ea5e9"
 def label_of(project_name: str, version_number: str) -> str:
     """„Verzia: NEX DualBook 0.8.0“ — the label of a version as the ticket carries it."""
     return f"{GROUP}: {project_name} {version_number}"
+
+
+def version_of(label_names: Iterable[str], application: str) -> Optional[str]:
+    """DEV-1395 — the number of the *application*'s version the labels name („Verzia: NEX Studio Visual 6.20.0“ →
+    ``6.20.0``; the highest when they name more), or ``None``; spaces aside."""
+    prefix = label_of(application, "")
+    found = []
+    for name in label_names:
+        name = " ".join(name.split())
+        number = name[len(prefix) :] if name.startswith(prefix) else ""
+        if re.fullmatch(r"\d+(\.\d+)*", number):
+            found.append(number)
+    return max(found, key=number_order_key) if found else None
+
+
+def cockpits_own(name: str) -> bool:
+    """DEV-1395 — the label of a version of NEX Studio Visual itself, on the ticket of a fault of the cockpit: it is of
+    no project's version — the sync leaves it, the cockpit deletes it once it runs that version."""
+    from backend.services.poradca.tickets import COCKPIT_MODULE
+
+    return version_of([name], COCKPIT_MODULE) is not None
 
 
 def failed(identifier: str, exc: Exception) -> str:
@@ -203,7 +226,7 @@ def plan_sync(db: Session, plane: PlaneGateway) -> SyncPlan:
     wanted = _wanted(db)
     ours = _ours(plane)
     standing = {name_key(label) for _, label in wanted.values()}
-    deletes = tuple(sorted({name for name in ours.values() if name_key(name) not in standing}))
+    deletes = tuple(sorted({n for n in ours.values() if name_key(n) not in standing and not cockpits_own(n)}))
     gone = {name_key(name) for name in deletes}
     issues: dict[str, dict] = {}
     modules = db.execute(select(Project.plane_module_id).where(Project.plane_module_id.is_not(None))).scalars()

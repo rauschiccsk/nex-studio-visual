@@ -20,9 +20,10 @@ from backend.config.settings import settings
 from backend.db.models.cockpit_fault import CockpitFault
 from backend.db.models.customers import Customer
 from backend.db.models.skusac import DONE, HUMAN, REASON_DATA, REASON_TESTER, SkusacResult, SkusacRun
-from backend.services import plane_tickets, uat_triage, vendor_report
+from backend.services import plane_tickets, uat_triage, vendor_report, version_labels
 from backend.tests.fake_plane import FakePlane, gateway_for
 from tests.test_delivered_tokens_statement import project
+from tests.test_DEV935_a_ticket_carries_the_label_of_its_version import left_behind, plane, setup
 
 CARD = "Moje farnosti ukážu farnosti, o ktorých rozhoduje vedenie"
 DATA_CARD = "Zápis krstu"
@@ -222,3 +223,20 @@ def test_a_card_of_another_version_of_the_app_is_not_fixed_by_this_fault(project
     assert vendor_report.fixes_of_cards(db, version.id, [CARD, DATA_CARD]).keys() == {CARD}
     assert vendor_report.fixes_of_cards(db, version.project_id, [CARD]) == {}, "another version's id"
     assert vendor_report.fixes_of_cards(db, version.id, []) == {}
+
+
+# -- the sync of the projects' labels leaves it ------------------------------------------------------------------------
+
+
+def test_the_sync_of_the_projects_version_labels_leaves_the_label_of_nsv(db_session, plane, left_behind) -> None:
+    """The label of a version of NEX Studio Visual is of no project's version: the sync (DEV-935) would have deleted
+    it as left behind, and the card would never learn its fix."""
+    plane.labels.append({"id": "l-nsv", "name": FIX_LABEL, "parent": "l-group"})
+
+    plan = version_labels.plan_sync(db_session, plane_tickets.gateway())
+
+    assert plan.deletes == (f"Verzia: {left_behind.name} 1.0.0",)
+    assert version_labels.cockpits_own(FIX_LABEL) and not version_labels.cockpits_own(
+        "Verzia: NEX Studio Visualize 1.0"
+    )
+    assert not version_labels.cockpits_own("Verzia: NEX Studio Visual beta")

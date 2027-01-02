@@ -192,10 +192,7 @@ def released(fix_version: str, running: Optional[str] = None) -> bool:
 def fix_version_of(label_names: Iterable[str]) -> Optional[str]:
     """DEV-1395 — the version of NEX Studio Visual a ticket carries as its label „Verzia: NEX Studio Visual X.Y.Z“ (the
     highest when it carries more), or ``None``."""
-    prefix = version_labels.label_of(COCKPIT_MODULE, "")
-    found = [" ".join(name.split())[len(prefix) :] for name in label_names if " ".join(name.split()).startswith(prefix)]
-    found = [version for version in found if version]
-    return max(found, key=number_order_key) if found else None
+    return version_labels.version_of(label_names, COCKPIT_MODULE)
 
 
 def waiting_for_fix(db: Session) -> list[CockpitFault]:
