@@ -494,6 +494,9 @@ def build_tools(card: CardSession) -> list[Tool]:
     async def fill(args: dict) -> str:
         return await browse("fill", args, selector=_text(args, "selector"), value=str(args.get("value", "")))
 
+    async def tap(args: dict) -> str:
+        return await browse("tap", args, selector=_text(args, "selector"))
+
     async def fill_password(args: dict) -> str:
         password = card.password(card.username(args.get("account")))
         return await browse("fill_password", args, selector=_text(args, "selector"), value=password)
@@ -705,7 +708,9 @@ def build_tools(card: CardSession) -> list[Tool]:
         if language not in LANGUAGES:
             raise ToolError("Jazyk prehliadača je „sk“ alebo „en“.")
         card.count()
-        answer = await accounts.sign_in(card.browser, door.address, username, door.passwords, LANGUAGES[language])
+        answer = await accounts.sign_in(
+            card.browser, door.address, username, door.passwords, LANGUAGES[language], touch=bool(args.get("touch"))
+        )
         if answer.get("url"):
             card.url = str(answer["url"])
         return said(answer, card.run_accounts)
@@ -780,6 +785,11 @@ def build_tools(card: CardSession) -> list[Tool]:
                         "description": "Jazyk prehliadača v novom okne: sk (predvolený) alebo en — karta pre "
                         "anglický prehliadač.",
                     },
+                    "touch": {
+                        "type": "boolean",
+                        "description": "Nové okno ako telefón s prstom namiesto myši (390×844, dotyk, bez prejdenia "
+                        "myšou) — karta, ktorá chce na telefóne ťuknúť; ťukáš nástrojom tap.",
+                    },
                 },
                 "required": ["account"],
                 "additionalProperties": False,
@@ -795,6 +805,13 @@ def build_tools(card: CardSession) -> list[Tool]:
             step_words.of("open"),
         ),
         Tool("click", "Klikne na prvok.", selector_only, click, step_words.of("click")),
+        Tool(
+            "tap",
+            "Ťukne prstom na prvok — len v dotykovom okne telefónu (sign_in s touch).",
+            selector_only,
+            tap,
+            step_words.of("tap"),
+        ),
         Tool(
             "fill",
             "Vyplní pole (predošlý obsah nahradí).",

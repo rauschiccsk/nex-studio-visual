@@ -236,7 +236,8 @@ def _sign_in(a: dict) -> str:
     host = urlsplit(str(a.get("address") or "")).hostname
     if host:
         said += f" na {host}"
-    return said + (" v anglickom prehliadači" if a.get("language") == "en" else "")
+    said += " v anglickom prehliadači" if a.get("language") == "en" else ""
+    return said + (" v dotykovom okne telefónu" if a.get("touch") else "")
 
 
 def _come_back(a: dict) -> str:
@@ -360,6 +361,7 @@ SENTENCES: dict[str, Callable[[dict], str]] = {
     "sign_in": _sign_in,
     "open": lambda a: f"otvára {_address(a.get('url'))}",
     "click": lambda a: f"klikne na {_thing(a.get('selector')).form('accusative')}",
+    "tap": lambda a: f"ťukne na {_thing(a.get('selector')).form('accusative')}",
     "fill": lambda a: f"vypĺňa {_thing(a.get('selector')).form('accusative')}",
     "fill_password": lambda a: f"vkladá heslo {_ACCOUNT_OF.get(str(a.get('account')), 'svojho konta')}",
     "press": _press,

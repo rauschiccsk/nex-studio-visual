@@ -485,19 +485,32 @@ def doors(db: Session, customer: Customer, project: Project, emails: Optional[di
 
 
 async def sign_in(
-    browser: Any, address: str, username: str, passwords: dict[str, str], locale: Optional[str] = None
+    browser: Any,
+    address: str,
+    username: str,
+    passwords: dict[str, str],
+    locale: Optional[str] = None,
+    touch: bool = False,
 ) -> dict[str, Any]:
     """Sign in at ``address`` as ``username`` through the template's login form, in a new window of that account
     (DEV-983 — a window is a browser context of its own). The browser's answer after it — the page signed in to,
     ``signed_in`` true — or the step that failed with ``signed_in`` false; never the password, which goes into the
     field and nowhere else (:meth:`FencedBrowser.hide` for the whole run). ``locale``: the window's browser language,
-    Slovak without it."""
+    Slovak without it; DEV-1379 ``touch``: the window of a phone with a finger."""
     if username not in passwords:
         raise AccountsUnavailable(f"Konto {username} Tester v tomto behu nemá.")
     browser.hide(*passwords.values())
     steps = [
         # DEV-983: a window of the account's own — the other account's session stays where it is and never meets it.
-        ("window", {"name": username, "fresh": True, **({"locale": locale} if locale else {})}),
+        (
+            "window",
+            {
+                "name": username,
+                "fresh": True,
+                **({"locale": locale} if locale else {}),
+                **({"touch": True} if touch else {}),
+            },
+        ),
         ("open", {"url": address}),
         ("fill", {"selector": USERNAME_FIELD, "value": username}),
         ("fill", {"selector": PASSWORD_FIELD, "value": passwords[username]}),

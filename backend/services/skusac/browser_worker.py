@@ -133,6 +133,12 @@ PLACE_ENGINES = ("chromium",)
 PLACE_REFUSED = "Okno presunie a zmení Tester len v prehliadači Chromium."
 #: DEV-1381 — ``fill_password`` into a field that shows what is typed.
 PASSWORD_FIELD_ONLY = "Heslo konta vložím len do poľa na heslo (také, čo písané skrýva)."
+#: DEV-1379 — a window of a phone with a finger instead of a mouse (Playwright ``has_touch`` and ``is_mobile``; the
+#: page then sees ``pointer: coarse``, no hover and touch events): Chromium only — Firefox has no ``is_mobile``.
+TOUCH_ENGINES = ("chromium",)
+TOUCH_VIEWPORT = {"width": 390, "height": 844}
+TOUCH_REFUSED = "Dotykové okno telefónu otvorí Tester len v prehliadači Chromium."
+TAP_REFUSED = "Ťuknúť vieš len v dotykovom okne telefónu — otvor ho prihlásením s dotykom (sign_in, touch)."
 WINDOW_SEEN = "() => ({ left: screenX, top: screenY, width: outerWidth, height: outerHeight })"
 FOLDER_ROOT = "skusac"
 FOLDER_NAME = "Priečinok"
@@ -318,6 +324,8 @@ class Worker:
         self.guarded = guard.get("host")
         self.own = {str(i).lower() for i in guard.get("own") or ()}
         self.windows = {}
+        #: DEV-1379 — the windows of a phone with a finger (:meth:`op_window` ``touch``).
+        self.touch_windows = set()
         self.window = FIRST_WINDOW
         self._facing = None
         self._open_window(FIRST_WINDOW)
@@ -327,8 +335,9 @@ class Worker:
     def context(self):
         return self.windows[self.window]
 
-    def _open_window(self, name, locale=LOCALES[0]):
-        context = self._open_context(locale)
+    def _open_window(self, name, locale=LOCALES[0], touch=False):
+        context = self._open_context(locale, touch=True) if touch else self._open_context(locale)
+        (self.touch_windows.add if touch else self.touch_windows.discard)(name)
         context.add_init_script(script=VISIBILITY_SCRIPT)
         if self.engine in FOLDER_ENGINES:
             context.add_init_script(script=FOLDER_SCRIPT)
@@ -489,6 +498,13 @@ class Worker:
         self.hidden.add(str(value))
         target.fill(str(value))
 
+    def op_tap(self, selector=None):
+        # DEV-1379 — a finger's tap, not a click: only in a window of a phone.
+        if self.window not in self.touch_windows:
+            raise Refused(TAP_REFUSED)
+        self._locator(selector).tap()
+        self._settle()
+
     def op_press(self, key, selector=None):
         if selector:
             self._locator(selector).press(str(key))
@@ -604,10 +620,12 @@ class Worker:
         self.page.bring_to_front()
         self._face()
 
-    def op_window(self, name, fresh=False, locale=None):
+    def op_window(self, name, fresh=False, locale=None, touch=False):
         """Go to the window ``name``. ``fresh`` opens it anew — a window of its own, closing one of that name first, so
-        an account signs in where nobody is signed in yet — in the browser language ``locale``; without it the window
-        must be open already."""
+        an account signs in where nobody is signed in yet — in the browser language ``locale``, and DEV-1379 with
+        ``touch`` as a phone with a finger; without it the window must be open already."""
+        if touch and (not fresh or self.engine not in TOUCH_ENGINES):
+            raise Refused(TOUCH_REFUSED if fresh else "Dotykové okno sa otvára len nanovo (fresh).")
         name = str(name or "").strip()
         if not name or len(name) > 60:
             raise Refused("Okno potrebuje meno.")
@@ -619,7 +637,7 @@ class Worker:
                 self.windows.pop(name).close()
             elif len(self.windows) >= WINDOWS_LIMIT:
                 raise Refused(f"Viac ako {WINDOWS_LIMIT} okien karta neotvorí.")
-            self._open_window(name, locale)
+            self._open_window(name, locale, touch=bool(touch))
             self._face()
             return
         if name not in self.windows:
@@ -713,6 +731,7 @@ OPERATIONS = {
     "click": Worker.op_click,
     "fill": Worker.op_fill,
     "fill_password": Worker.op_fill_password,
+    "tap": Worker.op_tap,
     "press": Worker.op_press,
     "select": Worker.op_select,
     "check": Worker.op_check,
@@ -745,12 +764,14 @@ def main():
             return
         browser = getattr(pw, config["engine"]).launch(args=ENGINE_ARGS[config["engine"]])
 
-        def open_context(locale):
+        def open_context(locale, touch=False):
+            phone = {"has_touch": True, "is_mobile": True} if touch else {}
             context = browser.new_context(
                 ignore_https_errors=True,
                 service_workers="block",
                 accept_downloads=True,
-                viewport={"width": int(config["width"]), "height": int(config["height"])},
+                viewport=TOUCH_VIEWPORT if touch else {"width": int(config["width"]), "height": int(config["height"])},
+                **phone,
                 locale=locale,
                 timezone_id="Europe/Bratislava",
                 permissions=ENGINE_PERMISSIONS[config["engine"]],
