@@ -28,7 +28,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
-from backend.services import plane_tickets, version_labels
+from backend.services import plane_followups, plane_tickets, version_labels
 from backend.services.plane_gateway import PlaneError, PlaneGateway, PlaneNotFound, PlaneThrottled
 
 #: A version that is finished takes no more tickets.
@@ -97,13 +97,20 @@ def open_versions(db: Session, project_id) -> list[Version]:
     return [v for v in versions if assign_refusal(db, v) is None]
 
 
-def project_ticket(plane: PlaneGateway, module_id: Optional[str], project_name: str, issue_id: str) -> tuple[dict, str]:
+def project_ticket(
+    plane: PlaneGateway,
+    module_id: Optional[str],
+    project_name: str,
+    issue_id: str,
+    listed: Optional[Callable[[], list[dict]]] = None,
+) -> tuple[dict, str]:
     """The project's ticket as Plane has it now, and its text as the agent gets it — one way for a ticket the Manažér
     puts into a version and for one of Dedo's brief (DEV-736: the brief's tickets came with no text, so the Staviteľ
-    got only their names; 11.12.2026 NEX Inbox 2.2.0 — „obsah tiketu DEV-612 nemám“).
+    got only their names; 11.12.2026 NEX Inbox 2.2.0 — „obsah tiketu DEV-612 nemám“). *listed* — the module's tickets
+    read once for several (DEV-1384).
 
     Raises ValueError (not a live ticket of the project's module) or :class:`PlaneError` (Plane did not answer)."""
-    issue = plane_tickets.find_project_ticket(plane, module_id, project_name, issue_id)
+    issue = plane_tickets.find_project_ticket(plane, module_id, project_name, issue_id, listed)
     return issue, plane_tickets.ticket_text(issue)
 
 
@@ -157,10 +164,30 @@ def _move(plane: PlaneGateway, issue_id: str, event: str, **words: str) -> None:
     plane.set_state(issue_id, state)
 
 
-def move(plane: PlaneGateway, issue_id: str, event: str, **words: str) -> None:
-    """The ticket to the column of ``event`` with its sentence (:data:`MOVES`) — for another service that
-    links tickets its own way (DEV-623: the brief from Dedo)."""
-    _move(plane, issue_id, event, **words)
+def steps(event: str, *, carry: Optional[str] = None, off: bool = False, **words: str) -> list[dict]:
+    """DEV-1384 — the move of ``event`` as the steps :mod:`backend.services.plane_followups` does and keeps: its
+    comment (:data:`MOVES`), then its column with the version's label (``carry``) or without any (``off``)."""
+    state, sentence = MOVES[event]
+    return [
+        plane_followups.comment(sentence.format(**words)),
+        plane_followups.update(state=state, carry=carry, off=off),
+    ]
+
+
+def assigned_steps(version: Version, project_name: str, who: str) -> list[dict]:
+    """The steps of a ticket put into *version*: In Progress with the comment, and the version's label (DEV-935)."""
+    return steps(
+        "assigned",
+        carry=version_labels.label_of(project_name, version.version_number),
+        version=f"v{version.version_number}",
+        project=project_name,
+        who=who,
+    )
+
+
+def moved_failed(identifier: str) -> Callable[[str], str]:
+    """The sentence when Plane did not move the ticket for another reason than its load — the link is saved."""
+    return lambda why: f"Zmena je uložená, ale tiket {identifier} v Plane sa neposunul: {why}"
 
 
 def assign(
@@ -174,7 +201,7 @@ def assign(
         PlaneError: Plane did not answer when the ticket was read.
     """
     link, new = _link(db, plane, project, version, issue_id, user)
-    return link, (_announce(plane, project, version, link, user) if new else None)
+    return link, (_announce(db, plane, project, version, link, user) if new else None)
 
 
 def assign_all(
@@ -190,12 +217,26 @@ def assign_all(
 
     Raises: as :func:`assign`.
     """
-    linked = [_link(db, plane, project, version, issue_id, user) for issue_id in dict.fromkeys(issue_ids)]
-    return [(link, _announce(plane, project, version, link, user) if new else None) for link, new in linked]
+    # DEV-1384: the module's tickets are read once for all the picked ones, not once for each.
+    read: list[list[dict]] = []
+
+    def listed() -> list[dict]:
+        if not read:
+            read.append(plane_tickets.module_issues(plane, project.plane_module_id, project.name))
+        return read[0]
+
+    linked = [_link(db, plane, project, version, issue_id, user, listed) for issue_id in dict.fromkeys(issue_ids)]
+    return [(link, _announce(db, plane, project, version, link, user) if new else None) for link, new in linked]
 
 
 def _link(
-    db: Session, plane: PlaneGateway, project: Project, version: Version, issue_id: str, user: User
+    db: Session,
+    plane: PlaneGateway,
+    project: Project,
+    version: Version,
+    issue_id: str,
+    user: User,
+    listed: Optional[Callable[[], list[dict]]] = None,
 ) -> tuple[VersionTicket, bool]:
     """The link of the ticket to the version, checked and saved — ``(link, new)``; Plane is only read here."""
     if version.project_id != project.id:
@@ -215,7 +256,7 @@ def _link(
     refusal = assign_refusal(db, version)
     if refusal:
         raise TicketRefused(refusal)
-    issue, text = project_ticket(plane, project.plane_module_id, project.name, issue_id)
+    issue, text = project_ticket(plane, project.plane_module_id, project.name, issue_id, listed)
     if existing is not None:
         # DEV-1294: reopened after the PROD deploy that closed it — that version did not solve it, the new one does.
         db.delete(existing)
@@ -244,22 +285,19 @@ def _reopened(plane: PlaneGateway, link: VersionTicket) -> bool:
 
 
 def _announce(
-    plane: PlaneGateway, project: Project, version: Version, link: VersionTicket, user: User
+    db: Session, plane: PlaneGateway, project: Project, version: Version, link: VersionTicket, user: User
 ) -> Optional[str]:
-    """The linked ticket moves in Plane with its comment and carries the version's label — the warning, if any."""
-    warning = _follow(
+    """The linked ticket moves in Plane with its comment and carries the version's label (DEV-935) — the warning, if
+    any. What Plane refuses for its load is finished later and said to nobody (DEV-1384)."""
+    said = plane_followups.follow(
+        db,
         plane,
-        link,
-        "assigned",
-        version=f"v{version.version_number}",
-        project=project.name,
-        who=plane_tickets.person(user),
+        link.plane_issue_id,
+        link.plane_identifier,
+        assigned_steps(version, project.name, plane_tickets.person(user)),
+        moved=moved_failed(link.plane_identifier),
     )
-    # DEV-935: the ticket carries the label of its version.
-    labelled = version_labels.follow_assigned(
-        plane, link.plane_identifier, link.plane_issue_id, version_labels.label_of(project.name, version.version_number)
-    )
-    return " ".join(w for w in (warning, labelled) if w) or None
+    return " ".join(said) or None
 
 
 def removal_refusal(link: VersionTicket, version: Version, *, in_prod: bool) -> Optional[str]:
@@ -328,45 +366,23 @@ def remove(
         raise TicketRefused(refusal)
     db.delete(link)
     db.flush()
-    warning = _follow(
-        plane,
-        link,
-        "removed",
-        version=f"v{version.version_number}",
-        project=project.name,
-        who=plane_tickets.person(user),
+    # DEV-935: off the ticket; the version's label goes away with its last ticket. DEV-1384: what Plane refuses for its
+    # load is finished later and said to nobody.
+    label = version_labels.label_of(project.name, version.version_number)
+    moves = steps(
+        "removed", off=True, version=f"v{version.version_number}", project=project.name, who=plane_tickets.person(user)
     )
-    # DEV-935: off the ticket; the version's label goes away with its last ticket.
-    labelled = version_labels.follow_removed(
-        plane,
-        link.plane_identifier,
-        link.plane_issue_id,
-        version_labels.label_of(project.name, version.version_number),
-        last=not version_labels.has_open_tickets(db, project.id, version.version_number),
+    if not version_labels.has_open_tickets(db, project.id, version.version_number):
+        moves.append(plane_followups.delete_label(label, project.id, version.version_number))
+    said = plane_followups.follow(
+        db, plane, link.plane_issue_id, link.plane_identifier, moves, moved=moved_failed(link.plane_identifier)
     )
-    return " ".join(w for w in (warning, labelled) if w) or None
+    return " ".join(said) or None
 
 
 def cancel_failed(identifier: str, why: str) -> str:
     """DEV-492 — the sentence when a ticket of a cancelled version did not go back to Todo."""
     return f"Verzia je zrušená, ale tiket {identifier} sa v Plane nevrátil do Todo: {why}"
-
-
-def follow_cancelled(plane: PlaneGateway, ticket, **words: str) -> Optional[str]:
-    """DEV-492 — a ticket of a cancelled version (``issue_id``, ``identifier``) back to Todo with a comment."""
-    try:
-        _move(plane, ticket.issue_id, "cancelled", **words)
-    except PlaneError as exc:
-        return cancel_failed(ticket.identifier, str(exc))
-    return None
-
-
-def _follow(plane: PlaneGateway, link: VersionTicket, event: str, **words: str) -> Optional[str]:
-    try:
-        _move(plane, link.plane_issue_id, event, **words)
-    except PlaneError as exc:
-        return f"Zmena je uložená, ale tiket {link.plane_identifier} v Plane sa neposunul: {exc}"
-    return None
 
 
 @dataclass(frozen=True)
@@ -510,9 +526,10 @@ def close_deployed(
 def _closed_in_plane(plane: PlaneGateway, issue_id: str, groups: dict[str, tuple[str, str]]) -> bool:
     """Is the ticket in a closed column (its group ``completed`` or ``cancelled``, whatever the column is called)?
     ``groups`` keeps the register's columns for the whole round."""
-    if not groups:
-        groups.update(plane.state_names())
     state = plane.get_ticket(issue_id).get("state")
+    if state not in groups:
+        # DEV-1384: after the ticket — a column it names and the kept ones lack is read anew.
+        groups.update(plane.state_names())
     return groups.get(state, ("", ""))[1] in ("completed", "cancelled")
 
 

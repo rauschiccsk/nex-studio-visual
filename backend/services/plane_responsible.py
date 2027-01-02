@@ -23,10 +23,13 @@ def gateway() -> PlaneGateway:
 
 
 def responsible_people(plane: PlaneGateway) -> list[str]:
-    """The people of the „Zodpovedný“ group in the DEV register, by the names its labels carry."""
+    """The people of the „Zodpovedný“ group in the DEV register, by the names its labels carry — read anew
+    (DEV-1384): a person the Manažér has just added in Plane is there at his next click."""
     prefix = f"{RESPONSIBLE_GROUP}: "
     return sorted(
-        label["name"][len(prefix) :] for label in plane.labels() if (label.get("name") or "").startswith(prefix)
+        label["name"][len(prefix) :]
+        for label in plane.labels(fresh=True)
+        if (label.get("name") or "").startswith(prefix)
     )
 
 

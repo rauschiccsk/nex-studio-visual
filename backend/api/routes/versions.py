@@ -86,6 +86,7 @@ from backend.services import (
     metrics,
     pipeline_metrics,
     pipeline_runner,
+    plane_followups,
     plane_tickets,
     project_archive,
     unsaved_work,
@@ -405,16 +406,27 @@ async def cancel_version(
     db.commit()
     # DEV-534: the screenshots pasted into its conversation go with it.
     conversation_images.remove_version(slug, version_id)
+    # DEV-1384: a ticket with steps kept in Plane takes its own after them; what Plane refuses for its load is kept.
+    moved = [t.issue_id for t in cancelled.tickets] + (
+        [cancelled.started_from.issue_id] if cancelled.started_from else []
+    )
+    held = frozenset(issue_id for issue_id in moved if plane_followups.waiting(db, issue_id))
     try:
-        plane_warning = await run_blocking(
+        given = await run_blocking(
             version_cancel.give_tickets_back,
             plane_tickets.gateway,
             cancelled,
             plane_tickets.person(current_user),
+            held,
             cap=60,
         )
     except BlockingWorkTimedOut:
         plane_warning = "Verzia je zrušená, ale Plane do minúty neodpovedal — tikety sa do Todo nevrátili."
+    else:
+        plane_warning = given.warning
+        for issue_id, identifier, steps in given.left:
+            plane_followups.keep(db, issue_id, identifier, steps)
+        db.commit()
     return VersionCancelled(version_number=cancelled.version_number, plane_warning=plane_warning)
 
 

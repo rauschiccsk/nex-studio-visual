@@ -28,7 +28,7 @@ from backend.db.models.foundation import User
 from backend.db.models.projects import Project
 from backend.db.models.version_tickets import VersionTicket
 from backend.db.models.versions import Version
-from backend.services import dedo_message, plane_tickets, version_tickets
+from backend.services import dedo_message, plane_followups, plane_tickets, version_tickets
 from backend.services.plane_gateway import PlaneError, PlaneGateway
 
 #: Ľudské zdôvodnenie odmietnutia, keď Manažér koná nad návrhom, ktorý už neplatí. Kľúč je stav, do
@@ -265,20 +265,34 @@ def put_tickets_in(
 
 
 def follow_put_in(
-    plane_factory, tickets: Sequence[tuple[str, str]], *, version: str, project: str, who: str
-) -> list[str]:
+    plane_factory,
+    tickets: Sequence[tuple[str, str]],
+    *,
+    version: str,
+    project: str,
+    who: str,
+    label: str,
+    held: frozenset[str] = frozenset(),
+) -> tuple[list[str], list[tuple[str, str, list[dict]]]]:
     """Each ticket ``(issue_id, identifier)`` just put into the version moves to In Progress with the comment the
-    Plane tikety tab writes — the sentences of those Plane did not take (the link stays). Blocking (Plane)."""
+    Plane tikety tab writes and carries the version's ``label`` (DEV-935) — ``(the sentences of those Plane did not
+    take, the steps Plane refused for its load)``; the link stays. DEV-1384: the caller keeps what Plane refused for
+    its load and the Plane-follow loop finishes it; *held* — the tickets with steps kept already. Blocking (Plane)."""
     if not tickets:
-        return []
+        return [], []
     try:
         plane = plane_factory()
     except PlaneError as exc:
-        return [f"Tikety verzie {version} sa v Plane neposunuli: {exc}"]
+        return [f"Tikety verzie {version} sa v Plane neposunuli: {exc}"], []
     warnings: list[str] = []
+    left: list[tuple[str, str, list[dict]]] = []
     for issue_id, identifier in tickets:
-        try:
-            version_tickets.move(plane, issue_id, "assigned", version=version, project=project, who=who)
-        except PlaneError as exc:
-            warnings.append(f"Zmena je uložená, ale tiket {identifier} v Plane sa neposunul: {exc}")
-    return warnings
+        moves = version_tickets.steps("assigned", carry=label, version=version, project=project, who=who)
+        if issue_id in held:
+            left.append((issue_id, identifier, moves))
+            continue
+        out = plane_followups.run(plane, issue_id, identifier, moves, moved=version_tickets.moved_failed(identifier))
+        warnings += out.said
+        if out.left:
+            left.append((issue_id, identifier, out.left))
+    return warnings, left

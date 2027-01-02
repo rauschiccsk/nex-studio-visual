@@ -50,21 +50,34 @@ def _ours(plane: PlaneGateway) -> dict[str, str]:
     return {lab["id"]: lab.get("name", "") for lab in labels if lab.get("parent") in groups}
 
 
-def _carry(plane: PlaneGateway, issue_id: str, keep: Optional[str]) -> None:
-    """The ticket carries the version label ``keep`` (an id) and no other of the group; its other labels stay."""
+def carried(plane: PlaneGateway, current: list[str], keep: Optional[str]) -> list[str]:
+    """The labels of a ticket that carries *current* once it carries the version label ``keep`` (an id) and no other
+    of the group; its other labels stay. Read the ticket first (DEV-1384: a label it carries and the kept ones lack is
+    read anew)."""
     ours = _ours(plane)
-    current = list(plane.get_ticket(issue_id).get("labels") or [])
     after = [label for label in current if label not in ours or label == keep]
     if keep and keep not in after:
         after.append(keep)
+    return after
+
+
+def _carry(plane: PlaneGateway, issue_id: str, keep: Optional[str]) -> None:
+    """The ticket carries the version label ``keep`` (an id) and no other of the group; its other labels stay."""
+    current = list(plane.get_ticket(issue_id).get("labels") or [])
+    after = carried(plane, current, keep)
     if sorted(set(after)) != sorted(set(current)):
         plane.set_labels(issue_id, after)
 
 
+def ensure(plane: PlaneGateway, label: str) -> str:
+    """The id of the version label ``label`` — the group and the label are founded when missing."""
+    group = plane.ensure_label(GROUP, color=COLOR)
+    return plane.ensure_label(label, color=COLOR, parent=group)
+
+
 def put_on(plane: PlaneGateway, issue_id: str, label: str) -> None:
     """The ticket carries ``label`` — the group and the label are founded when missing."""
-    group = plane.ensure_label(GROUP, color=COLOR)
-    _carry(plane, issue_id, plane.ensure_label(label, color=COLOR, parent=group))
+    _carry(plane, issue_id, ensure(plane, label))
 
 
 def take_off(plane: PlaneGateway, issue_id: str) -> None:
@@ -100,25 +113,6 @@ def has_open_tickets(db: Session, project_id, version_number: str) -> bool:
         ).first()
         is not None
     )
-
-
-def follow_assigned(plane: PlaneGateway, identifier: str, issue_id: str, label: str) -> Optional[str]:
-    try:
-        put_on(plane, issue_id, label)
-    except PlaneError as exc:
-        return failed(identifier, exc)
-    return None
-
-
-def follow_removed(plane: PlaneGateway, identifier: str, issue_id: str, label: str, *, last: bool) -> Optional[str]:
-    """Off the ticket taken out; the label deleted when it was the version's ``last`` ticket."""
-    try:
-        take_off(plane, issue_id)
-        if last:
-            delete(plane, label)
-    except PlaneError as exc:
-        return failed(identifier, exc)
-    return None
 
 
 @dataclass

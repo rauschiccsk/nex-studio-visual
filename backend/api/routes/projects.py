@@ -84,6 +84,7 @@ from backend.services import (
     conversation_images,
     library_offers,
     orchestrator,
+    plane_followups,
     plane_tickets,
     project_adoption,
     project_archive,
@@ -91,6 +92,7 @@ from backend.services import (
     reference_docs,
     uat_provisioner,
     unsaved_work,
+    version_labels,
     vizual_sandbox,
     workspace_owner,
 )
@@ -2093,25 +2095,35 @@ async def send_dedo_proposal(
     made, warnings = dedo_proposal_service.put_tickets_in(db, proposal, version, current_user, texts)
     moved = [(link.plane_issue_id, link.plane_identifier) for link in made]
     version_label = f"v{version.version_number}"
+    version_number = version.version_number
     dedo_proposal_service.mark_sent(db, proposal, user_id=current_user.id, version_id=version.id)
     version_id = version.id
     db.commit()
     logger.info("Manažér poslal Dedovo zadanie (%s) — vznikla verzia %s", verb, version_id)
     if moved:
+        # DEV-1384: a ticket with steps kept in Plane takes its own after them; what Plane refuses for its load is kept.
+        held = frozenset(issue_id for issue_id, _identifier in moved if plane_followups.waiting(db, issue_id))
         try:
-            warnings += await run_blocking(
+            said, left = await run_blocking(
                 dedo_proposal_service.follow_put_in,
                 plane_tickets.gateway,
                 moved,
                 version=version_label,
                 project=project.name,
                 who=plane_tickets.person(current_user),
+                label=version_labels.label_of(project.name, version_number),
+                held=held,
                 cap=60,
             )
         except BlockingWorkTimedOut:
             warnings.append(
                 f"Tikety sú vo verzii {version_label} zaradené; Plane do minúty neodpovedal, v Plane sa neposunuli."
             )
+        else:
+            warnings += said
+            for issue_id, identifier, steps in left:
+                plane_followups.keep(db, issue_id, identifier, steps)
+            db.commit()
     return DedoProjectProposalSendResponse(version_id=version_id, warnings=warnings)
 
 

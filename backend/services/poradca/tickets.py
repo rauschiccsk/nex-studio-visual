@@ -219,9 +219,10 @@ def similar_tickets(
     wanted = _words(title)
     if module is None or not wanted:
         return []
-    states = plane.state_names()
+    issues = plane.module_tickets(module["id"])
+    states = plane.state_names()  # DEV-1384: after the tickets — a column they name and the kept ones lack is read anew
     found: list[tuple[int, int, SimilarTicket]] = []
-    for issue in plane.module_tickets(module["id"]):
+    for issue in issues:
         state, group = states.get(issue.get("state"), ("", ""))
         common = wanted & _words(issue.get("name", ""))
         if (group in plane_tickets.CLOSED_GROUPS and not closed_too) or len(common) < min(2, len(wanted)):

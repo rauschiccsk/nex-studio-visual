@@ -83,6 +83,7 @@ def test_expected_domain_tables_present() -> None:
         "skusac_results",  # DEV-980 výsledok karty s dôkazom
         "skusac_mailboxes",  # DEV-1286 schránka, ktorú inštalácia aplikácie v UAT sťahuje
         "unfixed_tickets",  # DEV-1291 tiket, ktorý hotová verzia neopravila
+        "plane_followups",  # DEV-1384 what Plane refused for its load, finished later
         "version_proposals",  # DEV-1329 návrh novej verzie, voľba človeka a dôvod zmeny
         "uat_card_decisions",  # DEV-1331 the agent's or a person's group of a card after Tester UAT
         "cockpit_faults",  # DEV-1331 a fault of the cockpit on its way to the cockpit's vendor

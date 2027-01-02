@@ -137,7 +137,7 @@ async def follow_once(db: Session) -> list[str]:
         return []
     try:
         done = await run_blocking(
-            settle_all, plane_tickets.spaced_gateway, items, cap=settings.graduation_label_cap_seconds
+            settle_all, plane_tickets.background_gateway, items, cap=settings.graduation_label_cap_seconds
         )
     except BlockingWorkTimedOut:
         return [LATE]

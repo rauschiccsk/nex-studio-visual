@@ -23,7 +23,7 @@ from backend.db.models.pipeline import PipelineState
 from backend.db.models.projects import Project
 from backend.db.models.tasks import Epic
 from backend.db.models.versions import Version
-from backend.services import journeys, plane_tickets, version_labels, version_tickets
+from backend.services import journeys, plane_followups, plane_tickets, version_labels, version_tickets
 from backend.services.plane_gateway import PlaneError
 
 CANCEL_FINISHED = "Verzia {number} je hotová — zrušiť sa dá len verzia, ktorá ešte nič neurobila."
@@ -54,6 +54,7 @@ class Cancelled:
     tickets: tuple[TicketRef, ...]
     #: The ticket a fast fix was started from before DEV-492 (``versions.plane_issue_id``).
     started_from: Optional[plane_tickets.LinkedTicket]
+    project_id: Optional[UUID] = None
 
 
 def refusal(version: Version, state: Optional[PipelineState]) -> Optional[str]:
@@ -103,7 +104,7 @@ def cancel(db: Session, version_id: UUID) -> Cancelled:
         if version.plane_issue_id
         else None
     )
-    cancelled = Cancelled(version.version_number, project_name, tickets, started_from)
+    cancelled = Cancelled(version.version_number, project_name, tickets, started_from, version.project_id)
     # DEV-1331: the version's journey of Sprievodca ends with it — cancelled, before the row lets go of it.
     journeys.end_with_version(db, version_id)
     # Epics hold the version with ON DELETE RESTRICT (their feats and tasks go with them); every other row that
@@ -114,28 +115,67 @@ def cancel(db: Session, version_id: UUID) -> Cancelled:
     return cancelled
 
 
-def give_tickets_back(plane_factory, cancelled: Cancelled, who: str) -> Optional[str]:
-    """Each ticket of the cancelled version back to Todo with a comment; the sentences of those Plane did not take."""
+@dataclass
+class Given:
+    """What :func:`give_tickets_back` did — plain data, safe to hand back from a thread."""
+
+    #: The sentences of what Plane did not take for another reason than its load.
+    warning: Optional[str]
+    #: DEV-1384 — ``(issue_id, identifier, steps)`` of the tickets Plane refused for its load: the caller keeps them
+    #: (:func:`plane_followups.keep`) and the Plane-follow loop finishes them.
+    left: list[tuple[str, str, list[dict]]]
+
+
+def give_tickets_back(plane_factory, cancelled: Cancelled, who: str, held: frozenset[str] = frozenset()) -> Given:
+    """Each ticket of the cancelled version back to Todo with a comment — what Plane did not take is said, what it
+    refused for its load is left for later. *held* — the tickets with steps kept already: theirs go after them."""
     version = f"v{cancelled.version_number}"
     warnings: list[str] = []
-    if cancelled.tickets:
+    left: list[tuple[str, str, list[dict]]] = []
+    moves = [
+        (
+            ticket,
+            version_tickets.steps("cancelled", version=version, project=cancelled.project_name, who=who),
+            version_tickets.cancel_failed,
+        )
+        for ticket in cancelled.tickets
+    ]
+    if cancelled.started_from is not None:
+        fix = cancelled.started_from
+        moves.append((fix, plane_tickets.fix_steps("cancelled", version=version, who=who), _fix_cancel_failed))
+    plane = None
+    if moves:
         try:
             plane = plane_factory()
         except PlaneError as exc:
-            plane, warnings = None, [version_tickets.cancel_failed(t.identifier, str(exc)) for t in cancelled.tickets]
-        for ticket in cancelled.tickets if plane is not None else ():
-            warning = version_tickets.follow_cancelled(
-                plane, ticket, version=version, project=cancelled.project_name, who=who
-            )
-            if warning:
-                warnings.append(warning)
-        # DEV-935: the cancelled version's label goes away — off all its tickets at once.
-        if plane is not None:
-            warnings += version_labels.tidy(
-                lambda: plane, [version_labels.label_of(cancelled.project_name, cancelled.version_number)]
-            ).sentences()
-    if cancelled.started_from is not None:
-        warning = plane_tickets.follow_fix(plane_factory, cancelled.started_from, "cancelled", version=version, who=who)
-        if warning:
-            warnings.append(warning)
-    return " ".join(warnings) or None
+            return Given(" ".join(failed(t.identifier, str(exc)) for t, _steps, failed in moves) or None, [])
+    for ticket, steps, failed in moves:
+        if ticket.issue_id in held:
+            left.append((ticket.issue_id, ticket.identifier, steps))
+            continue
+        out = plane_followups.run(
+            plane, ticket.issue_id, ticket.identifier, steps, moved=lambda why, t=ticket, f=failed: f(t.identifier, why)
+        )
+        warnings += out.said
+        if out.left:
+            left.append((ticket.issue_id, ticket.identifier, out.left))
+    # DEV-935: the cancelled version's label goes away — off all its tickets at once. DEV-1384: refused for Plane's
+    # load, it goes after the steps of the version's last ticket.
+    if plane is not None and cancelled.tickets:
+        label = version_labels.label_of(cancelled.project_name, cancelled.version_number)
+        tidied = version_labels.tidy(lambda: plane, [label])
+        if tidied.busy:
+            last = cancelled.tickets[-1]
+            step = plane_followups.delete_label(label, cancelled.project_id, cancelled.version_number)
+            kept = next((n for n, (issue_id, _i, _s) in enumerate(left) if issue_id == last.issue_id), None)
+            if kept is None:
+                left.append((last.issue_id, last.identifier, [step]))
+            else:
+                left[kept] = (last.issue_id, last.identifier, left[kept][2] + [step])
+        else:
+            warnings += tidied.sentences()
+    return Given(" ".join(warnings) or None, left)
+
+
+def _fix_cancel_failed(identifier: str, why: str) -> str:
+    return f"{plane_tickets.FIX_MOVES['cancelled'][2].format(ticket=identifier)}: {why}"

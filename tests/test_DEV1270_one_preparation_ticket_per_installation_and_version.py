@@ -27,7 +27,7 @@ from backend.db.models.uat_check import TICKET_PREPARATION, UatTicket
 from backend.db.models.version_tickets import VersionTicket
 from backend.scripts import merge_preparation_tickets
 from backend.services import plane_gateway, prepared_tickets, uat_guide, uat_preparation_merge, uat_tickets
-from backend.services.plane_gateway import PlaneGateway
+from backend.services.plane_gateway import PlaneGateway, PlaneThrottled
 from backend.services.skusac import runner
 from backend.services.skusac.tools import REASON_SAID
 from backend.tests.fake_plane import FakePlane, gateway_for
@@ -287,7 +287,7 @@ class FlakyPlane(FakePlane):
         if request.method != "GET" and self.writes_left is not None:
             if self.writes_left <= 0:
                 self.requests.append(request)
-                return httpx.Response(429, json={"detail": "Request was throttled."})
+                return self._throttled()  # DEV-1384: with Plane's Retry-After — the fake is calm again at once
             self.writes_left -= 1
         return super().handler(request)
 
@@ -465,23 +465,25 @@ def test_a_plane_error_stops_the_merge_and_a_second_run_goes_on_from_there(per_c
     assert "zavretých tiketov: 3." in capsys.readouterr().out
 
 
-def test_the_merge_spaces_its_requests_to_plane(monkeypatch) -> None:
+def test_the_merge_fills_only_the_background_share_of_the_keys_window(monkeypatch) -> None:
+    """DEV-1384 (in place of DEV-1270's 1.2 s between two requests): the merge sends some hundred requests in a row — it
+    fills at most the background's share of the window Plane keeps for the key, so a person's request still finds
+    room; a request whose room comes later than it may wait is not sent."""
     fake = FakePlane()
-    slept: list[float] = []
-    # The first request at 100.0; the second asked for at 100.5 waits 0.7 s, so it goes at 101.2; the third at 103.0.
-    clock = iter([100.0, 100.5, 101.2, 103.0, 103.0])
-    monkeypatch.setattr(plane_gateway.time, "monotonic", lambda: next(clock))
-    monkeypatch.setattr(plane_gateway.time, "sleep", slept.append)
-    monkeypatch.setattr(uat_preparation_merge.settings, "plane_merge_request_seconds", 1.2)
+    fake.limit = 4
+    now = [100.0]
+    fake.clock = lambda: now[0]
+    monkeypatch.setattr(plane_gateway.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(uat_preparation_merge.settings, "plane_background_share", 0.5)
     client = httpx.Client(transport=httpx.MockTransport(fake.handler))
     plane = uat_preparation_merge.gateway(
         base_url="http://plane.test", token="k", workspace="icc", project_identifier="DEV", client=client
     )
 
-    plane.project()
+    plane.project()  # Plane: 3 of 4 left — the merge's share is 2
     plane.states()
-    plane.labels()
+    with pytest.raises(PlaneThrottled):
+        plane.labels()
 
-    assert slept == [pytest.approx(0.7)], "the second request waits out the spacing, the third comes late enough"
-    assert len(fake.requests) == 3
+    assert len(fake.requests) == 2, "the third would fill the window a person's request needs"
     assert isinstance(plane, PlaneGateway)

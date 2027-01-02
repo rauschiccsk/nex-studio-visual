@@ -226,7 +226,7 @@ async def _finish(db: Session, event: DeployEvent, until: float) -> Left:
     older = version_tickets.older_open(db, version, deployable_commit) if commit else []
     closing = await run_blocking(
         version_tickets.close_deployed,
-        plane_tickets.spaced_gateway,
+        plane_tickets.background_gateway,
         version_tickets.deployed_tickets(db, version.id),
         version=f"v{event.version_number}",
         customer=customer.name,
@@ -241,7 +241,9 @@ async def _finish(db: Session, event: DeployEvent, until: float) -> Left:
     labels = sorted(set(kept.get("labels") or []) | set(labels_done(db, project, closing.closed)))
     tidying = version_labels.Tidying()
     if labels and not closing.busy:
-        tidying = await run_blocking(version_labels.tidy, plane_tickets.spaced_gateway, labels, until=until, cap=cap)
+        tidying = await run_blocking(
+            version_labels.tidy, plane_tickets.background_gateway, labels, until=until, cap=cap
+        )
     else:
         tidying.left = labels
     fix, fix_why = kept.get("fix"), None
@@ -274,7 +276,7 @@ async def _follow_fix(version: Version, event: DeployEvent, customer: Customer) 
     try:
         failed = await run_blocking(
             plane_tickets.follow_fix,
-            plane_tickets.spaced_gateway,
+            plane_tickets.background_gateway,
             ticket,
             "prod",
             version=f"v{event.version_number}",

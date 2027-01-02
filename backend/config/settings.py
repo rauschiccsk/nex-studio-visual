@@ -422,19 +422,35 @@ class Settings(BaseSettings):
     # many requests (429) before it tries the same ticket again; how many times it tries one ticket.
     plane_rate_limit_pause_seconds: int = 60
     plane_rate_limit_tries: int = 3
-    # DEV-1270 — the one-time merge of the tickets „Chýba príprava v UAT“ filed per card (``python -m
-    # backend.scripts.merge_preparation_tickets``) waits at least this long between two requests to Plane: some hundred
-    # requests in a row, and Plane answers 429 under a burst while the cockpit's own follow writes under the same key.
-    plane_merge_request_seconds: float = 1.2
+    # DEV-1384 — the requests of the cockpit's Plane key share one window, as Plane counts it (it says how many are left
+    # in every answer, so the size of the window is learned, not written here): a request waits for room at most
+    # ``plane_budget_wait_seconds`` — else it is refused as Plane refuses it (429). A run in the background over many
+    # tickets (the PROD deploy's tickets finished later, the merge of the preparation tickets) fills at most
+    # ``plane_background_share`` of the window, so a person's request still finds room. Plane's window is a minute
+    # (``API_KEY_RATE_LIMIT`` on MAGER, „N/minute“).
+    plane_rate_window_seconds: int = 60
+    plane_budget_wait_seconds: int = 20
+    plane_background_share: float = 0.5
+    # DEV-1384 — what a register is made of (the project, columns, labels, modules) is read once for every gateway and
+    # kept this long; what is looked for and not found is read anew. The relations of a ticket („Závisí od“) are kept
+    # ``plane_relations_seconds`` — „Nová verzia“ asks for them at every mark.
+    plane_vocabulary_seconds: int = 300
+    plane_relations_seconds: int = 60
+    # DEV-1384 — what Plane refused for its load when a version's ticket moved is finished by the Plane-follow loop: a
+    # pass for at most ``plane_followup_pass_seconds``; a failure other than Plane's load waits
+    # ``plane_followup_retry_seconds``, doubled each time, at most ``plane_followup_attempts`` times — then it is
+    # logged.
+    plane_followup_pass_seconds: int = 80
+    plane_followup_retry_seconds: int = 300
+    plane_followup_attempts: int = 8
     # DEV-1344 — what a PROD deploy did not get into Plane (the version's tickets Done, the labels of finished versions
     # away, a fast fix's ticket Done) is finished by the Plane-follow loop: the deploy itself tries for at most
-    # ``prod_plane_inline_seconds``, a pass of the loop for ``prod_plane_pass_seconds`` with its requests at least
-    # ``prod_plane_request_seconds`` apart; both stop at Plane's first 429 and the next pass goes on. A failure other
-    # than Plane's load waits ``prod_plane_retry_seconds``, doubled each time, at most ``prod_plane_attempts`` times —
-    # then the Manažér is told what is left on the deploy's record.
+    # ``prod_plane_inline_seconds``, a pass of the loop for ``prod_plane_pass_seconds`` with its requests in the
+    # background's share of the key's window (DEV-1384); both stop at Plane's first 429 and the next pass goes on. A
+    # failure other than Plane's load waits ``prod_plane_retry_seconds``, doubled each time, at most
+    # ``prod_plane_attempts`` times — then the Manažér is told what is left on the deploy's record.
     prod_plane_inline_seconds: int = 60
     prod_plane_pass_seconds: int = 80
-    prod_plane_request_seconds: float = 1.2
     prod_plane_retry_seconds: int = 300
     prod_plane_attempts: int = 8
     # DEV-1346: how long the Plane-follow loop's round over the graduated versions whose Plane label still names the

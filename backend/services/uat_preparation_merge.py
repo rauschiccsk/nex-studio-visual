@@ -10,9 +10,10 @@ ticket the version has at the customer already. Then each per-card ticket is clo
 names the summary, and only then its row goes: the card's row in the summary takes its place, and the card's results
 name the summary. A per-card ticket put into a version is that version's and stays.
 
-Plane answers 429 under a burst, so the gateway spaces its requests (``settings.plane_merge_request_seconds``). The
-first Plane error stops the merge: what was closed is recorded, what was not keeps its row and its ticket, and a second
-run goes on from there — a group merged already has no per-card ticket left, a summary filed already is joined.
+Plane answers 429 under a burst, so the gateway fills only the background's share of the key's window (DEV-1384,
+``settings.plane_background_share``). The first Plane error stops the merge: what was closed is recorded, what was not
+keeps its row and its ticket, and a second run goes on from there — a group merged already has no per-card ticket
+left, a summary filed already is joined.
 """
 
 from __future__ import annotations
@@ -90,8 +91,8 @@ class Outcome:
 
 
 def gateway(**door) -> PlaneGateway:
-    """The cockpit's door to Plane with its requests spaced (``settings.plane_merge_request_seconds``)."""
-    return PlaneGateway(spacing=settings.plane_merge_request_seconds, **door)
+    """The cockpit's door to Plane in the background's share of the key's window (DEV-1384)."""
+    return PlaneGateway(share=settings.plane_background_share, **door)
 
 
 def _filing_result(db: Session, row: UatTicket) -> Optional[tuple[SkusacResult, SkusacRun]]:

@@ -25,7 +25,7 @@ OLD, NEW = "Verzia: NEX Manager 0.9.3", "Verzia: NEX Manager 1.0.0"
 def plane(monkeypatch) -> FakePlane:
     fake = FakePlane()
     fake.labels.append({"id": "l-verzia", "name": "Verzia"})
-    monkeypatch.setattr(plane_tickets, "spaced_gateway", lambda: gateway_for(fake))
+    monkeypatch.setattr(plane_tickets, "background_gateway", lambda: gateway_for(fake))
     monkeypatch.setattr(plane_tickets, "gateway", lambda: gateway_for(fake))
     return fake
 

@@ -12,7 +12,7 @@ import html
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 from uuid import UUID
 
 from sqlalchemy import select
@@ -61,10 +61,11 @@ def gateway() -> PlaneGateway:
     return PlaneGateway()
 
 
-def spaced_gateway() -> PlaneGateway:
-    """DEV-1344 — the door for a round over many tickets in the background: its requests at least
-    ``settings.prod_plane_request_seconds`` apart, so Plane does not answer 429 under the burst; tests replace it."""
-    return PlaneGateway(spacing=settings.prod_plane_request_seconds)
+def background_gateway() -> PlaneGateway:
+    """DEV-1344 — the door for a round over many tickets in the background: DEV-1384 — it fills at most
+    ``settings.plane_background_share`` of the key's window, so a person's request still finds room; tests replace
+    it."""
+    return PlaneGateway(share=settings.plane_background_share)
 
 
 def work_kind_of(label_names: Iterable[str]) -> Optional[str]:
@@ -218,8 +219,6 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
     module = gateway.find_module(project.plane_module_id, project.name)
     if module is None:
         return ProjectTickets(None, [])
-    states = gateway.state_names()
-    labels = {lab["id"]: lab.get("name", "") for lab in gateway.labels()}
     fixes = {
         version.plane_issue_id: f"v{version.version_number}"
         for version in db.execute(
@@ -234,6 +233,9 @@ def project_tickets(db: Session, gateway: PlaneGateway, project: Project, *, clo
     prod_closed = version_tickets.prod_closed(db, project.id)
     removable = version_tickets.removable(db, project.id)
     issues = gateway.module_tickets(module["id"])
+    # DEV-1384: after the tickets — a column or label they name and the kept ones lack is read anew.
+    states = gateway.state_names()
+    labels = {lab["id"]: lab.get("name", "") for lab in gateway.labels()}
     # DEV-571: the build of another project that stands on the ticket.
     from backend.services import project_wait
 
@@ -352,12 +354,25 @@ def ticket_text(issue: dict) -> str:
     return re.sub(r"\n{3,}", "\n\n", _DOER_LINE.sub("", text)).strip()
 
 
-def find_project_ticket(gateway: PlaneGateway, module_id: Optional[str], project_name: str, issue_id: str) -> dict:
-    """A live ticket of the project's module — else a sentence: a ticket of another project never starts anything."""
+def module_issues(gateway: PlaneGateway, module_id: Optional[str], project_name: str) -> list[dict]:
+    """The live tickets of the project's module — a sentence when the project has no module yet."""
     module = gateway.find_module(module_id, project_name)
     if module is None:
         raise ValueError(f"Projekt {project_name} ešte nemá modul v evidencii DEV — tiket do neho nepatrí.")
-    for issue in gateway.module_tickets(module["id"]):
+    return gateway.module_tickets(module["id"])
+
+
+def find_project_ticket(
+    gateway: PlaneGateway,
+    module_id: Optional[str],
+    project_name: str,
+    issue_id: str,
+    listed: Optional[Callable[[], list[dict]]] = None,
+) -> dict:
+    """A live ticket of the project's module — else a sentence: a ticket of another project never starts anything.
+    *listed* — the module's tickets read once for several (DEV-1384)."""
+    issues = listed() if listed is not None else module_issues(gateway, module_id, project_name)
+    for issue in issues:
         if issue.get("id") == issue_id:
             return issue
     raise ValueError(f"Tiket v module projektu {project_name} nie je (zmazaný, archivovaný alebo z iného projektu).")
@@ -387,6 +402,16 @@ def follow_fix(plane_factory, ticket: LinkedTicket, event: str, **words: str) ->
     except PlaneError as exc:
         return fix_failed(ticket, event, str(exc))
     return None
+
+
+def fix_steps(event: str, **words: str) -> list[dict]:
+    """DEV-1384 — the follow of a fast fix's ticket as the steps :mod:`backend.services.plane_followups` does: the
+    comment, then (when the event moves it) the column."""
+    from backend.services import plane_followups
+
+    state, sentence, _ = FIX_MOVES[event]
+    moves = [plane_followups.comment(sentence.format(**words))]
+    return moves + ([plane_followups.update(state=state)] if state is not None else [])
 
 
 def fix_failed(ticket: LinkedTicket, event: str, why: str) -> str:

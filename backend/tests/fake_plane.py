@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import time
 
 import httpx
 
@@ -36,7 +37,17 @@ class FakePlane:
         self.fail_writes = fail_writes
         #: DEV-1344 — Plane under a burst: once it has answered this many requests, it answers 429 to every other one.
         self.throttle_after: int | None = None
+        #: DEV-1384 — the ``Retry-After`` Plane sends with its 429 (seconds): 0 — calm again at once.
+        self.retry_after = 0
+        #: DEV-1384 — Plane's limit of the key in its window of a minute, as Plane keeps it (measured 02.01.2027): every
+        #: answer says how many are left (``X-RateLimit-Remaining``), one past it is 429 with ``Retry-After`` — when the
+        #: oldest leaves. ``None``: no limit and no header. ``clock`` — the fake's time, a test may share it.
+        self.limit: int | None = None
+        self.clock = time.monotonic
+        self._window: list[float] = []
         self.requests: list[httpx.Request] = []
+        #: The status of every answer, in order (DEV-1384: how many Plane refused).
+        self.answers: list[int] = []
         self.labels = [
             {"id": "l-task", "name": "Typ: Task"},
             {"id": "l-bug", "name": "Typ: Bug"},
@@ -59,11 +70,33 @@ class FakePlane:
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        response = self._counted(request)
+        self.answers.append(response.status_code)
+        return response
+
+    def _counted(self, request: httpx.Request) -> httpx.Response:
+        if self.limit is None:
+            return self._answer(request)
+        now = self.clock()
+        self._window = [t for t in self._window if t > now - 60]
+        if len(self._window) >= self.limit:
+            wait = int(self._window[0] + 60 - now) + 1
+            return httpx.Response(429, json={"detail": "Request was throttled."}, headers={"Retry-After": str(wait)})
+        self._window.append(now)
+        response = self._answer(request)
+        response.headers["X-RateLimit-Remaining"] = str(self.limit - len(self._window))
+        return response
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
         if self.throttle_after is not None and len(self.requests) > self.throttle_after:
-            return httpx.Response(429, json={"detail": "Request was throttled."})
+            return self._throttled()
+        if self.status == 429:
+            return self._throttled()
         if self.status:
             return httpx.Response(self.status, json={"detail": "nope"})
         if self.fail_writes and request.method != "GET":
+            if self.fail_writes == 429:
+                return self._throttled()
             return httpx.Response(self.fail_writes, json={"detail": "nope"})
         path, method = request.url.path, request.method
         body = json.loads(request.content) if request.content else {}
@@ -157,6 +190,11 @@ class FakePlane:
                 200, json={"results": [self.issues.get(i, {"id": i}) for i in self.module_issues.get(parts[1], [])]}
             )
         return httpx.Response(404, json={"detail": f"unknown {method} {path}"})
+
+    def _throttled(self) -> httpx.Response:
+        return httpx.Response(
+            429, json={"detail": "Request was throttled."}, headers={"Retry-After": str(self.retry_after)}
+        )
 
     def _by_identifier(self, identifier: str) -> httpx.Response:
         prefix, _, number = identifier.rpartition("-")

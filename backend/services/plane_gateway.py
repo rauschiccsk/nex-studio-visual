@@ -7,7 +7,10 @@ write back and says whether it holds. The cockpit writes the same way, through t
 * **its own identity** — a Plane account of its own with its own API key (``PLANE_API_TOKEN``), never a Dedo's key
   and never a person's account. The key's own rate limit (429) is the cockpit's, so it takes nothing from the Dedos;
 * **every write read back** — what the person is told is what Plane returned, not what was sent;
-* **429 is not retried in a loop** — the person hears that Plane is busy and tries again;
+* **429 is not retried in a loop** — what the caller does with it is its own (DEV-1384: a move of a version's ticket
+  is finished later by the Plane-follow loop, :mod:`backend.services.plane_followups`);
+* **one budget per key** (DEV-1384) — every gateway of the process takes its requests from the key's window as Plane
+  counts it (:class:`_Budget`), and what a register is made of is read once for all of them (:class:`_Register`);
 * **a project's tickets live in the DEV register under the module named after the application** (rule
   „Vývoj patrí do DEV, s modulom aplikácie"); a missing module is created.
 
@@ -20,18 +23,26 @@ Synchronous (``httpx.Client``); callers in async code run it through ``run_block
 
 from __future__ import annotations
 
+import hashlib
 import html
 import re
+import threading
 import time
-from dataclasses import dataclass, field
-from typing import Any, Optional
+from collections import deque
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
 
 import httpx
 
 from backend.config.settings import settings
+from backend.core.test_seam import for_tests
 
 #: The Plane state a new ticket gets unless told otherwise — work nobody has started (rule „Todo je nezačatá práca").
 DEFAULT_STATE = "Todo"
+
+#: What a caller hears when Plane answered 429, or when the key's window has no room within the wait a request may
+#: take (DEV-1384) — the same sentence, so both are handled alike.
+BUSY = "Plane je práve preťažený (príliš veľa požiadaviek) — skús to o chvíľu znova."
 
 
 class PlaneError(Exception):
@@ -79,12 +90,124 @@ class TicketRef:
     url: str
 
 
-@dataclass
-class _Cache:
-    project: Optional[dict] = None
-    states: Optional[dict[str, str]] = None
-    labels: Optional[list[dict]] = None
-    extra: dict = field(default_factory=dict)
+def _whole(value: Optional[str]) -> Optional[int]:
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+class _Budget:
+    """DEV-1384 — the requests of one Plane key in this process, against the window Plane keeps for the key.
+
+    Plane lets a key send a number of requests in a sliding window (``API_KEY_RATE_LIMIT`` on MAGER — measured
+    02.01.2027: 100 a minute) and says in every answer how many are left (``X-RateLimit-Remaining``). 02.01.2027 the
+    founding of NEX Team Calendar 0.5.1 with 7 tickets came right after the 7 marks on „Nová verzia“ and Plane answered
+    429 thirteen times: every gateway sent as fast as it could, not knowing the others. Now a request waits for room in
+    the window. The size of the window is learned from Plane's answers, not written here, so it follows Plane when its
+    limit changes; until Plane said it, nothing waits. A run in the background takes at most its share of the window
+    (``share``), so a person's request still finds room.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        #: When each request of the key still in the window went (``time.monotonic``), oldest first.
+        self._sent: deque[float] = deque()
+        #: How many requests Plane lets the key send in a window — ``None`` until an answer said it.
+        self.limit: Optional[int] = None
+        #: Plane answered 429: nothing goes before this moment (its ``Retry-After``).
+        self._closed_until = 0.0
+
+    def take(self, share: float) -> float:
+        """Wait for room for one request and count it — the moment it goes. Raises :class:`PlaneThrottled` without
+        sending when no room comes within ``settings.plane_budget_wait_seconds``."""
+        window = settings.plane_rate_window_seconds
+        deadline = time.monotonic() + settings.plane_budget_wait_seconds
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                while self._sent and self._sent[0] <= now - window:
+                    self._sent.popleft()
+                allowed = None if self.limit is None else max(1, int(self.limit * share))
+                if now >= self._closed_until and (allowed is None or len(self._sent) < allowed):
+                    self._sent.append(now)
+                    return now
+                free_at = self._closed_until
+                if allowed is not None and len(self._sent) >= allowed:
+                    # Room comes when enough of the oldest requests have left the window.
+                    free_at = max(free_at, self._sent[len(self._sent) - allowed] + window)
+            if free_at > deadline:
+                raise PlaneThrottled(BUSY)
+            time.sleep(max(free_at - now, 0.01))
+
+    def note(self, sent_at: float, response: httpx.Response) -> None:
+        """What Plane's answer to the request sent at *sent_at* says of the key's window."""
+        remaining = _whole(response.headers.get("x-ratelimit-remaining"))
+        with self._lock:
+            if remaining is not None:
+                # Plane counted this request and every one of the key still in its window. Of this process it counted
+                # those sent up to this one — the later ones are still on their way. Another process under the same
+                # key makes the window look smaller than it is, never larger.
+                self.limit = remaining + sum(1 for t in self._sent if t <= sent_at)
+            if response.status_code == 429:
+                window = settings.plane_rate_window_seconds
+                wait = _whole(response.headers.get("retry-after"))
+                self._closed_until = time.monotonic() + min(wait if wait is not None else window, window)
+
+
+class _Register:
+    """DEV-1384 — what a register is made of (the project, its columns, labels and modules) and the relations of its
+    tickets as Plane last said them, shared by every gateway of this process.
+
+    Every gateway read them anew: 7 marks on „Nová verzia“ read the project, the columns, the labels and the modules 7
+    times each, and the relations of the first ticket 7 times (measured 02.01.2027: 63 requests). An answer is kept for
+    ``settings.plane_vocabulary_seconds`` (the relations for ``settings.plane_relations_seconds``); what is looked for
+    and not found in it is read anew before the gateway says it is not there, and the gateway's own change of a label or
+    a module reads them anew, so a kept answer never founds a second label or module.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._read: dict[str, tuple[float, Any]] = {}
+
+    def kept(self, key: str, seconds: float) -> Any:
+        with self._lock:
+            hit = self._read.get(key)
+        if hit is not None and time.monotonic() - hit[0] < seconds:
+            return hit[1]
+        return None
+
+    def keep(self, key: str, value: Any) -> Any:
+        with self._lock:
+            self._read[key] = (time.monotonic(), value)
+        return value
+
+    def drop(self, key: str) -> None:
+        with self._lock:
+            self._read.pop(key, None)
+
+
+_budgets: dict[str, _Budget] = {}
+_registers: dict[str, _Register] = {}
+_shared_lock = threading.Lock()
+
+
+def _shared(table: dict, factory: Callable[[], Any], *parts: str) -> Any:
+    """The one object of *table* for these parts — the key's value is hashed, never kept as it is."""
+    key = hashlib.sha256("\n".join(parts).encode()).hexdigest()
+    with _shared_lock:
+        if key not in table:
+            table[key] = factory()
+        return table[key]
+
+
+@for_tests
+def forget() -> None:
+    """Drop every key's budget and every register's kept answers — for tests, so one test's Plane never answers
+    another's."""
+    with _shared_lock:
+        _budgets.clear()
+        _registers.clear()
 
 
 def name_key(name: str) -> str:
@@ -123,18 +246,25 @@ class PlaneGateway:
         workspace: Optional[str] = None,
         project_identifier: Optional[str] = None,
         client: Optional[httpx.Client] = None,
-        spacing: float = 0.0,
+        share: float = 1.0,
     ) -> None:
-        """*spacing* — DEV-1270: at least this many seconds between two requests, for a run over many tickets (Plane
-        answers 429 under a burst); none by default."""
+        """*share* — DEV-1384: the part of the key's window this gateway may fill, less than all of it for a run in the
+        background over many tickets, so a person's request still finds room (``settings.plane_background_share``)."""
         self.base_url = (base_url if base_url is not None else settings.plane_url).rstrip("/")
         self._token = token if token is not None else settings.plane_api_token
         self.workspace = workspace or settings.plane_workspace
         self.project_identifier = project_identifier or settings.plane_dev_project
         self._client = client
-        self._cache = _Cache()
-        self._spacing = spacing
-        self._last_request: Optional[float] = None
+        self._share = share
+        self._budget: _Budget = _shared(_budgets, _Budget, self.base_url, self._token or "")
+        self._register: _Register = _shared(
+            _registers,
+            _Register,
+            self.base_url,
+            self._token or "",
+            self.workspace,
+            self.project_identifier.upper(),
+        )
 
     # --- transport ---------------------------------------------------------------------------------------------
 
@@ -145,7 +275,7 @@ class PlaneGateway:
                 "(PLANE_URL, PLANE_API_TOKEN v nastavení NEX Studio Visual)."
             )
         url = f"{self.base_url}/api/v1/workspaces/{self.workspace}/{path.lstrip('/')}"
-        self._keep_spacing()
+        sent_at = self._budget.take(self._share)
         client = self._client or httpx.Client(timeout=30)
         try:
             response = client.request(
@@ -156,8 +286,9 @@ class PlaneGateway:
         finally:
             if self._client is None:
                 client.close()
+        self._budget.note(sent_at, response)
         if response.status_code == 429:
-            raise PlaneThrottled("Plane je práve preťažený (príliš veľa požiadaviek) — skús to o chvíľu znova.")
+            raise PlaneThrottled(BUSY)
         if response.status_code in (401, 403):
             raise PlaneError(
                 "Plane prístup NEX Studio Visual odmietol — kľúč je neplatný, alebo účet NEX Studio Visual nie je "
@@ -179,25 +310,32 @@ class PlaneGateway:
         except ValueError as exc:
             raise PlaneError("Plane odpovedal niečím, čo nie je JSON.") from exc
 
-    def _keep_spacing(self) -> None:
-        if self._spacing <= 0:
-            return
-        if self._last_request is not None:
-            wait = self._last_request + self._spacing - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
-        self._last_request = time.monotonic()
-
     @staticmethod
     def _results(body: Any) -> list[dict]:
         if isinstance(body, dict) and isinstance(body.get("results"), list):
             return body["results"]
         return body if isinstance(body, list) else []
 
-    # --- the project and its vocabulary ---------------------------------------------------------------------------
+    # --- the project and its vocabulary (DEV-1384: one reading for every gateway of the process, :class:`_Register`) --
+
+    def _vocabulary(self, key: str, read: Callable[[], Any], *, fresh: bool = False) -> Any:
+        if not fresh:
+            kept = self._register.kept(key, settings.plane_vocabulary_seconds)
+            if kept is not None:
+                return kept
+        return self._register.keep(key, read())
+
+    def _forget_vocabulary(self) -> None:
+        """A write Plane refused or kept otherwise may rest on a column or label that is no longer there."""
+        for key in ("project", "states", "labels", "modules"):
+            self._register.drop(key)
+
+    def _mismatch(self, sentence: str) -> PlaneMismatch:
+        self._forget_vocabulary()
+        return PlaneMismatch(sentence)
 
     def project(self) -> dict:
-        if self._cache.project is None:
+        def read() -> dict:
             found = [
                 p
                 for p in self._results(self._request("GET", "projects/"))
@@ -207,63 +345,66 @@ class PlaneGateway:
                 raise PlaneError(
                     f"Evidencia {self.project_identifier} v Plane nie je alebo ju účet NEX Studio Visual nevidí."
                 )
-            self._cache.project = found[0]
-        return self._cache.project
+            return found[0]
+
+        return self._vocabulary("project", read)
 
     def _project_path(self, rest: str) -> str:
         return f"projects/{self.project()['id']}/{rest.lstrip('/')}"
 
+    def _states(self, *, fresh: bool = False) -> list[dict]:
+        return self._vocabulary(
+            "states", lambda: self._results(self._request("GET", self._project_path("states/"))), fresh=fresh
+        )
+
     def states(self) -> dict[str, str]:
-        if self._cache.states is None:
-            self._cache.states = {
-                name_key(s["name"]): s["id"] for s in self._results(self._request("GET", self._project_path("states/")))
-            }
-        return self._cache.states
+        return {name_key(s["name"]): s["id"] for s in self._states()}
 
     def state_names(self) -> dict[str, tuple[str, str]]:
         """Every column by its id: ``(name, group)`` — the group (``completed``, ``cancelled``, …) says whether a
         ticket is closed, whatever the column is called (DEV-120)."""
-        return {
-            s["id"]: (s.get("name", ""), s.get("group", ""))
-            for s in self._results(self._request("GET", self._project_path("states/")))
-        }
+        return {s["id"]: (s.get("name", ""), s.get("group", "")) for s in self._states()}
 
     def state_id(self, name: str) -> str:
-        found = self.states().get(name_key(name))
-        if not found:
-            raise PlaneError(f"Evidencia {self.project_identifier} nemá stĺpec „{name}“.")
-        return found
+        for fresh in (False, True):
+            found = {name_key(s["name"]): s["id"] for s in self._states(fresh=fresh)}.get(name_key(name))
+            if found:
+                return found
+        raise PlaneError(f"Evidencia {self.project_identifier} nemá stĺpec „{name}“.")
 
-    def labels(self) -> list[dict]:
-        if self._cache.labels is None:
-            self._cache.labels = self._results(self._request("GET", self._project_path("labels/")))
-        return self._cache.labels
+    def labels(self, *, fresh: bool = False) -> list[dict]:
+        """The register's labels; *fresh* — read anew, not as kept (a label looked for and not found)."""
+        return self._vocabulary(
+            "labels", lambda: self._results(self._request("GET", self._project_path("labels/"))), fresh=fresh
+        )
 
     def label_id(self, name: str) -> str:
-        found = [lab["id"] for lab in self.labels() if name_key(lab.get("name", "")) == name_key(name)]
-        if not found:
-            raise PlaneError(f"Evidencia {self.project_identifier} nemá štítok „{name}“.")
-        return found[0]
+        for fresh in (False, True):
+            found = [lab["id"] for lab in self.labels(fresh=fresh) if name_key(lab.get("name", "")) == name_key(name)]
+            if found:
+                return found[0]
+        raise PlaneError(f"Evidencia {self.project_identifier} nemá štítok „{name}“.")
 
     def ensure_label(self, name: str, *, color: str, parent: Optional[str] = None) -> str:
         """The id of the label ``name`` in the group ``parent`` (``None``: a group itself) — founded when missing and
         read back (DEV-935)."""
 
-        def same() -> list[dict]:
+        def same(fresh: bool) -> list[dict]:
             return [
                 lab
-                for lab in self.labels()
+                for lab in self.labels(fresh=fresh)
                 if name_key(lab.get("name", "")) == name_key(name) and (lab.get("parent") or None) == parent
             ]
 
-        if same():
-            return same()[0]["id"]
+        for fresh in (False, True):
+            found = same(fresh)
+            if found:
+                return found[0]["id"]
         body: dict[str, Any] = {"name": name, "color": color}
         if parent:
             body["parent"] = parent
         self._request("POST", self._project_path("labels/"), body)
-        self._cache.labels = None
-        founded = same()
+        founded = same(True)
         if len(founded) != 1:
             raise PlaneMismatch(f"Štítok „{name}“ sa v evidencii {self.project_identifier} po založení nenašiel.")
         return founded[0]["id"]
@@ -272,32 +413,33 @@ class PlaneGateway:
         """DEV-1346 — the label ``label_id`` is named ``name`` — every ticket that carries it shows the new name; read
         back."""
         self._request("PATCH", self._project_path(f"labels/{label_id}/"), {"name": name})
-        self._cache.labels = None
-        if not any(lab["id"] == label_id and name_key(lab.get("name", "")) == name_key(name) for lab in self.labels()):
+        if not any(
+            lab["id"] == label_id and name_key(lab.get("name", "")) == name_key(name) for lab in self.labels(fresh=True)
+        ):
             raise PlaneMismatch(f"Štítok „{name}“ sa v evidencii {self.project_identifier} po premenovaní nenašiel.")
 
     def delete_label(self, label_id: str) -> None:
         """Delete a label — Plane lets go of it on every ticket that carried it (DEV-935)."""
         self._request("DELETE", self._project_path(f"labels/{label_id}/"))
-        self._cache.labels = None
+        self._register.drop("labels")
 
-    def modules(self) -> list[dict]:
+    def modules(self, *, fresh: bool = False) -> list[dict]:
         """Live modules — Plane deletes and archives softly, such a module is still listed but does not count."""
-        return [
-            m
-            for m in self._results(self._request("GET", self._project_path("modules/")))
-            if not m.get("archived_at") and not m.get("deleted_at")
-        ]
+        listed = self._vocabulary(
+            "modules", lambda: self._results(self._request("GET", self._project_path("modules/"))), fresh=fresh
+        )
+        return [m for m in listed if not m.get("archived_at") and not m.get("deleted_at")]
 
     def ensure_module(self, name: str) -> dict:
         """The module of an application — found by its name, created when it is missing, read back either way."""
-        same = [m for m in self.modules() if name_key(m.get("name", "")) == name_key(name)]
-        if len(same) > 1:
-            raise PlaneError(f"V evidencii {self.project_identifier} sú dva moduly „{name}“ — treba ich zlúčiť.")
-        if same:
-            return same[0]
+        for fresh in (False, True):
+            same = [m for m in self.modules(fresh=fresh) if name_key(m.get("name", "")) == name_key(name)]
+            if len(same) > 1:
+                raise PlaneError(f"V evidencii {self.project_identifier} sú dva moduly „{name}“ — treba ich zlúčiť.")
+            if same:
+                return same[0]
         self._request("POST", self._project_path("modules/"), {"name": name})
-        created = [m for m in self.modules() if name_key(m.get("name", "")) == name_key(name)]
+        created = [m for m in self.modules(fresh=True) if name_key(m.get("name", "")) == name_key(name)]
         if len(created) != 1:
             raise PlaneMismatch(f"Modul „{name}“ sa v evidencii {self.project_identifier} po založení nenašiel.")
         return created[0]
@@ -315,33 +457,62 @@ class PlaneGateway:
             url=self.ticket_url(issue),
         )
 
+    def _known(self, issues: list[dict]) -> list[dict]:
+        """DEV-1384 — a ticket that names a column or a label the kept vocabulary does not know says it is old: the
+        next look at the columns or labels reads them anew. Whoever maps a ticket's column or labels to names reads the
+        ticket first."""
+        states = self._register.kept("states", settings.plane_vocabulary_seconds)
+        if states is not None:
+            known = {s.get("id") for s in states}
+            if any(i.get("state") and i["state"] not in known for i in issues):
+                self._register.drop("states")
+        labels = self._register.kept("labels", settings.plane_vocabulary_seconds)
+        if labels is not None:
+            known = {lab.get("id") for lab in labels}
+            if any(label not in known for i in issues for label in (i.get("labels") or [])):
+                self._register.drop("labels")
+        return issues
+
     def module_tickets(self, module_id: str) -> list[dict]:
         """The live tickets of a module — Plane deletes and archives softly, such a ticket is not shown (DEV-120)."""
-        return [
-            issue
-            for issue in self._results(self._request("GET", self._project_path(f"modules/{module_id}/module-issues/")))
-            if not issue.get("deleted_at") and not issue.get("archived_at")
-        ]
+        return self._known(
+            [
+                issue
+                for issue in self._results(
+                    self._request("GET", self._project_path(f"modules/{module_id}/module-issues/"))
+                )
+                if not issue.get("deleted_at") and not issue.get("archived_at")
+            ]
+        )
 
     def find_module(self, module_id: str | None, name: str) -> dict | None:
         """A project's module without founding one — by the id it remembers, else by its name (DEV-120)."""
-        live = self.modules()
-        by_id = [m for m in live if module_id and m.get("id") == module_id]
-        if by_id:
-            return by_id[0]
-        by_name = [m for m in live if name_key(m.get("name", "")) == name_key(name)]
-        if len(by_name) > 1:
-            raise PlaneError(f"V evidencii {self.project_identifier} sú dva moduly „{name}“ — treba ich zlúčiť.")
-        return by_name[0] if by_name else None
+        for fresh in (False, True):
+            live = self.modules(fresh=fresh)
+            by_id = [m for m in live if module_id and m.get("id") == module_id]
+            if by_id:
+                return by_id[0]
+            by_name = [m for m in live if name_key(m.get("name", "")) == name_key(name)]
+            if len(by_name) > 1:
+                raise PlaneError(f"V evidencii {self.project_identifier} sú dva moduly „{name}“ — treba ich zlúčiť.")
+            if by_name:
+                return by_name[0]
+        return None
 
     def get_ticket(self, issue_id: str) -> dict:
-        return self._request("GET", self._project_path(f"issues/{issue_id}/"))
+        issue = self._request("GET", self._project_path(f"issues/{issue_id}/"))
+        self._known([issue] if isinstance(issue, dict) else [])
+        return issue
 
     def blocked_by(self, issue_id: str) -> list[str]:
         """DEV-1329 — the ids of the tickets this one depends on (Plane's relation „blocked by“, „Závisí od“).
 
         Plane answers the relations of a work item as lists per relation type (measured 01.01.2027: ``blocked_by``,
-        ``blocking``, ``relates_to``, …); an entry is an id or an object carrying it."""
+        ``blocking``, ``relates_to``, …); an entry is an id or an object carrying it. DEV-1384: kept for
+        ``settings.plane_relations_seconds`` — „Nová verzia“ asks for those of every marked ticket at each mark."""
+        kept = self._register.kept(f"relations:{issue_id}", settings.plane_relations_seconds)
+        if kept is not None:
+            return list(kept)
         body = self._request("GET", self._project_path(f"work-items/{issue_id}/relations/"))
         entries = body.get("blocked_by") if isinstance(body, dict) else None
         found = []
@@ -350,7 +521,7 @@ class PlaneGateway:
                 entry = entry.get("id") or entry.get("issue_id") or entry.get("related_issue")
             if isinstance(entry, str) and entry:
                 found.append(entry)
-        return found
+        return list(self._register.keep(f"relations:{issue_id}", tuple(found)))
 
     def create_ticket(
         self,
@@ -414,6 +585,17 @@ class PlaneGateway:
         if not any(_html_to_text(c.get("comment_html", "")) == _html_to_text(body) for c in comments):
             raise PlaneMismatch("Komentár sa po zápise medzi komentármi tiketu nenašiel.")
 
+    def comment_texts(self, issue_id: str) -> list[str]:
+        """DEV-1384 — the ticket's live comments as plain text, oldest first."""
+        comments = [
+            c
+            for c in self._results(self._request("GET", self._project_path(f"issues/{issue_id}/comments/")))
+            if not c.get("deleted_at")
+        ]
+        return [
+            _html_to_text(c.get("comment_html", "")) for c in sorted(comments, key=lambda c: c.get("created_at") or "")
+        ]
+
     def set_description(self, issue_id: str, text: str) -> None:
         """DEV-1270 — the ticket's text, all of it, read back: a ticket „Chýba príprava v UAT“ lists every card of its
         installation and version, and its text is what the fast fix gets (DEV-122)."""
@@ -424,16 +606,33 @@ class PlaneGateway:
 
     def set_labels(self, issue_id: str, label_ids: list[str]) -> None:
         """The ticket's labels, all of them — Plane replaces the whole set — read back (DEV-935)."""
-        wanted = sorted(set(label_ids))
-        self._request("PATCH", self._project_path(f"issues/{issue_id}/"), {"labels": wanted})
-        if sorted(self.get_ticket(issue_id).get("labels") or []) != wanted:
-            raise PlaneMismatch("Štítky tiketu sa v Plane nezmenili.")
+        self.update(issue_id, labels=label_ids)
 
     def set_state(self, issue_id: str, state: str) -> None:
-        wanted = self.state_id(state)
-        self._request("PATCH", self._project_path(f"issues/{issue_id}/"), {"state": wanted})
-        if self.get_ticket(issue_id).get("state") != wanted:
-            raise PlaneMismatch(f"Tiket sa do stĺpca „{state}“ neposunul.")
+        self.update(issue_id, state=state)
+
+    def update(self, issue_id: str, *, state: Optional[str] = None, labels: Optional[list[str]] = None) -> dict:
+        """DEV-1384 — the ticket's column and its labels (all of them — Plane replaces the whole set) in one write, read
+        back together; the ticket as Plane keeps it after. A move of a version's ticket wrote them one by one, each read
+        back, and read the ticket once more between them — five requests where two do."""
+        wanted: dict[str, Any] = {}
+        if state is not None:
+            wanted["state"] = self.state_id(state)
+        if labels is not None:
+            wanted["labels"] = sorted(set(labels))
+        try:
+            self._request("PATCH", self._project_path(f"issues/{issue_id}/"), wanted)
+        except PlaneThrottled:
+            raise
+        except PlaneError:
+            self._forget_vocabulary()
+            raise
+        back = self.get_ticket(issue_id)
+        if state is not None and back.get("state") != wanted["state"]:
+            raise self._mismatch(f"Tiket sa do stĺpca „{state}“ neposunul.")
+        if labels is not None and sorted(back.get("labels") or []) != wanted["labels"]:
+            raise self._mismatch("Štítky tiketu sa v Plane nezmenili.")
+        return back
 
     # --- a ticket of this register by its identifier (DEV-218) ------------------------------------------------------
 

@@ -7,8 +7,8 @@ when Plane does not answer), hands it to the Staviteľ and, once the version run
 A ticket is solved by one version.
 """
 
-from sqlalchemy import Column, ForeignKey, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID
+from sqlalchemy import BigInteger, Column, ForeignKey, Identity, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 
 from backend.db.models.base import Base, TimestampMixin, UUIDMixin
 
@@ -57,3 +57,24 @@ class UnfixedTicket(Base, UUIDMixin, TimestampMixin):
     #: Who found it — Tester UAT or the person who marked the card.
     found_by = Column(String(200), nullable=False)
     told_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
+
+class PlaneFollowup(Base, UUIDMixin, TimestampMixin):
+    """DEV-1384 — what Plane refused for its load when a version's ticket moved there: the steps left, in order
+    (:mod:`backend.services.plane_followups`). The Plane-follow loop does them; ``finished_at`` — all went,
+    ``gave_up_at`` — a failure other than Plane's load stayed past the last try (``last_error`` says it)."""
+
+    __tablename__ = "plane_followups"
+
+    #: The order the steps were kept in — a ticket's steps are done in it, whatever their due time (a row kept later
+    #: in the same transaction gets the same ``created_at``).
+    seq = Column(BigInteger, Identity(), nullable=False, unique=True)
+    plane_issue_id = Column(String(64), nullable=False, index=True)
+    plane_identifier = Column(String(32), nullable=False)
+    #: The steps left — ``{"do": "comment" | "update" | "delete_label" | "ensure_assigned", …}``.
+    steps = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    due_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()"))
+    attempts = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    last_error = Column(Text, nullable=True)
+    finished_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    gave_up_at = Column(TIMESTAMP(timezone=True), nullable=True)

@@ -37,7 +37,7 @@ OPEN_LEFT = ["DEV-108", "DEV-358", "DEV-403", "DEV-500", "DEV-583"]
 @pytest.fixture
 def spaced(monkeypatch, plane):  # noqa: F811 — the fixture imported above
     """The follow's spaced door leads to the same fake Plane — without the spacing, the test does not wait."""
-    monkeypatch.setattr(plane_tickets, "spaced_gateway", lambda: gateway_for(plane))
+    monkeypatch.setattr(plane_tickets, "background_gateway", lambda: gateway_for(plane))
     return plane
 
 

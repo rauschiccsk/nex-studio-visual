@@ -302,6 +302,60 @@ def test_a_ticket_plane_does_not_move_stays_in_the_version_with_a_sentence(clien
     founded = _found(client, user, project, proposal["id"])
 
     assert founded.status_code == 200, founded.text
-    assert len(founded.json()["warnings"]) == 1
-    assert founded.json()["warnings"][0].startswith("Zmena je uložená, ale tiket DEV-541 v Plane sa neposunul")
+    # DEV-1384: the brief's ticket carries the version's label too (DEV-935), so Plane refusing every write is said of
+    # both — as on the Plane tikety tab.
+    moved, labelled = founded.json()["warnings"]
+    assert moved.startswith("Zmena je uložená, ale tiket DEV-541 v Plane sa neposunul")
+    assert labelled.startswith("Štítok verzie na tikete DEV-541 sa v Plane nezmenil")
     assert [link.plane_identifier for link in _links(db_session, founded.json()["version_id"])] == ["DEV-541"]
+
+
+# ── DEV-1384: what Plane refuses for its load is finished later ────────────────────────────────────────────────────
+
+
+def _follow_plane(db_session, plane, monkeypatch) -> list[str]:
+    import asyncio
+
+    from backend.services import plane_followups
+
+    monkeypatch.setattr(plane_tickets, "background_gateway", lambda: gateway_for(plane))
+    return asyncio.run(plane_followups.follow_once(db_session))
+
+
+def test_a_brief_ticket_plane_refuses_for_its_load_is_said_to_nobody_and_moved_later(
+    client, setup, plane, db_session, monkeypatch
+):
+    user, project = setup
+    proposal = _propose(client, project, ["DEV-541"]).json()
+    plane.fail_writes = 429
+
+    founded = _found(client, user, project, proposal["id"])
+
+    assert founded.status_code == 200, founded.text
+    assert founded.json()["warnings"] == []
+    assert plane.issues["x541"]["state"] == "s-todo"
+    plane.fail_writes = None
+    assert _follow_plane(db_session, plane, monkeypatch) == []
+    assert plane.issues["x541"]["state"] == "s-ip"
+    label = next(lab["id"] for lab in plane.labels if lab["name"] == f"Verzia: {project.name} 1.8.0")
+    assert label in plane.issues["x541"]["labels"], "the brief's ticket carries its version's label (DEV-935)"
+
+
+def test_a_brief_ticket_with_steps_kept_takes_its_own_after_them(client, setup, plane, db_session, monkeypatch):
+    from backend.services import plane_followups
+
+    user, project = setup
+    plane_followups.keep(db_session, "x541", "DEV-541", [plane_followups.comment("Skôr.")])
+    db_session.commit()
+    proposal = _propose(client, project, ["DEV-541"]).json()
+
+    founded = _found(client, user, project, proposal["id"])
+
+    assert founded.status_code == 200 and founded.json()["warnings"] == []
+    assert plane.comments.get("x541", []) == [], "the kept steps go first"
+    assert _follow_plane(db_session, plane, monkeypatch) == []
+    assert [c["comment_html"].split(" ")[0:3] for c in plane.comments["x541"]] == [
+        ["<p>Skôr.</p>"],
+        ["<p>Tiket", "je", "zaradený"],
+    ]
+    assert plane.issues["x541"]["state"] == "s-ip"

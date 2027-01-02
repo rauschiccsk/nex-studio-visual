@@ -14,7 +14,7 @@ import pytest
 from backend.api.dependencies import get_knowledge_base_writer
 from backend.config.settings import settings
 from backend.main import app
-from backend.services import deploy_notices, nexshared, template_bootstrap
+from backend.services import deploy_notices, nexshared, plane_gateway, template_bootstrap
 from backend.services.knowledge_base_writer import KnowledgeBaseWriter
 
 # DEV-85: ``TestClient(app)`` runs the app's real life cycle — the main-branch watch would ask GitHub and send Telegram
@@ -34,6 +34,15 @@ def _library_releases_asked_anew():
     nexshared.forget_releases()
     yield
     nexshared.forget_releases()
+
+
+@pytest.fixture(autouse=True)
+def _plane_answers_asked_anew():
+    """DEV-1384: the Plane key's window and what a register is made of are shared by every gateway of the process —
+    each test starts without them, so one test's fake Plane never answers another."""
+    plane_gateway.forget()
+    yield
+    plane_gateway.forget()
 
 
 @pytest.fixture(autouse=True)
