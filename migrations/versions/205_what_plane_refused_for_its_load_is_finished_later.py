@@ -4,10 +4,11 @@
 the writes — DEV-1378 went to In Progress without the version's label, six tickets stayed in Todo without it. Director:
 „Súhlasím, založ tiket a oprav.“
 
-``plane_followups`` — the steps Plane refused, kept for the Plane-follow loop. Every ticket of a version not built yet
-gets one step „ensure_assigned“: the loop reads the ticket and, when the move into its version did not happen (the
-ticket still in Todo or Backlog, or without the version's label), finishes it — NEX Team Calendar 0.5.1 included. A
-ticket that did move is only read. Nothing existing is changed.
+``plane_followups`` — the steps Plane refused, kept for the Plane-follow loop. Every ticket of a version not closed by
+a PROD deploy gets one step „ensure_assigned“: the loop reads the ticket and, when the move into its version did not
+happen (the ticket still in Todo or Backlog, or without the version's label), finishes it; a ticket built already only
+gets the label it is missing — NEX Team Calendar 0.5.1 was built before this deploy, its tickets in In Review without
+it. A ticket that did move is only read. Nothing existing is changed.
 
 Revision ID: 205
 Revises: 204
@@ -25,7 +26,7 @@ down_revision: Union[str, None] = "204"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-#: The tickets of the versions not built yet: each is read once, and finished where its move did not happen.
+#: Every ticket of a version not closed by a PROD deploy: each is read once, and finished where its move did not happen.
 ENSURE_OPEN_LINKS = """
 INSERT INTO plane_followups (id, plane_issue_id, plane_identifier, steps, due_at, attempts, created_at, updated_at)
 SELECT gen_random_uuid(), t.plane_issue_id, t.plane_identifier,
@@ -33,7 +34,7 @@ SELECT gen_random_uuid(), t.plane_issue_id, t.plane_identifier,
        now(), 0, now(), now()
 FROM version_tickets t
 JOIN versions v ON v.id = t.version_id
-WHERE t.built_at IS NULL AND t.closed_at IS NULL AND v.status IN ('planned', 'active')
+WHERE t.closed_at IS NULL
 """
 
 

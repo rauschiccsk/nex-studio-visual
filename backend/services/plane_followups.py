@@ -166,16 +166,19 @@ def _update(plane: PlaneGateway, issue_id: str, identifier: str, step: dict) -> 
 
 
 def _ensured(db: Optional[Session], plane: PlaneGateway, issue_id: str, step: dict) -> list[dict]:
-    """The steps that finish the move of a ticket into its version where it did not happen — none where it did, or
-    where the ticket left the version, the version was built or is finished."""
+    """The steps that finish the move of a ticket into its version where it did not happen — none where it did or
+    where the ticket left the version or was closed by a PROD deploy. A ticket built already moved on since: it only
+    gets the version's label it is missing (DEV-935), its column and comments stay."""
     from backend.services.version_tickets import MOVES
 
     link = db.get(VersionTicket, uuid.UUID(step["link"])) if db is not None else None
     version = db.get(Version, link.version_id) if link is not None else None
-    if link is None or version is None or link.built_at or link.closed_at or version.status not in OPEN_VERSION:
+    if link is None or version is None or link.closed_at:
         return []
     project = db.get(Project, version.project_id)
     label = version_labels.label_of(project.name, version.version_number)
+    if link.built_at or version.status not in OPEN_VERSION:
+        return [update(carry=label)]
     issue = plane.get_ticket(issue_id)
     _name, group = plane.state_names().get(issue.get("state"), ("", ""))
     if group not in NOT_STARTED:

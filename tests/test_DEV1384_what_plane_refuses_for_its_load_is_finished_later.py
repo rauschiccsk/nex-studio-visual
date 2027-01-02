@@ -13,6 +13,7 @@ import asyncio
 import importlib
 import re
 from collections import Counter
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -348,6 +349,11 @@ def test_the_migration_finishes_the_moves_429_left_and_only_reads_the_others(set
     moved_no_label = _linked(db_session, version, "x32", user)
     moved = _linked(db_session, version, "x33", user)
     commented = _linked(db_session, version, "x34", user)
+    built = _linked(db_session, _new_version(db_session, project, "0.5.0"), "x35", user)
+    built.built_at = datetime.now(timezone.utc)
+    plane.issues["x35"]["state"] = "s-review"
+    closed = _linked(db_session, _new_version(db_session, project, "0.4.0"), "x36", user)
+    closed.closed_at = datetime.now(timezone.utc)
     plane.comments["x34"] = [{"comment_html": _assigned(project, "0.5.1")}]
     plane.issues["x32"]["state"] = "s-ip"
     plane.issues["x33"]["state"] = "s-ip"
@@ -368,10 +374,16 @@ def test_the_migration_finishes_the_moves_429_left_and_only_reads_the_others(set
     assert plane.issues["x32"]["labels"].count("l-v051") == 1 and _comments(plane, "x32") == []
     assert plane.issues["x34"]["state"] == "s-ip"
     assert _comments(plane, "x34") == [_assigned(project, "0.5.1")], "the comment Plane took is not written again"
+    label_050 = _label(plane, project, "0.5.0")
+    assert plane.issues["x35"]["state"] == "s-review" and label_050 in plane.issues["x35"]["labels"]
+    assert _comments(plane, "x35") == [], "a ticket built already only gets the label it is missing"
+    assert plane.issues["x36"]["state"] == "s-todo" and _comments(plane, "x36") == []
+    assert not [lab for lab in plane.labels if lab["name"].endswith(" 0.4.0")], "a ticket closed by PROD is left"
     assert _comments(plane, "x33") == []
     writes = [r for r in plane.requests if r.method != "GET" and r.url.path.rstrip("/").endswith("x33")]
     assert writes == [], "a ticket whose move happened is only read"
     assert {left_in_todo.id, moved_no_label.id, moved.id, commented.id}
+    assert len(_kept(db_session)) == 5, "every link not closed by PROD, once"
     assert all(row.finished_at is not None for row in _kept(db_session))
 
 
