@@ -1117,6 +1117,10 @@ class _Context:
     #: DEV-1279 — what the app's own program said it did to make Tester's accounts valid (:func:`accounts.prepare`);
     #: empty when the app has none.
     accounts_prepared: str = ""
+    #: DEV-1390 — that program and the installation it runs in, kept to run again when a card took Tester's person the
+    #: way in (:func:`_prepared_again`); ``None`` when the app has none.
+    prepare_program: Optional[bytes] = None
+    app_dir: Optional[Path] = None
     #: DEV-1073 — the installation's technical user in the test bank of UAT (:func:`uat_bank.user_for`) when the
     #: verified commit points the app's bank at it (``@uat-bank``); empty otherwise.
     bank_user: str = ""
@@ -1489,7 +1493,8 @@ def _load(run_id: UUID) -> tuple[_Context, list[tuple[str, uat_guide.Section]]]:
         # DEV-1279 — after the accounts are made: the app's own program makes them valid by the app's rules.
         program = uat_guide.repo_file(found.repo, found.sha, accounts.PREPARE_PROGRAM)
         if program is not None and ctx.doors:
-            ctx.accounts_prepared = accounts.prepare(_app_dir(customer, project), ctx.run_accounts, program)
+            ctx.prepare_program, ctx.app_dir = program, _app_dir(customer, project)
+            ctx.accounts_prepared = accounts.prepare(ctx.app_dir, ctx.run_accounts, program)
         # DEV-1131 — the app as Tester's accounts reach it: the administration of a project with a public web.
         ctx.entry = entry.way(
             project.name,
@@ -1807,6 +1812,8 @@ async def _give_back(ctx: _Context, live: _Live, lost: _Lost) -> Optional[UsageM
     the way in is asked again. Raises :class:`EntryClosed` when it does not come back before the first card (who took
     it is not known) or the administrator is locked out now, :class:`AccessTaken` when a card took it. Returns what
     the turn spent."""
+    if await _prepared_again(ctx, lost):
+        return None
     usage = await _give_back_turn(ctx, live, lost)
     found = await _asked_in(ctx)
     if found is None:
@@ -1819,6 +1826,25 @@ async def _give_back(ctx: _Context, live: _Live, lost: _Lost) -> Optional[UsageM
     assert found.account is not None
     sentence = TAKEN.format(card=lost.card, username=found.account.username, why=found.why)
     raise AccessTaken(ctx.secret_filter(sentence), lost.card, ctx.secret_filter(lost.said), usage)
+
+
+async def _prepared_again(ctx: _Context, lost: _Lost) -> bool:
+    """DEV-1390 — a card took Tester's person the way in: the app's own program that made the accounts valid before the
+    first card runs again, by the app's rules — 02.01.2027 Orthodox Register 0.4.0: the administrator's turn added
+    the person to the management, the membership waited for the management's approval and the run ended; the program
+    approves it the deployment's way. Whether the way in came back, asked again. ``False`` before the first card (the
+    program has just run), without a program, when it fails or the way in is still closed — then the turn."""
+    if lost.card is None or ctx.prepare_program is None or ctx.app_dir is None:
+        return False
+    try:
+        await asyncio.to_thread(accounts.prepare, ctx.app_dir, ctx.run_accounts, ctx.prepare_program)
+    except accounts.AccountsUnavailable as exc:
+        logger.warning("skusac: run %s — the app's program did not give the way in back: %s", ctx.run_id, exc)
+        return False
+    if await _asked_in(ctx) is not None:
+        return False
+    logger.info("skusac: run %s — the app's program gave Tester's person the way in back (%s)", ctx.run_id, lost.card)
+    return True
 
 
 def give_back_prompt(ctx: _Context, lost: _Lost) -> str:
