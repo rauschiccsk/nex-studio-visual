@@ -11,9 +11,11 @@ from __future__ import annotations
 import base64
 import http.client
 import os
+import secrets
 import socket
 import subprocess
 import threading
+import time
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -461,6 +463,37 @@ PAIN = (
 ).encode()
 
 
+def _agent_runs(home: Path) -> bool:
+    """Whether a gpg agent answers for *home* (``--no-autostart``: asking starts none)."""
+    asked = subprocess.run(
+        ["gpg-connect-agent", "--homedir", str(home), "--no-autostart", "GETINFO pid", "/bye"],
+        capture_output=True,
+        timeout=30,
+    )
+    return any(line.startswith(b"D ") for line in asked.stdout.splitlines())
+
+
+def _stop_agents(root: Path) -> None:
+    """Stop the agent of every gpg home under *root* and make sure it is gone. gpg starts its agent as a daemon the
+    first time it needs one and nothing stops it: on the runner of CI nine agents of earlier runs were still running
+    (DEV-1343). A home is found by its keyring, so a home a new test makes is stopped as well."""
+    if not root.is_dir():
+        return
+    for keyring in root.rglob("pubring.kbx"):
+        home = keyring.parent
+        subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "all"], capture_output=True, timeout=30)
+        gone_by = time.monotonic() + 5
+        while _agent_runs(home) and time.monotonic() < gone_by:
+            time.sleep(0.1)
+        assert not _agent_runs(home), f"the gpg agent of {home} outlived the test"
+
+
+@pytest.fixture(autouse=True)
+def _no_gpg_agent_outlives_the_test(tmp_path):
+    yield
+    _stop_agents(tmp_path)
+
+
 @pytest.fixture
 def bank(tmp_path, monkeypatch):
     """The bank on its own data folder, with short keys (the length does not change what it does)."""
@@ -468,8 +501,20 @@ def bank(tmp_path, monkeypatch):
     monkeypatch.setattr(uat_bank_server, "DATA", data)
     monkeypatch.setattr(uat_bank_server, "KEY_BITS", 2048)
     yield uat_bank_server
-    subprocess.run(["gpgconf", "--homedir", str(data / "gnupg"), "--kill", "all"], capture_output=True)
+    _stop_agents(data)
     subprocess.run(["rm", "-rf", str(data)], check=False)
+
+
+def _gpg_done(home: Path, *args: str, data: bytes = b"", passphrase: str | None = None) -> bytes:
+    """gpg in *home* as NEX DualBook runs it (its ``pgp._run``): a passphrase through a pipe, never on the command line.
+    The bank makes passphrases with ``secrets.token_urlsafe`` and one in 64 begins with '-': on the command line gpg
+    took it for an option, ended with 2 and the tests failed now and then in CI (DEV-1310). When gpg fails, the
+    failure says what gpg said — its words, not the passphrase."""
+    done = uat_bank_server._gpg(home, *args, data=data, passphrase=passphrase)
+    if done.returncode != 0:  # raised, not asserted: pytest would print the whole result beside the message
+        said = done.stderr.decode(errors="replace").strip()
+        raise AssertionError(f"gpg {' '.join(args)} ended with {done.returncode}; gpg said:\n{said}")
+    return done.stdout
 
 
 def _app_encrypts(keys: dict[str, str], content: bytes, home: Path, *, sign: bool = True) -> bytes:
@@ -477,10 +522,7 @@ def _app_encrypts(keys: dict[str, str], content: bytes, home: Path, *, sign: boo
     home.mkdir(mode=0o700)
 
     def gpg(*args: str, data: bytes = b"", passphrase: str | None = None) -> bytes:
-        pinentry = ["--pinentry-mode", "loopback", "--passphrase", passphrase] if passphrase is not None else []
-        command = ["gpg", "--homedir", str(home), "--batch", "--yes", "--no-tty", "--quiet", *pinentry, *args]
-        done = subprocess.run(command, input=data, capture_output=True, check=True)
-        return done.stdout
+        return _gpg_done(home, *args, data=data, passphrase=passphrase)
 
     gpg("--import", data=base64.b64decode(keys["bank_public_key"]))
     gpg("--import", data=base64.b64decode(keys["signing_key"]), passphrase=keys["signing_passphrase"])
@@ -547,7 +589,8 @@ def test_a_file_the_bank_cannot_read_gets_an_error_with_its_code(bank, content, 
 def test_an_encrypted_signed_file_of_the_app_is_read_with_the_banks_key(bank, tmp_path) -> None:
     keys = bank.keys_for(USER)
 
-    assert bank.keys_for(USER) == keys, "an installation keeps its keys"
+    kept = bank.keys_for(USER) == keys  # compared apart: a failed assert would print the keys and the passphrase
+    assert kept, "an installation keeps its keys"
     sent = _app_encrypts(keys, PAIN, tmp_path / "app")
     assert not sent.lstrip().startswith(b"<")
 
@@ -566,12 +609,9 @@ def test_the_keys_follow_the_banks_rule_rsa_valid_at_most_a_year(bank, tmp_path)
     home.mkdir(mode=0o700)
 
     for key in (keys["bank_public_key"], keys["signing_key"]):
-        listing = subprocess.run(
-            ["gpg", "--homedir", str(home), "--batch", "--with-colons", "--import-options", "show-only", "--import"],
-            input=base64.b64decode(key),
-            capture_output=True,
-            check=True,
-        ).stdout.decode()
+        listing = _gpg_done(
+            home, "--with-colons", "--import-options", "show-only", "--import", data=base64.b64decode(key)
+        ).decode()
         primary = next(line.split(":") for line in listing.splitlines() if line.split(":")[0] in ("pub", "sec"))
         assert primary[3] == "1", "RSA"
         assert 0 < int(primary[6]) - int(primary[5]) <= 366 * 86400, "valid at most one year"
@@ -587,8 +627,57 @@ def test_keys_about_to_expire_are_made_anew_and_an_old_file_is_still_read(bank, 
 
     new = bank.keys_for(USER)
 
-    assert new["bank_public_key"] != old["bank_public_key"] and new["signing_key"] != old["signing_key"]
+    made_anew = new["bank_public_key"] != old["bank_public_key"] and new["signing_key"] != old["signing_key"]
+    assert made_anew, "new keys of the bank and of the signing user"  # apart: a failed assert would print the keys
     assert bank.payments(bank.decrypted(sent)) == (2, Decimal("307.50")), "the old key of the bank stays"
+
+
+@requires_gpg
+def test_a_signing_passphrase_that_begins_with_a_dash_signs_as_any_other(bank, tmp_path, monkeypatch) -> None:
+    """31.12.2026–02.01.2027 three runs of CI failed with gpg ending 2 on the import of the signing key. The bank makes
+    the passphrase with ``secrets.token_urlsafe`` and one in 64 begins with '-'; on gpg's command line such a passphrase
+    is read as an option (``invalid option``, code 2) — through a pipe it is a passphrase like any other (DEV-1310)."""
+    monkeypatch.setattr(
+        uat_bank_server, "secrets", SimpleNamespace(token_urlsafe=lambda n: "-" + secrets.token_urlsafe(n))
+    )
+    keys = bank.keys_for(USER)
+    begins_with_a_dash = keys["signing_passphrase"].startswith("-")  # apart: a failed assert would print it
+    assert begins_with_a_dash
+
+    sent = _app_encrypts(keys, PAIN, tmp_path / "app")
+
+    assert bank.status_text("prikaz.xml", sent).splitlines()[2:] == [
+        "Status : 302 (To sign)",
+        "# Orders : 2",
+        "# To sign : 2",
+        "Checksum : 307.50",
+    ]
+
+
+@requires_gpg
+def test_a_gpg_that_fails_says_what_gpg_said_and_never_the_passphrase(tmp_path) -> None:
+    home = tmp_path / "app"
+    home.mkdir(mode=0o700)
+    passphrase = "-" + secrets.token_urlsafe(24)
+
+    with pytest.raises(AssertionError) as failed:
+        _gpg_done(home, "--no-such-option", passphrase=passphrase)
+
+    said = str(failed.value)
+    assert any(line.startswith("gpg: ") and "--no-such-option" in line for line in said.splitlines())
+    leaked = passphrase in said  # apart: a failed assert would print it
+    assert not leaked, "the failure carries the passphrase"
+
+
+@requires_gpg
+def test_no_gpg_agent_of_a_test_outlives_it(bank, tmp_path) -> None:
+    home = tmp_path / "app"
+    _app_encrypts(bank.keys_for(USER), PAIN, home, sign=False)
+    assert _agent_runs(home), "gpg started its agent"
+
+    _stop_agents(tmp_path)
+
+    assert not _agent_runs(home)
 
 
 @requires_gpg
