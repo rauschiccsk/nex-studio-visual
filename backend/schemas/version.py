@@ -237,8 +237,8 @@ class VersionProposalAsk(BaseModel):
     intent: str = ""
     #: „Výrazná zmena“ — the only way to a new major number; never inferred.
     major: bool = False
-    #: The packages of the offered upgrades he keeps; ``None`` — as proposed, all of them.
-    accepted_upgrades: Optional[list[str]] = None
+    #: The packages of the offered upgrades he marked for the version — none is marked for him (DEV-1367).
+    accepted_upgrades: list[str] = Field(default_factory=list)
 
 
 class ProposedKind(BaseModel):
@@ -257,15 +257,18 @@ class ProposedWorkKind(BaseModel):
 
 
 class ProposedUpgrade(BaseModel):
-    """An upgrade the project is offered — proposed taken, with what it brings for the Manažér (DEV-1330)."""
+    """An upgrade the project is offered, with what it brings for the Manažér (DEV-1330) and what the app adds."""
 
     package: str
     label: str
     current: str
     target: str
     changes_behavior: bool
+    #: The person marked it for the version.
     accepted: bool
     reason: str
+    #: Taking it is work in the app — a release asks for it or does not say; marked, it makes the version regular.
+    demands_app_work: bool
     changelog: list[ChangelogEntry]
     summary: UpgradeSummary
 
@@ -287,6 +290,8 @@ class VersionProposalRead(BaseModel):
     regular_number: ProposedNumber
     #: ``None``: no fast fix is possible (the project has no finished version).
     fast_fix_number: Optional[ProposedNumber] = None
+    #: What each kind means for the person — the path the version goes, by the kind (DEV-1367).
+    meanings: dict[VersionKind, str]
 
 
 class ProposalChoice(BaseModel):
@@ -295,8 +300,6 @@ class ProposalChoice(BaseModel):
     kind: VersionKind
     version_number: str = Field(description=VERSION_NUMBER_RULE)
     work_kind: WorkKind
-    #: The packages of the offered upgrades he keeps.
-    upgrades: list[str]
 
     @field_validator("version_number")
     @classmethod
@@ -306,10 +309,10 @@ class ProposalChoice(BaseModel):
 
 class VersionFoundProposed(VersionProposalAsk):
     """``POST /projects/{id}/versions/found-proposed`` — one click: the server recomputes the proposal, a field changed
-    without a reason is refused, the kept upgrades are taken and the version is founded."""
+    without a reason is refused, the marked upgrades are taken and the version is founded."""
 
     chosen: ProposalChoice
-    #: The reason for every field changed, by its name (``kind``, ``version_number``, ``work_kind``, ``upgrades``).
+    #: The reason for every field changed, by its name (``kind``, ``version_number``, ``work_kind``).
     reasons: dict[str, str] = Field(default_factory=dict)
     name: Optional[str] = Field(default=None, max_length=255)
     target_date: Optional[date] = None

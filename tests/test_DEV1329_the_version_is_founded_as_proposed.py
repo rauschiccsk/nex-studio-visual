@@ -21,6 +21,7 @@ from backend.db.models.uat_check import TICKET_BROKEN, TICKET_PREPARATION, UatTi
 from backend.db.models.version_proposal import VersionProposal
 from backend.db.models.versions import Version
 from backend.services import app_kit, library_offers, library_upgrades, nexshared, plane_tickets
+from backend.services import version_proposal as rule
 from backend.tests.fake_plane import FakePlane, gateway_for
 from tests.test_a_ticket_goes_into_a_version_or_starts_a_fast_fix import _issue
 from tests.test_dedo_proposal_before_the_work_starts import _bearer, _make_project, _make_user
@@ -113,7 +114,7 @@ def dualbook(db_session, plane):
     return user, project
 
 
-FAST_FIX_093 = {"kind": "fast_fix", "version_number": "0.9.3", "work_kind": "fix", "upgrades": []}
+FAST_FIX_093 = {"kind": "fast_fix", "version_number": "0.9.3", "work_kind": "fix"}
 
 
 def test_nex_dualbook_is_proposed_and_founded_as_the_fast_fix_0_9_3(client, dualbook, plane, db_session):
@@ -128,7 +129,7 @@ def test_nex_dualbook_is_proposed_and_founded_as_the_fast_fix_0_9_3(client, dual
         "0.9.3",
         "fix",
     )
-    assert body["kind"]["reason"] == "Všetky tikety opravujú dodaný kód a nič nemení správanie aplikácie."
+    assert body["kind"]["reason"] == "Všetky tikety opravujú dodaný kód."
     assert (body["upgrades"], body["notes"], body["regular_number"]["value"]) == ([], [], "0.10.0")
 
     founded = _found(client, user, project, ["x1326"], FAST_FIX_093)
@@ -140,7 +141,7 @@ def test_nex_dualbook_is_proposed_and_founded_as_the_fast_fix_0_9_3(client, dual
     assert [t["identifier"] for t in version["tickets"]] == ["DEV-1326"]
     assert plane.issues["x1326"]["state"] == "s-ip"
     record = client.get(f"/api/v1/versions/{version['id']}/proposal", headers=_bearer(user)).json()
-    assert record["chosen"] == FAST_FIX_093
+    assert record["chosen"] == {**FAST_FIX_093, "upgrades": []}
     assert record["overrides"] == []
 
 
@@ -213,7 +214,8 @@ def test_plane_names_a_dependency_by_the_id_or_by_an_object_carrying_it(plane):
 @pytest.fixture
 def legal_watch(db_session, plane, tmp_path, monkeypatch):
     """NEX Legal Watch: 0.2.4 the highest, a Bug on delivered text, the „Chýba príprava v UAT“ ticket, the brief of
-    0.1.0 among the tickets, and nex-app-kit 0.42.3 → 0.43.0 offered, whose notes say it changes behaviour."""
+    0.1.0 among the tickets, and nex-app-kit 0.42.3 → 0.43.0 offered, whose notes say the app adds its own terms for
+    Sprievodca (DEV-1367)."""
     user = _make_user(db_session)
     source = _git_repo(tmp_path / "nex-legal-watch")
     project = _project(
@@ -250,23 +252,27 @@ def legal_watch(db_session, plane, tmp_path, monkeypatch):
     return user, project, moved
 
 
-REGULAR_030 = {"kind": "version", "version_number": "0.3.0", "work_kind": "fix", "upgrades": ["nex-app-kit"]}
+REGULAR_030 = {"kind": "version", "version_number": "0.3.0", "work_kind": "fix"}
+#: DEV-1367: the person marks the upgrade himself.
+KIT = {"accepted_upgrades": ["nex-app-kit"]}
 
 
 def test_nex_legal_watch_is_proposed_as_the_regular_version_0_3_0_with_the_upgrade(client, legal_watch):
     user, project, _moved = legal_watch
 
-    body = _propose(client, user, project, ["x1306", "x1328", "x348"]).json()
+    body = _propose(client, user, project, ["x1306", "x1328", "x348"], **KIT).json()
 
     assert (body["kind"]["value"], body["version_number"]["value"], body["work_kind"]["value"]) == (
         "version",
         "0.3.0",
         "fix",
     )
-    assert body["kind"]["reason"] == "Povýšenie nex-app-kit na 0.43.0 mení správanie aplikácie."
+    assert body["kind"]["reason"] == (
+        "Povýšenie nex-app-kit na 0.43.0 žiada od aplikácie doplniť: vlastné pojmy pre Sprievodcu (0.43.0)."
+    )
     assert body["version_number"]["reason"] == "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4."
     [kit] = body["upgrades"]
-    assert (kit["package"], kit["current"], kit["target"], kit["accepted"], kit["changes_behavior"]) == (
+    assert (kit["package"], kit["current"], kit["target"], kit["accepted"], kit["demands_app_work"]) == (
         "nex-app-kit",
         "0.42.3",
         "0.43.0",
@@ -278,12 +284,24 @@ def test_nex_legal_watch_is_proposed_as_the_regular_version_0_3_0_with_the_upgra
     assert body["notes"] == [
         {"identifier": "DEV-348", "text": "Zadanie verzie 0.1.0 — nie je to práca pre novú verziu."}
     ]
+    assert body["meanings"] == rule.KIND_MEANINGS
+
+
+def test_the_same_tickets_without_the_upgrade_are_the_fast_fix_0_2_5_and_the_upgrade_is_not_marked(client, legal_watch):
+    """DEV-1367 — nothing is marked for the person: the tickets alone fix delivered code."""
+    user, project, _moved = legal_watch
+
+    body = _propose(client, user, project, ["x1306", "x1328", "x348"]).json()
+
+    assert (body["kind"]["value"], body["version_number"]["value"]) == ("fast_fix", "0.2.5")
+    assert body["kind"]["reason"] == "Všetky tikety opravujú dodaný kód."
+    assert [(u["package"], u["accepted"]) for u in body["upgrades"]] == [("nex-app-kit", False)]
 
 
 def test_nex_legal_watch_is_founded_with_the_upgrade_taken(client, legal_watch, plane, db_session):
     user, project, moved = legal_watch
 
-    founded = _found(client, user, project, ["x1306", "x1328"], REGULAR_030)
+    founded = _found(client, user, project, ["x1306", "x1328"], REGULAR_030, **KIT)
 
     assert founded.status_code == 201, founded.text
     version = founded.json()
@@ -292,7 +310,7 @@ def test_nex_legal_watch_is_founded_with_the_upgrade_taken(client, legal_watch, 
     assert moved == ["0.43.0"]
     assert [t["identifier"] for t in version["tickets"]] == ["DEV-1306", "DEV-1328"]
     record = client.get(f"/api/v1/versions/{version['id']}/proposal", headers=_bearer(user)).json()
-    assert (record["chosen"], record["overrides"]) == (REGULAR_030, [])
+    assert (record["chosen"], record["overrides"]) == ({**REGULAR_030, "upgrades": ["nex-app-kit"]}, [])
 
 
 def test_an_upgrade_that_fails_founds_nothing_and_plane_hears_of_no_ticket(
@@ -301,7 +319,7 @@ def test_an_upgrade_that_fails_founds_nothing_and_plane_hears_of_no_ticket(
     user, project, moved = legal_watch
     monkeypatch.setattr(app_kit, "upgrade_problem", lambda source, target, template: "npm install skončil chybou")
 
-    refused = _found(client, user, project, ["x1306", "x1328"], REGULAR_030)
+    refused = _found(client, user, project, ["x1306", "x1328"], REGULAR_030, **KIT)
 
     assert refused.status_code == 400, refused.text
     assert refused.json()["detail"].startswith(
@@ -318,7 +336,7 @@ def test_an_upgrade_written_but_not_saved_in_git_founds_nothing(client, legal_wa
     user, project, _moved = legal_watch
     monkeypatch.setattr(app_kit, "commit_upgrade", lambda source, target, slug: False)
 
-    refused = _found(client, user, project, ["x1306"], REGULAR_030)
+    refused = _found(client, user, project, ["x1306"], REGULAR_030, **KIT)
 
     assert refused.status_code == 409, refused.text
     assert "do gitu sa nepodarilo uložiť" in refused.json()["detail"]
@@ -326,19 +344,57 @@ def test_an_upgrade_written_but_not_saved_in_git_founds_nothing(client, legal_wa
     assert plane.comments == {}
 
 
-def test_an_upgrade_left_out_needs_its_reason_and_is_not_taken(client, legal_watch, db_session):
+def test_an_upgrade_left_unmarked_is_not_taken_and_needs_no_reason(client, legal_watch, db_session):
+    """DEV-1367 — the upgrades are the person's marking, not a field of the proposal he changes with a reason."""
     user, project, moved = legal_watch
-    without = {**REGULAR_030, "upgrades": []}
+    fast_fix = {"kind": "fast_fix", "version_number": "0.2.5", "work_kind": "fix"}
 
-    assert _found(client, user, project, ["x1306"], without).status_code == 400
-    founded = _found(client, user, project, ["x1306"], without, reasons={"upgrades": "Povýšime v ďalšej verzii."})
+    founded = _found(client, user, project, ["x1306"], fast_fix)
 
     assert founded.status_code == 201, founded.text
     assert moved == []
     record = client.get(f"/api/v1/versions/{founded.json()['id']}/proposal", headers=_bearer(user)).json()
-    assert record["overrides"] == [
-        {"field": "upgrades", "proposed": ["nex-app-kit"], "chosen": [], "reason": "Povýšime v ďalšej verzii."}
-    ]
+    assert (record["chosen"], record["overrides"]) == ({**fast_fix, "upgrades": []}, [])
+
+
+def test_an_upgrade_the_project_is_not_offered_founds_nothing(client, legal_watch, db_session):
+    user, project, moved = legal_watch
+
+    refused = _found(client, user, project, ["x1306"], REGULAR_030, accepted_upgrades=["nex-shared"])
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == (
+        "Povýšenie nex-shared projekt nemá ponúknuté — návrh sa medzitým zmenil, pozri ho znova."
+    )
+    assert (moved, "0.3.0" in _numbers(db_session, project)) == ([], False)
+
+
+def test_a_fast_fix_takes_a_marked_upgrade_that_asks_nothing_of_the_app(client, legal_watch, plane, monkeypatch):
+    """DEV-1367 — the fast fixes of 31.12.2026 took nex-app-kit 0.42.3: it changes behaviour, the app adds nothing."""
+    user, project, moved = legal_watch
+    text = (DATA / "nex_app_kit_changelog_v0_43_0_head.md").read_text(encoding="utf-8")
+    changelog = nexshared.parse_changelog_sections(text, "0.42.2", "0.42.3")
+    kit = {
+        "current": "0.42.2",
+        "latest": "0.42.3",
+        "behind": 1,
+        "changelog": changelog,
+        "summary": nexshared.upgrade_summary(changelog, "0.42.3"),
+    }
+    monkeypatch.setattr(app_kit, "status_for_source", lambda source_path: kit)
+
+    body = _propose(client, user, project, ["x1306"], **KIT).json()
+
+    assert (body["kind"]["value"], body["version_number"]["value"]) == ("fast_fix", "0.2.5")
+    assert body["kind"]["reason"] == (
+        "Všetky tikety opravujú dodaný kód a označené povýšenia (nex-app-kit) aplikácia prevezme bez doplnkov."
+    )
+    [offered] = body["upgrades"]
+    assert (offered["changes_behavior"], offered["demands_app_work"], offered["accepted"]) == (True, False, True)
+    fast_fix = {"kind": "fast_fix", "version_number": "0.2.5", "work_kind": "fix"}
+    founded = _found(client, user, project, ["x1306"], fast_fix, **KIT)
+    assert founded.status_code == 201, founded.text
+    assert (founded.json()["fast_fix"], moved) == (True, ["0.42.3"])
 
 
 def test_without_the_persons_words_the_zadanie_is_written_from_the_upgrade(client, legal_watch, monkeypatch):
@@ -348,7 +404,7 @@ def test_without_the_persons_words_the_zadanie_is_written_from_the_upgrade(clien
     rose = [library_upgrades.Upgrade("nex-app-kit", "nex-app-kit", "0.42.3", "0.43.0", [])]
     monkeypatch.setattr(library_upgrades, "upgrades", lambda repo, steps: rose)
 
-    founded = _found(client, user, project, ["x1306"], REGULAR_030)
+    founded = _found(client, user, project, ["x1306"], REGULAR_030, **KIT)
 
     assert founded.status_code == 201, founded.text
     zadanie = client.get(f"/api/v1/versions/{founded.json()['id']}/zadanie", headers=_bearer(user)).json()
@@ -358,7 +414,7 @@ def test_without_the_persons_words_the_zadanie_is_written_from_the_upgrade(clien
 def test_the_intent_is_the_zadanie_of_the_regular_version(client, legal_watch, db_session):
     user, project, _moved = legal_watch
 
-    founded = _found(client, user, project, ["x1306"], REGULAR_030, intent="Doplniť export do CSV.")
+    founded = _found(client, user, project, ["x1306"], REGULAR_030, intent="Doplniť export do CSV.", **KIT)
 
     assert founded.status_code == 201, founded.text
     zadanie = client.get(f"/api/v1/versions/{founded.json()['id']}/zadanie", headers=_bearer(user)).json()

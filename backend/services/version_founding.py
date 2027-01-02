@@ -5,8 +5,8 @@ The rule itself is :mod:`backend.services.version_proposal`; this module gathers
 Plane (their type and work kind, whether the cockpit filed them from a test in UAT, whether one is a version's brief,
 what they depend on), the upgrades the project is offered (DEV-1330) and the project's numbers — and founds: it
 recomputes the proposal, refuses a changed field without a reason, refuses a Zadanie that would overwrite a different
-one, takes the upgrades the person kept, founds by the path of the regular version or of the fast fix, puts the tickets
-in and records the proposal, the choice and the reasons. Nothing is founded when an upgrade fails.
+one, takes the upgrades the person marked, founds by the path of the regular version or of the fast fix, puts the
+tickets in and records the proposal, the choice and the reasons. Nothing is founded when an upgrade fails.
 """
 
 from __future__ import annotations
@@ -113,6 +113,8 @@ def _offer(offered: dict) -> rule.Offer:
         changes_behavior=bool(offered["summary"]["changes_behavior"]),
         manager=tuple(e["manager"] for e in reversed(offered["changelog"]) if e.get("manager")),
         undescribed=tuple(offered["summary"]["undescribed"]),
+        # DEV-1367: what the app has to add, release by release — a marked upgrade asking for it is a regular version.
+        app_adds=tuple(f"{a['text']} ({a['version']})" for a in offered["summary"].get("app_adds") or []),
     )
 
 
@@ -128,13 +130,13 @@ def project_numbers(db: Session, project: Project) -> tuple[list[str], Optional[
 
 @dataclass(frozen=True)
 class Asked:
-    """What the person marked: the tickets, the intent, the significant change, the upgrades he keeps (``None``: as
-    proposed, all of them)."""
+    """What the person marked: the tickets, the intent, the significant change and the upgrades — none is marked for
+    him (DEV-1367)."""
 
     ticket_ids: list[str] = field(default_factory=list)
     intent: str = ""
     major: bool = False
-    accepted: Optional[list[str]] = None
+    accepted: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -197,7 +199,7 @@ def _check_choice(proposed: Proposed, confirmed: Confirmed) -> list[dict]:
     if chosen.kind not in rule.KINDS or chosen.work_kind not in (rule.FIX, rule.CHANGE, rule.GIFT):
         raise FoundingRefused(422, "Druh verzie alebo druh práce nie je jeden z tých, ktoré NEX Studio Visual pozná.")
     offered = {u.package for u in proposed.proposal.upgrades}
-    for package in chosen.upgrades:
+    for package in confirmed.asked.accepted:
         if package not in offered:
             raise FoundingRefused(409, NOT_OFFERED.format(package=package))
     if chosen.kind == rule.FAST_FIX:
@@ -213,11 +215,11 @@ def _check_choice(proposed: Proposed, confirmed: Confirmed) -> list[dict]:
     return changed
 
 
-def _take_upgrades(db: Session, project: Project, proposed: Proposed, kept: tuple[str, ...]) -> list[str]:
-    """The upgrades the person kept, the template first; the first that fails stops the founding."""
+def _take_upgrades(db: Session, project: Project, proposed: Proposed) -> list[str]:
+    """The upgrades the person marked, the template first; the first that fails stops the founding."""
     done = []
     for upgrade in proposed.proposal.upgrades:
-        if upgrade.package not in kept:
+        if not upgrade.accepted:
             continue
         try:
             committed = library_offers.accept(db, project, upgrade.package, upgrade.target)
@@ -274,7 +276,7 @@ def found(db: Session, project: Project, user: User, confirmed: Confirmed, put_t
         version = fast_fix.create_patch_version(db, project_id=project.id, user_id=user.id, work_kind=chosen.work_kind)
     # The version row is checked and flushed first (a taken number moves no file); Plane hears of the tickets only
     # after the upgrades went through (DEV-1109: no ticket says it is in a version that is not there).
-    upgraded = _take_upgrades(db, project, proposed, chosen.upgrades)
+    upgraded = _take_upgrades(db, project, proposed)
     put_tickets(version, confirmed.asked.ticket_ids)
     if regular:
         # DEV-440: without the person's words the cockpit writes the Zadanie of the libraries that rose since the
@@ -292,7 +294,7 @@ def found(db: Session, project: Project, user: User, confirmed: Confirmed, put_t
                 "kind": chosen.kind,
                 "version_number": chosen.version_number,
                 "work_kind": chosen.work_kind,
-                "upgrades": sorted(chosen.upgrades),
+                "upgrades": sorted(u.package for u in proposed.proposal.upgrades if u.accepted),
             },
             overrides=changed,
             created_by=user.id,

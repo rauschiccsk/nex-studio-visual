@@ -159,7 +159,7 @@ def test_the_founding_that_takes_the_upgrade_reads_what_github_says_now(
     assert founding.ask(client, project.id, headers=_bearer(user)).json()["upgrades"][0]["target"] == "0.58.0"
     github.tags.append("0.59.0")  # published a minute later — the shared answer does not know it yet
 
-    founded = founding.found(client, project.id, headers=_bearer(user))
+    founded = founding.found(client, project.id, headers=_bearer(user), accepted_upgrades=["nex-shared"])
 
     assert founded.status_code == 201, founded.text
     assert moved == ["0.59.0"], "the founding took the upgrade from an answer minutes old"

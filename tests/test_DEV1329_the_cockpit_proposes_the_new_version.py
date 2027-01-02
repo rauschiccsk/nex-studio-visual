@@ -2,7 +2,9 @@
 
 Director 01.01.2027: „Musíme otočiť pohľad. Používateľ označí čo chce urobiť a kokpit sám navrhne či to bude riadna
 alebo rýchla oprava.“ The rule lives in :mod:`backend.services.version_proposal` — pure, so each case is its inputs and
-the proposal. Two cases are the real ones of that day: NEX Legal Watch 0.3.0 and NEX DualBook 0.9.3.
+the proposal. Two cases are the real ones of that day: NEX Legal Watch 0.3.0 and NEX DualBook 0.9.3. Since DEV-1367
+the person marks the upgrades himself and a marked one raises the kind only when it asks the app for work of its own
+(:mod:`tests.test_DEV1367_the_marked_tickets_and_upgrades_decide_the_kind`).
 """
 
 from __future__ import annotations
@@ -23,7 +25,13 @@ GUIDE = (
     "ľuďom už nepíše interné mená krokov."
 )
 KIT_0_43 = Offer(
-    "nex-app-kit", "šablóna aplikácie nex-app-kit", "0.42.3", "0.43.0", changes_behavior=True, manager=(GUIDE,)
+    "nex-app-kit",
+    "šablóna aplikácie nex-app-kit",
+    "0.42.3",
+    "0.43.0",
+    changes_behavior=True,
+    manager=(GUIDE,),
+    app_adds=("vlastné pojmy pre Sprievodcu (0.43.0)",),
 )
 SHARED_QUIET = Offer(
     "nex-shared",
@@ -42,17 +50,23 @@ def _propose(tickets, *, offers=(), numbers=("0.9.0", "0.9.1", "0.9.2"), latest=
 # ── the two cases of 01.01.2027 ───────────────────────────────────────────────────────────────────────────────────
 
 
-def test_nex_legal_watch_0_3_0_is_a_regular_version_because_the_upgrade_changes_behaviour():
-    proposal = _propose([DEV_1306, DEV_1328], offers=[KIT_0_43], numbers=LEGAL_WATCH_NUMBERS, latest="0.2.4")
+def test_nex_legal_watch_0_3_0_is_a_regular_version_because_the_marked_upgrade_asks_the_app_for_work():
+    proposal = _propose(
+        [DEV_1306, DEV_1328], offers=[KIT_0_43], numbers=LEGAL_WATCH_NUMBERS, latest="0.2.4", accepted=["nex-app-kit"]
+    )
 
     assert proposal.kind.value == REGULAR
-    assert proposal.kind.reason == "Povýšenie nex-app-kit na 0.43.0 mení správanie aplikácie."
+    assert proposal.kind.reason == (
+        "Povýšenie nex-app-kit na 0.43.0 žiada od aplikácie doplniť: vlastné pojmy pre Sprievodcu (0.43.0)."
+    )
     assert proposal.version_number.value == "0.3.0"
     assert proposal.version_number.reason == "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4."
     assert proposal.work_kind.value == rule.FIX
     [upgrade] = proposal.upgrades
     assert (upgrade.package, upgrade.target, upgrade.accepted) == ("nex-app-kit", "0.43.0", True)
-    assert upgrade.reason == f"Ponúknuté povýšenie na 0.43.0: {GUIDE}"
+    assert upgrade.reason == (
+        f"Ponúknuté povýšenie na 0.43.0: {GUIDE} Aplikácia doplní: vlastné pojmy pre Sprievodcu (0.43.0)."
+    )
 
 
 def test_nex_dualbook_0_9_3_is_a_fast_fix_of_the_latest_finished_version():
@@ -61,7 +75,7 @@ def test_nex_dualbook_0_9_3_is_a_fast_fix_of_the_latest_finished_version():
     proposal = _propose([dev_1326])
 
     assert proposal.kind.value == FAST_FIX
-    assert proposal.kind.reason == "Všetky tikety opravujú dodaný kód a nič nemení správanie aplikácie."
+    assert proposal.kind.reason == "Všetky tikety opravujú dodaný kód."
     assert proposal.version_number.value == "0.9.3"
     assert proposal.work_kind.value == rule.FIX
     assert proposal.upgrades == []
@@ -101,8 +115,8 @@ def test_a_ticket_the_cockpit_filed_from_uat_fixes_delivered_code_whatever_its_l
     assert (proposal.kind.value, proposal.work_kind.value) == (FAST_FIX, rule.FIX)
 
 
-def test_an_upgrade_that_keeps_the_behaviour_stays_a_fast_fix_and_is_taken():
-    proposal = _propose([DEV_1306], offers=[SHARED_QUIET])
+def test_a_marked_upgrade_that_keeps_the_behaviour_stays_a_fast_fix_and_is_taken():
+    proposal = _propose([DEV_1306], offers=[SHARED_QUIET], accepted=["nex-shared"])
 
     assert proposal.kind.value == FAST_FIX
     assert [(u.package, u.accepted) for u in proposal.upgrades] == [("nex-shared", True)]
@@ -111,17 +125,17 @@ def test_an_upgrade_that_keeps_the_behaviour_stays_a_fast_fix_and_is_taken():
 def test_an_upgrade_whose_release_does_not_say_is_a_regular_version():
     undescribed = Offer("nex-shared", "nex-shared", "0.41.0", "0.42.0", changes_behavior=True, undescribed=("0.42.0",))
 
-    proposal = _propose([DEV_1306], offers=[undescribed])
+    proposal = _propose([DEV_1306], offers=[undescribed], accepted=["nex-shared"])
 
     assert proposal.kind.value == REGULAR
     assert proposal.upgrades[0].reason == "Ponúknuté povýšenie na 0.42.0. Knižnica ho pre Manažéra neopísala."
 
 
-def test_an_upgrade_the_person_does_not_keep_does_not_raise_the_kind():
+def test_an_upgrade_the_person_does_not_mark_does_not_raise_the_kind():
     proposal = _propose([DEV_1306], offers=[KIT_0_43], accepted=[])
 
     assert proposal.kind.value == FAST_FIX
-    assert proposal.upgrades[0].accepted is True, "proposed taken — leaving it out is his change"
+    assert proposal.upgrades[0].accepted is False, "DEV-1367: nothing is marked for him"
 
 
 def test_without_a_finished_version_there_is_nothing_a_fast_fix_could_fix():
@@ -218,11 +232,13 @@ def test_a_ticket_that_waits_for_an_unfinished_one_is_said_so():
 
 
 def test_a_change_of_the_proposal_needs_a_reason_and_the_number_follows_the_kind():
-    proposal = _propose([DEV_1306], offers=[KIT_0_43], numbers=LEGAL_WATCH_NUMBERS, latest="0.2.4")
-    as_proposed = Choice(REGULAR, "0.3.0", rule.FIX, ("nex-app-kit",))
+    proposal = _propose(
+        [DEV_1306], offers=[KIT_0_43], numbers=LEGAL_WATCH_NUMBERS, latest="0.2.4", accepted=["nex-app-kit"]
+    )
+    as_proposed = Choice(REGULAR, "0.3.0", rule.FIX)
 
     assert rule.overrides(proposal, as_proposed, {}) == []
-    to_fix = Choice(FAST_FIX, "0.2.5", rule.FIX, ("nex-app-kit",))
+    to_fix = Choice(FAST_FIX, "0.2.5", rule.FIX)
     changed = rule.overrides(proposal, to_fix, {})
     assert [c["field"] for c in changed] == ["kind"], "the fast fix's own number is no change of the number"
     assert rule.missing_reasons(changed) == ["kind"]
@@ -233,14 +249,15 @@ def test_a_change_of_the_proposal_needs_a_reason_and_the_number_follows_the_kind
     assert rule.missing_reasons(explained) == []
 
 
-def test_leaving_an_upgrade_out_and_another_number_are_changes_too():
-    proposal = _propose([DEV_1306], offers=[KIT_0_43], numbers=LEGAL_WATCH_NUMBERS, latest="0.2.4")
+def test_another_number_and_work_kind_are_changes_too():
+    proposal = _propose(
+        [DEV_1306], offers=[KIT_0_43], numbers=LEGAL_WATCH_NUMBERS, latest="0.2.4", accepted=["nex-app-kit"]
+    )
 
-    changed = rule.overrides(proposal, Choice(REGULAR, "0.5.0", "gift", ()), {"work_kind": "pozornosť ICC"})
+    changed = rule.overrides(proposal, Choice(REGULAR, "0.5.0", "gift"), {"work_kind": "pozornosť ICC"})
 
     assert [(c["field"], c["proposed"], c["chosen"]) for c in changed] == [
         ("version_number", "0.3.0", "0.5.0"),
         ("work_kind", rule.FIX, "gift"),
-        ("upgrades", ["nex-app-kit"], []),
     ]
-    assert rule.missing_reasons(changed) == ["version_number", "upgrades"]
+    assert rule.missing_reasons(changed) == ["version_number"]

@@ -1,12 +1,13 @@
-// VersionProposalCard — „Návrh NEX Studio Visual“ on „Nová verzia“ (DEV-1329): the kind, the number, the work kind and
-// the upgrades the cockpit proposes for the tickets marked, each with its reason. „Zmeniť“ opens the fields; every field
+// VersionProposalCard — „Návrh NEX Studio Visual“ on „Nová verzia“ (DEV-1329): the kind, the number and the work kind the
+// cockpit proposes for the tickets and upgrades marked, each with its reason — the kind names the ticket or upgrade that
+// decided it and says what the kind means, the path the version goes (DEV-1367). „Zmeniť“ opens the fields; every field
 // changed asks for the reason, without which nothing is founded.
 //
 // Director 01.01.2027: „Musíme otočiť pohľad. Používateľ označí čo chce urobiť a kokpit sám navrhne či to bude riadna
-// alebo rýchla oprava.“
+// alebo rýchla oprava.“ 02.01.2027: „…ja nemám žiadne informácie na obrazovke, na základe kotrého by som vedel určiť čí
+// to má byť rýchla oprava alebo riadna verzia.“
 import type { ReactNode } from "react";
 
-import UpgradeReleaseNotes from "@/components/controlCenter/UpgradeReleaseNotes";
 import WorkKindChoice from "@/components/common/WorkKindChoice";
 import { WORK_KIND_OPTIONS } from "@/lib/workKind";
 import {
@@ -33,7 +34,6 @@ interface Props {
   onKind: (kind: VersionKind) => void;
   onNumber: (number: string) => void;
   onWorkKind: (kind: ProposalChoice["work_kind"]) => void;
-  onUpgrades: (packages: string[]) => void;
   onReason: (field: ProposalField, reason: string) => void;
 }
 
@@ -92,20 +92,19 @@ export default function VersionProposalCard({
   onKind,
   onNumber,
   onWorkKind,
-  onUpgrades,
   onReason,
 }: Props) {
   const reason = (field: ProposalField) =>
     changed.includes(field) ? (
       <ReasonInput field={field} value={reasons[field] ?? ""} onChange={(t) => onReason(field, t)} disabled={disabled} />
     ) : null;
-  const taken = new Set(chosen.upgrades);
 
   return (
     <section aria-label="Návrh NEX Studio Visual" className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-4">
       <div className="text-sm font-semibold text-[var(--color-text-primary)]">Návrh NEX Studio Visual</div>
       <div className="divide-y divide-[var(--color-border-default)]">
         <Row field="kind" value={KIND_WORDS[chosen.kind]} reason={proposal.kind.reason}>
+          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{proposal.meanings[chosen.kind]}</p>
           {editing && (
             <div className="mt-1 flex flex-wrap gap-4 text-sm">
               {(["version", "fast_fix"] as VersionKind[]).map((kind) => (
@@ -162,42 +161,6 @@ export default function VersionProposalCard({
             </div>
           )}
           {reason("work_kind")}
-        </Row>
-        <Row
-          field="upgrades"
-          value={proposal.upgrades.length === 0 ? "žiadne" : chosen.upgrades.length === 0 ? "bez povýšenia" : `${chosen.upgrades.length} z ${proposal.upgrades.length}`}
-          reason={proposal.upgrades.length === 0 ? "Knižnice projektu sú aktuálne." : "Povýšenia, ktoré projekt má k dispozícii, navrhujem prijať."}
-        >
-          {proposal.upgrades.map((u) => (
-            <div key={u.package} className="mt-2 rounded-lg border border-[var(--color-border-default)] p-2">
-              <label className="flex items-start gap-2 text-sm text-[var(--color-text-primary)]">
-                {editing && (
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    aria-label={`Prijať povýšenie ${u.label}`}
-                    checked={taken.has(u.package)}
-                    disabled={disabled}
-                    onChange={(e) =>
-                      onUpgrades(e.target.checked ? [...chosen.upgrades, u.package] : chosen.upgrades.filter((p) => p !== u.package))
-                    }
-                  />
-                )}
-                <span>
-                  {u.label}: <span className="font-mono">{u.current}</span> → <span className="font-mono">{u.target}</span>
-                  {!taken.has(u.package) && <span className="text-[var(--color-text-muted)]"> — neprijmeš</span>}
-                </span>
-              </label>
-              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">{u.reason}</p>
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[11px] text-[var(--color-text-muted)]">Čo povýšenie prinesie</summary>
-                <div className="mt-1">
-                  <UpgradeReleaseNotes changelog={u.changelog ?? []} summary={u.summary} />
-                </div>
-              </details>
-            </div>
-          ))}
-          {reason("upgrades")}
         </Row>
       </div>
       {proposal.notes.length > 0 && (

@@ -10,17 +10,26 @@ The rule (Director's decisions in DEV-1331 on 01.01.2027: the major number only 
 the highest one):
 
 * **Kind** — a fast fix (``fast_fix``) only when every ticket picked fixes code already delivered (a Bug, or a ticket
-  the cockpit filed from a test in UAT) and no upgrade taken changes the app's behaviour (one whose notes do not say
-  counts as one that does). It starts from its tickets only, so there is at least one, no written intent beside them
-  and a finished version it fixes. Otherwise a regular version (``version``) — when in doubt, the higher tier.
+  the cockpit filed from a test in UAT) and no upgrade the person marked asks the app for work of its own — every
+  release it goes through says „Aplikácia doplní: nič“; a release that does not say counts as one that asks
+  (DEV-1367). Whether an upgrade changes the app's behaviour decides nothing. A fast fix starts from its tickets only,
+  so there is at least one, no written intent beside them and a finished version it fixes. Otherwise a regular version
+  (``version``) — when in doubt, the higher tier.
 * **Number** — a fast fix: the next patch of the latest finished version; a regular version: the next minor after the
   HIGHEST number of the project (not the most recently created); the next major only when the person marks a
   significant change — never inferred.
 * **Work kind** — ``fix`` (never billed) when every ticket fixes delivered code, else ``change``; ``gift`` is never
   proposed, the person may choose it with a reason.
-* **Upgrades** — every offered upgrade is proposed taken, with what it brings for the Manažér (DEV-1330).
+* **Upgrades** — the person marks them as he marks the tickets; none is marked for him (DEV-1367). Each offered
+  upgrade says what it brings for the Manažér (DEV-1330) and what the app has to add.
 * **Notes** — a ticket that is another version's brief is no work for the version; a ticket that depends on an
   unfinished ticket left out says so.
+
+Director 02.01.2027, after the proposal had made a regular version of every version with an upgrade: „Pri novej
+verzie ja označím čo všetko budem chcieť zaradiť do novej verzie systém analyzuje pridadené tikety a povýšenia a na
+základe toho sa rozhodne aká má byť verzia.“ (DEV-1367 — until then an upgrade that changed the app's behaviour made
+the version regular, a rule the Dedo wrote into DEV-1329 from the one case of NEX Legal Watch 0.3.0; on 31.12.2026 16
+of 20 versions were fast fixes, many with upgrades.)
 
 Pure: no database, no Plane, no network — the caller gathers the inputs (:mod:`backend.services.version_founding`).
 """
@@ -35,15 +44,25 @@ REGULAR = "version"
 FAST_FIX = "fast_fix"
 KINDS = (REGULAR, FAST_FIX)
 FIX, CHANGE, GIFT = "fix", "change", "gift"
-#: The fields a person may change — each change needs a reason.
-FIELDS = ("kind", "version_number", "work_kind", "upgrades")
+#: The fields of the proposal a person may change — each change needs a reason. The upgrades are no field: he marks
+#: them as he marks the tickets (DEV-1367).
+FIELDS = ("kind", "version_number", "work_kind")
 #: What a ticket filed by the cockpit from a test in UAT reports (``uat_tickets.kind``).
 UAT_BROKEN, UAT_PREPARATION = "broken", "preparation"
 FIRST_NUMBER = "0.1.0"
 
 KIND_WORDS = {REGULAR: "Riadna verzia", FAST_FIX: "Rýchla oprava"}
 WORK_KIND_WORDS = {FIX: "oprava chyby", CHANGE: "zmena alebo nová práca", GIFT: "dar"}
+#: ``upgrades`` — a field changed in the proposals recorded before DEV-1367.
 FIELD_WORDS = {"kind": "Druh", "version_number": "Číslo", "work_kind": "Druh práce", "upgrades": "Povýšenia"}
+#: What each kind means for the person — the path the version goes (``orchestrator.FAST_FIX_STAGE_ORDER`` /
+#: ``STAGE_ORDER``); the card says it beside the kind (DEV-1367).
+KIND_MEANINGS = {
+    FAST_FIX: "Rýchla oprava robí len označené tikety a povýšenia krátkou cestou: Príprava, Programovanie a zameraná "
+    "kontrola Audítora — bez špecifikácie na schválenie, Návrhu a Vizuálu.",
+    REGULAR: "Riadna verzia ide celou cestou: špecifikácia na schválenie, Návrh, Vizuál, Programovanie a úplné "
+    "overenie Audítorom.",
+}
 
 # Optional leading ``v`` + a strict ``major.minor.patch`` core. A pre-release / build suffix (``-rc1`` / ``+meta``) is
 # tolerated for parsing but dropped from a bumped result.
@@ -129,12 +148,20 @@ class Offer:
     label: str
     current: str
     target: str
-    #: Any release in the range changes the app's behaviour — or does not say (``nexshared.upgrade_summary``).
+    #: Any release in the range changes the app's behaviour — or does not say (``nexshared.upgrade_summary``). Shown,
+    #: it decides nothing (DEV-1367).
     changes_behavior: bool
     #: „Pre Manažéra“ of each release that has it, oldest first.
     manager: tuple[str, ...] = ()
-    #: The releases that say nothing for the Manažér.
+    #: The releases that say nothing for the Manažér — nor what the app adds.
     undescribed: tuple[str, ...] = ()
+    #: „Aplikácia doplní“ of each release that asks the app for something, with its version, oldest first (DEV-1367).
+    app_adds: tuple[str, ...] = ()
+
+    @property
+    def demands_app_work(self) -> bool:
+        """The app has work of its own to take it: a release asks for it, or does not say (the higher tier)."""
+        return bool(self.app_adds or self.undescribed)
 
 
 # ── the proposal ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -153,9 +180,11 @@ class UpgradeProposal:
     current: str
     target: str
     changes_behavior: bool
-    #: Proposed: always taken. Whether the person keeps it is his choice (with a reason when he does not).
+    #: The person marked it for the version (DEV-1367: nothing is marked for him).
     accepted: bool
     reason: str
+    #: Taking it is work in the app (:attr:`Offer.demands_app_work`) — a regular version when marked.
+    demands_app_work: bool
 
 
 @dataclass(frozen=True)
@@ -198,7 +227,25 @@ def _upgrade_reason(offer: Offer) -> str:
     if offer.undescribed and not said:
         return f"Ponúknuté povýšenie na {offer.target}. Knižnica ho pre Manažéra neopísala."
     tail = " Niektorú verziu knižnica neopísala." if offer.undescribed else ""
-    return f"Ponúknuté povýšenie na {offer.target}: {said}{tail}"
+    adds = f" Aplikácia doplní: {'; '.join(offer.app_adds)}." if offer.app_adds else ""
+    if not adds and not offer.undescribed:
+        adds = " Aplikácia nedopĺňa nič."
+    return f"Ponúknuté povýšenie na {offer.target}: {said}{tail}{adds}"
+
+
+def _upgrade_causes(offer: Offer) -> list[str]:
+    """Why a marked upgrade makes the version regular — nothing when the app takes it as it is."""
+    causes = []
+    if offer.app_adds:
+        causes.append(
+            f"Povýšenie {offer.package} na {offer.target} žiada od aplikácie doplniť: {'; '.join(offer.app_adds)}."
+        )
+    if offer.undescribed:
+        causes.append(
+            f"Povýšenie {offer.package} na {offer.target} nepovie, čo aplikácia doplní (vydanie "
+            f"{', '.join(offer.undescribed)}) — pri pochybnosti riadna verzia."
+        )
+    return causes
 
 
 def _kind(
@@ -206,10 +253,10 @@ def _kind(
     *,
     intent: str,
     major: bool,
-    changing: list[Offer],
+    marked: list[Offer],
     latest_finished: Optional[str],
 ) -> Proposed:
-    """The kind and why — every cause of a regular version named."""
+    """The kind and why — every cause of a regular version named, each by the ticket or upgrade that decided it."""
     if major:
         return Proposed(REGULAR, "Označil si výraznú zmenu — tá je vždy riadnou verziou s novým hlavným číslom.")
     causes = []
@@ -222,11 +269,17 @@ def _kind(
         causes.append(f"Tiket {_names(not_fixes)} je nová práca alebo zmena, nie oprava dodaného kódu.")
     if intent.strip():
         causes.append("Zámer opisuje prácu navyše — rýchla oprava robí len označené tikety.")
-    for offer in changing:
-        causes.append(f"Povýšenie {offer.package} na {offer.target} mení správanie aplikácie.")
+    for offer in marked:
+        causes.extend(_upgrade_causes(offer))
     if causes:
         return Proposed(REGULAR, " ".join(causes))
-    return Proposed(FAST_FIX, "Všetky tikety opravujú dodaný kód a nič nemení správanie aplikácie.")
+    if marked:
+        packages = ", ".join(o.package for o in marked)
+        return Proposed(
+            FAST_FIX,
+            f"Všetky tikety opravujú dodaný kód a označené povýšenia ({packages}) aplikácia prevezme bez doplnkov.",
+        )
+    return Proposed(FAST_FIX, "Všetky tikety opravujú dodaný kód.")
 
 
 def _number(kind: str, numbers: list[str], *, major: bool, latest_finished: Optional[str]) -> Proposed:
@@ -271,21 +324,30 @@ def propose(
     latest_finished: Optional[str],
     intent: str = "",
     major: bool = False,
-    accepted: Optional[Iterable[str]] = None,
+    accepted: Iterable[str] = (),
 ) -> Proposal:
-    """The proposal for the picked *tickets*. *accepted* — the packages of *offers* the person keeps (all of them when
-    ``None``, as proposed); the kind follows the upgrades kept. *numbers* are the project's version numbers,
-    *latest_finished* the number of its latest finished version (``None`` without one)."""
-    kept = {o.package for o in offers} if accepted is None else set(accepted)
+    """The proposal for the picked *tickets* and the upgrades marked — *accepted*, packages of *offers*; none is marked
+    for the person (DEV-1367). *numbers* are the project's version numbers, *latest_finished* the number of its latest
+    finished version (``None`` without one)."""
+    kept = set(accepted)
     work = [t for t in tickets if not t.brief_of]
-    changing = [o for o in offers if o.package in kept and o.changes_behavior]
-    kind = _kind(work, intent=intent, major=major, changing=changing, latest_finished=latest_finished)
+    marked = [o for o in offers if o.package in kept]
+    kind = _kind(work, intent=intent, major=major, marked=marked, latest_finished=latest_finished)
     return Proposal(
         kind=kind,
         version_number=_number(kind.value, numbers, major=major, latest_finished=latest_finished),
         work_kind=_work_kind(work),
         upgrades=[
-            UpgradeProposal(o.package, o.label, o.current, o.target, o.changes_behavior, True, _upgrade_reason(o))
+            UpgradeProposal(
+                o.package,
+                o.label,
+                o.current,
+                o.target,
+                o.changes_behavior,
+                o.package in kept,
+                _upgrade_reason(o),
+                o.demands_app_work,
+            )
             for o in offers
         ],
         notes=_notes(tickets),
@@ -306,20 +368,16 @@ class Choice:
     kind: str
     version_number: str
     work_kind: str
-    #: The packages of the offered upgrades the person keeps.
-    upgrades: tuple[str, ...]
 
 
 def overrides(proposal: Proposal, chosen: Choice, reasons: dict[str, str]) -> list[dict]:
     """Every field the person changed: ``{field, proposed, chosen, reason}``. The number is compared with the number of
     the kind he chose — changing the kind alone does not change the number."""
-    offered = sorted(u.package for u in proposal.upgrades)
     number = proposal.numbers.get(chosen.kind)
     rows = [
         ("kind", proposal.kind.value, chosen.kind),
         ("version_number", number.value if number is not None else None, chosen.version_number),
         ("work_kind", proposal.work_kind.value, chosen.work_kind),
-        ("upgrades", offered, sorted(chosen.upgrades)),
     ]
     return [
         {"field": name, "proposed": proposed, "chosen": value, "reason": (reasons.get(name) or "").strip()}

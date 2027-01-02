@@ -201,6 +201,7 @@ def _proposal_read(proposed: version_founding.Proposed) -> VersionProposalRead:
                 changes_behavior=u.changes_behavior,
                 accepted=u.accepted,
                 reason=u.reason,
+                demands_app_work=u.demands_app_work,
                 **proposed.release_notes[u.package],
             )
             for u in proposal.upgrades
@@ -208,6 +209,7 @@ def _proposal_read(proposed: version_founding.Proposed) -> VersionProposalRead:
         notes=[ProposalNote(identifier=n.identifier, text=n.text) for n in proposal.notes],
         regular_number=_number_read(proposal.numbers[proposal_rule.REGULAR]),
         fast_fix_number=_number_read(proposal.numbers[proposal_rule.FAST_FIX]),
+        meanings=proposal_rule.KIND_MEANINGS,
     )
 
 
@@ -257,7 +259,7 @@ def found_proposed_version(
     current_user: User = Depends(require_shu_or_above),
 ) -> VersionFounded:
     """DEV-1329 — „Potvrdiť a založiť“: the proposal confirmed with one click. The server computes the proposal again,
-    refuses a changed field without its reason, takes the upgrades kept (the same acceptance as the upgrade buttons),
+    refuses a changed field without its reason, takes the upgrades marked (the same acceptance as the upgrade buttons),
     founds a regular version or a fast fix by their own paths with the picked tickets (DEV-1109), writes the Zadanie of
     a regular version and records what was proposed, chosen and why. An upgrade that fails, a refused ticket or a
     Zadanie that would overwrite a different one (409 with its text, ICCINT-71) founds nothing. A regular version is
@@ -278,7 +280,6 @@ def found_proposed_version(
             kind=payload.chosen.kind,
             version_number=payload.chosen.version_number.strip(),
             work_kind=payload.chosen.work_kind,
-            upgrades=tuple(payload.chosen.upgrades),
         ),
         reasons=payload.reasons,
         name=(payload.name or "").strip() or None,

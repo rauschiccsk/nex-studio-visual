@@ -17,10 +17,23 @@ REASON = "Skúška zakladá verziu, ktorú potrebuje."
 
 
 def ask(
-    client, project_id, *, headers: Optional[dict] = None, ticket_ids=(), intent: str = "", major: bool = False
+    client,
+    project_id,
+    *,
+    headers: Optional[dict] = None,
+    ticket_ids=(),
+    intent: str = "",
+    major: bool = False,
+    accepted_upgrades=(),
 ) -> Any:
-    """The cockpit's proposal for *project_id* — the response, as the page receives it."""
-    body = {"ticket_ids": list(ticket_ids), "intent": intent, "major": major, "accepted_upgrades": None}
+    """The cockpit's proposal for *project_id* — the response, as the page receives it. *accepted_upgrades* — the
+    upgrades marked (DEV-1367: none unless the test marks them)."""
+    body = {
+        "ticket_ids": list(ticket_ids),
+        "intent": intent,
+        "major": major,
+        "accepted_upgrades": list(accepted_upgrades),
+    }
     return client.post(f"/api/v1/projects/{project_id}/version-proposal", headers=headers, json=body)
 
 
@@ -35,13 +48,22 @@ def found(
     ticket_ids=(),
     intent: str = "",
     major: bool = False,
+    accepted_upgrades=(),
     **founding: Any,
 ) -> Any:
     """Found a version of *project_id* as proposed, with *number*, *kind* and *work_kind* where the test chooses them.
 
     The proposal's refusal (auth, an archived project, Plane) is returned as it is — nothing was founded. ``founding``
     carries the rest of the page's fields: ``name``, ``target_date``, ``replace_existing``, ``based_on``."""
-    proposed = ask(client, project_id, headers=headers, ticket_ids=ticket_ids, intent=intent, major=major)
+    proposed = ask(
+        client,
+        project_id,
+        headers=headers,
+        ticket_ids=ticket_ids,
+        intent=intent,
+        major=major,
+        accepted_upgrades=accepted_upgrades,
+    )
     if proposed.status_code != 200:
         return proposed
     proposal = proposed.json()
@@ -55,7 +77,6 @@ def found(
         "kind": kind,
         "version_number": number,
         "work_kind": work_kind or proposal["work_kind"]["value"],
-        "upgrades": [u["package"] for u in proposal["upgrades"] if u["accepted"]],
     }
     offered = {
         "kind": proposal["kind"]["value"],
@@ -67,7 +88,7 @@ def found(
         "ticket_ids": list(ticket_ids),
         "intent": intent,
         "major": major,
-        "accepted_upgrades": None,
+        "accepted_upgrades": list(accepted_upgrades),
         "chosen": chosen,
         "reasons": reasons,
         **founding,
@@ -92,8 +113,8 @@ def found_directly(
         "ticket_ids": list(ticket_ids),
         "intent": "",
         "major": False,
-        "accepted_upgrades": None,
-        "chosen": {"kind": kind, "version_number": number, "work_kind": work_kind, "upgrades": []},
+        "accepted_upgrades": [],
+        "chosen": {"kind": kind, "version_number": number, "work_kind": work_kind},
         "reasons": dict.fromkeys(("kind", "version_number", "work_kind"), REASON),
         **founding,
     }

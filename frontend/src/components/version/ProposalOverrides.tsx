@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { getVersionProposalApi, type VersionProposalRecord } from "@/services/api/versions";
-import { FIELD_WORDS, KIND_WORDS, type ProposalField, type VersionKind } from "@/lib/versionProposal";
+import { FIELD_WORDS, KIND_WORDS, type RecordedField, type VersionKind } from "@/lib/versionProposal";
 import { WORK_KIND_OPTIONS } from "@/lib/workKind";
 
 type Override = VersionProposalRecord["overrides"][number];
@@ -43,7 +43,7 @@ export default function ProposalOverrides({ versionId }: { versionId: string }) 
         {overrides.map((o) => (
           <li key={o.field} className="text-[var(--color-text-secondary)]">
             <span className="font-medium text-[var(--color-text-primary)]">
-              {FIELD_WORDS[o.field as ProposalField] ?? o.field}:
+              {FIELD_WORDS[o.field as RecordedField] ?? o.field}:
             </span>{" "}
             navrhnuté {words(o.field, o.proposed)}, zvolené {words(o.field, o.chosen)} — {o.reason}
           </li>

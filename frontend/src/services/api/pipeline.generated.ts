@@ -2918,7 +2918,7 @@ export interface paths {
         /**
          * Found Proposed Version
          * @description DEV-1329 — „Potvrdiť a založiť“: the proposal confirmed with one click. The server computes the proposal again,
-         *     refuses a changed field without its reason, takes the upgrades kept (the same acceptance as the upgrade buttons),
+         *     refuses a changed field without its reason, takes the upgrades marked (the same acceptance as the upgrade buttons),
          *     founds a regular version or a fast fix by their own paths with the picked tickets (DEV-1109), writes the Zadanie of
          *     a regular version and records what was proposed, chosen and why. An upgrade that fails, a refused ticket or a
          *     Zadanie that would overwrite a different one (409 with its text, ICCINT-71) founds nothing. A regular version is
@@ -9614,8 +9614,6 @@ export interface components {
              * @enum {string}
              */
             kind: "version" | "fast_fix";
-            /** Upgrades */
-            upgrades: string[];
             /**
              * Version Number
              * @description Číslo verzie musí byť v tvare 1.2.3.
@@ -9659,7 +9657,7 @@ export interface components {
         };
         /**
          * ProposedUpgrade
-         * @description An upgrade the project is offered — proposed taken, with what it brings for the Manažér (DEV-1330).
+         * @description An upgrade the project is offered, with what it brings for the Manažér (DEV-1330) and what the app adds.
          */
         ProposedUpgrade: {
             /** Accepted */
@@ -9670,6 +9668,8 @@ export interface components {
             changes_behavior: boolean;
             /** Current */
             current: string;
+            /** Demands App Work */
+            demands_app_work: boolean;
             /** Label */
             label: string;
             /** Package */
@@ -11307,11 +11307,11 @@ export interface components {
         /**
          * VersionFoundProposed
          * @description ``POST /projects/{id}/versions/found-proposed`` — one click: the server recomputes the proposal, a field changed
-         *     without a reason is refused, the kept upgrades are taken and the version is founded.
+         *     without a reason is refused, the marked upgrades are taken and the version is founded.
          */
         VersionFoundProposed: {
             /** Accepted Upgrades */
-            accepted_upgrades?: string[] | null;
+            accepted_upgrades?: string[];
             /** Based On */
             based_on?: string | null;
             chosen: components["schemas"]["ProposalChoice"];
@@ -11431,7 +11431,7 @@ export interface components {
          */
         VersionProposalAsk: {
             /** Accepted Upgrades */
-            accepted_upgrades?: string[] | null;
+            accepted_upgrades?: string[];
             /**
              * Intent
              * @default
@@ -11452,6 +11452,10 @@ export interface components {
         VersionProposalRead: {
             fast_fix_number?: components["schemas"]["ProposedNumber"] | null;
             kind: components["schemas"]["ProposedKind"];
+            /** Meanings */
+            meanings: {
+                [key: string]: string;
+            };
             /** Notes */
             notes: components["schemas"]["ProposalNote"][];
             regular_number: components["schemas"]["ProposedNumber"];

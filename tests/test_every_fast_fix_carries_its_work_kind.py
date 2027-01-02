@@ -47,7 +47,7 @@ def test_a_fast_fix_is_founded_only_with_the_work_kind(client, db_session):
     number = founding.ask(client, project.id, headers=_bearer(user)).json()["fast_fix_number"]["value"]
     body = {
         "ticket_ids": [],
-        "chosen": {"kind": founding.FAST_FIX, "version_number": number, "upgrades": []},
+        "chosen": {"kind": founding.FAST_FIX, "version_number": number},
         "reasons": {"kind": founding.REASON},
     }
 

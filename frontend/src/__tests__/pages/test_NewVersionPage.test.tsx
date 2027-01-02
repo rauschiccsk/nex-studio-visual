@@ -123,6 +123,14 @@ const dirtyTree: GitStatus = {
 };
 const cleanTree: GitStatus = { clean: true, dirty_count: 0, files: [], truncated: false };
 
+/** What each kind means — as the backend says it (version_proposal.KIND_MEANINGS, DEV-1367). */
+const MEANINGS = {
+  fast_fix:
+    "Rýchla oprava robí len označené tikety a povýšenia krátkou cestou: Príprava, Programovanie a zameraná kontrola Audítora — bez špecifikácie na schválenie, Návrhu a Vizuálu.",
+  version:
+    "Riadna verzia ide celou cestou: špecifikácia na schválenie, Návrh, Vizuál, Programovanie a úplné overenie Audítorom.",
+};
+
 /** The proposal for an empty project with nothing marked — as the backend answers it. */
 const FIRST: VersionProposalRead = {
   kind: {
@@ -136,44 +144,63 @@ const FIRST: VersionProposalRead = {
   notes: [],
   regular_number: { value: "0.1.0", reason: "Prvá verzia projektu." },
   fast_fix_number: null,
+  meanings: MEANINGS,
 };
 
 /** NEX DualBook 01.01.2027 — one Bug Tester UAT filed, 0.9.2 finished. */
 const DUALBOOK: VersionProposalRead = {
-  kind: { value: "fast_fix", reason: "Všetky tikety opravujú dodaný kód a nič nemení správanie aplikácie." },
+  kind: { value: "fast_fix", reason: "Všetky tikety opravujú dodaný kód." },
   version_number: { value: "0.9.3", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.9.2." },
   work_kind: { value: "fix", reason: "Všetky tikety opravujú chybu v dodanom kóde — neúčtuje sa." },
   upgrades: [],
   notes: [],
   regular_number: { value: "0.10.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.9.2." },
   fast_fix_number: { value: "0.9.3", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.9.2." },
+  meanings: MEANINGS,
 };
 
 const GUIDE = "Sprievodca vie vysvetliť, čo znamená pojem v aplikácii.";
-/** NEX Legal Watch 01.01.2027 — nex-app-kit 0.43.0 changes behaviour, so a regular version 0.3.0. */
-const LEGAL_WATCH: VersionProposalRead = {
-  kind: { value: "version", reason: "Povýšenie nex-app-kit na 0.43.0 mení správanie aplikácie." },
-  version_number: { value: "0.3.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4." },
-  work_kind: { value: "fix", reason: "Všetky tikety opravujú chybu v dodanom kóde — neúčtuje sa." },
-  upgrades: [
-    {
-      package: "nex-app-kit",
-      label: "šablóna aplikácie nex-app-kit",
-      current: "0.42.3",
-      target: "0.43.0",
-      changes_behavior: true,
-      accepted: true,
-      reason: `Ponúknuté povýšenie na 0.43.0: ${GUIDE}`,
-      changelog: [
-        { version: "0.43.0", body: "", manager: GUIDE, changes_behavior: "yes", app_adds: null, technical: "guide.explain()" },
-      ],
-      summary: { changes_behavior: true, undescribed: [], app_adds: [] },
-    },
+const KIT_ADDS = "vlastné pojmy pre Sprievodcu";
+const KIT_REASON = `Ponúknuté povýšenie na 0.43.0: ${GUIDE} Aplikácia doplní: ${KIT_ADDS} (0.43.0).`;
+/** nex-app-kit 0.42.3 → 0.43.0 as the backend offers it — not marked. */
+const KIT_OFFER: VersionProposalRead["upgrades"][number] = {
+  package: "nex-app-kit",
+  label: "šablóna aplikácie nex-app-kit",
+  current: "0.42.3",
+  target: "0.43.0",
+  changes_behavior: true,
+  accepted: false,
+  reason: KIT_REASON,
+  demands_app_work: true,
+  changelog: [
+    { version: "0.43.0", body: "", manager: GUIDE, changes_behavior: "yes", app_adds: KIT_ADDS, technical: "guide.explain()" },
   ],
+  summary: { changes_behavior: true, undescribed: [], app_adds: [{ version: "0.43.0", text: KIT_ADDS }] },
+};
+/** NEX Legal Watch 01.01.2027, nothing marked — its tickets fix delivered code, so the fast fix 0.2.5 (DEV-1367). */
+const LEGAL_WATCH_OFFERED: VersionProposalRead = {
+  kind: { value: "fast_fix", reason: "Všetky tikety opravujú dodaný kód." },
+  version_number: { value: "0.2.5", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.2.4." },
+  work_kind: { value: "fix", reason: "Všetky tikety opravujú chybu v dodanom kóde — neúčtuje sa." },
+  upgrades: [KIT_OFFER],
   notes: [{ identifier: "DEV-348", text: "Zadanie verzie 0.1.0 — nie je to práca pre novú verziu." }],
   regular_number: { value: "0.3.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4." },
   fast_fix_number: { value: "0.2.5", reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 0.2.4." },
+  meanings: MEANINGS,
 };
+/** The same with nex-app-kit 0.43.0 marked — it asks the app for its own terms, so the regular version 0.3.0. */
+const LEGAL_WATCH: VersionProposalRead = {
+  ...LEGAL_WATCH_OFFERED,
+  kind: { value: "version", reason: `Povýšenie nex-app-kit na 0.43.0 žiada od aplikácie doplniť: ${KIT_ADDS} (0.43.0).` },
+  version_number: { value: "0.3.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 0.2.4." },
+  upgrades: [{ ...KIT_OFFER, accepted: true }],
+};
+const KIT_CHECKBOX = "Zaradiť povýšenie šablóna aplikácie nex-app-kit na 0.43.0";
+
+/** The proposal as the backend answers what was marked: the upgrade marked or not. */
+function legalWatchAnswer(_id: string, ask: { accepted_upgrades?: string[] }) {
+  return Promise.resolve(ask.accepted_upgrades?.includes("nex-app-kit") ? LEGAL_WATCH : LEGAL_WATCH_OFFERED);
+}
 
 function founded(over: Record<string, unknown> = {}) {
   return {
@@ -428,12 +455,14 @@ describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", (
     expect(within(proposal).getByText(/Nie je označený tiket s prácou/)).toBeInTheDocument();
     expect(within(proposal).getAllByText("Prvá verzia projektu.")).not.toHaveLength(0);
     expect(within(proposal).getByText("Zmena alebo nová práca")).toBeInTheDocument();
-    expect(within(proposal).getByText("Knižnice projektu sú aktuálne.")).toBeInTheDocument();
+    expect(within(proposal).getByText(MEANINGS.version)).toBeInTheDocument();
+    const upgrades = screen.getByRole("region", { name: "Povýšenia knižníc" });
+    expect(within(upgrades).getByText("Knižnice projektu sú aktuálne — nie je čo povýšiť.")).toBeInTheDocument();
     expect(proposeVersionApiMock).toHaveBeenCalledWith("p1", {
       ticket_ids: [],
       intent: "",
       major: false,
-      accepted_upgrades: null,
+      accepted_upgrades: [],
     });
   });
 
@@ -478,36 +507,52 @@ describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", (
     expect(lastFounding()).toEqual(
       expect.objectContaining({
         ticket_ids: ["x1326"],
-        chosen: { kind: "fast_fix", version_number: "0.9.3", work_kind: "fix", upgrades: [] },
+        chosen: { kind: "fast_fix", version_number: "0.9.3", work_kind: "fix" },
         reasons: {},
+        accepted_upgrades: [],
       }),
     );
     // A fast fix waits on its page for more tickets — nothing starts here.
     expect(postPipelineActionApiMock).not.toHaveBeenCalled();
   });
 
-  it("NEX Legal Watch: the regular version 0.3.0 takes the upgrade and says what it brings; founded, its Príprava starts", async () => {
-    proposeVersionApiMock.mockResolvedValue(LEGAL_WATCH);
+  it("NEX Legal Watch: nothing is marked for him; the upgrade says what the app adds, marked it makes the regular version 0.3.0 and is founded with it", async () => {
+    proposeVersionApiMock.mockImplementation(legalWatchAnswer);
     foundProposedVersionApiMock.mockResolvedValue(founded({ id: "v-030", version_number: "0.3.0" }));
 
     await renderPage();
 
+    // The offer — unmarked, with what it brings and that the app has to add something to take it.
+    const upgrades = await screen.findByRole("region", { name: "Povýšenia knižníc" });
+    expect(within(upgrades).getByRole("checkbox", { name: KIT_CHECKBOX })).not.toBeChecked();
+    expect(within(upgrades).getByText(KIT_REASON)).toBeInTheDocument();
+    expect(within(upgrades).getByText("Aplikácia doplní — riadna verzia")).toBeInTheDocument();
     const proposal = await card();
+    expect(await within(proposal).findByText("0.2.5")).toBeInTheDocument();
+    expect(within(proposal).getByText("Rýchla oprava")).toBeInTheDocument();
+    expect(within(proposal).getByText(MEANINGS.fast_fix)).toBeInTheDocument();
+
+    await userEvent.click(within(upgrades).getByRole("checkbox", { name: KIT_CHECKBOX }));
+
+    // Marked, the kind is decided again — and the card names the upgrade that decided it.
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ accepted_upgrades: ["nex-app-kit"] })),
+    );
     expect(await within(proposal).findByText("0.3.0")).toBeInTheDocument();
     expect(within(proposal).getByText(LEGAL_WATCH.kind.reason)).toBeInTheDocument();
-    expect(within(proposal).getByText(`Ponúknuté povýšenie na 0.43.0: ${GUIDE}`)).toBeInTheDocument();
-    expect(within(proposal).getByText(/šablóna aplikácie nex-app-kit:/)).toBeInTheDocument();
+    expect(within(proposal).getByText(MEANINGS.version)).toBeInTheDocument();
     expect(within(proposal).getByText("DEV-348")).toBeInTheDocument();
     expect(within(proposal).getByText(/Zadanie verzie 0\.1\.0 — nie je to práca/)).toBeInTheDocument();
+    expect(screen.queryByText(/Napíš dôvod zmeny/)).not.toBeInTheDocument();
 
     await userEvent.click(foundButton());
 
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/ai-agent"));
     expect(lastFounding()).toEqual(
       expect.objectContaining({
-        chosen: { kind: "version", version_number: "0.3.0", work_kind: "fix", upgrades: ["nex-app-kit"] },
+        chosen: { kind: "version", version_number: "0.3.0", work_kind: "fix" },
         reasons: {},
-        accepted_upgrades: null,
+        accepted_upgrades: ["nex-app-kit"],
       }),
     );
     expect(postPipelineActionApiMock).toHaveBeenCalledWith("v-030", { action: "start" });
@@ -535,7 +580,7 @@ describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", (
     await waitFor(() => expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(1));
     expect(lastFounding()).toEqual(
       expect.objectContaining({
-        chosen: { kind: "version", version_number: "0.10.0", work_kind: "fix", upgrades: [] },
+        chosen: { kind: "version", version_number: "0.10.0", work_kind: "fix" },
         reasons: { kind: "Zákazník chce aj nový prehľad." },
       }),
     );
@@ -562,19 +607,54 @@ describe("NewVersionPage — the cockpit proposes the new version (DEV-1329)", (
     expect(screen.getByText("Rýchla oprava opravuje hotovú verziu — projekt ešte žiadnu nemá.")).toBeInTheDocument();
   });
 
-  it("an upgrade left out is asked again without it — the kind may change — and needs its reason", async () => {
-    proposeVersionApiMock.mockResolvedValue(LEGAL_WATCH);
+  it("an upgrade unmarked again is asked without it and needs no reason — it is his marking, not a change of the proposal", async () => {
+    proposeVersionApiMock.mockImplementation(legalWatchAnswer);
 
     await renderPage();
-    await proposed();
-    await userEvent.click(screen.getByRole("button", { name: "Zmeniť" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Prijať povýšenie šablóna aplikácie nex-app-kit" }));
+    const upgrades = await screen.findByRole("region", { name: "Povýšenia knižníc" });
+    await userEvent.click(within(upgrades).getByRole("checkbox", { name: KIT_CHECKBOX }));
+    expect(await within(await card()).findByText("0.3.0")).toBeInTheDocument();
+    await userEvent.click(within(upgrades).getByRole("checkbox", { name: KIT_CHECKBOX }));
 
     await waitFor(() =>
       expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ accepted_upgrades: [] })),
     );
-    expect(screen.getByText("Napíš dôvod zmeny: povýšenia.")).toBeInTheDocument();
-    expect(foundButton()).toBeDisabled();
+    expect(await within(await card()).findByText("0.2.5")).toBeInTheDocument();
+    expect(screen.queryByText(/Napíš dôvod zmeny/)).not.toBeInTheDocument();
+    expect(foundButton()).toBeEnabled();
+  });
+
+  it("an upgrade no longer offered is no longer marked — the founding would refuse it", async () => {
+    const upToDate = { ...LEGAL_WATCH_OFFERED, upgrades: [] };
+    let calls = 0;
+    proposeVersionApiMock.mockImplementation(() => Promise.resolve(++calls === 1 ? LEGAL_WATCH_OFFERED : upToDate));
+    foundProposedVersionApiMock.mockResolvedValue(founded({ id: "v-fix", version_number: "0.2.5", fast_fix: true }));
+
+    await renderPage();
+    const upgrades = await screen.findByRole("region", { name: "Povýšenia knižníc" });
+    await userEvent.click(within(upgrades).getByRole("checkbox", { name: KIT_CHECKBOX }));
+    expect(await within(upgrades).findByText("Knižnice projektu sú aktuálne — nie je čo povýšiť.")).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(proposeVersionApiMock).toHaveBeenLastCalledWith("p1", expect.objectContaining({ accepted_upgrades: [] })),
+    );
+    await userEvent.click(foundButton());
+    await waitFor(() => expect(foundProposedVersionApiMock).toHaveBeenCalledTimes(1));
+    expect(lastFounding()).toEqual(expect.objectContaining({ accepted_upgrades: [] }));
+  });
+
+  it("the card says what the kind chosen means", async () => {
+    listVersionsMock.mockResolvedValue([released]);
+    proposeVersionApiMock.mockResolvedValue(DUALBOOK);
+
+    await renderPage();
+    const proposal = await card();
+    expect(await within(proposal).findByText(MEANINGS.fast_fix)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zmeniť" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Riadna verzia" }));
+
+    expect(within(proposal).getByText(MEANINGS.version)).toBeInTheDocument();
+    expect(within(proposal).queryByText(MEANINGS.fast_fix)).not.toBeInTheDocument();
   });
 
   it("a ticket marked asks for the proposal at once — no pause after the click", async () => {

@@ -1,6 +1,6 @@
-// NewVersionPage — „Nová verzia“: the person marks the tickets the version should solve and, if he wants, writes the
-// Zadanie; NEX Studio Visual proposes the kind, the number, the work kind and the upgrades with their reasons, and
-// „Potvrdiť a založiť“ founds it with one click (DEV-1329).
+// NewVersionPage — „Nová verzia“: the person marks the tickets the version should solve and the upgrades it should take
+// (DEV-1367) and, if he wants, writes the Zadanie; NEX Studio Visual proposes the kind, the number and the work kind
+// with their reasons, and „Potvrdiť a založiť“ founds it with one click (DEV-1329).
 //
 // Director 01.01.2027: „Plánujeme robiť z NSV komerčný produkt. … Musíme otočiť pohľad. Používateľ označí čo chce urobiť
 // a kokpit sám navrhne či to bude riadna alebo rýchla oprava.“ The rule is the backend's (version_proposal); a field
@@ -34,6 +34,7 @@ import ErrorNote from "@/components/common/ErrorNote";
 import TicketNotices from "@/components/version/TicketNotices";
 import UnassignedTicketList from "@/components/version/UnassignedTicketList";
 import VersionProposalCard from "@/components/version/VersionProposalCard";
+import UpgradePicker from "@/components/version/UpgradePicker";
 import { useUnassignedTickets } from "@/hooks/useUnassignedTickets";
 import { ticketsAsked } from "@/lib/uatTriage";
 import { foundedNotices, type TicketNotice } from "@/lib/versionTickets";
@@ -112,6 +113,8 @@ export default function NewVersionPage() {
   const [proposalError, setProposalError] = useState<HumanError | null>(null);
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState<ChoiceEdits>({});
+  // DEV-1367: the upgrades he marks for the version, as he marks the tickets — none is marked for him.
+  const [markedUpgrades, setMarkedUpgrades] = useState<string[]>([]);
   const [reasons, setReasons] = useState<Partial<Record<ProposalField, string>>>({});
 
   const [founding, setFounding] = useState(false);
@@ -157,23 +160,23 @@ export default function NewVersionPage() {
     return () => { cancelled = true; };
   }, [slug]);
 
-  // The proposal follows only what can change it: the tickets marked, „Výrazná zmena“, the upgrades he keeps (one left
-  // out may change the kind) — asked at once — and whether the Zadanie has words at all (the rule reads nothing more
+  // The proposal follows only what can change it: the tickets marked, „Výrazná zmena“, the upgrades he marks (one that
+  // asks the app for work changes the kind) — asked at once — and whether the Zadanie has words at all (the rule reads nothing more
   // of it), asked after a pause in typing. Every other field of the page never asks (DEV-1329: each ask reads GitHub).
   const projectId = project?.id ?? null;
   const ticketsLoaded = unassigned.tickets !== null || unassigned.error !== null;
   const pickedKey = shownPicked.join(",");
-  const keptKey = JSON.stringify(edits.upgrades ?? null); // „as proposed“ (null) is not „none kept“ ([])
+  const markedKey = [...markedUpgrades].sort().join(",");
   const hasIntent = zadanie.trim() !== "";
-  const askRef = useRef({ picked: shownPicked, zadanie, major, kept: edits.upgrades ?? null });
-  askRef.current = { picked: shownPicked, zadanie, major, kept: edits.upgrades ?? null };
+  const askRef = useRef({ picked: shownPicked, zadanie, major, marked: markedUpgrades });
+  askRef.current = { picked: shownPicked, zadanie, major, marked: markedUpgrades };
   // What the last ask carried: everything but the Zadanie, and whether the Zadanie had words. Only the newest ask's
   // answer is shown — an ask left behind is never cancelled by a keystroke that changed nothing.
   const asked = useRef<{ rest: string; hasIntent: boolean } | null>(null);
   const askSeq = useRef(0);
   useEffect(() => {
     if (!projectId || !ticketsLoaded || founded) return;
-    const rest = [projectId, pickedKey, major, keptKey, upgradesKey].join("|");
+    const rest = [projectId, pickedKey, major, markedKey, upgradesKey].join("|");
     const last = asked.current;
     if (last && last.rest === rest && last.hasIntent === hasIntent) return; // nothing that changes the proposal
     const askNow = () => {
@@ -184,7 +187,7 @@ export default function NewVersionPage() {
         ticket_ids: ask.picked,
         intent: ask.zadanie.trim(),
         major: ask.major,
-        accepted_upgrades: ask.kept,
+        accepted_upgrades: ask.marked,
       })
         .then((p) => {
           if (seq !== askSeq.current) return;
@@ -202,7 +205,14 @@ export default function NewVersionPage() {
     }
     const t = setTimeout(askNow, SETTINGS.PROPOSAL_INTENT_PAUSE_MS);
     return () => clearTimeout(t);
-  }, [projectId, ticketsLoaded, pickedKey, hasIntent, major, keptKey, upgradesKey, founded]);
+  }, [projectId, ticketsLoaded, pickedKey, hasIntent, major, markedKey, upgradesKey, founded]);
+
+  // An upgrade no longer offered (the template conversion re-read them) is no longer marked — the founding refuses it.
+  useEffect(() => {
+    if (!proposal) return;
+    const offered = new Set(proposal.upgrades.map((u) => u.package));
+    setMarkedUpgrades((m) => (m.every((p) => offered.has(p)) ? m : m.filter((p) => offered.has(p))));
+  }, [proposal]);
 
   const chosen = proposal ? chosenOf(proposal, edits) : null;
   const changed = proposal && chosen ? changedFields(proposal, chosen) : [];
@@ -319,7 +329,7 @@ export default function NewVersionPage() {
         ticket_ids: shownPicked,
         intent: content,
         major,
-        accepted_upgrades: edits.upgrades ?? null,
+        accepted_upgrades: markedUpgrades,
         chosen,
         reasons: Object.fromEntries(changed.map((f) => [f, (reasons[f] ?? "").trim()])),
         name: name.trim() || null,
@@ -475,9 +485,18 @@ export default function NewVersionPage() {
               error={unassigned.error}
               picked={picked}
               onPickedChange={setPicked}
-              hint={`Označ tikety, ktoré má nová verzia vyriešiť — NEX Studio Visual z nich navrhne, či pôjde o riadnu verziu alebo rýchlu opravu. ${PICKED_BECOME}`}
+              hint={`Označ tikety, ktoré má nová verzia vyriešiť, a pod nimi povýšenia, ktoré má prevziať — NEX Studio Visual z označeného rozhodne, či pôjde o riadnu verziu alebo rýchlu opravu. ${PICKED_BECOME}`}
               disabled={founding}
             />
+
+            {proposal && (
+              <UpgradePicker
+                upgrades={proposal.upgrades}
+                marked={markedUpgrades}
+                onMarkedChange={setMarkedUpgrades}
+                disabled={founding}
+              />
+            )}
 
             <div>
               <label htmlFor="new-version-zadanie" className="block text-sm font-medium text-[var(--color-text-secondary)] mb-1">
@@ -548,7 +567,6 @@ export default function NewVersionPage() {
                 onKind={(kind) => setEdits((e) => ({ ...e, kind }))}
                 onNumber={(regularNumber) => setEdits((e) => ({ ...e, regularNumber }))}
                 onWorkKind={(workKind) => setEdits((e) => ({ ...e, workKind }))}
-                onUpgrades={(upgrades) => setEdits((e) => ({ ...e, upgrades }))}
                 onReason={(field, reason) => setReasons((r) => ({ ...r, [field]: reason }))}
               />
             ) : (

@@ -1528,9 +1528,13 @@ export function registerFixtures(): void {
     created_at: T1,
   });
   // DEV-1329: „Nová verzia“ — the cockpit's proposal with a reason on every field, the nex-shared upgrade it offers
-  // and a note on a ticket, so the card is measured whole.
+  // (DEV-1367: not marked — nothing is marked for the person; it does not say what the app adds) and a note on a
+  // ticket, so the card and the list of upgrades are measured whole.
   answer("post", "/api/v1/projects/{project_id}/version-proposal", {
-    kind: { value: "version", reason: "Povýšenie nex-shared na v0.20.0 môže zmeniť správanie aplikácie." },
+    kind: {
+      value: "version",
+      reason: "Nie je označený tiket s prácou — rýchla oprava vychádza len z tiketov.",
+    },
     version_number: { value: "1.8.0", reason: "Riadna verzia zvýši stredné číslo po najvyššej verzii projektu 1.7.0." },
     work_kind: {
       value: "change",
@@ -1543,7 +1547,8 @@ export function registerFixtures(): void {
         current: "v0.19.0",
         target: "v0.20.0",
         changes_behavior: true,
-        accepted: true,
+        accepted: false,
+        demands_app_work: true,
         reason: "Ponúknuté povýšenie na v0.20.0: Kostra aplikácie sa prispôsobí mobilu a tabletu.",
         changelog: [
           {
@@ -1561,6 +1566,12 @@ export function registerFixtures(): void {
     fast_fix_number: {
       value: "1.7.1",
       reason: "Rýchla oprava dostane ďalšie opravné číslo po poslednej hotovej verzii 1.7.0.",
+    },
+    meanings: {
+      fast_fix:
+        "Rýchla oprava robí len označené tikety a povýšenia krátkou cestou: Príprava, Programovanie a zameraná kontrola Audítora — bez špecifikácie na schválenie, Návrhu a Vizuálu.",
+      version:
+        "Riadna verzia ide celou cestou: špecifikácia na schválenie, Návrh, Vizuál, Programovanie a úplné overenie Audítorom.",
     },
   });
   // DEV-156: the panel „Nepoužívaný kód z minulých verzií“ — one thing the earlier versions left behind.

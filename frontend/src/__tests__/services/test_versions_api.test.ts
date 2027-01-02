@@ -120,7 +120,7 @@ describe("readZadanie", () => {
 
 describe("proposeVersionApi (DEV-1329)", () => {
   it("sends POST /projects/{projectId}/version-proposal with what the person marked", async () => {
-    const ask = { ticket_ids: ["x1"], intent: "", major: false, accepted_upgrades: null };
+    const ask = { ticket_ids: ["x1"], intent: "", major: false, accepted_upgrades: ["nex-shared"] };
     fetchMock.mockResolvedValueOnce(jsonResponse({ kind: { value: "fast_fix", reason: "r" } }));
 
     await proposeVersionApi("proj-1", ask);
